@@ -43,5 +43,35 @@
 | src/easyTodo.App/Services/WidgetVisibilityService.cs | 桌面组件 | 可见性策略 |
 | src/easyTodo.App/Update/VelopackWiring.cs | 自动更新 | Velopack 接线 |
 
+| src/easyTodo.Core/TodoService.cs | 任务服务与视图 | 服务实现（串行写+缓存） |
+| src/easyTodo.Core/Sync/TasksChangedMessage.cs | 任务服务与视图 | 变更广播 |
+| src/easyTodo.Core/TimeParsing/NaturalTimeResult.cs | 中文时间解析 | 结果记录 + Hint |
+| src/easyTodo.App/Views/SheetView.xaml(.cs) | 纸堆主界面 | 单张纸控件 |
+| src/easyTodo.App/Views/DetailSheet.xaml(.cs) | 纸堆主界面 | 详情纸控件 |
+| src/easyTodo.App/Views/ReminderPopupWindow.xaml(.cs) | 提醒调度与托盘常驻 | 应用内提醒弹窗 |
+| src/easyTodo.App/Services/TrayIconService.cs | 提醒调度与托盘常驻 | 托盘图标 |
+| src/easyTodo.App/Services/SettingsStore.cs | 桌面组件 | settings.json |
+| src/easyTodo.App/Services/CanvasLayoutStore.cs | 画布视图 | 布局持久化 |
+| src/easyTodo.App/ViewModels/TaskItemViewModel.cs | 纸堆主界面 | 条目 VM |
+| src/easyTodo.App/ViewModels/DetailViewModel.cs | 纸堆主界面 | 详情 VM（500ms 防抖） |
+| src/easyTodo.App/ViewModels/CanvasViewModel.cs | 画布视图 | 画布 VM |
+| src/easyTodo.App/Ai/ApiKeyCipher.cs | AI任务生成 | AES-256-GCM |
+| src/easyTodo.App/Ai/AiConfigFileService.cs | AI任务生成 | 文件服务 + 明文迁移 |
+| src/easyTodo.App/Ai/ProviderModels.cs | AI任务生成 | providers.json 模型 |
+| src/easyTodo.App/Ai/ProviderCatalog.cs | AI任务生成 | 收敛器 |
+| src/easyTodo.App/Ai/AiTaskGenerator.cs | AI任务生成 | 生成管线（Ai/） |
+| src/easyTodo.App/Services/ReminderScheduler.cs | 提醒调度与托盘常驻 | 到期扫描（实装） |
+| src/easyTodo.App/Services/ForegroundWatcher.cs | 桌面组件 | 前台监听（实装） |
+| src/easyTodo.App/Services/WidgetVisibilityService.cs | 桌面组件 | 可见性策略（实装） |
+| src/easyTodo.App/Services/ToastService.cs | 提醒调度与托盘常驻 | Toast（? 降级 stub） |
+| src/easyTodo.Client/SyncTrigger.cs | 局域网同步 | 500ms 防抖触发器（实装） |
+| tests/easyTodo.Core.Tests/TodoServiceTests.cs | 任务服务与视图 | 15 用例 |
+| tests/easyTodo.Core.Tests/NaturalTimeParserTests.cs | 中文时间解析 | 40 用例 |
+| tests/easyTodo.Core.Tests/LastWriteWinsResolverTests.cs | 局域网同步 | 7 用例 |
+| tests/easyTodo.Core.Tests/Storage/JsonFileStoreTests.cs | 任务模型与存储 | 8 用例 |
+| tests/easyTodo.Ai.Tests/RequestBodyComposerTests.cs | AI任务生成 | 12 用例 |
+| tests/easyTodo.Ai.Tests/ProviderCatalogTests.cs | AI任务生成 | 13 用例 |
+| tests/easyTodo.Ai.Tests/ApiKeyCipherTests.cs | AI任务生成 | 5 用例 |
+
 <!-- file-tree:start -->
 <!-- file-tree:end -->
