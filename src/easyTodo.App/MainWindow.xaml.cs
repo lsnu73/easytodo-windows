@@ -1,3 +1,4 @@
+using Path = System.Windows.Shapes.Path;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -23,6 +24,7 @@ namespace easyTodo.App;
 public partial class MainWindow : Window
 {
     private readonly TaskListViewModel _vm;
+    private readonly CanvasViewModel _canvas;
     private static readonly (double X, double Y, double Rot, double Scale)[] Slots =
     [
         (-.36, -.20, -14, .60),
@@ -36,10 +38,11 @@ public partial class MainWindow : Window
 
     private Guid? _lastDeletedId;
 
-    public MainWindow(TaskListViewModel vm)
+    public MainWindow(TaskListViewModel vm, CanvasViewModel canvas)
     {
         InitializeComponent();
         _vm = vm;
+        _canvas = canvas;
         _vm.LayoutInvalidated += ApplyLayout;
         _vm.ListRefreshed += OnListRefreshed;
         _vm.PropertyChanged += (_, e) =>
@@ -270,7 +273,7 @@ public partial class MainWindow : Window
                     sheet.SetBody(BuildCalendarBody());
                     break;
                 case SheetViewId.Canvas:
-                    sheet.SetBody(BuildPlaceholderBody("连线即父子，落笔即关系。", "画布视图在 P4 落地：按 空格 或「＋ 放置任务」"));
+                    sheet.SetBody(BuildCanvasBody());
                     break;
             }
         }
@@ -757,6 +760,486 @@ public partial class MainWindow : Window
         }
     }
 
+    // ===== 画布（HTML cvBody/board 移植）：点状网格、卡片拖动、铜点连线、断开、放置面板 =====
+    private Canvas? _canvasCardLayer;
+    private Canvas? _canvasLinkLayer;
+    private Canvas? _canvasBoard;
+    private TextBlock? _canvasEmptyHint;
+    private Guid? _connectingFrom;
+    private Path? _tempPath;
+    private (CanvasCardViewModel Card, Point Offset, Border Element)? _cardDrag;
+    private bool _canvasPickerOpen;
+    private Dictionary<Guid, (double X, double Y)> _cardPositions = new();
+
+    private FrameworkElement BuildCanvasBody()
+    {
+        var root = new Grid { Margin = new Thickness(22, 6, 22, 12) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        // 工具条（cvbar）
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 8) };
+        var placeBtn = new Button { Content = "＋ 放置任务", Style = (Style)FindResource("BrassBtn"), Padding = new Thickness(12, 5, 12, 5) };
+        placeBtn.Click += (_, _) => ShowCanvasPicker();
+        var resetBtn = new Button { Content = "重置布局", Style = (Style)FindResource("GhostBtn"), Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(8, 0, 0, 0) };
+        resetBtn.Click += (_, _) => { _canvas.ResetLayout(560, 380); RebuildCanvas(); ShowSnackLocal("布局已重置"); };
+        var hint = new TextBlock
+        {
+            Text = "拖卡片摆位 · 拖铜点连线定父子 · 点连线断开 · 空格放置",
+            FontFamily = (FontFamily)FindResource("SerifFont"),
+            FontSize = 10,
+            Foreground = (Brush)FindResource("Ink2Brush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+        };
+        bar.Children.Add(placeBtn);
+        bar.Children.Add(resetBtn);
+        bar.Children.Add(hint);
+        Grid.SetRow(bar, 0);
+        root.Children.Add(bar);
+
+        // 画板（board：点状网格背景）
+        var board = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Background = DotGridBrush(),
+            ClipToBounds = true,
+        };
+        Grid.SetRow(board, 1);
+        root.Children.Add(board);
+
+        _canvasBoard = new Canvas();
+        board.Child = _canvasBoard;
+
+        _canvasLinkLayer = new Canvas { IsHitTestVisible = true };
+        _canvasCardLayer = new Canvas();
+        _canvasEmptyHint = new TextBlock
+        {
+            Text = "按 空格 或「＋ 放置任务」\n把待办放到这张纸上",
+            FontFamily = (FontFamily)FindResource("SerifFont"),
+            FontSize = 12,
+            Foreground = (Brush)FindResource("Ink3Brush"),
+            TextAlignment = TextAlignment.Center,
+        };
+
+        RebuildCanvas();
+        return root;
+    }
+
+    private Brush DotGridBrush()
+    {
+        var group = new DrawingGroup();
+        group.Children.Add(new GeometryDrawing
+        {
+            Brush = (Brush)FindResource("WhiteBrush"),
+            Geometry = Geometry.Parse("M0,0 H20 V20 H0 Z"),
+        });
+        group.Children.Add(new GeometryDrawing
+        {
+            Brush = new SolidColorBrush(Color.FromArgb(0x40, 0x2f, 0x5d, 0x8a)),
+            Geometry = new EllipseGeometry(new Point(1, 1), 1.4, 1.4),
+        });
+        return new DrawingBrush
+        {
+            Drawing = group,
+            TileMode = TileMode.Tile,
+            Viewport = new Rect(0, 0, 20, 20),
+            ViewportUnits = BrushMappingMode.Absolute,
+        };
+    }
+
+    private void RebuildCanvas()
+    {
+        if (_canvasCardLayer is null || _canvasLinkLayer is null || _canvasBoard is null) return;
+        _canvasCardLayer.Children.Clear();
+        _canvasLinkLayer.Children.Clear();
+        _cardPositions.Clear();
+
+        // 空画布提示
+        if (_canvasBoard.Children.Contains(_canvasEmptyHint!))
+            _canvasBoard.Children.Remove(_canvasEmptyHint!);
+        if (_canvas.Cards.Count == 0)
+        {
+            Canvas.SetLeft(_canvasEmptyHint!, 200);
+            Canvas.SetTop(_canvasEmptyHint!, 160);
+            _canvasBoard.Children.Add(_canvasEmptyHint!);
+        }
+
+        foreach (var card in _canvas.Cards)
+            _cardPositions[card.TaskId] = (card.X, card.Y);
+
+        // 连线（父右缘 → 子左缘，贝塞尔）
+        foreach (var link in _canvas.Links)
+        {
+            if (!_cardPositions.TryGetValue(link.FromId, out var from) || !_cardPositions.TryGetValue(link.ToId, out var to)) continue;
+            var x1 = from.X + 158;
+            var y1 = from.Y + 31;
+            var x2 = Math.Max(3, to.X - 3);
+            var y2 = to.Y + 31;
+            var dx = Math.Max(30, Math.Abs(x2 - x1) * 0.45);
+            var pathData = Geometry.Parse($"M{x1},{y1} C{x1 + dx},{y1} {x2 - dx},{y2} {x2},{y2}");
+
+            var hit = new Path
+            {
+                Data = pathData,
+                Stroke = Brushes.Transparent,
+                StrokeThickness = 14,
+                Cursor = Cursors.Hand,
+                Tag = link,
+            };
+            hit.MouseLeftButtonDown += OnCanvasLinkClick;
+            _canvasLinkLayer.Children.Add(hit);
+
+            var visible = new Path
+            {
+                Data = pathData,
+                Stroke = new SolidColorBrush(Color.FromRgb(0x8a, 0x7a, 0x66)),
+                StrokeThickness = 2,
+                IsHitTestVisible = false,
+            };
+            _canvasLinkLayer.Children.Add(visible);
+        }
+
+        // 卡片 + 右缘铜点
+        foreach (var card in _canvas.Cards)
+        {
+            var border = BuildCanvasCard(card);
+            _canvasCardLayer.Children.Add(border);
+
+            var port = new Ellipse
+            {
+                Width = 14,
+                Height = 14,
+                Fill = (Brush)FindResource("BrassButton"),
+                Stroke = new SolidColorBrush(Color.FromRgb(0x5f, 0x4b, 0x10)),
+                StrokeThickness = 1.5,
+                Cursor = Cursors.Cross,
+                Tag = card,
+                ToolTip = "拖到子任务上建立连线",
+            };
+            port.MouseLeftButtonDown += OnCanvasPortDown;
+            Canvas.SetLeft(port, card.X + 158 - 7);
+            Canvas.SetTop(port, card.Y + 31 - 7);
+            _canvasCardLayer.Children.Add(port);
+        }
+    }
+
+    private Border BuildCanvasCard(CanvasCardViewModel card)
+    {
+        var grid = new Grid();
+        var title = new TextBlock
+        {
+            Text = card.Title,
+            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontSize = 14,
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 132,
+            Foreground = (Brush)FindResource("InkBrush"),
+        };
+        var status = new TextBlock
+        {
+            Text = card.StatusText,
+            FontSize = 10,
+            Margin = new Thickness(0, 2, 0, 0),
+            Foreground = card.IsFree ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink2Brush"),
+        };
+        var close = new Button
+        {
+            Content = "✕",
+            Width = 17,
+            Height = 17,
+            FontSize = 10,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = (Brush)FindResource("Ink3Brush"),
+            Cursor = Cursors.Hand,
+            ToolTip = "从画布移除（任务保留）",
+            Tag = card,
+        };
+        close.Click += OnCanvasCardRemove;
+        var stack = new StackPanel();
+        stack.Children.Add(title);
+        stack.Children.Add(status);
+        grid.Children.Add(stack);
+        grid.Children.Add(close);
+
+        var border = new Border
+        {
+            Width = 158,
+            Padding = new Thickness(11, 8, 11, 8),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = card.IsFree ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink3Brush"),
+            Background = card.IsFree
+                ? new LinearGradientBrush
+                {
+                    StartPoint = new Point(0, 0),
+                    EndPoint = new Point(0, 1),
+                    GradientStops =
+                    {
+                        new GradientStop(Color.FromRgb(0xea, 0xf5, 0xee), 0),
+                        new GradientStop(Color.FromRgb(0xd8, 0xec, 0xdf), 1),
+                    },
+                }
+                : (Brush)FindResource("PaperGradient"),
+            Cursor = Cursors.Hand,
+            Tag = card,
+            Child = grid,
+            Effect = new DropShadowEffect { BlurRadius = 9, ShadowDepth = 4, Opacity = 0.22 },
+        };
+
+        Canvas.SetLeft(border, card.X);
+        Canvas.SetTop(border, card.Y);
+        border.MouseLeftButtonDown += OnCanvasCardDragStart;
+        border.MouseMove += OnCanvasCardDragMove;
+        border.MouseLeftButtonUp += OnCanvasCardDragEnd;
+        return border;
+    }
+
+    private void OnCanvasCardDragStart(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Border { Tag: CanvasCardViewModel card } el) return;
+        var pos = e.GetPosition(_canvasBoard);
+        _cardDrag = (card, new Point(pos.X - card.X, pos.Y - card.Y), el);
+        el.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnCanvasCardDragMove(object sender, MouseEventArgs e)
+    {
+        if (_cardDrag is not { } drag || _canvasBoard is null) return;
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        var pos = e.GetPosition(_canvasBoard);
+        var x = Math.Max(2, Math.Min(pos.X - drag.Offset.X, _canvasBoard.ActualWidth - 160));
+        var y = Math.Max(2, Math.Min(pos.Y - drag.Offset.Y, _canvasBoard.ActualHeight - 66));
+        Canvas.SetLeft(drag.Element, x);
+        Canvas.SetTop(drag.Element, y);
+        _cardPositions[drag.Card.TaskId] = (x, y);
+        RedrawCanvasLinks();
+        e.Handled = true;
+    }
+
+    /// <summary>拖动中只重画连线（卡片位置以 _cardPositions 为准）。</summary>
+    private void RedrawCanvasLinks()
+    {
+        if (_canvasLinkLayer is null) return;
+        _canvasLinkLayer.Children.Clear();
+        foreach (var link in _canvas.Links)
+        {
+            if (!_cardPositions.TryGetValue(link.FromId, out var from) || !_cardPositions.TryGetValue(link.ToId, out var to)) continue;
+            var x1 = from.X + 158;
+            var y1 = from.Y + 31;
+            var x2 = Math.Max(3, to.X - 3);
+            var y2 = to.Y + 31;
+            var dx = Math.Max(30, Math.Abs(x2 - x1) * 0.45);
+            var pathData = Geometry.Parse($"M{x1},{y1} C{x1 + dx},{y1} {x2 - dx},{y2} {x2},{y2}");
+
+            var hit = new Path { Data = pathData, Stroke = Brushes.Transparent, StrokeThickness = 14, Cursor = Cursors.Hand, Tag = link };
+            hit.MouseLeftButtonDown += OnCanvasLinkClick;
+            var visible = new Path
+            {
+                Data = pathData,
+                Stroke = new SolidColorBrush(Color.FromRgb(0x8a, 0x7a, 0x66)),
+                StrokeThickness = 2,
+                IsHitTestVisible = false,
+            };
+            _canvasLinkLayer.Children.Add(hit);
+            _canvasLinkLayer.Children.Add(visible);
+        }
+    }
+
+    private void OnCanvasCardDragEnd(object sender, MouseButtonEventArgs e)
+    {
+        if (_cardDrag is not { } drag) return;
+        drag.Element.ReleaseMouseCapture();
+        _canvas.LayoutStore.Upsert(drag.Card.TaskId, Canvas.GetLeft(drag.Element), Canvas.GetTop(drag.Element));
+        _cardDrag = null;
+        e.Handled = true;
+    }
+
+    private async void OnCanvasCardRemove(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not CanvasCardViewModel card || _canvasBoard is null) return;
+        await _canvas.RemoveCardAsync(card.TaskId, _canvasBoard.ActualWidth, _canvasBoard.ActualHeight);
+        ShowSnackLocal("已从画布移除（任务仍在）");
+        RebuildCanvas();
+        e.Handled = true;
+    }
+
+    private void OnCanvasPortDown(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as Ellipse)?.Tag is not CanvasCardViewModel card || _canvasBoard is null) return;
+        _connectingFrom = card.TaskId;
+        _tempPath = new Path
+        {
+            Stroke = (Brush)FindResource("RedBrush"),
+            StrokeThickness = 2,
+            StrokeDashArray = new DoubleCollection { 5, 4 },
+        };
+        _canvasLinkLayer!.Children.Add(_tempPath);
+        _canvasBoard.CaptureMouse();
+        _canvasBoard.MouseMove += OnCanvasConnectMove;
+        _canvasBoard.MouseLeftButtonUp += OnCanvasConnectUp;
+        e.Handled = true;
+    }
+
+    private void OnCanvasConnectMove(object sender, MouseEventArgs e)
+    {
+        if (_connectingFrom is not { } fromId || _tempPath is null || _canvasBoard is null) return;
+        if (!_cardPositions.TryGetValue(fromId, out var fromPos)) return;
+        var pos = e.GetPosition(_canvasBoard);
+        var x1 = fromPos.X + 158;
+        var y1 = fromPos.Y + 31;
+        var dx = Math.Max(28, Math.Abs(pos.X - x1) * 0.4);
+        _tempPath.Data = Geometry.Parse($"M{x1},{y1} C{x1 + dx},{y1} {pos.X - dx},{pos.Y} {pos.X},{pos.Y}");
+    }
+
+    private async void OnCanvasConnectUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_canvasBoard is null) return;
+        _canvasBoard.MouseMove -= OnCanvasConnectMove;
+        _canvasBoard.MouseLeftButtonUp -= OnCanvasConnectUp;
+        _canvasBoard.ReleaseMouseCapture();
+        if (_tempPath is { } temp)
+        {
+            _canvasLinkLayer!.Children.Remove(temp);
+            _tempPath = null;
+        }
+        if (_connectingFrom is not { } fromId) return;
+        _connectingFrom = null;
+
+        var pos = e.GetPosition(_canvasBoard);
+        var hit = _canvas.Cards.FirstOrDefault(c =>
+            pos.X >= c.X - 6 && pos.X <= c.X + 164 && pos.Y >= c.Y - 6 && pos.Y <= c.Y + 70 && c.TaskId != fromId);
+        if (hit is null) return;
+
+        var ok = await _canvas.ConnectAsync(fromId, hit.TaskId);
+        if (!ok)
+            ShowSnackLocal("连线无效：" + (_canvas.LastError ?? ""));
+        else
+        {
+            var from = await _canvas.GetTaskAsync(fromId);
+            ShowSnackLocal($"已连线：「{from?.Title}」→「{hit.Title}」");
+        }
+        RebuildCanvas();
+        e.Handled = true;
+    }
+
+    private async void OnCanvasLinkClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as Path)?.Tag is not CanvasLinkViewModel link) return;
+        await _canvas.DisconnectAsync(link.FromId, link.ToId);
+        RebuildCanvas();
+        e.Handled = true;
+    }
+
+    // ===== 放置面板（picker） =====
+    private Grid? _canvasPicker;
+
+    private void ShowCanvasPicker()
+    {
+        if (_canvasPickerOpen || _canvasBoard is null) return;
+        _canvasPickerOpen = true;
+        _canvas.Refresh();
+
+        var panel = new Border
+        {
+            Width = 300,
+            Background = (Brush)FindResource("WhiteBrush"),
+            BorderBrush = (Brush)FindResource("BrassBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(11),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 12, Opacity = 0.3 },
+        };
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = "放置到画布", FontFamily = (FontFamily)FindResource("SerifFont"), FontSize = 12, Margin = new Thickness(0, 0, 0, 7) });
+
+        var pickable = _canvas.PickableTasks().ToList();
+        var list = new StackPanel { MaxHeight = 132 };
+        foreach (var t in pickable.Take(10))
+        {
+            var id = t.Id;
+            var item = new Button
+            {
+                Content = "▸ " + t.Title,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                FontFamily = (FontFamily)FindResource("HandFont"),
+                FontSize = 13,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                Padding = new Thickness(8, 6, 8, 6),
+            };
+            item.Click += (_, _) =>
+            {
+                _canvas.Place(id, Math.Max(4, _canvasBoard.ActualWidth / 2 - 79), Math.Max(4, _canvasBoard.ActualHeight / 2 - 28));
+                CloseCanvasPicker();
+                RebuildCanvas();
+            };
+            list.Children.Add(item);
+        }
+        if (pickable.Count == 0)
+            list.Children.Add(new TextBlock { Text = "所有任务都已在画布上", FontSize = 11, Foreground = (Brush)FindResource("Ink3Brush") });
+        stack.Children.Add(list);
+
+        var newRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
+        var input = new TextBox
+        {
+            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontSize = 13,
+            MinWidth = 190,
+            Padding = new Thickness(8, 5, 8, 5),
+        };
+        var newBtn = new Button { Content = "新建", Style = (Style)FindResource("BrassBtn"), Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(12, 5, 12, 5) };
+        newBtn.Click += async (_, _) =>
+        {
+            if (input.Text.Trim().Length > 0)
+            {
+                await _canvas.CreateAndPlaceAsync(input.Text.Trim(), Math.Max(4, _canvasBoard.ActualWidth / 2 - 79), Math.Max(4, _canvasBoard.ActualHeight / 2 - 28));
+                CloseCanvasPicker();
+                RebuildCanvas();
+            }
+        };
+        input.KeyDown += async (_, args) =>
+        {
+            if (args.Key == Key.Enter && input.Text.Trim().Length > 0)
+            {
+                await _canvas.CreateAndPlaceAsync(input.Text.Trim(), Math.Max(4, _canvasBoard.ActualWidth / 2 - 79), Math.Max(4, _canvasBoard.ActualHeight / 2 - 28));
+                CloseCanvasPicker();
+                RebuildCanvas();
+            }
+        };
+        newRow.Children.Add(input);
+        newRow.Children.Add(newBtn);
+        stack.Children.Add(newRow);
+
+        panel.Child = stack;
+        var wrap = new Grid { Width = 560, Height = 380 };
+        wrap.Children.Add(panel);
+        _canvasBoard.Children.Add(wrap);
+        _canvasPicker = wrap;
+        input.Focus();
+    }
+
+    private void CloseCanvasPicker()
+    {
+        if (_canvasPicker is not null && _canvasBoard is not null && _canvasBoard.Children.Contains(_canvasPicker))
+            _canvasBoard.Children.Remove(_canvasPicker);
+        _canvasPicker = null;
+        _canvasPickerOpen = false;
+    }
+
+    private void ShowSnackLocal(string text)
+    {
+        _vm.ShowSnackManual(text);
+    }
+
     private FrameworkElement BuildPlaceholderBody(string scribble, string note)
     {
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -975,7 +1458,7 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Space && _vm.CurrentView == SheetViewId.Canvas)
         {
-            // ? 画布放置面板在 P4 接入
+            ShowCanvasPicker();
             e.Handled = true;
         }
     }
