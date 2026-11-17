@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>easyTodo · 纸堆原型 v0.1</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; }
+  body {
+    font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    overflow:hidden; user-select:none; -webkit-user-select:none;
+    background:
+      radial-gradient(ellipse 80% 60% at 30% 20%, rgba(255,220,150,.07), transparent 60%),
+      repeating-linear-gradient(93deg, rgba(0,0,0,.07) 0 2px, transparent 2px 110px),
+      repeating-linear-gradient(3deg, rgba(255,255,255,.03) 0 3px, transparent 3px 90px),
+      linear-gradient(#5a4226,#46311a 55%,#38250f);
+  }
+  button { font-family:inherit; cursor:pointer; border:none; background:none; }
+  input,textarea { font-family:inherit; }
+
+  #desk { position:fixed; inset:0; }
+
+  /* ===== 品牌与桌面物件 ===== */
+  #brand { position:fixed; left:14px; top:10px; z-index:2; color:#f3e2c0; font-size:14px; font-weight:bold;
+    text-shadow:0 2px 4px rgba(0,0,0,.5); }
+  #brand small { font-weight:normal; opacity:.7; font-size:11px; display:block; }
+  #syncChip { position:fixed; left:14px; bottom:12px; z-index:2; font-size:11px; color:#d8e8d8;
+    background:rgba(20,30,16,.55); border:1px solid rgba(140,180,120,.4); padding:5px 11px; border-radius:14px; cursor:pointer; }
+  #deskBell { position:fixed; right:16px; bottom:12px; z-index:2; text-align:center; cursor:pointer; color:#f3e2c0;
+    font-size:30px; filter:drop-shadow(0 3px 5px rgba(0,0,0,.5)); transition:transform .15s; }
+  #deskBell:active { transform:scale(.9) rotate(-10deg); }
+  #deskBell span { display:block; font-size:10px; color:#ffd98a; margin-top:2px; }
+  #helpPin { position:fixed; right:14px; top:10px; z-index:2; width:150px; font-size:11px; line-height:1.6; color:#5a4a10;
+    background:linear-gradient(175deg,#fff9a8,#f3e585); padding:9px 10px 8px; box-shadow:0 5px 12px rgba(0,0,0,.4);
+    transform:rotate(2deg); border-radius:3px; }
+
+  /* 桌面杂物：咖啡渍 + 碎纸 */
+  .stain { position:fixed; left:20%; top:14%; width:130px; height:110px; z-index:1; pointer-events:none;
+    border-radius:52% 48% 55% 45%; border:7px solid rgba(90,55,20,.22);
+    box-shadow:inset 0 0 24px rgba(90,55,20,.14), 0 0 10px rgba(90,55,20,.1); transform:rotate(8deg); }
+  .scrap { position:fixed; z-index:1; pointer-events:none; background:linear-gradient(#f6efdb,#efe6cb);
+    box-shadow:0 4px 10px rgba(0,0,0,.35); border-radius:2px; }
+  .scrap i { display:block; height:7px; background:rgba(90,70,40,.22); border-radius:4px; margin:9px 10px 0; }
+  #scrap1 { width:110px; height:70px; left:38%; top:4%; transform:rotate(-14deg); }
+  #scrap2 { width:90px; height:60px; right:6%; top:44%; transform:rotate(11deg); }
+  #scrap3 { width:100px; height:66px; left:8%; top:52%; transform:rotate(24deg); }
+
+  /* ===== 纸张 ===== */
+  .paper {
+    position:absolute; left:50%; top:47%; width:430px; border-radius:3px;
+    background:
+      repeating-linear-gradient(0deg, transparent 0 27px, rgba(120,90,40,.13) 27px 28px),
+      linear-gradient(175deg,#fffef7 0%,#f9f2de 70%,#f2e9cf 100%);
+    box-shadow:0 7px 20px rgba(15,9,3,.5), inset 0 1px 0 rgba(255,255,255,.65);
+    transform:translate(calc(-50% + var(--dx,0px)), calc(-50% + var(--dy,0px))) rotate(var(--hr,0deg)) scale(var(--hs,.82));
+    transition:transform .55s cubic-bezier(.22,.9,.24,1), box-shadow .45s, opacity .45s;
+    cursor:pointer; opacity:.97;
+  }
+  .paper::before { /* 胶带 */
+    content:""; position:absolute; top:-10px; left:50%; translate:-50% 0; rotate:-2deg; z-index:3;
+    width:80px; height:22px; background:rgba(232,216,158,.55);
+    border-left:1px dashed rgba(255,255,255,.55); border-right:1px dashed rgba(255,255,255,.55);
+    box-shadow:0 1px 3px rgba(0,0,0,.2); pointer-events:none;
+  }
+  .paper::after { /* 红色装订线 */
+    content:""; position:absolute; left:27px; top:0; bottom:0; width:1px;
+    background:rgba(200,90,80,.3); pointer-events:none;
+  }
+  .paper.center {
+    transform:translate(-50%,-50%) rotate(.4deg) scale(1);
+    z-index:30; cursor:default; opacity:1;
+    box-shadow:0 24px 60px rgba(10,6,2,.65), inset 0 1px 0 rgba(255,255,255,.65);
+  }
+  .paper.center.pushed { transform:translate(calc(-50% + var(--push,-210px)),-50%) rotate(-2.2deg) scale(1); }
+  .paper.center.pushed.deep { --push:-400px; }
+  .paper:not(.center):hover { transform:translate(calc(-50% + var(--dx,0px)), calc(-50% + var(--dy,0px))) rotate(var(--hr,0deg)) scale(.87); z-index:26 !important; }
+
+  /* 堆放槽位 */
+  .p-tomorrow { --dx:clamp(-45vw,-500px,-38vw); --dy:clamp(-34vh,-230px,-24vh); --hr:-7deg; z-index:7; }
+  .p-week     { --dx:clamp(-46vw,-500px,-39vw); --dy:clamp(-8vh,40px,10vh);     --hr:6deg;  z-index:6; }
+  .p-calendar { --dx:clamp(41vw,520px,47vw);    --dy:clamp(-34vh,-240px,-24vh); --hr:5deg;  z-index:8; }
+  .p-canvas   { --dx:clamp(43vw,560px,49vw);    --dy:clamp(-6vh,30px,8vh);      --hr:-6deg; z-index:9; }
+  .p-done     { --dx:clamp(-44vw,-480px,-37vw); --dy:min(235px,30vh);           --hr:-9deg; z-index:10; }
+  .p-trash    { --dx:clamp(42vw,540px,48vw);    --dy:min(240px,31vh);           --hr:8deg;  z-index:11; }
+  .p-settings { --dx:clamp(-18vw,-60px,4vw);    --dy:max(-300px,-35vh);         --hr:-3deg; z-index:5; }
+  .p-today    { --dx:0px; --dy:0px; --hr:0deg; }
+
+  .paper .phead {
+    display:flex; align-items:center; gap:8px; padding:14px 14px 8px 40px;
+    font-family:"KaiTi","STKaiti","SimSun",serif; font-size:21px; font-weight:bold; color:#5a3a28;
+    border-bottom:2px solid rgba(180,60,50,.45); cursor:default;
+  }
+  .paper .phead .cnt { margin-left:auto; font-family:"Microsoft YaHei"; font-size:11px; font-weight:normal;
+    background:#b8332e; color:#fff; border-radius:10px; padding:2px 9px; }
+  .paper .pbody { padding:12px 16px 16px 40px; max-height:min(60vh,560px); overflow-y:auto; pointer-events:none; }
+  .paper.center .pbody { pointer-events:auto; }
+  .paper.page:not(.center) .pbody { max-height:34vh; overflow:hidden; }
+  .pprev i { display:block; height:8px; background:rgba(90,70,40,.15); border-radius:4px; margin:10px 0 0; }
+  .pprev i:nth-child(2){ width:82%; } .pprev i:nth-child(3){ width:64%; }
+
+  /* ===== 任务行 ===== */
+  .dateline { font-size:12px; color:#a08b62; margin:2px 0 8px; }
+  .trow { display:flex; align-items:flex-start; gap:9px; padding:8px 6px; border-radius:6px; cursor:pointer; position:relative; }
+  .trow:hover { background:rgba(230,200,130,.16); }
+  .trow + .trow { border-top:1px dashed rgba(160,130,70,.3); }
+  .ck { flex:0 0 17px; width:17px; height:17px; margin-top:2px; border-radius:50%;
+    border:2px solid #8a6a3a; cursor:pointer; position:relative; transition:all .2s; }
+  .ck.on { background:#3a7a42; border-color:#3a7a42; }
+  .ck.on::after { content:"✓"; position:absolute; inset:0; color:#fff; font-size:11px;
+    display:flex; align-items:center; justify-content:center; }
+  .tmid { flex:1; min-width:0; }
+  .tmid .l1 { display:flex; align-items:baseline; gap:8px; }
+  .tmid .tt { font-size:14.5px; font-weight:bold; color:#4a3a22; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tmid .t { font-size:12px; color:#8a6b3a; flex:0 0 auto; }
+  .trow.done .tt { text-decoration:line-through; color:#a09270; }
+  .mini { display:flex; gap:4px; flex-wrap:wrap; margin-top:3px; }
+  .mini span { font-size:10.5px; padding:1px 7px; border-radius:8px; border:1px solid rgba(140,110,60,.35); color:#6d5228; }
+  .mini .b1 { color:#8a5a00; background:rgba(255,190,80,.18); }
+  .mini .b2 { color:#336a8a; background:rgba(110,180,220,.16); }
+  .mini .b3 { color:#5a4a8a; background:rgba(150,130,220,.14); }
+  .chev { align-self:center; color:#b49a63; font-size:16px; }
+  .empty { color:#b0a180; font-size:13px; text-align:center; padding:22px 0; }
+
+  /* 输入 */
+  .inbar { display:flex; gap:6px; margin:4px 0 10px; }
+  .inbar input { flex:1; min-width:0; border:1.5px solid #c8b482; border-radius:7px; padding:8px 10px;
+    font-size:13px; background:#fffdf2; color:#4a3a22; outline:none; }
+  .inbar button { flex:0 0 auto; background:linear-gradient(#4a8a52,#376b40); color:#fff; border-radius:7px;
+    padding:0 14px; font-size:13px; font-weight:bold; }
+  #chips { display:flex; gap:5px; flex-wrap:wrap; margin:-4px 0 8px; }
+  #chips:empty { display:none; }
+  .chip { font-size:11px; padding:2px 9px; border-radius:9px; background:#e9d9b4; color:#5a4325; border:1px solid #b49a63; }
+  .chip.warn { background:#f3cbb0; color:#8a3c1c; border-color:#c98a5e; }
+  .hintline { font-size:11px; color:#b0a180; text-align:center; margin-top:8px; }
+
+  /* 周 / 日历 */
+  .wk-sec { margin-bottom:10px; }
+  .wk-sec .wk-t { font-size:13px; font-weight:bold; color:#8a5a2a; margin-bottom:2px; }
+  #mGrid { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; font-size:12px; text-align:center; }
+  #mGrid .hd { color:#a08b62; font-size:10.5px; padding:2px 0; }
+  #mGrid .cell { padding:7px 0; border-radius:6px; background:#faf3df; border:1px solid #e2d3ac; color:#5a4325; cursor:pointer; position:relative; }
+  #mGrid .cell:hover { background:#fff; }
+  #mGrid .cell.sel { background:#b8332e; color:#fff; font-weight:bold; }
+  #mGrid .cell.hask::after { content:""; position:absolute; left:50%; bottom:2px; translate:-50% 0; width:4px; height:4px; border-radius:50%; background:#2e7ab8; }
+  #calDay { margin-top:12px; }
+
+  /* 画布纸 */
+  #canvasBoard { position:relative; height:300px; border-radius:6px; overflow:hidden; cursor:grab;
+    background:radial-gradient(rgba(90,70,40,.25) 1.2px, transparent 1.2px) 0 0/20px 20px, #f4ecd6;
+    box-shadow:inset 0 0 0 1px rgba(160,130,70,.35); touch-action:none; }
+  #cbSvg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .cbcard { position:absolute; width:150px; background:#fffdf4; border-radius:5px; padding:7px 9px;
+    font-size:12px; color:#4a3a22; box-shadow:0 3px 8px rgba(60,40,10,.3); cursor:grab; }
+  .cbcard b { font-size:12.5px; }
+  .cbcard .tag { font-size:10px; color:#9a7c46; margin-top:2px; }
+  .cbcard .pin { position:absolute; top:50%; width:12px; height:12px; border-radius:50%; cursor:pointer;
+    background:radial-gradient(circle at 35% 30%, #a8d8ff, #2e7ab8 55%, #14406a); box-shadow:0 2px 3px rgba(0,0,0,.35); }
+  .cbcard .pin.l { left:-6px; } .cbcard .pin.r { right:-6px; }
+  .cbcard .pin.active { box-shadow:0 0 0 3px #ffd98a; }
+
+  /* 已完成 / 已删除行 */
+  .rrow { display:flex; align-items:center; gap:8px; padding:8px 6px; font-size:13.5px; color:#4a3a22; }
+  .rrow + .rrow { border-top:1px dashed rgba(160,130,70,.3); }
+  .rrow .tt { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rrow.done-row .tt { text-decoration:line-through; color:#a09270; }
+  .rrow button { font-size:11.5px; padding:3px 10px; border-radius:7px; background:#e9d9b4; color:#5a4325; border:1px solid #b49a63; }
+
+  /* 设置（模型） */
+  .setrow { display:flex; align-items:center; gap:10px; padding:9px 4px; font-size:13.5px; color:#4a3a22; }
+  .setrow + .setrow { border-top:1px dashed rgba(160,130,70,.3); }
+  .setrow .sw { margin-left:auto; width:38px; height:20px; border-radius:10px; background:#c8b482; position:relative; cursor:pointer; transition:background .2s; }
+  .setrow .sw::after { content:""; position:absolute; left:2px; top:2px; width:16px; height:16px; border-radius:50%; background:#fffdf2; transition:left .2s; }
+  .setrow .sw.on { background:#3a7a42; } .setrow .sw.on::after { left:20px; }
+  .setnote { font-size:11px; color:#b0a180; margin-top:10px; text-align:center; }
+
+  /* ===== 详情纸 ===== */
+  .paper.detail { width:380px; max-height:min(72vh,600px); display:flex; flex-direction:column;
+    transform:translate(calc(-50% + 110vw),-50%) rotate(3deg);
+    box-shadow:0 20px 50px rgba(10,6,2,.6); }
+  .paper.detail.open { transform:translate(calc(-50% + var(--ox,230px)),-50%) rotate(.8deg); }
+  #dPaper.open { --ox:230px; } #dPaper.open.shifted { --ox:10px; }
+  #sPaper.open { --ox:398px; }
+  #dPaper { z-index:40; } #sPaper { z-index:50; width:360px; }
+  .paper.detail .phead .x { margin-left:auto; font-family:"Microsoft YaHei"; font-size:12px; font-weight:normal;
+    color:#8a6a3a; background:#e9d9b4; border:1px solid #b49a63; border-radius:8px; padding:2px 9px; }
+  .paper.detail .pbody { pointer-events:auto; }
+  .dt-title { font-size:18px; font-weight:bold; color:#4a3a22; margin:2px 0 10px; display:flex; align-items:center; gap:8px; }
+  .dt-stamp { font-size:11px; color:#3a7a42; border:2px solid #3a7a42; border-radius:6px; padding:0 6px; transform:rotate(-8deg); }
+  .frow { display:flex; font-size:13px; color:#4a3a22; padding:5px 2px; border-bottom:1px dashed rgba(160,130,70,.3); }
+  .frow .k { flex:0 0 74px; color:#8a6a3a; }
+  .frow .v { flex:1; }
+  .btnrow { display:flex; gap:7px; margin-top:12px; flex-wrap:wrap; }
+  .btnrow button { flex:1; padding:9px 6px; border-radius:8px; font-size:13px; font-weight:bold; white-space:nowrap;
+    border:1px solid rgba(0,0,0,.15); }
+  .b-ok { background:linear-gradient(#4a8a52,#376b40); color:#fff; }
+  .b-snooze { background:linear-gradient(#e9c877,#cfa64a); color:#4a3210; }
+  .b-del { background:#e8c0b4; color:#8a2a1c; }
+  .b-plain { background:#eee4c8; color:#7a6238; }
+  .tl-divider { margin:14px 0 6px; font-size:13px; font-weight:bold; color:#8a5a2a; }
+  .tl-divider small { font-weight:normal; color:#b0a180; font-size:11px; }
+  .timeline { padding:4px 0 0 8px; }
+  .tl-node { display:flex; gap:10px; padding:7px 4px; cursor:pointer; border-radius:6px; position:relative; }
+  .tl-node:hover { background:rgba(230,200,130,.16); }
+  .tl-node .dot { flex:0 0 14px; width:14px; height:14px; border-radius:50%; margin-top:3px; position:relative; z-index:1;
+    background:#3a7a42; box-shadow:0 0 0 2px #fffdf2; }
+  .tl-node.todo .dot { background:transparent; border:2px dashed #a3895a; width:10px; height:10px; }
+  .tl-node.run .dot { border:none; background:radial-gradient(circle,#4a8a52,#2e5336); }
+  .tl-node::before { content:""; position:absolute; left:14px; top:0; bottom:0; width:2px;
+    background:repeating-linear-gradient(180deg, #b49a63 0 5px, transparent 5px 10px); }
+  .tl-node:first-child::before { top:50%; }
+  .tl-node:last-child::before { bottom:50%; }
+  .tl-node:only-child::before { display:none; }
+  .tl-t { font-size:13.5px; color:#4a3a22; }
+  .tl-t b { font-weight:bold; }
+  .tl-t .st { display:block; font-size:11px; color:#9a7c46; margin-top:1px; }
+  .tl-t .st.ok { color:#3a7a42; } .tl-t .st.run { color:#2e6e9e; }
+  .foot-note { font-size:10.5px; color:#c0b090; text-align:center; margin-top:12px; }
+
+  /* ===== 弹窗 / 提示 ===== */
+  #mask { position:fixed; inset:0; z-index:90; display:none; background:rgba(15,8,2,.55); align-items:center; justify-content:center; padding:16px; }
+  #mask.open { display:flex; }
+  #modal { width:min(420px,92vw); background:linear-gradient(#fffdf4,#f5edd6); border-radius:12px; color:#4a3a22;
+    box-shadow:0 20px 50px rgba(0,0,0,.7); padding:20px; border:1px solid #d8c49a; animation:pop .25s ease-out; }
+  @keyframes pop { from { transform:scale(.92); opacity:0; } }
+  #modal h3 { font-size:16px; margin-bottom:8px; }
+  #modal .btns { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  #modal .btns button { flex:1; padding:10px 6px; border-radius:9px; font-size:14px; font-weight:bold; border:1px solid rgba(0,0,0,.15); white-space:nowrap; }
+  #tip { position:fixed; z-index:99; left:50%; top:16px; translate:-50% 0; display:none;
+    background:rgba(30,18,4,.92); color:#ffe9bd; font-size:13px; padding:9px 18px; border-radius:20px;
+    box-shadow:0 4px 12px rgba(0,0,0,.5); max-width:88vw; text-align:center; }
+
+  /* ===== 手机 ===== */
+  @media (max-width:1100px){
+    .paper.center.pushed { --push:-190px; } .paper.center.pushed.deep { --push:-370px; }
+    #dPaper.open { --ox:210px; } #dPaper.open.shifted { --ox:0px; } #sPaper.open { --ox:380px; }
+  }
+  @media (max-width:720px){
+    .paper { width:92vw; }
+    .paper:not(.center) { --hs:.66; }
+    .p-tomorrow { --dx:-44vw; --dy:-30vh; --hr:-9deg; }
+    .p-week     { --dx:-46vw; --dy:2vh;   --hr:8deg; }
+    .p-calendar { --dx:44vw;  --dy:-30vh; --hr:7deg; }
+    .p-canvas   { --dx:46vw;  --dy:4vh;   --hr:-7deg; }
+    .p-done     { --dx:-42vw; --dy:30vh;  --hr:-10deg; }
+    .p-trash    { --dx:44vw;  --dy:32vh;  --hr:10deg; }
+    .p-settings { --dx:2vw;   --dy:max(-330px,-37vh); --hr:-4deg; }
+    #dPaper, #sPaper { width:94vw; }
+    #dPaper.open { --ox:6vw; } #dPaper.open.shifted { --ox:-6vw; } #sPaper.open { --ox:14vw; }
+    .paper.center.pushed { --push:-12vw; } .paper.center.pushed.deep { --push:-16vw; }
+    #helpPin { display:none; }
+    #brand { font-size:12px; }
+    .paper .pbody { max-height:52vh; }
+    .paper:not(.center) .pbody { max-height:20vh; }
+    .paper.detail .pbody { max-height:60vh; }
+  }
+</style>
+</head>
+<body>
+
+<div id="desk">
+  <div id="brand">easyTodo · 纸堆原型 <small>v0.1 · 杂乱与秩序</small></div>
+  <div id="helpPin">玩法：点四周散落的纸 = 换页<br>点任务行 = 右侧滑出详情纸<br>分步任务的详情纸里有时间线，点时间线节点 = 再滑出一张步骤纸</div>
+  <div class="stain"></div>
+  <div class="scrap" id="scrap1"><i></i><i></i><i></i></div>
+  <div class="scrap" id="scrap2"><i></i><i></i></div>
+  <div class="scrap" id="scrap3"><i></i><i></i><i></i></div>
+
+  <!-- ===== 8 张功能纸 ===== -->
+  <div class="paper page p-today" data-page="today">
+    <div class="phead">今日待办 <span class="cnt" id="cToday">0</span></div>
+    <div class="pbody">
+      <div class="dateline" id="todayDate"></div>
+      <div class="inbar"><input id="nlInput" placeholder="写下来…如：明天8点 给客户打电话" autocomplete="off">
+        <button id="addBtn">记下</button></div>
+      <div id="chips"></div>
+      <div id="todayList"></div>
+      <div class="hintline">点任务行 → 右侧滑出详情纸 ｜ 点左侧圆圈 = 完成 ｜ 右键/长按行 = 揉掉</div>
+    </div>
+  </div>
+
+  <div class="paper page p-tomorrow" data-page="tomorrow">
+    <div class="phead">明天 <span class="cnt" id="cTomorrow">0</span></div>
+    <div class="pbody"><div class="dateline" id="tmrDate"></div><div id="tmrList"></div></div>
+  </div>
+
+  <div class="paper page p-week" data-page="week">
+    <div class="phead">近 7 天 <span class="cnt" id="cWeek">0</span></div>
+    <div class="pbody" id="weekBody"></div>
+  </div>
+
+  <div class="paper page p-calendar" data-page="calendar">
+    <div class="phead">日历 <span class="cnt" id="cCal">—</span></div>
+    <div class="pbody">
+      <div id="mGrid"></div>
+      <div id="calDay"></div>
+    </div>
+  </div>
+
+  <div class="paper page p-canvas" data-page="canvas">
+    <div class="phead">画布 <span class="cnt" id="cCanvas">—</span></div>
+    <div class="pbody">
+      <div class="hintline" style="margin:0 0 6px;">点图钉→再点另一张卡连线（父→子）｜右键剪线｜拖卡片摆位｜空格键放置新任务（桌面端）</div>
+      <div id="canvasBoard"><svg id="cbSvg"></svg></div>
+    </div>
+  </div>
+
+  <div class="paper page p-done" data-page="done">
+    <div class="phead">已完成 <span class="cnt" id="cDone">0</span></div>
+    <div class="pbody" id="doneList"></div>
+  </div>
+
+  <div class="paper page p-trash" data-page="trash">
+    <div class="phead">已删除 <span class="cnt" id="cTrash">0</span></div>
+    <div class="pbody" id="trashList"></div>
+  </div>
+
+  <div class="paper page p-settings" data-page="settings">
+    <div class="phead">设置 <span class="cnt">模型</span></div>
+    <div class="pbody">
+      <div class="setrow">深色主题 <span class="sw" data-sw></span></div>
+      <div class="setrow">桌面组件·仅桌面显示 <span class="sw on" data-sw></span></div>
+      <div class="setrow">同步角色：主机 <span class="sw on" data-sw></span></div>
+      <div class="setrow">AI 提供商：DeepSeek <span class="sw on" data-sw></span></div>
+      <div class="setnote">设置纸仅建立模型，开关不生效</div>
+    </div>
+  </div>
+
+  <!-- ===== 追加功能：详情纸 / 步骤纸 ===== -->
+  <div class="paper detail" id="dPaper">
+    <div class="phead">任务详情 <button class="x" data-close="d">✕ 收起</button></div>
+    <div class="pbody" id="dBody"></div>
+  </div>
+  <div class="paper detail" id="sPaper">
+    <div class="phead">步骤详情 <button class="x" data-close="s">✕ 收起</button></div>
+    <div class="pbody" id="sBody"></div>
+  </div>
+
+  <div id="syncChip">⇄ 已同步 · 局域网主机（模型）</div>
+  <div id="deskBell">🔔<span>模拟提醒</span></div>
+</div>
+
+<div id="mask"><div id="modal"><h3 id="mTitle"></h3><div id="mContent"></div><div class="btns" id="mBtns"></div></div></div>
+<div id="tip"></div>
+
+<script>
+/* ================= 数据（示意，字段对应开发文档 4.1） ================= */
+const WD=['周日','周一','周二','周三','周四','周五','周六'];
+const TODAY=new Date(); TODAY.setHours(0,0,0,0);
+let uid=100;
+const T=[];
+function seed(id,title,day,time,reminder,repeat,steps,done,deleted){
+  T.push({id,title,day,time,reminder,repeat,steps:steps||[],done:!!done,deleted:!!deleted});
+}
+seed(1,'团队站会',0,'09:30','提前5分钟','每天');
+seed(2,'提交报销单',0,'14:00','准时','无');
+seed(3,'买猫粮',0,null,'无','无');
+seed(4,'客户会议',1,'08:00','提前1小时','每周');
+seed(5,'健身课',1,'20:00','准时','每周');
+seed(6,'装修书房',2,null,'无','无',[
+  {title:'量尺寸',done:true,time:null},
+  {title:'买板材',done:false,time:'周六 10:00',unlock:1},
+  {title:'拼装书架',done:false,time:null,wait:1}]);
+seed(7,'准备周五汇报',3,'16:00','提前1小时','无',[
+  {title:'收集数据',done:true,time:null},
+  {title:'做 PPT',done:false,time:'周四 20:00',wait:0,unlock:1},
+  {title:'内部预演',done:false,time:null,wait:1}]);
+seed(8,'写周报',4,'17:30','准时','只工作日');
+seed(9,'复诊预约',5,'10:00','提前1小时','每月');
+seed(10,'预约体检',-1,'10:00','提前1小时','无',null,true);
+seed(11,'旧原型评审',-2,null,'无','无',null,false,true);
+
+/* 画布连线：from=父（前置） → to=子 */
+let links=[{from:4,to:8}];
+
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+function dateOf(off){const d=new Date(TODAY);d.setDate(d.getDate()+off);return d;}
+function dLabel(off){const d=dateOf(off);return off===0?'今天':off===1?'明天':off===-1?'昨天':`${d.getMonth()+1}/${d.getDate()}`;}
+function wLabel(off){return WD[dateOf(off).getDay()];}
+function timeShift(t,min){const [h,m]=t.split(':').map(Number);const d=new Date();d.setHours(h,m+min,0,0);if(d<new Date())d.setDate(d.getDate()+1);
+  return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;}
+function tip(msg){const el=$('#tip');el.textContent=msg;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',2400);}
+
+/* ================= 中文时间词解析（演示第 6 节） ================= */
+function parseNL(text){
+  const now=new Date(); let t=text.trim(), dayOffset=null, time=null, notes=[];
+  const mDay=t.match(/(大后天|后天|明天|今天|前天|昨天|(下?)周([一二三四五六日天]))/);
+  if(mDay){ t=t.replace(mDay[0],'').trim(); const w=mDay[0];
+    if(w==='今天')dayOffset=0; else if(w==='明天')dayOffset=1;
+    else if(w==='后天')dayOffset=2; else if(w==='大后天')dayOffset=3;
+    else if(w==='昨天')dayOffset=-1; else if(w==='前天')dayOffset=-2;
+    else { const wd='一二三四五六日天'.indexOf(w.slice(-1)); const target=wd===6?0:wd+1;
+      let d=(target-now.getDay()+7)%7; if(d===0)d=7; if(mDay[1]==='下')d+=7; dayOffset=d; }
+    notes.push({ok:1,text:`📅 ${dLabel(dayOffset)} ${wLabel(dayOffset)}`});
+  }
+  const mT=t.match(/(凌晨|早上|上午|中午|下午|晚上)?\s*(\d{1,2})[点时:：]\s*(半|\d{1,2})?分?/);
+  if(mT){ t=t.replace(mT[0],'').trim();
+    let h=+mT[2], mi=mT[3]==='半'?30:(mT[3]?+mT[3]:0); const p=mT[1];
+    if(p&&p!=='凌晨'&&p!=='早上'&&p!=='上午'&&p!=='中午'&&h<12)h+=12;
+    if(!p&&h<8&&h>=1)h+=12;
+    if(h>23||mi>59)notes.push({ok:0,text:'⚠️ 时刻无效'});
+    else{ time=`${String(h).padStart(2,'0')}:${String(mi).padStart(2,'0')}`;
+      const past=(dayOffset===0)&&(()=>{const n=new Date();return h*60+mi<=n.getHours()*60+n.getMinutes();})();
+      if(past){notes.push({ok:0,text:`⏰ ${time} 已过 → 设为明天`,fix:1}); dayOffset=1;}
+      else notes.push({ok:1,text:`🕗 ${time}`});
+      notes.push({ok:1,text:'🔔 提醒：准时'});
+      if(dayOffset===null){dayOffset=0;notes.push({ok:0,text:'有时刻无日期 → 今天'});}
+    }
+  }
+  if(dayOffset===null)dayOffset=0;
+  return {title:t||'（未命名任务）',dayOffset,time,notes};
+}
+
+/* ================= 页面状态与切换（纸堆 ⇄ 中央） ================= */
+let centerPage='today';
+const detail={task:null, step:null};   // step:{taskId,idx}
+function switchPaper(name){
+  if(centerPage===name)return;
+  centerPage=name; detail.task=null; detail.step=null;
+  layout(); renderAll();
+}
+function layout(){
+  $$('.paper.page').forEach(p=>{
+    const on=p.dataset.page===centerPage;
+    p.classList.toggle('center',on);
+    p.classList.toggle('pushed',on&&!!detail.task);
+    p.classList.toggle('deep',on&&!!detail.step);
+  });
+  $('#dPaper').classList.toggle('open',!!detail.task);
+  $('#dPaper').classList.toggle('shifted',!!detail.step);
+  $('#sPaper').classList.toggle('open',!!detail.step);
+}
+$$('.paper.page').forEach(p=>p.addEventListener('click',()=>{
+  if(centerPage!==p.dataset.page)switchPaper(p.dataset.page);
+}));
+$$('[data-close]').forEach(b=>b.addEventListener('click',e=>{
+  e.stopPropagation();
+  if(b.dataset.close==='s')detail.step=null; else detail.task=null;
+  layout();
+}));
+
+/* ================= 渲染 ================= */
+function badges(x){
+  let h='';
+  if(x.time&&x.reminder!=='无')h+=`<span class="b1">🔔${x.reminder}</span>`;
+  if(x.repeat!=='无')h+=`<span class="b2">🔁${x.repeat}</span>`;
+  if(x.steps.length)h+=`<span class="b3">📎${x.steps.filter(s=>s.done).length}/${x.steps.length} 步骤</span>`;
+  return h?`<div class="mini">${h}</div>`:'';
+}
+function rowHTML(x,clickable=true){
+  return `<div class="trow ${x.done?'done':''}" data-id="${x.id}" style="${clickable?'':'pointer-events:none'}">
+    <span class="ck ${x.done?'on':''}" data-ck="${x.id}"></span>
+    <div class="tmid"><div class="l1"><span class="tt">${x.title}</span>${x.time?`<span class="t">${x.time}</span>`:''}</div>${badges(x)}</div>
+    ${clickable?'<span class="chev">›</span>':''}</div>`;
+}
+function renderToday(){
+  $('#todayDate').textContent=`${dateOf(0).getMonth()+1}月${dateOf(0).getDate()}日 ${wLabel(0)} · 此刻`;
+  const list=T.filter(x=>!x.deleted&&!x.done&&x.day===0);
+  $('#todayList').innerHTML=list.length?list.map(x=>rowHTML(x)).join(''):'<div class="empty">今天还没有任务 —— 在上面写一张</div>';
+  $('#cToday').textContent=list.length;
+}
+function renderTomorrow(){
+  $('#tmrDate').textContent=`${dateOf(1).getMonth()+1}月${dateOf(1).getDate()}日 ${wLabel(1)}`;
+  const list=T.filter(x=>!x.deleted&&!x.done&&x.day===1);
+  $('#tmrList').innerHTML=list.length?list.map(x=>rowHTML(x)).join(''):'<div class="empty">明天是空白的</div>';
+  $('#cTomorrow').textContent=list.length;
+}
+function renderWeek(){
+  let h='',n=0;
+  for(let off=0;off<7;off++){ const list=T.filter(x=>!x.deleted&&!x.done&&x.day===off); n+=list.length;
+    h+=`<div class="wk-sec"><div class="wk-t">${dLabel(off)} · ${wLabel(off)}${list.length?`（${list.length}）`:''}</div>
+      ${list.length?list.map(x=>rowHTML(x)).join(''):'<div class="empty" style="padding:8px 0;">—</div>'}</div>`; }
+  $('#weekBody').innerHTML=h; $('#cWeek').textContent=n;
+}
+let calSel=0;
+function renderCalendar(){
+  const d0=dateOf(0), y=d0.getFullYear(), m=d0.getMonth();
+  const shift=(new Date(y,m,1).getDay()+6)%7, dim=new Date(y,m+1,0).getDate();
+  let h='一二三四五六日'.split('').map(c=>`<div class="hd">${c}</div>`).join('');
+  for(let i=0;i<shift;i++)h+='<div></div>';
+  for(let dd=1;dd<=dim;dd++){ const off=dd-d0.getDate();
+    const has=T.some(x=>!x.deleted&&!x.done&&x.day===off);
+    h+=`<div class="cell ${off===calSel?'sel':''} ${has?'hask':''}" data-off="${off}">${dd}</div>`; }
+  $('#mGrid').innerHTML=h;
+  const list=T.filter(x=>!x.deleted&&x.day===calSel&&!x.done);
+  $('#calDay').innerHTML=`<div class="wk-t">${dLabel(calSel)} · ${wLabel(calSel)} 的纸片</div>
+    ${list.length?list.map(x=>rowHTML(x)).join(''):'<div class="empty" style="padding:10px 0;">这一天没有任务</div>'}`;
+  $('#cCal').textContent=`${d0.getMonth()+1}月`;
+}
+function renderDone(){
+  const list=T.filter(x=>x.done&&!x.deleted);
+  $('#doneList').innerHTML=list.length?list.map(x=>`<div class="rrow done-row"><span class="tt">${x.title}</span><button data-reopen="${x.id}">打捞回来</button></div>`).join(''):'<div class="empty">盖过「✓」章的任务会放在这张纸上</div>';
+  $('#cDone').textContent=list.length;
+}
+function renderTrash(){
+  const list=T.filter(x=>x.deleted);
+  $('#trashList').innerHTML=list.length?list.map(x=>`<div class="rrow"><span class="tt">${x.title}</span><button data-restore="${x.id}">捡回来</button></div>`).join(''):'<div class="empty">揉掉的任务在这里（正式版 30 天后物理清理）</div>';
+  $('#cTrash').textContent=list.length;
+}
+function renderAll(){
+  renderToday(); renderTomorrow(); renderWeek(); renderCalendar(); renderDone(); renderTrash(); renderCanvas();
+  if(detail.task)fillDetail();
+  if(detail.step)fillStep();
+}
+
+/* ================= 详情纸（追加功能：点击任务 → 详情；分步 → 时间线 → 步骤详情） ================= */
+function openDetail(id){ detail.task=id; detail.step=null; fillDetail(); layout(); }
+function openStep(idx){ detail.step={taskId:detail.task,idx}; fillStep(); layout(); }
+function fillDetail(){
+  const x=T.find(t=>t.id===detail.task); if(!x){detail.task=null;layout();return;}
+  let h=`<div class="dt-title">${x.title}${x.done?'<span class="dt-stamp">✓ 完成</span>':''}</div>
+    <div class="frow"><span class="k">日期</span><span class="v">${dLabel(x.day)} ${wLabel(x.day)}</span></div>
+    <div class="frow"><span class="k">时间</span><span class="v">${x.time||'—（无提醒资格）'}</span></div>
+    <div class="frow"><span class="k">提醒</span><span class="v">${x.time?(x.reminder==='无'?'不提醒':x.reminder):'先设时间才能提醒'}</span></div>
+    <div class="frow"><span class="k">重复</span><span class="v">${x.repeat}</span></div>
+    <div class="btnrow">
+      <button class="b-ok" data-dact="toggle">${x.done?'重新打开':'完成'}</button>
+      <button class="b-snooze" data-dact="snooze" ${x.time?'':'disabled style="opacity:.45"'}>延期10分钟</button>
+      <button class="b-del" data-dact="del">揉掉</button>
+    </div>`;
+  if(x.steps.length){
+    h+=`<div class="tl-divider">步骤时间线 <small>· 点一个节点看它的详情纸</small></div><div class="timeline">`;
+    x.steps.forEach((s,i)=>{
+      const cls=s.done?'':(s.wait?'todo':'todo run');
+      const st=s.done?'<span class="st ok">已完成</span>':s.wait?`<span class="st">被阻塞 · 等 ${s.wait} 项</span>`:`<span class="st run">可执行${s.unlock?` · 完成将解锁 ${s.unlock} 项`:''}</span>`;
+      h+=`<div class="tl-node ${cls}" data-step="${i}"><span class="dot"></span>
+        <div class="tl-t"><b>${i+1}. ${s.title}</b>${s.time?`<span class="st">${s.time}</span>`:''}${st}</div></div>`;
+    });
+    h+='</div>';
+  }
+  h+=`<div class="foot-note">「${dLabel(x.day)}」的详情纸 · 关闭后清单纸滑回中央</div>`;
+  $('#dBody').innerHTML=h;
+}
+function fillStep(){
+  const x=T.find(t=>t.id===detail.step.taskId); if(!x){detail.step=null;layout();return;}
+  const s=x.steps[detail.step.idx]; if(!s){detail.step=null;layout();return;}
+  const state=s.done?'已完成':s.wait?`被阻塞（等 ${s.wait} 项前置）`:'可执行';
+  $('#sBody').innerHTML=`
+    <div class="dt-title">${s.title}</div>
+    <div class="frow"><span class="k">所属任务</span><span class="v">${x.title}</span></div>
+    <div class="frow"><span class="k">状态</span><span class="v">${state}</span></div>
+    <div class="frow"><span class="k">时间</span><span class="v">${s.time||'—'}</span></div>
+    <div class="frow"><span class="k">提醒</span><span class="v">${s.time?'准时（示意）':'未设置'}</span></div>
+    <div class="btnrow">
+      <button class="b-ok" data-sact="toggle">${s.done?'重开此步':'完成此步'}</button>
+      <button class="b-plain" data-sact="back">← 回任务详情</button>
+    </div>
+    <div class="foot-note">第三张纸：步骤也可以独立拥有时间 / 提醒（开发文档 7.1）</div>`;
+}
+/* 详情纸事件（委托） */
+$('#dBody').addEventListener('click',e=>{
+  const node=e.target.closest('.tl-node'); if(node){openStep(+node.dataset.step);return;}
+  const btn=e.target.closest('[data-dact]'); if(!btn)return;
+  const x=T.find(t=>t.id===detail.task); if(!x)return;
+  const act=btn.dataset.dact;
+  if(act==='toggle'){
+    if(x.repeat!=='无'&&!x.done){const stp=x.repeat==='每天'?1:x.repeat==='每周'?7:30; x.day+=stp;
+      tip(`🔁 已完成，滚到下一个${x.repeat}实例`);}
+    else {x.done=!x.done;}
+  }
+  if(act==='snooze'&&x.time){x.time=timeShift(x.time,10);tip(`延期 → ${x.time}`);}
+  if(act==='del'){x.deleted=true;detail.task=null;tip(`「${x.title}」揉掉进了纸篓`);}
+  renderAll(); layout();
+});
+$('#sBody').addEventListener('click',e=>{
+  const btn=e.target.closest('[data-sact]'); if(!btn)return;
+  const x=T.find(t=>t.id===detail.step.taskId); const s=x.steps[detail.step.idx];
+  if(btn.dataset.sact==='toggle'){s.done=!s.done; renderAll(); tip(s.done?'步骤完成 ✓':'步骤重开');}
+  if(btn.dataset.sact==='back'){detail.step=null; layout();}
+});
+
+/* ================= 清单纸事件（完成 / 删除 / 恢复 / 日历选日） ================= */
+document.addEventListener('click',e=>{
+  const ck=e.target.closest('[data-ck]');
+  if(ck){ e.stopPropagation();
+    const x=T.find(t=>t.id===+ck.dataset.ck); if(!x)return;
+    if(x.repeat!=='无'&&!x.done){const stp=x.repeat==='每天'?1:x.repeat==='每周'?7:30; x.day+=stp;
+      tip(`🔁 「${x.title}」滚到下一个${x.repeat}实例`);}
+    else {x.done=!x.done; tip(x.done?`「${x.title}」完成 ✓`:`「${x.title}」重新打开`);}
+    renderAll(); return;
+  }
+  const ro=e.target.closest('[data-reopen]');
+  if(ro){const x=T.find(t=>t.id===+ro.dataset.reopen); if(x){x.done=false; renderAll(); tip(`「${x.title}」打捞回来`);} return;}
+  const rs=e.target.closest('[data-restore]');
+  if(rs){const x=T.find(t=>t.id===+rs.dataset.restore); if(x){x.deleted=false; renderAll(); tip(`「${x.title}」捡回来了`);} return;}
+  const cell=e.target.closest('#mGrid .cell');
+  if(cell){calSel=+cell.dataset.off; renderCalendar(); return;}
+  const row=e.target.closest('.trow[data-id]');
+  if(row&&centerPage!=='none'){ openDetail(+row.dataset.id); return; }
+});
+/* 右键 / 长按 = 揉掉 */
+document.addEventListener('contextmenu',e=>{
+  const row=e.target.closest('.trow[data-id]'); if(!row)return; e.preventDefault();
+  const x=T.find(t=>t.id===+row.dataset.id);
+  if(x&&!x.done){x.deleted=true; renderAll(); tip(`「${x.title}」揉掉进了纸篓`);}
+});
+let lpT=null,lpMoved=false;
+document.addEventListener('pointerdown',e=>{
+  const row=e.target.closest('.trow[data-id]'); if(!row)return; lpMoved=false;
+  lpT=setTimeout(()=>{ if(!lpMoved){const x=T.find(t=>t.id===+row.dataset.id);
+    if(x&&!x.done){x.deleted=true; renderAll(); tip(`「${x.title}」揉掉进了纸篓`);}}},600);
+});
+document.addEventListener('pointermove',()=>{lpMoved=true;clearTimeout(lpT);});
+document.addEventListener('pointerup',()=>clearTimeout(lpT));
+
+/* ================= 自然语言输入 ================= */
+const nlIn=$('#nlInput'), chips=$('#chips');
+nlIn.addEventListener('input',()=>{ const v=nlIn.value.trim();
+  if(!v){chips.innerHTML='';return;}
+  const p=parseNL(v);
+  chips.innerHTML=p.notes.map(n=>`<span class="chip ${n.ok?'':'warn'}">${n.text}</span>`).join('')
+    +(p.notes.length?'':'<span class="chip warn">未识别时间 → 无提醒</span>'); });
+$('#addBtn').onclick=()=>{
+  const v=nlIn.value.trim(); if(!v)return;
+  const p=parseNL(v);
+  T.push({id:++uid,title:p.title,day:p.dayOffset,time:p.time,reminder:p.time?'准时':'无',repeat:'无',steps:[],done:false,deleted:false});
+  nlIn.value=''; chips.innerHTML='';
+  renderAll();
+  tip(p.dayOffset===0?'纸片已放到「今日待办」':`已写到「${dLabel(p.dayOffset)}」那张纸上，点过去看看`);
+};
+nlIn.addEventListener('keydown',e=>{if(e.key==='Enter')$('#addBtn').click();});
+
+/* ================= 画布（基本版：连线=父子，禁环） ================= */
+const cb={cards:[],pinFrom:null,drag:null};
+function renderCanvas(){
+  const board=$('#canvasBoard'), svg=$('#cbSvg');
+  board.querySelectorAll('.cbcard').forEach(el=>el.remove());
+  const src=T.filter(x=>!x.deleted&&!x.done).slice(0,8);
+  src.forEach((x,i)=>{
+    let c=cb.cards.find(k=>k.id===x.id);
+    if(!c){c={id:x.id,x:14+(i%2)*192,y:12+Math.floor(i/2)*66}; cb.cards.push(c);}
+    c.x=Math.max(6,Math.min(c.x,(board.clientWidth||398)-156));
+    c.y=Math.max(6,Math.min(c.y,294));
+    const el=document.createElement('div'); el.className='cbcard';
+    el.style.left=c.x+'px'; el.style.top=c.y+'px'; el.dataset.id=x.id;
+    el.innerHTML=`<span class="pin l" data-pin="${x.id}"></span><b>${x.title}</b>
+      <div class="tag">${dLabel(x.day)}${x.time?' '+x.time:''}${x.steps.length?' · 📎':''}</div>
+      <span class="pin r" data-pin="${x.id}"></span>`;
+    board.appendChild(el);
+  });
+  let h='';
+  links.forEach(l=>{
+    const a=cb.cards.find(c=>c.id===l.from), b=cb.cards.find(c=>c.id===l.to);
+    if(!a||!b||!src.some(x=>x.id===l.from)||!src.some(x=>x.id===l.to))return;
+    const x1=a.x+156,y1=a.y+22,x2=b.x,y2=b.y+22,my=(y1+y2)/2+14;
+    h+=`<path d="M${x1},${y1} Q${(x1+x2)/2},${my} ${x2},${y2}" stroke="#c0392b" stroke-width="2.5" fill="none"
+      stroke-dasharray="6 4" opacity=".9" style="pointer-events:stroke;cursor:pointer;" data-link="${l.from}-${l.to}"/>`;
+  });
+  svg.innerHTML=h;
+  $('#cCanvas').textContent=src.length+' 卡';
+}
+const board=$('#canvasBoard');
+board.addEventListener('pointerdown',e=>{
+  const pin=e.target.closest('.pin'), card=e.target.closest('.cbcard');
+  if(pin){ e.stopPropagation(); const id=+pin.dataset.pin;
+    if(cb.pinFrom===null){cb.pinFrom=id;tip('拿起连线笔，点另一张卡的图钉');}
+    else if(cb.pinFrom===id){cb.pinFrom=null;}
+    else{ const from=cb.pinFrom,to=id; cb.pinFrom=null;
+      if(from!==to){
+        let cur=to,g=0; while(cur!=null&&g++<99){ if(cur===from){tip('⛔ 不能连成环：父子关系是一棵树');renderCanvas();return;}
+          const pl=links.find(l=>l.to===cur); cur=pl?pl.from:null; }
+        if(links.some(l=>l.to===to)){tip('已有父任务 → 替换');links=links.filter(l=>l.to!==to);}
+        links.push({from,to}); tip('连线成功：父 → 子（完成后解锁）');
+      }}
+    renderCanvas(); return;
+  }
+  if(card){ const id=+card.dataset.id; const c=cb.cards.find(k=>k.id===id);
+    const r=board.getBoundingClientRect();
+    cb.drag={id,dx:e.clientX-r.left-c.x,dy:e.clientY-r.top-c.y};
+    board.setPointerCapture(e.pointerId); }
+});
+board.addEventListener('pointermove',e=>{
+  if(!cb.drag)return; const r=board.getBoundingClientRect(); const c=cb.cards.find(k=>k.id===cb.drag.id);
+  c.x=e.clientX-r.left-cb.drag.dx; c.y=e.clientY-r.top-cb.drag.dy;
+  renderCanvas();
+});
+board.addEventListener('pointerup',()=>{cb.drag=null;});
+board.addEventListener('click',e=>{
+  const card=e.target.closest('.cbcard'); if(card&&!cb.drag)openDetail(+card.dataset.id);
+});
+board.addEventListener('contextmenu',e=>{
+  const p=e.target.closest('[data-link]'); if(!p)return; e.preventDefault();
+  const [f,t]=p.dataset.link.split('-').map(Number);
+  links=links.filter(l=>!(l.from===f&&l.to===t));
+  renderCanvas(); tip('连线剪断，父子关系解除');
+});
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&centerPage==='canvas'&&document.activeElement.tagName!=='INPUT'){
+    e.preventDefault();
+    const v=prompt('新任务标题（支持“明天8点 xxx”）：'); if(!v)return;
+    const p=parseNL(v);
+    T.push({id:++uid,title:p.title,day:p.dayOffset,time:p.time,reminder:p.time?'准时':'无',repeat:'无',steps:[],done:false,deleted:false});
+    renderAll(); tip('已放置到画布并写入对应纸片');
+  }
+});
+
+/* ================= 设置开关（模型） ================= */
+$$('[data-sw]').forEach(sw=>sw.addEventListener('click',()=>{sw.classList.toggle('on');tip('设置仅建立模型，不生效');}));
+
+/* ================= 模拟提醒（通知 = 模型） ================= */
+$('#syncChip').onclick=()=>tip('同步为示意模型：实际实现 = 防抖即时同步 + 60s 心跳对账');
+$('#deskBell').onclick=()=>{
+  const cand=T.filter(x=>!x.deleted&&!x.done&&x.time&&x.day>=0).sort((a,b)=>(a.day-b.day)||(a.time<b.time?-1:1))[0];
+  if(!cand)return tip('当前没有带提醒的任务');
+  openModal('🔔 提醒到达（应用内弹窗模型）',
+    `<div style="font-size:15px;font-weight:bold;">${cand.title}</div>
+     <div style="margin-top:6px;font-size:13px;color:#7a6238;">${dLabel(cand.day)} ${cand.time} · 策略：${cand.reminder}${cand.repeat!=='无'?` · 🔁${cand.repeat}`:''}</div>`,
+    [['完成',()=>{cand.done=true;closeModal();renderAll();tip('已完成 ✓');},'b-ok'],
+     ['延期10分钟',()=>{cand.time=timeShift(cand.time,10);closeModal();renderAll();tip(`延期 → ${cand.time}`);},'b-snooze'],
+     ['延期1小时',()=>{cand.time=timeShift(cand.time,60);closeModal();renderAll();tip(`延期 → ${cand.time}`);},'b-snooze'],
+     ['关闭',closeModal,'b-plain']]);
+};
+function openModal(title,content,btns){
+  $('#mTitle').textContent=title; $('#mContent').innerHTML=content;
+  const mb=$('#mBtns'); mb.innerHTML='';
+  btns.forEach(([label,fn,cls])=>{const b=document.createElement('button');b.textContent=label;b.className=cls||'b-plain';b.onclick=fn;mb.appendChild(b);});
+  $('#mask').classList.add('open');
+}
+function closeModal(){$('#mask').classList.remove('open');}
+
+/* ================= 启动 ================= */
+renderAll(); layout();
+setTimeout(()=>tip('点四周散落的纸换页 · 点任务行看详情 · 分步任务详情里点时间线'),800);
+</script>
+</body>
+</html>

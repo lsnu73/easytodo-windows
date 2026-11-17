@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>easyTodo · 时间主题交互模型导览</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    background:linear-gradient(#2b2118,#1d150c); color:#e8d9b8; min-height:100vh;
+    padding:34px 18px 60px;
+  }
+  .wrap { max-width:1060px; margin:0 auto; }
+  h1 { font-size:26px; letter-spacing:2px; color:#ffdf9e; }
+  h1 small { font-size:13px; color:#c9a96a; font-weight:normal; letter-spacing:0; display:block; margin-top:6px; }
+  .intro { margin:14px 0 8px; font-size:14px; line-height:1.9; color:#cdbf9d; }
+  .intro b { color:#ffdf9e; }
+  .principle { background:rgba(255,223,158,.07); border:1px solid rgba(255,223,158,.2); border-radius:12px;
+    padding:12px 16px; margin:14px 0 26px; font-size:13.5px; line-height:1.9; }
+  .principle b { color:#ffdf9e; }
+
+  .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; }
+  @media (max-width:860px){ .cards { grid-template-columns:1fr; } }
+  .card { background:linear-gradient(#3a2c18,#2a1e10); border:1px solid #6b4a2b; border-radius:16px;
+    overflow:hidden; display:flex; flex-direction:column; box-shadow:0 10px 26px rgba(0,0,0,.45); }
+  .card .mock { height:150px; position:relative; overflow:hidden; border-bottom:2px solid #6b4a2b; }
+  .card .body { padding:16px 18px 18px; flex:1; display:flex; flex-direction:column; }
+  .card h2 { font-size:18px; color:#ffdf9e; letter-spacing:1px; }
+  .card .meta { font-size:12px; color:#c9a96a; margin:4px 0 10px; }
+  .card p { font-size:13px; line-height:1.8; color:#cdbf9d; }
+  .card .hl { margin-top:10px; font-size:12.5px; line-height:1.8; }
+  .card .hl .good { color:#9fd0a0; }
+  .card .hl .bad { color:#e8a090; }
+  .card .go { margin-top:14px; display:block; text-align:center; padding:10px; border-radius:10px;
+    background:linear-gradient(#e9c877,#c8a250); color:#3a2a08; font-weight:bold; font-size:14px; text-decoration:none;
+    box-shadow:0 3px 8px rgba(0,0,0,.4); }
+  .card .go:hover { filter:brightness(1.05); }
+
+  /* —— 三个缩略示意图 —— */
+  .mock-a { background:linear-gradient(180deg,#2c3a3c,#22303a); }
+  .mock-a .flow { position:absolute; left:0; right:0; top:52px; height:56px;
+    background:linear-gradient(115deg, rgba(110,170,180,.4), rgba(90,140,160,.25)); }
+  .mock-a .n1,.mock-a .n2,.mock-a .n3 { position:absolute; background:#fffdf4; color:#4a3a22; font-size:10px;
+    padding:3px 8px; border-radius:3px; box-shadow:0 2px 5px rgba(0,0,0,.4); }
+  .mock-a .n1 { left:16px; top:64px; transform:rotate(-2deg); }
+  .mock-a .n2 { left:44%; top:60px; transform:rotate(1.5deg); }
+  .mock-a .n3 { right:14px; top:66px; transform:rotate(-1deg); }
+  .mock-a .now { position:absolute; left:50%; top:34px; translate:-50% 0; background:#ffdf9e; color:#5a3c00;
+    font-size:10px; font-weight:bold; padding:2px 10px; border-radius:0 0 8px 8px; }
+  .mock-a .past { position:absolute; left:12px; top:8px; font-size:10px; color:#b8c8c8; opacity:.75; }
+  .mock-a .zoom { position:absolute; right:10px; bottom:8px; display:flex; gap:3px; }
+  .mock-a .zoom i { width:26px; height:14px; background:rgba(255,223,158,.25); border-radius:7px; }
+  .mock-a .zoom i.on { background:#ffdf9e; }
+  .mock-a .arrow { position:absolute; left:8px; top:112px; font-size:10px; color:#b8c8c8; opacity:.8; }
+
+  .mock-b { background:radial-gradient(circle at 50% 60%, #3a2c1a, #221809 75%); }
+  .mock-b .watch { position:absolute; left:50%; top:50%; translate:-50% -50%; width:96px; height:96px; border-radius:50%;
+    background:conic-gradient(#8f8f96,#cfd2d8 20%,#6f6f76 45%,#b9bcc2 70%,#8f8f96);
+    box-shadow:0 6px 16px rgba(0,0,0,.6); }
+  .mock-b .watch::before { content:""; position:absolute; inset:9px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #fdf6e0, #e4d3a4); box-shadow:inset 0 0 8px rgba(120,90,30,.5); }
+  .mock-b .watch::after { content:""; position:absolute; left:50%; top:16px; translate:-50% 0;
+    width:4px; height:30px; background:#a3282a; border-radius:2px; transform-origin:50% 100%; rotate:35deg; }
+  .mock-b .crown { position:absolute; right:8px; top:47%; width:10px; height:16px; border-radius:3px;
+    background:repeating-linear-gradient(0deg,#9a9aa2 0 2px,#6d6d74 2px 4px); }
+  .mock-b .tape { position:absolute; bottom:8px; left:50%; translate:-50% 0; width:64%; background:#fffef7; color:#4a3a22;
+    font-size:9px; padding:5px 8px; border-radius:3px; box-shadow:0 3px 8px rgba(0,0,0,.5); line-height:1.6; }
+  .mock-b .spin { position:absolute; top:8px; width:100%; text-align:center; font-size:10px; color:#c9a96a; }
+
+  .mock-c { background:linear-gradient(165deg,#7a5a34,#5d4326 70%); }
+  .mock-c .cal { position:absolute; left:14px; top:16px; width:92px; background:#fffdf4; border-radius:4px;
+    box-shadow:0 5px 12px rgba(0,0,0,.45); overflow:hidden; }
+  .mock-c .cal .h { background:#b8332e; color:#ffefd8; font-size:11px; font-weight:bold; padding:5px 6px; }
+  .mock-c .cal .b { padding:5px 6px; display:flex; flex-direction:column; gap:4px; }
+  .mock-c .cal .b i { height:9px; background:#f0e4c4; border-radius:2px; border-left:2px solid #2e7ab8; }
+  .mock-c .cork { position:absolute; right:10px; top:14px; width:88px; height:66px; border-radius:5px;
+    background:radial-gradient(rgba(120,80,40,.6) 1px, transparent 1px) 0 0/7px 7px, #c99a5e;
+    box-shadow:0 4px 10px rgba(0,0,0,.4), inset 0 0 0 3px #7a5a30; }
+  .mock-c .cork i { position:absolute; width:24px; height:13px; background:#fffdf4; border-radius:2px; }
+  .mock-c .cork i:nth-child(1){ left:8px; top:10px; rotate:-3deg; }
+  .mock-c .cork i:nth-child(2){ right:10px; top:20px; rotate:2deg; }
+  .mock-c .cork svg { position:absolute; inset:0; }
+  .mock-c .yarn { position:absolute; left:26px; top:20px; width:38px; height:18px; border:none;
+    border-bottom:2px dashed #c0392b; border-radius:50%; rotate:8deg; }
+  .mock-c .bell { position:absolute; right:20px; bottom:12px; width:22px; height:20px; border-radius:50%;
+    background:radial-gradient(circle at 38% 30%, #ffd873, #d8a832 60%); box-shadow:0 3px 6px rgba(0,0,0,.4); }
+  .mock-c .tray { position:absolute; left:16px; bottom:10px; font-size:9.5px; color:#f3e2c0;
+    background:rgba(0,0,0,.3); padding:3px 8px; border-radius:8px; }
+
+  /* ===== 对比表 ===== */
+  h3.sec { margin:38px 0 14px; font-size:17px; color:#ffdf9e; letter-spacing:1px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; background:rgba(0,0,0,.25); border-radius:12px; overflow:hidden; }
+  th,td { padding:10px 12px; text-align:left; border-bottom:1px solid rgba(160,120,60,.25); vertical-align:top; line-height:1.7; }
+  th { background:rgba(233,200,119,.12); color:#ffdf9e; font-size:12.5px; white-space:nowrap; }
+  td:first-child { color:#ffdf9e; white-space:nowrap; font-weight:bold; }
+  tr:last-child td { border-bottom:none; }
+  .tagline { font-size:12px; color:#9a8a6a; margin-top:24px; text-align:center; }
+  a { color:#e9c877; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>easyTodo · 「时间主题」交互模型导览
+    <small>依据《开发文档》v1.2 功能清单制作 · 纯 HTML 交互原型 · 数据为示意</small>
+  </h1>
+
+  <div class="intro">
+    三套方案共享同一个设计原则：<b>界面上不存在“功能页签”</b>。五类视图、日历、画布、自然语言输入、提醒……
+    都被翻译成<b>同一根时间轴上的不同位置、不同粒度、或“时间之外”的一块自由空间</b>。用户学会的不是一个 App 的导航，
+    而是“在时间上移动”这一件事。
+  </div>
+  <div class="principle">
+    <b>统一隐喻公式</b>：向过去移动 = 已完成 / 已删除 ｜ 今天 = 默认视图 ｜ 向未来移动 = 明天 → 近7天 → 月历（越远越抽象）
+    ｜ 缩放 = 换时间粒度 ｜ 提醒 = 来自未来的声音（铃 / 指针 / 桌铃） ｜ 画布 = “时间之外”的自由空间（登岸 / 表背 / 软木板）
+    ｜ 自然语言输入 = 把一句话交给隐喻中的信使（漂流纸条 / 上弦 / 便签）。
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="mock mock-a">
+        <span class="past">🪨 沉淀湾 · 已完成</span>
+        <span class="now">▼ 此刻</span>
+        <div class="flow"></div>
+        <div class="n1">团队站会</div><div class="n2">客户会议</div><div class="n3">写周报</div>
+        <div class="arrow">← 过去　·　顺流 → 未来 ·→ 月历湖</div>
+        <div class="zoom"><i></i><i class="on"></i><i></i></div>
+      </div>
+      <div class="body">
+        <h2>方案 A · 时间之河</h2>
+        <div class="meta">隐喻：整个界面是一条河，今天在中游</div>
+        <p>横向拖动/滚轮 = 沿河漂流；左端沉淀湾（已完成/已删除），右端月历湖（点日期直达）；
+           右下罗盘在 日→周→月 间缩放。“上岸”进入河岸画布连线。</p>
+        <div class="hl">
+          <div class="good">✓ 最贴合“时间维度自然延伸”：一次手势从昨天滑到下周</div>
+          <div class="good">✓ 信息密度可调，桌面/手机手势一致（拖动+点按）</div>
+          <div class="bad">△ 拟物浓度三案中最低（纸条浮在水上，偏“轻拟物”）</div>
+        </div>
+        <a class="go" href="scheme-a-river.html">进入 时间之河 →</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="mock mock-b">
+        <div class="spin">拖动表圈 = 转日期 · 表冠 = 变粒度</div>
+        <div class="watch"><span class="crown"></span></div>
+        <div class="tape">09:30 团队站会 ✓<br>14:00 提交报销单</div>
+      </div>
+      <div class="body">
+        <h2>方案 B · 机械表盘</h2>
+        <div class="meta">隐喻：一块怀表，所有功能都是机械部件</div>
+        <p>旋转表圈选日期，表冠切 日/周/月 粒度，打卡纸带打印当日任务；三枚小表盘 = 已完成 / 已删除 / 下一提醒倒计时；
+           翻到表背 = 图纸画布（连线定父子）。</p>
+        <div class="hl">
+          <div class="good">✓ 拟物浓度最高，旋转/翻面等手势与隐喻严丝合缝</div>
+          <div class="good">✓ 小表盘天生适合“状态一览”，桌面端气质强</div>
+          <div class="bad">△ 旋转手势需要学习；手机小屏上表盘占空间</div>
+        </div>
+        <a class="go" href="scheme-b-watch.html">进入 机械表盘 →</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="mock mock-c">
+        <div class="cal"><div class="h">11月18日</div><div class="b"><i></i><i></i><i></i></div></div>
+        <div class="cork"><svg width="88" height="66"><path d="M26,22 Q46,38 66,28" stroke="#c0392b" stroke-width="2" fill="none" stroke-dasharray="4 3"/></svg><i></i><i></i></div>
+        <div class="bell"></div>
+        <div class="tray">🗂️ 托盘 3 · 纸篓 1</div>
+      </div>
+      <div class="body">
+        <h2>方案 C · 书桌台历</h2>
+        <div class="meta">隐喻：一张俯视木书桌，功能全是桌上物件</div>
+        <p>撕台历页 = 翻到明天，月历夹页 = 日历视图；完成盖章飞进托盘、揉掉进纸篓；软木板+图钉毛线 = 画布连线；
+           桌铃 = 提醒，便签本 = 自然语言建任务。</p>
+        <div class="hl">
+          <div class="good">✓ 最温暖、最“工具房”感，画布=软木板是三案中最自然的画布隐喻</div>
+          <div class="good">✓ 点按为主，几乎无学习成本，手机适配最轻松</div>
+          <div class="bad">△ 空间利用率低（物件多），近7天浏览不如 A/B 顺滑</div>
+        </div>
+        <a class="go" href="scheme-c-desk.html">进入 书桌台历 →</a>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="sec">三案对比</h3>
+  <table>
+    <tr><th>维度</th><th>方案 A · 时间之河</th><th>方案 B · 机械表盘</th><th>方案 C · 书桌台历</th></tr>
+    <tr><td>时间延伸方式</td><td>横向漂流：今天居中，左=沉淀湾，右=明天→月历湖</td><td>旋转：表圈一圈 17 天，表冠换粒度</td><td>撕页：一页一天，页角/月历夹页跳转</td></tr>
+    <tr><td>五类视图的归宿</td><td>今天/明天/近7天=河段；已完成=沉淀湾；已删除=湾内纸篓</td><td>日期窗+纸带=今天/明天；小表盘=已完成/已删除；表冠=近7天/月历</td><td>台历页=今天/明天；托盘=已完成；纸篓=已删除；月历夹页=日历+近7天</td></tr>
+    <tr><td>日历视图</td><td>缩放到“月”粒度 / 右端月历湖</td><td>表冠月档：表盘内嵌月历盘</td><td>台历侧边月历夹页（7×6 网格）</td></tr>
+    <tr><td>画布视图</td><td>“上岸”全屏河岸白板（点状纸纹）</td><td>翻面表背 = 蓝图纸</td><td>软木板 + 图钉 + 毛线（拟物最自然）</td></tr>
+    <tr><td>提醒的呈现</td><td>纸条上的铃徽章 + 应用内弹窗（完成/延期）</td><td>“下一提醒”小表盘指针 + 弹窗</td><td>实物桌铃 + 弹窗</td></tr>
+    <tr><td>分步任务</td><td>纸条内展开迷你时间线（解锁N项/等N项）</td><td>纸带行内展开时间线</td><td>纸条内展开时间线</td></tr>
+    <tr><td>重复任务</td><td>🔁徽章；完成后滚到下一实例</td><td>🔁徽章；滚动实例</td><td>圆形红章；滚动实例</td></tr>
+    <tr><td>上手成本</td><td>低（拖动+点按，一次学会）</td><td>中（旋转手势需引导）</td><td>最低（全点按 + 撕页）</td></tr>
+    <tr><td>手机适配</td><td>好（横向滑动天然）</td><td>中（表盘缩放后仍可转）</td><td>好（纵向堆叠物件）</td></tr>
+    <tr><td>主要风险</td><td>“轻拟物”，主题感弱于 B/C</td><td>旋转精度/误触；信息密度上限低</td><td>一屏只见一天，跨天浏览较弱</td></tr>
+  </table>
+
+  <h3 class="sec">功能覆盖核对（对照开发文档）</h3>
+  <table>
+    <tr><th>文档功能</th><th>呈现位置（三案通用逻辑）</th></tr>
+    <tr><td>五类视图（5.2）</td><td>不设页签：今天/明天/近7天=时间导航，已完成/已删除=拟物收纳（湾/小表盘/托盘+纸篓）</td></tr>
+    <tr><td>开始时间+提醒策略（10.3）</td><td>任务上的铃徽章显示策略；模拟提醒弹窗含【完成】【延期10分钟】【延期1小时】（对应 10.2 Toast 按钮）</td></tr>
+    <tr><td>重复规则（10.4）</td><td>🔁徽章/红章；完成即滚动到下一实例（滚动实例模型）</td></tr>
+    <tr><td>中文时间词（第6节）</td><td>输入框实时解析 chips：日期/时刻/提醒/重复；“已过时刻→设为明天”演示 6.3 边界语义</td></tr>
+    <tr><td>分步任务（7.2）</td><td>任务内展开时间线（实心=已完成，虚线=未完成，解锁N项/等N项）</td></tr>
+    <tr><td>画布（9.2 / 7.1）</td><td>图钉连线=父→子；环校验拒绝并提示；已有父任务提示替换；右键剪断；空格键放置（桌面端）</td></tr>
+    <tr><td>桌面组件 / 同步（11/12节）</td><td>原型未展开：两者属于“系统级外围”，建议正式 UI 沿用任一方案的视觉语言做成托盘/小组件样式</td></tr>
+  </table>
+
+  <p class="tagline">每个方案页面可直接双击打开，也可在手机浏览器打开体验触控；页面内标注了可操作的交互点。</p>
+</div>
+</body>
+</html>
