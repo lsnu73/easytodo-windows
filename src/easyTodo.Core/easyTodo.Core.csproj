@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0-windows</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <!-- 纯净层：零 UI / 零 Windows 专属包依赖（开发文档 3.1/3.2） -->
+    </PropertyGroup>
+
+</Project>

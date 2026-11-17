@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0-windows</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- 心跳 / 对账 / notify 监听所需的生命周期与 DI 抽象（第 12 章接入） -->
+        <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.0" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- 依赖方向（开发文档 3.2）：Client → Core；与 SyncServer 互不引用 -->
+        <ProjectReference Include="..\easyTodo.Core\easyTodo.Core.csproj" />
+    </ItemGroup>
+
+</Project>

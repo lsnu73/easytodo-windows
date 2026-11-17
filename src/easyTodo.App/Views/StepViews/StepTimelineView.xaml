@@ -1,0 +1,6 @@
+<UserControl x:Class="easyTodo.App.Views.StepViews.StepTimelineView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 骨架占位：分步任务时间线视图（纵向时间线节点 + "解锁 N 项 / 等 N 项"状态行）在开发文档 7.2 落地。 -->
+    <Grid />
+</UserControl>

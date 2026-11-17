@@ -1,0 +1,33 @@
+# easyTodo · 项目地图（atlas）
+
+> WPF 桌面待办应用「纸堆原型」：木纹桌面上七张纸（今天/明天/近7天/日历/画布/已完成/已删除），点击换到中央，点任务右侧抽出详情纸。开发依据 [docs/开发文档.md](../开发文档.md)，UI 依据 [docs/交互模型.html](../交互模型.html)。
+
+## 阅读顺序
+
+1. [overview.md](overview.md) — 项目做什么、给谁用
+2. [getting-started.md](getting-started.md) — 环境搭建、跑起来、测试
+3. [architecture.md](architecture.md) — 分层、目录职责、编码约定
+4. 按问题查 [README task-router](#task-router) 或 [features/_index.md](features/_index.md)
+5. [glossary.md](glossary.md) — 术语（含用户说法别名）
+6. [file-map.md](file-map.md) — 文件 → 功能反查
+
+## task-router
+
+| 我要… | 看哪里 |
+|---|---|
+| 改任务数据模型/存储 | [features/任务模型与存储.md](features/任务模型与存储.md) |
+| 改任务增删改查/视图过滤 | [features/任务服务与视图.md](features/任务服务与视图.md) |
+| 改主窗纸堆 UI / 列表交互 | [features/纸堆主界面.md](features/纸堆主界面.md) |
+| 改中文时间解析 | [features/中文时间解析.md](features/中文时间解析.md) |
+| 改提醒/重复规则 | [features/提醒与重复.md](features/提醒与重复.md) |
+| 改分步任务/父子关系 | [features/分步任务与父子关系.md](features/分步任务与父子关系.md) |
+| 改日历视图 | [features/日历视图.md](features/日历视图.md) |
+| 改画布视图/连线 | [features/画布视图.md](features/画布视图.md) |
+| 改 AI 生成任务 | [features/AI任务生成.md](features/AI任务生成.md) |
+| 改局域网同步 | [features/局域网同步.md](features/局域网同步.md) |
+| 遇到编译/运行问题 | [getting-started.md](getting-started.md) 排障节 |
+
+## 协作约定
+
+- 开发流程：一个功能一个分支（`feat/<阶段>-<功能>`），测试用例随功能编写；未决问题统一以 `?` 标记进 [features/_index.md](features/_index.md) 与 [tech-debt.md](tech-debt.md)，等用户决策
+- 提交信息中文短句，格式 `<阶段>: <功能一句话>`

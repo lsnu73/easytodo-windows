@@ -1,0 +1,6 @@
+<UserControl x:Class="easyTodo.App.Views.CanvasView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 骨架占位：画布视图（空格放置任务、连线定父子、布局持久化）在开发文档 9.2 / P4 落地。 -->
+    <Grid />
+</UserControl>

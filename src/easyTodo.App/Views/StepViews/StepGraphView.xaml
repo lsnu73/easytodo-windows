@@ -1,0 +1,6 @@
+<UserControl x:Class="easyTodo.App.Views.StepViews.StepGraphView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 骨架占位：分步任务图形视图（节点卡片 + 贝塞尔连线 + 连线编辑）在开发文档 7.2 / P4 落地。 -->
+    <Grid />
+</UserControl>

@@ -1,0 +1,6 @@
+<UserControl x:Class="easyTodo.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 骨架占位：设置页（角色、主机地址、AI Provider、组件可见性等）随各阶段落地。 -->
+    <Grid />
+</UserControl>

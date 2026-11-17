@@ -1,0 +1,6 @@
+<UserControl x:Class="easyTodo.App.Views.TaskListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 骨架占位：任务列表（五类视图 + 分步任务展开）在 P0 主窗列表 UI 落地（开发文档 5）。 -->
+    <Grid />
+</UserControl>
