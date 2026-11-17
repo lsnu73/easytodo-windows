@@ -35,14 +35,17 @@ public partial class App : Application
                 // services.AddTodoSyncServer(new SyncOptions());
                 // services.AddTodoSyncClient(new SyncOptions());
 
-                // 提醒 / AI / 更新 / 组件可见性
+                // 提醒 / AI / 更新 / 组件可见性 / 设置
                 services.AddSingleton<ReminderScheduler>();
                 services.AddHostedService(sp => sp.GetRequiredService<ReminderScheduler>());
                 services.AddSingleton<TrayIconService>();
+                services.AddSingleton<SettingsStore>();
+                services.AddSingleton<ForegroundWatcher>();
+                services.AddSingleton<WidgetVisibilityService>();
+                services.AddSingleton<ToastService>();
                 services.AddSingleton<Ai.AiConfigFileService>();
                 services.AddSingleton<Ai.AiTaskGenerator>();
                 services.AddSingleton<UpdateService>();
-                services.AddSingleton<WidgetVisibilityService>();
 
                 // ViewModel
                 services.AddSingleton<TaskListViewModel>();
@@ -66,11 +69,21 @@ public partial class App : Application
             mainWindow.Activate();
         });
 
-        // 到期提醒 → 应用内弹窗（P0 形态；P2 换系统 Toast，开发文档 10.2）
-        _host.Services.GetRequiredService<ReminderScheduler>().ReminderDue += task =>
-            Dispatcher.Invoke(() => GetPopup().AddRange([task]));
+        // 到期提醒 → 应用内弹窗 + 系统 Toast（绿色版自动降级，开发文档 10.2）
+        var scheduler = _host.Services.GetRequiredService<ReminderScheduler>();
+        var toast = _host.Services.GetRequiredService<ToastService>();
+        
+        scheduler.ReminderDue += task =>
+            Dispatcher.Invoke(() =>
+            {
+                toast.ShowReminder(task.Title, task.Id);
+                GetPopup().AddRange([task]);
+            });
 
         mainWindow.Show();
+
+        // 桌面小组件（默认仅桌面显示，开发文档 11）
+        _host.Services.GetRequiredService<WidgetVisibilityService>().Start();
     }
 
     private Views.ReminderPopupWindow GetPopup()

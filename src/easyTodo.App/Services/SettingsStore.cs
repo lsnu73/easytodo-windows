@@ -1,0 +1,66 @@
+using System.Text.Json;
+
+namespace easyTodo.App.Services;
+
+/// <summary>
+/// settings.json（%APPDATA%\easyTodo\config\，本地不同步；开发文档 11.3 / 14）。
+/// 收敛加载：坏字段丢弃、不抛错。
+/// </summary>
+public sealed class AppSettings
+{
+    /// <summary>同步角色：host / client（第 12 章接入）。</summary>
+    public string Role { get; set; } = "client";
+
+    /// <summary>桌面组件可见性策略（11.2）：true=其他应用前台时隐藏（默认）。</summary>
+    public bool WidgetHideWhenOtherAppActive { get; set; } = true;
+
+    /// <summary>桌面组件钉住（置顶常显，覆盖上一项）。</summary>
+    public bool WidgetPinned { get; set; }
+
+    /// <summary>桌面组件位置（多显示器物理坐标；显示器拔除回落主屏 ?）。</summary>
+    public double WidgetX { get; set; } = double.NaN;
+    public double WidgetY { get; set; } = double.NaN;
+}
+
+public sealed class SettingsStore
+{
+    private readonly string _filePath;
+    public AppSettings Settings { get; private set; } = new();
+
+    public SettingsStore(string? filePath = null)
+    {
+        _filePath = filePath
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo", "config", "settings.json");
+        Load();
+    }
+
+    public void Load()
+    {
+        try
+        {
+            if (!File.Exists(_filePath)) return;
+            var json = File.ReadAllText(_filePath);
+            var loaded = JsonSerializer.Deserialize<AppSettings>(json);
+            if (loaded is not null) Settings = loaded;
+        }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"[easyTodo][settings] settings.json 收敛加载失败（按默认设置启动）?：{ex.Message}");
+        }
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+            var tmp = _filePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(Settings, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, _filePath, overwrite: true);
+        }
+        catch (IOException ex)
+        {
+            Console.WriteLine($"[easyTodo][settings] settings.json 写入失败?：{ex.Message}");
+        }
+    }
+}

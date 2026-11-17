@@ -23,7 +23,6 @@
         <!-- P0：MVVM 工具包 + DI 容器/生命周期（开发文档 2.1） -->
         <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
         <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
-        <!-- P2/P3 到位时再引入：Microsoft.Extensions.AI(.OpenAI)、Microsoft.Toolkit.Uwp.Notifications、Makaretu.Dns、Velopack -->
     </ItemGroup>
 
     <ItemGroup>
