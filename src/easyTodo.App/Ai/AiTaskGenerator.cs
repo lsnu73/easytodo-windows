@@ -1,0 +1,161 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using easyTodo.Core;
+using easyTodo.Core.Models;
+using easyTodo.Core.TimeParsing;
+
+namespace easyTodo.App.Ai;
+
+/// <summary>
+/// AI 任务生成管线（开发文档 8.6）+ 降级链：
+/// 1. 配置了密钥且厂商可用 → AI 拆解（可产出分步结构）
+/// 2. 未配置密钥 / AI 失败 → 本地规则解析（第 6 章）拆出单条任务 + UI 提示
+/// 3. 本地解析也未识别时间 → 创建无提醒任务，用户手动补时间
+/// ? 传输层用 HttpClient 直连 OpenAI 兼容端点（完整控制请求体 = 受保护键 + ComposeUserLayer），
+///   开发文档 8.1 要求的 Microsoft.Extensions.AI 抽象未引入（见功能文档已知限制）。
+/// </summary>
+public sealed class AiTaskGenerator
+{
+    private readonly AiConfigFileService _config;
+    private readonly TodoService _service;
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
+
+    public event Action<string>? Notify; // UI 轻提示（降级链第 2 级）
+
+    public AiTaskGenerator(AiConfigFileService config, TodoService service)
+    {
+        _config = config;
+        _service = service;
+    }
+
+    /// <summary>生成入口：返回使用的降级级别（ai / local / bare）。</summary>
+    public async Task<FallbackLevel> GenerateAsync(string userInput)
+    {
+        var provider = _config.ActiveProvider();
+        if (provider is null)
+            return await LocalFallbackAsync(userInput, "未配置 AI 厂商，已按本地解析创建");
+
+        var apiKey = _config.TryGetApiKey(provider, out var keyError);
+        if (apiKey is null)
+            return await LocalFallbackAsync(userInput, $"AI 不可用（{keyError}），已按本地解析创建");
+
+        try
+        {
+            var model = provider.Models.FirstOrDefault(m => m.Id == provider.DefaultModelId) ?? provider.Models.FirstOrDefault();
+            var (system, user) = PromptBuilder.Build(userInput, DateTimeOffset.Now);
+            var (userLayer, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
+
+            var body = new JsonObject
+            {
+                ["model"] = model?.Id ?? "",
+                ["messages"] = new JsonArray
+                {
+                    new JsonObject { ["role"] = "system", ["content"] = system },
+                    new JsonObject { ["role"] = "user", ["content"] = user },
+                },
+                ["stream"] = false,
+                ["response_format"] = new JsonObject
+                {
+                    ["type"] = "json_schema",
+                    ["json_schema"] = new JsonObject
+                    {
+                        ["name"] = "easytodo_tasks",
+                        ["schema"] = JsonNode.Parse(PromptBuilder.StructuredOutputSchema),
+                    },
+                },
+            };
+            // 用户参数层后写 → 天然不可劫持受保护键（8.4 组装顺序）
+            foreach (var (k, v) in userLayer)
+                body[k] = v?.DeepClone();
+
+            var request = new HttpRequestMessage(HttpMethod.Post, provider.BaseUrl.TrimEnd('/') + "/chat/completions");
+            if (provider.AuthType == "bearer")
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            else if (provider.AuthType.StartsWith("x-api-key:", StringComparison.Ordinal))
+                request.Headers.Add(provider.AuthType["x-api-key:".Length..].Trim(), apiKey);
+
+            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            var response = await _http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+
+            var responseJson = JsonSerializer.Deserialize<JsonObject>(await response.Content.ReadAsStringAsync());
+            var content = responseJson?["choices"]?[0]?["message"]?["content"]?.ToString();
+            if (content is null)
+                return await LocalFallbackAsync(userInput, "AI 返回结构异常，已按本地解析创建");
+
+            var created = await CreateFromAiJsonAsync(content);
+            if (created == 0)
+                return await LocalFallbackAsync(userInput, "AI 返回内容校验失败，已按本地解析创建");
+            return FallbackLevel.Ai;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        {
+            return await LocalFallbackAsync(userInput, $"AI 请求失败（{ex.GetType().Name}），已按本地解析创建");
+        }
+    }
+
+    /// <summary>TaskDraftValidator：title 必填 / dueAt 合法 ISO8601 / steps 一层嵌套；入库走统一写路径。</summary>
+    private async Task<int> CreateFromAiJsonAsync(string content)
+    {
+        // 模型可能包 ```json 围栏
+        var trimmed = content.Trim();
+        if (trimmed.StartsWith("```", StringComparison.Ordinal))
+        {
+            var firstLineEnd = trimmed.IndexOf('\n');
+            var lastFence = trimmed.LastIndexOf("```", StringComparison.Ordinal);
+            if (firstLineEnd > 0 && lastFence > firstLineEnd)
+                trimmed = trimmed[(firstLineEnd + 1)..lastFence].Trim();
+        }
+
+        var root = JsonNode.Parse(trimmed) as JsonObject;
+        if (root?["tasks"] is not JsonArray tasks) return 0;
+
+        var count = 0;
+        foreach (var t in tasks.OfType<JsonObject>())
+        {
+            var title = t["title"] is JsonValue tv && tv.TryGetValue<string>(out var titleStr) && !string.IsNullOrWhiteSpace(titleStr)
+                ? titleStr.Trim()
+                : null;
+            if (title is null) continue; // title 必填，非法条目跳过
+
+            DateTimeOffset? dueAt = null;
+            if (t["dueAt"] is JsonValue dv && dv.TryGetValue<string>(out var dueStr)
+                && DateTimeOffset.TryParse(dueStr, out var parsed))
+                dueAt = parsed;
+
+            var task = await _service.AddAsync(title, dueAt);
+            count++;
+
+            if (t["steps"] is JsonArray steps)
+            {
+                foreach (var s in steps)
+                {
+                    var stepTitle = s?.ToString();
+                    if (!string.IsNullOrWhiteSpace(stepTitle))
+                        await _service.AddAsync(stepTitle.Trim(), null, task.Id); // AI 只产一层步骤（7.1）
+                }
+            }
+        }
+        return count;
+    }
+
+    /// <summary>降级链第 2/3 级：本地规则解析单条任务。</summary>
+    private async Task<FallbackLevel> LocalFallbackAsync(string userInput, string message)
+    {
+        Notify?.Invoke(message);
+        var parsed = NaturalTimeParser.Parse(userInput, DateTimeOffset.Now);
+        var title = parsed.CleanedText.Length > 0 ? parsed.CleanedText : userInput.Trim();
+        await _service.AddAsync(title, parsed.Time);
+        return parsed.Time is null ? FallbackLevel.Bare : FallbackLevel.Local;
+    }
+}
+
+public enum FallbackLevel
+{
+    Ai,
+    Local,
+    Bare,
+}

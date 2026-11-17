@@ -39,7 +39,8 @@ public partial class App : Application
                 services.AddSingleton<ReminderScheduler>();
                 services.AddHostedService(sp => sp.GetRequiredService<ReminderScheduler>());
                 services.AddSingleton<TrayIconService>();
-                services.AddSingleton<AiTaskGenerator>();
+                services.AddSingleton<Ai.AiConfigFileService>();
+                services.AddSingleton<Ai.AiTaskGenerator>();
                 services.AddSingleton<UpdateService>();
                 services.AddSingleton<WidgetVisibilityService>();
 
