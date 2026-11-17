@@ -7,4 +7,8 @@
         <!-- 纯净层：零 UI / 零 Windows 专属包依赖（开发文档 3.1/3.2） -->
     </PropertyGroup>
 
+    <ItemGroup>
+      <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    </ItemGroup>
+
 </Project>

@@ -1,0 +1,276 @@
+using CommunityToolkit.Mvvm.Messaging;
+using easyTodo.Core.Abstractions;
+using easyTodo.Core.Models;
+using easyTodo.Core.Relations;
+using easyTodo.Core.Scheduling;
+using easyTodo.Core.Sync;
+using TaskStatus = easyTodo.Core.Models.TaskStatus;
+
+namespace easyTodo.Core;
+
+/// <summary>
+/// 任务服务（开发文档 5.1）。数据驻内存缓存，写路径全量落盘；所有写操作串行（SemaphoreSlim）。
+/// </summary>
+public sealed class TodoService : ITodoService
+{
+    private readonly ITodoStore _store;
+    private readonly TimeProvider _clock;
+    private readonly string _deviceId;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private List<TodoTask> _tasks = [];
+    private bool _loaded;
+
+    public TodoService(ITodoStore store, TimeProvider? clock = null, string? deviceId = null)
+    {
+        _store = store;
+        _clock = clock ?? TimeProvider.System;
+        _deviceId = deviceId ?? Environment.MachineName;
+    }
+
+    public string DeviceId => _deviceId;
+
+    private async Task EnsureLoadedAsync(CancellationToken ct)
+    {
+        if (_loaded) return;
+        _tasks = [.. await _store.LoadAllAsync(ct)];
+        _loaded = true;
+    }
+
+    private DateTimeOffset Now => _clock.GetLocalNow();
+
+    private async Task PersistAsync(CancellationToken ct)
+    {
+        await _store.SaveAsync(_tasks, ct);
+        WeakReferenceMessenger.Default.Send(new TasksChangedMessage());
+    }
+
+    public async Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            if (parentId is not null)
+                EnsureParentValid(_tasks, null, parentId);
+
+            var task = new TodoTask
+            {
+                Id = Guid.NewGuid(),
+                Title = string.IsNullOrWhiteSpace(title) ? "（无标题）" : title.Trim(),
+                ParentTaskId = parentId,
+                DueAt = dueAt,
+                Reminder = dueAt is null ? null : new ReminderRule(ReminderMode.OnTime),
+                Status = TaskStatus.Active,
+                UpdatedAt = Now,
+                DeviceId = _deviceId,
+            };
+            task.ReminderAt = ReminderCalculator.ComputeReminderAt(task);
+            _tasks.Insert(0, task); // 新任务置顶（交互模型 addTask unshift 行为）
+            await PersistAsync(ct);
+            return task;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task UpdateAsync(Guid id, Action<TodoTask> mutate, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
+            mutate(task);
+
+            if (task.ParentTaskId is not null)
+                EnsureParentValid(_tasks, task.Id, task.ParentTaskId);
+
+            task.ReminderAt = ReminderCalculator.ComputeReminderAt(task);
+            task.UpdatedAt = Now;
+            task.DeviceId = _deviceId;
+            await PersistAsync(ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task SetParentAsync(Guid id, Guid? parentId, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            EnsureParentValid(_tasks, id, parentId);
+
+            var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
+            task.ParentTaskId = parentId;
+            task.UpdatedAt = Now;
+            task.DeviceId = _deviceId;
+            await PersistAsync(ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task CompleteAsync(Guid id, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
+
+            if (task.Recurrence != RecurrenceRule.None && task.DeletedAt is null)
+            {
+                // 滚动实例：完成 → 推导下一次，保持 Active（开发文档 10.4）
+                var baseTime = task.StartAt ?? task.DueAt ?? Now;
+                var next = RecurrenceCalculator.NextOccurrence(baseTime, task.Recurrence, Calendar);
+                if (next is not null)
+                {
+                    task.StartAt = task.StartAt is null ? null : next;
+                    task.DueAt = task.DueAt is null ? null : next;
+                    task.ReminderAt = ReminderCalculator.ComputeReminderAt(task);
+                    task.UpdatedAt = Now;
+                    task.DeviceId = _deviceId;
+                    await PersistAsync(ct);
+                    return;
+                }
+                // ? 推导失败（如超 400 天上限）→ 停止重复，任务完成不再滚动
+            }
+
+            task.Status = TaskStatus.Completed;
+            task.UpdatedAt = Now;
+            task.DeviceId = _deviceId;
+            await PersistAsync(ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
+            var now = Now;
+
+            // 递归级联墓碑（开发文档 7.1）
+            task.DeletedAt = now;
+            task.UpdatedAt = now;
+            task.DeviceId = _deviceId;
+            foreach (var descId in TaskRelationValidator.CascadeDescendants(_tasks, id))
+            {
+                var desc = _tasks.FirstOrDefault(t => t.Id == descId);
+                if (desc is not null)
+                {
+                    desc.DeletedAt = now;
+                    desc.UpdatedAt = now;
+                    desc.DeviceId = _deviceId;
+                }
+            }
+
+            await PersistAsync(ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task RestoreAsync(Guid id, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
+            task.DeletedAt = null;
+            task.UpdatedAt = Now;
+            task.DeviceId = _deviceId;
+            await PersistAsync(ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public IReadOnlyList<TodoTask> Query(TaskViewFilter filter)
+    {
+        EnsureLoadedSync();
+        var today = DateOnly.FromDateTime(Now.LocalDateTime);
+        var tomorrow = today.AddDays(1);
+
+        return filter switch
+        {
+            // 今天视图含"未定时"任务（交互模型行为：今天 + 无时间分组）；见功能文档已知限制 ?
+            TaskViewFilter.Today => Live().Where(t => t.Status == TaskStatus.Active &&
+                (t.DueAt is null || InDay(t.DueAt.Value, today))).ToList(),
+            TaskViewFilter.Tomorrow => Live().Where(t => t.Status == TaskStatus.Active && t.DueAt is not null && InDay(t.DueAt.Value, tomorrow)).ToList(),
+            TaskViewFilter.Next7Days => Live()
+                .Where(t => t.Status == TaskStatus.Active && t.DueAt is not null &&
+                            InRange(t.DueAt.Value, today, today.AddDays(7)))
+                .OrderBy(t => t.DueAt).ToList(),
+            TaskViewFilter.Completed => Live().Where(t => t.Status == TaskStatus.Completed).ToList(),
+            TaskViewFilter.Deleted => _tasks.Where(t => t.DeletedAt is not null).ToList(),
+            TaskViewFilter.All => Live().ToList(),
+            _ => [],
+        };
+    }
+
+    public IReadOnlyList<TodoTask> All()
+    {
+        EnsureLoadedSync();
+        return [.. _tasks];
+    }
+
+    /// <summary>同步兜底加载：Query/All 在未初始化时直接读盘（本地文件 IO，可接受；启动时仍建议先走异步预热）。</summary>
+    private void EnsureLoadedSync()
+    {
+        if (_loaded) return;
+        _tasks = [.. _store.LoadAllAsync().GetAwaiter().GetResult()];
+        _loaded = true;
+    }
+
+    // ===== 内部 =====
+
+    /// <summary>节假日日历：P0 用周末降级实例；holidays.json 接入见提醒与重复功能。</summary>
+    private static readonly HolidayCalendar Calendar = new();
+
+    private IEnumerable<TodoTask> Live() => _tasks.Where(t => t.DeletedAt is null);
+
+    private static bool InDay(DateTimeOffset t, DateOnly day) =>
+        DateOnly.FromDateTime(t.LocalDateTime) == day;
+
+    private static bool InRange(DateTimeOffset t, DateOnly start, DateOnly end)
+    {
+        var d = DateOnly.FromDateTime(t.LocalDateTime);
+        return d >= start && d < end;
+    }
+
+    private static void EnsureParentValid(List<TodoTask> tasks, Guid? childId, Guid? parentId)
+    {
+        var error = TaskRelationValidator.ValidateSetParent(tasks, childId ?? Guid.Empty, parentId);
+        if (error == TaskRelationValidator.SetParentError.None) return;
+
+        var message = error switch
+        {
+            TaskRelationValidator.SetParentError.SelfReference => "不能把任务连向自己",
+            TaskRelationValidator.SetParentError.ParentMissing => "父任务不存在",
+            TaskRelationValidator.SetParentError.ParentDeleted => "父任务已删除",
+            TaskRelationValidator.SetParentError.Cycle => "会形成循环关系",
+            _ => "关系非法",
+        };
+        throw new InvalidOperationException(message);
+    }
+}
