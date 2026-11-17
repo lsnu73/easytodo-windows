@@ -88,4 +88,31 @@ public partial class SheetView : UserControl, INotifyPropertyChanged
         BodyHost.Content = content;
         FooterHost.Content = footer;
     }
+
+    /// <summary>台历形态（.sheet[data-view=calendar]）：红头白字；非日历视图恢复默认。</summary>
+    public void ApplyCalendarHead(bool on)
+    {
+        if (on)
+        {
+            HeaderBand.Background = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(0, 1),
+                GradientStops = { new GradientStop(Color.FromRgb(0xb0, 0x3a, 0x3a), 0), new GradientStop(Color.FromRgb(0x8f, 0x27, 0x29), 1) },
+            };
+            HeadNum.Foreground = Brushes.White;
+            HeadTitle.Foreground = Brushes.White;
+            HeadSub.Foreground = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
+            HeadCount.Foreground = Brushes.White;
+            HeadNum.Margin = new Thickness(0, 0, 0, 0);
+        }
+        else
+        {
+            HeaderBand.Background = null;
+            HeadNum.Foreground = (Brush)Application.Current.Resources["RedBrush"];
+            HeadTitle.Foreground = (Brush)Application.Current.Resources["InkBrush"];
+            HeadSub.Foreground = (Brush)Application.Current.Resources["Ink2Brush"];
+            HeadCount.Foreground = (Brush)Application.Current.Resources["Ink3Brush"];
+        }
+    }
 }

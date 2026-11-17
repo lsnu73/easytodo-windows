@@ -3,6 +3,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.ComponentModel;
 using System.Windows.Media;
+using System.Windows.Controls.Primitives;
+using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using easyTodo.App.ViewModels;
@@ -236,6 +238,8 @@ public partial class MainWindow : Window
                     sheet.ApplyTexts(counts.GetValueOrDefault(v), suffix, head, false);
                     break;
             }
+
+            sheet.ApplyCalendarHead(v == SheetViewId.Calendar);
         }
     }
 
@@ -263,7 +267,7 @@ public partial class MainWindow : Window
                     sheet.SetBody(BuildListBody(v), BuildAddBar(v));
                     break;
                 case SheetViewId.Calendar:
-                    sheet.SetBody(BuildPlaceholderBody("格子是时间的抽屉。", "日历视图在下一个功能落地（? 进度见 docs/atlas/features/_index.md）"));
+                    sheet.SetBody(BuildCalendarBody());
                     break;
                 case SheetViewId.Canvas:
                     sheet.SetBody(BuildPlaceholderBody("连线即父子，落笔即关系。", "画布视图在 P4 落地：按 空格 或「＋ 放置任务」"));
@@ -548,6 +552,210 @@ public partial class MainWindow : Window
 
     private TextBlock? _previewChip;
     private TextBox? _addInputBox;
+
+    // ===== 日历（台历形态，HTML calBody() 移植） =====
+    private int _calMonthOffset;
+    private DateTime _calSelected = DateTime.Today;
+
+    private FrameworkElement BuildCalendarBody()
+    {
+        var root = new StackPanel { Margin = new Thickness(26, 6, 18, 14) };
+
+        // 月份导航（calnav）
+        var baseMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(_calMonthOffset);
+        var nav = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 4, 0, 8),
+        };
+        var prevBtn = RoundNavButton("‹", () => { _calMonthOffset--; RefreshAllSheets(); });
+        var nextBtn = RoundNavButton("›", () => { _calMonthOffset++; RefreshAllSheets(); });
+        var monthLabel = new TextBlock
+        {
+            Text = baseMonth.Year + " 年 " + baseMonth.Month + " 月",
+            FontFamily = (FontFamily)FindResource("SerifFont"),
+            FontWeight = FontWeights.Black,
+            FontSize = 18,
+            Foreground = (Brush)FindResource("RedBrush"),
+            Margin = new Thickness(14, 0, 14, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        nav.Children.Add(prevBtn);
+        nav.Children.Add(monthLabel);
+        nav.Children.Add(nextBtn);
+        root.Children.Add(nav);
+
+        // 月格（cgrid）
+        var grid = new UniformGrid { Columns = 7 };
+        var white = (Brush)FindResource("WhiteBrush");
+        var cellBorder = new SolidColorBrush(Color.FromArgb(0x38, 0x8a, 0x6d, 0x1a));
+
+        string[] weekdays = { "一", "二", "三", "四", "五", "六", "日" };
+        for (var i = 0; i < 7; i++)
+        {
+            grid.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0xf6, 0xf0, 0xe2)),
+                BorderBrush = cellBorder,
+                BorderThickness = new Thickness(1),
+                Child = new TextBlock
+                {
+                    Text = weekdays[i],
+                    FontFamily = (FontFamily)FindResource("SerifFont"),
+                    FontWeight = FontWeights.Bold,
+                    FontSize = 10,
+                    Foreground = i >= 5 ? (Brush)FindResource("RedBrush") : (Brush)FindResource("Ink2Brush"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+                Height = 24,
+            });
+        }
+
+        var firstOffset = ((int)baseMonth.DayOfWeek + 6) % 7;
+        var dimBrush = new SolidColorBrush(Color.FromRgb(0xf3, 0xed, 0xde));
+        for (var i = 0; i < firstOffset; i++)
+            grid.Children.Add(new Border { Background = dimBrush, Height = 58, BorderBrush = cellBorder, BorderThickness = new Thickness(1) });
+
+        var days = DateTime.DaysInMonth(baseMonth.Year, baseMonth.Month);
+        for (var d = 1; d <= days; d++)
+        {
+            var date = new DateTime(baseMonth.Year, baseMonth.Month, d);
+            var dayTasks = _vm.TasksDueOn(date);
+            var isWeekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+            var isToday = date == DateTime.Today;
+            var isSelected = date.Date == _calSelected.Date;
+
+            var cell = new Border
+            {
+                Background = white,
+                BorderBrush = cellBorder,
+                BorderThickness = new Thickness(1),
+                Height = 58,
+                Cursor = Cursors.Hand,
+                Tag = date,
+            };
+            cell.MouseLeftButtonDown += OnCalDayClick;
+
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            var numBorder = new Border
+            {
+                Width = 24,
+                Height = 24,
+                CornerRadius = new CornerRadius(12),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = d.ToString(),
+                    FontFamily = (FontFamily)FindResource("SerifFont"),
+                    FontWeight = isToday ? FontWeights.Black : FontWeights.Bold,
+                    FontSize = 13,
+                    Foreground = isToday || isWeekend ? (Brush)FindResource("RedBrush") : (Brush)FindResource("InkBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            if (isToday)
+            {
+                numBorder.BorderBrush = (Brush)FindResource("RedBrush");
+                numBorder.BorderThickness = new Thickness(2);
+            }
+            stack.Children.Add(numBorder);
+
+            var dots = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 3, 0, 0),
+                Height = 4,
+            };
+            foreach (var t in dayTasks.Take(4))
+            {
+                dots.Children.Add(new Ellipse
+                {
+                    Width = 4,
+                    Height = 4,
+                    Margin = new Thickness(1, 0, 0, 0),
+                    Fill = t.Status == TaskStatus.Completed
+                        ? (Brush)FindResource("GreenBrush")
+                        : (Brush)FindResource("BlueBrush"),
+                });
+            }
+            stack.Children.Add(dots);
+            cell.Child = stack;
+            if (isSelected) cell.Background = new SolidColorBrush(Color.FromArgb(0x24, 0x2f, 0x5d, 0x8a));
+            grid.Children.Add(cell);
+        }
+
+        root.Children.Add(grid);
+
+        // 选中日详情（dgroup + item 复用）
+        var selHeader = new TextBlock
+        {
+            Text = _calSelected.Month + " 月 " + _calSelected.Day + " 日 · 周" + Wd(new DateTimeOffset(_calSelected)),
+            FontFamily = (FontFamily)FindResource("SerifFont"),
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource("Ink2Brush"),
+            Margin = new Thickness(4, 12, 4, 2),
+        };
+        root.Children.Add(selHeader);
+
+        var selTasks = _vm.TasksDueOn(_calSelected);
+        if (selTasks.Count == 0)
+        {
+            root.Children.Add(new TextBlock
+            {
+                Text = "这一天没有安排",
+                FontFamily = (FontFamily)FindResource("SerifFont"),
+                FontSize = 12,
+                Foreground = (Brush)FindResource("Ink3Brush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 16, 0, 0),
+            });
+        }
+        else
+        {
+            foreach (var t in selTasks)
+            {
+                var itemVm = new TaskItemViewModel(t);
+                itemVm.RefreshChips(new DateTimeOffset(_calSelected), "local");
+                root.Children.Add(BuildItemRow(itemVm, trash: false));
+            }
+        }
+
+        return root;
+    }
+
+    private static readonly Brush WhiteNav = new SolidColorBrush(Color.FromRgb(0xff, 0xff, 0xff));
+
+    private Button RoundNavButton(string content, Action onClick)
+    {
+        var btn = new Button
+        {
+            Content = content,
+            Width = 28,
+            Height = 28,
+            FontSize = 14,
+            Cursor = Cursors.Hand,
+            Foreground = (Brush)FindResource("RedBrush"),
+            Background = WhiteNav,
+            BorderBrush = (Brush)FindResource("RedBrush"),
+            BorderThickness = new Thickness(1),
+        };
+        btn.Click += (_, _) => onClick();
+        return btn;
+    }
+
+    private void OnCalDayClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is Border { Tag: DateTime date })
+        {
+            _calSelected = date;
+            RefreshAllSheets();
+        }
+    }
 
     private FrameworkElement BuildPlaceholderBody(string scribble, string note)
     {

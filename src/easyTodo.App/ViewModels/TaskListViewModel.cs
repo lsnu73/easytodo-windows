@@ -235,6 +235,10 @@ public partial class TaskListViewModel : ObservableObject
         SnackHidden = true;
     }
 
+    /// <summary>某日（自然日）有截止时间的未删除任务（日历落格用）。</summary>
+    public IReadOnlyList<TodoTask> TasksDueOn(DateTime date) =>
+        _service.All().Where(t => t.DeletedAt is null && t.DueAt is { } d && d.LocalDateTime.Date == date).ToList();
+
     /// <summary>供视图直接弹纸条（详情纸删除等）。</summary>
     public void ShowSnackManual(string text)
     {

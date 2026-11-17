@@ -53,8 +53,8 @@
 
         <!-- ===== 中央态（.full） ===== -->
         <DockPanel x:Name="FullPanel" Margin="0" Visibility="Collapsed" LastChildFill="True">
-            <!-- 页眉（.fhead） -->
-            <Border DockPanel.Dock="Top" BorderBrush="#73B03A3A" BorderThickness="0,0,0,2" Margin="14,0,0,0">
+            <!-- 页眉（.fhead；日历视图 HeaderBand 变红色台历头） -->
+            <Border DockPanel.Dock="Top" x:Name="HeaderBand" BorderBrush="#73B03A3A" BorderThickness="0,0,0,2" Margin="14,0,0,0">
                 <StackPanel Orientation="Horizontal" Margin="0,16,0,10">
                     <!-- 左侧竖红线 -->
                     <Border Width="1" Background="#4DB03A3A" Margin="0,0,8,0" />
