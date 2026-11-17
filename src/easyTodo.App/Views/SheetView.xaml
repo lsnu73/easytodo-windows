@@ -1,0 +1,81 @@
+<UserControl x:Class="easyTodo.App.Views.SheetView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="620" Height="520">
+    <!-- 一张纸（交互模型 .sheet）：纸堆态露预览，中央态展示完整视图。 -->
+    <Grid>
+        <!-- 纸面 -->
+        <Border x:Name="PaperBorder" CornerRadius="3,5,4,6" Background="{StaticResource PaperGradient}"
+                Effect="{StaticResource PileShadow}" BorderBrush="#d8ccb0" BorderThickness="0.5" />
+        <Rectangle x:Name="PaperTint" RadiusX="3" RadiusY="5" Opacity="0">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#fffdf8" Offset="0" />
+                    <GradientStop Color="#faf6ec" Offset="0.1" />
+                    <GradientStop Color="#f4efe2" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- 胶带（中央态显示） -->
+        <Border x:Name="Tape" Height="24" Width="96" VerticalAlignment="Top" Margin="0,-11,0,0"
+                HorizontalAlignment="Center" Background="#8CDEC48A" BorderBrush="#578A6D19" BorderThickness="1"
+                Visibility="Collapsed">
+            <Border.LayoutTransform>
+                <RotateTransform Angle="-2" />
+            </Border.LayoutTransform>
+        </Border>
+
+        <!-- ===== 纸堆态预览（.preview） ===== -->
+        <StackPanel x:Name="PreviewPanel" Visibility="Collapsed" Margin="24,22,22,18" VerticalAlignment="Top"
+                    TextOptions.TextFormattingMode="Ideal">
+            <TextBlock FontFamily="{StaticResource SerifFont}" FontSize="10" Foreground="{StaticResource Ink3Brush}"
+                       HorizontalAlignment="Center">
+                <Run Text="EASYTODO · 纸页" /><Run x:Name="PreviewIndex" Text=" 01" />
+            </TextBlock>
+            <TextBlock x:Name="PreviewTitle" FontFamily="{StaticResource HandFont}" FontSize="44" LineHeight="50"
+                       HorizontalAlignment="Center" Margin="0,6,0,2" />
+            <TextBlock x:Name="PreviewCount" FontFamily="{StaticResource SerifFont}" FontSize="12"
+                       Foreground="{StaticResource RedBrush}" HorizontalAlignment="Center" />
+            <StackPanel Width="440" Margin="0,14,0,0">
+                <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" />
+                <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="360" HorizontalAlignment="Center" Margin="0,9,0,0" />
+                <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="282" HorizontalAlignment="Center" Margin="0,9,0,0" />
+                <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="321" HorizontalAlignment="Center" Margin="0,9,0,0" />
+            </StackPanel>
+            <TextBlock x:Name="PreviewScribble" FontFamily="{StaticResource HandFont}" FontSize="15"
+                       Foreground="{StaticResource Ink2Brush}" HorizontalAlignment="Center" Margin="0,18,0,0">
+                <TextBlock.LayoutTransform>
+                    <RotateTransform Angle="-1.5" />
+                </TextBlock.LayoutTransform>
+            </TextBlock>
+        </StackPanel>
+
+        <!-- ===== 中央态（.full） ===== -->
+        <DockPanel x:Name="FullPanel" Margin="0" Visibility="Collapsed" LastChildFill="True">
+            <!-- 页眉（.fhead） -->
+            <Border DockPanel.Dock="Top" BorderBrush="#73B03A3A" BorderThickness="0,0,0,2" Margin="14,0,0,0">
+                <StackPanel Orientation="Horizontal" Margin="0,16,0,10">
+                    <!-- 左侧竖红线 -->
+                    <Border Width="1" Background="#4DB03A3A" Margin="0,0,8,0" />
+                    <TextBlock x:Name="HeadNum" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="46"
+                               Foreground="{StaticResource RedBrush}" VerticalAlignment="Center" />
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="HeadTitle" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="18"
+                                   />
+                        <TextBlock x:Name="HeadSub" FontSize="11" Foreground="{StaticResource Ink2Brush}" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <TextBlock x:Name="HeadCount" FontFamily="{StaticResource SerifFont}" FontSize="11"
+                               Foreground="{StaticResource Ink3Brush}" Margin="0,0,8,4" HorizontalAlignment="Right"
+                               VerticalAlignment="Bottom" DockPanel.Dock="Right" />
+                </StackPanel>
+            </Border>
+
+            <!-- 页身（视图内容由外部注入） -->
+            <ContentControl x:Name="BodyHost" DockPanel.Dock="Top" HorizontalContentAlignment="Stretch" />
+
+            <!-- 页脚（addbar，由外部注入） -->
+            <ContentControl x:Name="FooterHost" DockPanel.Dock="Bottom" HorizontalContentAlignment="Stretch" VerticalAlignment="Bottom" />
+        </DockPanel>
+    </Grid>
+</UserControl>

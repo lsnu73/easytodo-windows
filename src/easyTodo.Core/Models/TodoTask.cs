@@ -58,6 +58,7 @@ public sealed record TodoTask
     public RecurrenceRule Recurrence { get; set; }
     public TaskStatus Status { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }  // 墓碑：非 null 即已删除
+    public string Note { get; set; } = "";          // 正文备注（交互模型详情纸 textarea；? 开发文档 4.1 模型外扩展）
     public DateTimeOffset UpdatedAt { get; set; }   // LWW 决胜字段
     public required string DeviceId { get; set; }   // 决胜平局拆分
     public long Revision { get; set; }              // 主机分配的增量同步游标（客户端本地为 0/自增）

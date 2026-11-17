@@ -1,12 +1,89 @@
 <Window x:Class="easyTodo.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:easyTodo.App"
-        mc:Ignorable="d"
-        Title="easyTodo" Height="450" Width="800">
+        xmlns:views="clr-namespace:easyTodo.App.Views"
+        Title="easyTodo"
+        WindowStyle="None" AllowsTransparency="True"
+        WindowState="Maximized" ResizeMode="CanResize" ShowInTaskbar="True"
+        PreviewKeyDown="OnPreviewKeyDown"
+        FontFamily="{StaticResource SansFont}">
+    <Window.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="{StaticResource Wood1Color}" Offset="0" />
+            <GradientStop Color="{StaticResource Wood2Color}" Offset="0.45" />
+            <GradientStop Color="{StaticResource Wood3Color}" Offset="1" />
+        </LinearGradientBrush>
+    </Window.Background>
     <Grid>
+        <!-- ===== 木纹桌面装饰（desk + scraps/stains/pencil/clips） ===== -->
+        <Canvas x:Name="DeskCanvas" ClipToBounds="True">
+            <Ellipse x:Name="DecorStain1" Width="120" Height="112" Opacity="0.85"
+                     Stroke="#475E3A1A" StrokeThickness="10">
+                <Ellipse.LayoutTransform>
+                    <RotateTransform Angle="8" />
+                </Ellipse.LayoutTransform>
+            </Ellipse>
+            <Ellipse x:Name="DecorStain2" Width="70" Height="66" Opacity="0.6"
+                     Stroke="#475E3A1A" StrokeThickness="7" />
+            <Rectangle x:Name="DecorPencil" Width="190" Height="11" RadiusX="5" RadiusY="5"
+                       Fill="#c98f2b" Opacity="0.9">
+                <Rectangle.LayoutTransform>
+                    <RotateTransform Angle="-14" />
+                </Rectangle.LayoutTransform>
+            </Rectangle>
+            <!-- 七张纸（布局由代码注入 Canvas.Left/Top + RenderTransform） -->
+            <views:SheetView x:Name="SheetToday" ViewKey="today" ViewIndex="1" MouseLeftButtonDown="OnPileSheetClick" />
+            <views:SheetView x:Name="SheetTomorrow" ViewKey="tomorrow" ViewIndex="2" MouseLeftButtonDown="OnPileSheetClick" />
+            <views:SheetView x:Name="SheetWeek" ViewKey="week" ViewIndex="3" MouseLeftButtonDown="OnPileSheetClick" />
+            <views:SheetView x:Name="SheetCalendar" ViewKey="calendar" ViewIndex="4" MouseLeftButtonDown="OnPileSheetClick" />
+            <views:SheetView x:Name="SheetCanvas" ViewKey="canvas" ViewIndex="5" MouseLeftButtonDown="OnPileSheetClick" />
+            <views:SheetView x:Name="SheetDone" ViewKey="done" ViewIndex="6" MouseLeftButtonDown="OnPileSheetClick" />
+            <views:SheetView x:Name="SheetTrash" ViewKey="trash" ViewIndex="7" MouseLeftButtonDown="OnPileSheetClick" />
 
+            <!-- 详情纸 -->
+            <views:DetailSheet x:Name="DetailPaper" Opacity="0" IsHitTestVisible="False" />
+        </Canvas>
+
+        <!-- ===== 顶部小铜牌（plaque） ===== -->
+        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,12,0,0" Padding="14,7" CornerRadius="6"
+                Background="{StaticResource DeskWood}" BorderBrush="#6b5433" BorderThickness="1">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="10" ShadowDepth="4" Opacity="0.5" />
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="easyTodo" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="15"
+                           Foreground="#e8c95a" VerticalAlignment="Center" />
+                <TextBlock Text="纸堆原型 v0.1" FontSize="10" Foreground="#9c8560" Margin="10,2,0,0" VerticalAlignment="Center" />
+                <Border Background="#59000000" BorderBrush="#55432a" BorderThickness="1" CornerRadius="14"
+                        Padding="9,4" Margin="10,0,0,0">
+                    <TextBlock x:Name="SyncChipText" Text="同步模型 · 本机模式" FontSize="10" Foreground="#cbb684" />
+                </Border>
+                <Button Content="♪" Width="28" Height="28" Margin="8,0,0,0" Foreground="#d8c496" FontSize="13"
+                        Background="{StaticResource DeskWood}" BorderBrush="#6b5433" BorderThickness="1" Cursor="Hand"
+                        IsEnabled="False" ToolTip="音效（? 待实现）" />
+            </StackPanel>
+        </Border>
+
+        <!-- ===== 底部提示（hint） ===== -->
+        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,8" FontSize="11"
+                   FontFamily="{StaticResource SerifFont}" Foreground="#CCECC8" TextWrapping="Wrap">
+            <Run Text="点击" Foreground="#CCECC8" /><Run Text="纸堆中的任意纸张" Foreground="#e8c95a" /><Run Text="把它换到中央 · 点击任务 → 右侧抽出" Foreground="#CCECC8" /><Run Text="详情纸" Foreground="#e8c95a" /><Run Text="（分步任务先抽" Foreground="#CCECC8" /><Run Text="时间线" Foreground="#e8c95a" /><Run Text="）· Esc 收回" Foreground="#CCECC8" />
+        </TextBlock>
+
+        <!-- ===== 撤销纸条（snack） ===== -->
+        <Border x:Name="SnackBar" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,34"
+                Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
+                CornerRadius="6" Padding="16,9" Visibility="Collapsed">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="10" Opacity="0.45" />
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="SnackText" FontFamily="{StaticResource SerifFont}" FontSize="12"
+                           Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" />
+                <Button x:Name="SnackUndo" Content="撤销" Margin="14,0,0,0" FontFamily="{StaticResource SerifFont}"
+                        FontSize="12" FontWeight="Bold" Foreground="{StaticResource RedBrush}" Background="Transparent"
+                        BorderThickness="0" Cursor="Hand" Click="OnSnackUndo" />
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

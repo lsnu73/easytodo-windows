@@ -1,9 +1,9 @@
 using System.Windows;
-using easyTodo.App.Services;
 using easyTodo.App.ViewModels;
-using easyTodo.Client;
-using easyTodo.Core.Sync;
-using easyTodo.SyncServer;
+using easyTodo.Core;
+using easyTodo.Core.Abstractions;
+using easyTodo.Core.Storage;
+using easyTodo.App.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -23,13 +23,13 @@ public partial class App : Application
         _host = Host.CreateDefaultBuilder()
             .ConfigureServices(services =>
             {
-                // 存储 + 任务服务（第 4、5 章实现后接入）
-                // services.AddSingleton<ITodoStore, JsonFileStore>();
-                // services.AddSingleton<TodoService>();
+                // 存储 + 任务服务（开发文档 4、5）
+                services.AddSingleton<ITodoStore, JsonFileStore>();
+                services.AddSingleton<TodoService>();
 
                 // 同步（角色为运行时配置：Settings.Role == Host / Client，第 12 章实现）
-                services.AddTodoSyncServer(new SyncOptions());   // 仅主机角色时启动 Kestrel
-                services.AddTodoSyncClient(new SyncOptions());   // 全角色：心跳 / 对账
+                // services.AddTodoSyncServer(new SyncOptions());
+                // services.AddTodoSyncClient(new SyncOptions());
 
                 // 提醒 / AI / 更新 / 组件可见性
                 services.AddHostedService<ReminderScheduler>();
@@ -42,10 +42,15 @@ public partial class App : Application
                 services.AddSingleton<CalendarViewModel>();
                 services.AddSingleton<CanvasViewModel>();
                 services.AddSingleton<SettingsViewModel>();
+                services.AddSingleton<MainWindow>();
             })
             .Build();
 
         await _host.StartAsync();
+
+        var mainWindow = _host.Services.GetRequiredService<MainWindow>();
+        MainWindow = mainWindow;
+        mainWindow.Show();
     }
 
     protected override async void OnExit(ExitEventArgs e)
