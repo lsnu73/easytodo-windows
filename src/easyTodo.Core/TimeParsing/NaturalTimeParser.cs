@@ -1,3 +1,202 @@
+using System.Text.RegularExpressions;
+using easyTodo.Core.Models;
+
 namespace easyTodo.Core.TimeParsing;
 
-// 骨架占位：NaturalTimeParser（中文时间解析纯函数）在开发文档第 6 章定义。
+/// <summary>
+/// 中文自然语言时间解析（开发文档第 6 章，纯函数）：
+/// Parse(文本, 当前时刻) → 结果。可独立单测。
+/// 规则覆盖：相对日 / 星期 / 绝对日期 / 时刻 / 组合 + 重复词 + 提醒词（交互模型建任务管线）。
+/// </summary>
+public static class NaturalTimeParser
+{
+    public static NaturalTimeResult Parse(string input, DateTimeOffset now)
+    {
+        var remainder = input.Trim();
+        if (remainder.Length == 0)
+            return new NaturalTimeResult(null, null, NaturalTimeStatus.NotRecognized, "没有输入")
+            {
+                CleanedText = string.Empty,
+            };
+
+        var matched = new List<string>();
+        DateTimeOffset? time = null;
+        var sawExplicitDate = false;
+        ReminderHint? reminder = null;
+        var recurrence = RecurrenceHint.None;
+
+        // 1. 重复词（每天 / 只工作日 …）
+        foreach (var (pattern, rule) in TimeRules.RecurrenceWords)
+        {
+            var m = Regex.Match(remainder, pattern);
+            if (m.Success)
+            {
+                recurrence = rule;
+                remainder = remainder.Remove(m.Index, m.Length);
+                matched.Add(m.Value);
+                break;
+            }
+        }
+
+        // 2. 提醒词：提前5分钟 / 提前1小时 / 提前N单位 / 提醒（具体优先于泛化）
+        foreach (var (regex, hint) in TimeRules.ReminderHints)
+        {
+            var m = regex.Match(remainder);
+            if (!m.Success) continue;
+            reminder = hint(m);
+            remainder = remainder.Remove(m.Index, m.Length);
+            matched.Add(m.Value);
+            break;
+        }
+
+        // 3. 相对日（大后天 / 后天 / 明天 / 今天 / 昨天 / 前天）
+        var dayOffset = 0;
+        var relativeDay = 0;
+        var hasRelativeDay = false;
+        foreach (var (pattern, offset) in TimeRules.RelativeDays)
+        {
+            var m = Regex.Match(remainder, pattern);
+            if (!m.Success) continue;
+            dayOffset = offset;
+            relativeDay = offset;
+            hasRelativeDay = true;
+            remainder = remainder.Remove(m.Index, m.Length);
+            matched.Add(m.Value);
+            sawExplicitDate = true;
+            break;
+        }
+
+        // 4. 下周X / 周末 / 周X（相对日未命中时；默认取未来最近，开发文档 6.2）
+        if (!hasRelativeDay)
+        {
+            var nextWeek = TimeRules.NextWeekRegex.Match(remainder);
+            var weekend = TimeRules.WeekendRegex.Match(remainder);
+            var weekday = TimeRules.WeekdayRegex.Match(remainder);
+
+            if (nextWeek.Success)
+            {
+                var w = TimeRules.WeekdayIndex[nextWeek.Groups[1].Value[0]];
+                var mondayOfThisWeek = now.Date.AddDays(-(((int)now.DayOfWeek + 6) % 7));
+                dayOffset = (mondayOfThisWeek.AddDays(7 + w) - now.Date).Days;
+                remainder = remainder.Remove(nextWeek.Index, nextWeek.Length);
+                matched.Add(nextWeek.Value);
+                sawExplicitDate = true;
+            }
+            else if (weekend.Success)
+            {
+                var delta = ((DayOfWeek.Saturday - now.DayOfWeek) + 7) % 7;
+                if (delta == 0) delta = 7;
+                dayOffset = delta;
+                remainder = remainder.Remove(weekend.Index, weekend.Length);
+                matched.Add(weekend.Value);
+                sawExplicitDate = true;
+            }
+            else if (weekday.Success)
+            {
+                var w = TimeRules.WeekdayIndex[weekday.Groups[1].Value[0]];
+                var delta = (w - ((int)now.DayOfWeek + 6) % 7 + 7) % 7;
+                if (delta == 0) delta = 7;
+                dayOffset = delta;
+                remainder = remainder.Remove(weekday.Index, weekday.Length);
+                matched.Add(weekday.Value);
+                sawExplicitDate = true;
+            }
+        }
+
+        // 5. 绝对日期（M月D日 / M-D）：年份省略取未来最近一次（开发文档 6.2）
+        var absDate = TimeRules.AbsoluteDateRegex.Match(remainder);
+        if (absDate.Success && !sawExplicitDate)
+        {
+            var month = absDate.Groups[1].Success ? int.Parse(absDate.Groups[1].Value) : int.Parse(absDate.Groups[3].Value);
+            var day = absDate.Groups[2].Success ? int.Parse(absDate.Groups[2].Value) : int.Parse(absDate.Groups[4].Value);
+            if (month is < 1 or > 12 || day is < 1 or > 31)
+                return Fail(input, remainder, "日期数字超出范围");
+
+            var candidate = new DateTimeOffset(now.Year, month, day, 0, 0, 0, now.Offset);
+            if (candidate.Date < now.Date) candidate = candidate.AddYears(1);
+            time = candidate;
+            remainder = remainder.Remove(absDate.Index, absDate.Length);
+            matched.Add(absDate.Value);
+            sawExplicitDate = true;
+        }
+
+        // 6. 时刻（时段词 + H点M分 / H:MM / 孤立"中午"= 12:00）
+        var clock = TimeRules.ClockRegex.Match(remainder);
+        if (clock.Success && (clock.Groups[2].Success || clock.Value == "中午"))
+        {
+            int hour;
+            int minute;
+            if (clock.Groups[2].Success)
+            {
+                hour = int.Parse(clock.Groups[2].Value);
+                minute = clock.Groups[3].Success
+                    ? (clock.Groups[3].Value == "半" ? 30 : int.Parse(clock.Groups[4].Value))
+                    : 0;
+                hour = TimeRules.To24Hour(clock.Groups[1].Value, hour);
+                if (hour is < 0 or > 23 || minute is < 0 or > 59)
+                    return Fail(input, remainder, "时刻数字超出范围");
+            }
+            else
+            {
+                hour = 12;
+                minute = 0;
+            }
+
+            if (time is { } abs)
+            {
+                // 绝对日期 + 时刻（3月5号晚上8点）
+                time = new DateTimeOffset(abs.Year, abs.Month, abs.Day, hour, minute, 0, now.Offset);
+            }
+            else
+            {
+                var baseDate = now.Date.AddDays(dayOffset);
+                time = new DateTimeOffset(baseDate.Year, baseDate.Month, baseDate.Day, hour, minute, 0, now.Offset);
+                // 裸时刻（无任何日期词）→ 取今天起下一个到来的时刻，可能是明天（开发文档 6.3）
+                if (!sawExplicitDate && time <= now) time = time!.Value.AddDays(1);
+            }
+
+            remainder = remainder.Remove(clock.Index, clock.Length);
+            matched.Add(clock.Value);
+        }
+        else if (time is { } absOnly)
+        {
+            // 只有绝对日期没有时刻 → 默认 09:00（交互模型行为）
+            time = new DateTimeOffset(absOnly.Year, absOnly.Month, absOnly.Day, 9, 0, 0, now.Offset);
+        }
+        else if (sawExplicitDate)
+        {
+            var baseDate = now.Date.AddDays(dayOffset);
+            time = new DateTimeOffset(baseDate.Year, baseDate.Month, baseDate.Day, 9, 0, 0, now.Offset);
+        }
+
+        var cleaned = Regex.Replace(remainder, @"\s+", " ").Trim();
+
+        if (time is null && reminder is null && recurrence == RecurrenceHint.None)
+            return new NaturalTimeResult(null, null, NaturalTimeStatus.NotRecognized, null)
+            {
+                CleanedText = cleaned.Length > 0 ? cleaned : input.Trim(),
+            };
+
+        // 过去判定（开发文档 6.3：返回 PastTime，UI 弹确认，不静默丢弃）
+        var status = NaturalTimeStatus.Parsed;
+        string? message = null;
+        if (time is { } t && t < now)
+        {
+            status = NaturalTimeStatus.PastTime;
+            message = "时间在过去，是否设为下周同时刻？";
+        }
+
+        return new NaturalTimeResult(time, matched.Count > 0 ? string.Join(" ", matched) : null, status, message)
+        {
+            CleanedText = cleaned.Length > 0 ? cleaned : input.Trim(),
+            Reminder = reminder ?? (time is null ? null : ReminderHint.OnTime),
+            Recurrence = recurrence,
+        };
+    }
+
+    private static NaturalTimeResult Fail(string input, string remainder, string message) =>
+        new(null, null, NaturalTimeStatus.NotRecognized, message)
+        {
+            CleanedText = remainder.Trim(),
+        };
+}
