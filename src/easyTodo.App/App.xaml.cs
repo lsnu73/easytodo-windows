@@ -4,6 +4,9 @@ using easyTodo.App.ViewModels;
 using easyTodo.Core;
 using easyTodo.Core.Abstractions;
 using easyTodo.Core.Storage;
+using easyTodo.Core.Sync;
+using easyTodo.SyncServer;
+using easyTodo.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -31,9 +34,20 @@ public partial class App : Application
                 services.AddSingleton<ITodoStore, JsonFileStore>();
                 services.AddSingleton<TodoService>();
 
-                // 同步（角色为运行时配置：Settings.Role == Host / Client，第 12 章实现）
-                // services.AddTodoSyncServer(new SyncOptions());
-                // services.AddTodoSyncClient(new SyncOptions());
+                // 同步（角色为运行时配置：Settings.Role == host / client，开发文档 12.1；默认 client + 本机地址）
+                services.AddSingleton(sp =>
+                {
+                    var settings = sp.GetRequiredService<SettingsStore>();
+                    return new SyncOptions
+                    {
+                        Role = settings.Settings.Role,
+                        HostUrl = "http://127.0.0.1:58080", // ? 主机地址配置 UI 未做（手编 settings.json 后接入）
+                        DeviceId = Environment.MachineName,
+                        StoreFactory = () => sp.GetRequiredService<ITodoStore>(),
+                    };
+                });
+                services.AddTodoSyncServer(sp => sp.GetRequiredService<SyncOptions>());
+                services.AddTodoSyncClient(sp => sp.GetRequiredService<SyncOptions>());
 
                 // 提醒 / AI / 更新 / 组件可见性 / 设置
                 services.AddSingleton<ReminderScheduler>();
