@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.ComponentModel;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
@@ -53,6 +54,18 @@ public partial class MainWindow : Window
         Loaded += (_, _) => { ApplyLayout(); RefreshAllSheets(); };
         SizeChanged += (_, _) => ApplyLayout();
         RefreshAllSheets();
+    }
+
+    /// <summary>托盘常驻：关主窗 = 隐藏（除非应用正在退出）。</summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!App.IsExiting)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+        base.OnClosing(e);
     }
 
     private SheetView? SheetFor(SheetViewId id) => id switch

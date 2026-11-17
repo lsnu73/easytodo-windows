@@ -1,13 +1,140 @@
+using System.Text.Json;
 using Microsoft.Extensions.Hosting;
+using Timer = System.Threading.Timer;
+using TaskStatus = easyTodo.Core.Models.TaskStatus;
+using easyTodo.Core;
+using easyTodo.Core.Models;
 
 namespace easyTodo.App.Services;
 
 /// <summary>
-/// 骨架占位：提醒调度器（每 30–60s 扫描 ReminderAt 到期任务 + 启动补偿扫描）在开发文档 10.1 实现。
+/// 提醒调度器（开发文档 10.1）：每 30–60s 扫描到期任务，触发去重落本地 reminder-state.json（不进同步）。
+/// 启动补偿：启动时补弹"到期但未触发"的欠账；超过 24h 的陈旧提醒只记日志不弹（防骚扰）。
 /// </summary>
 public sealed class ReminderScheduler : IHostedService
 {
-    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    private readonly TodoService _service;
+    private readonly string _statePath;
+    private Timer? _timer;
+    private readonly object _gate = new();
+    private HashSet<string> _fired = [];
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>到期提醒事件（UI 层订阅并弹窗；回调在工作线程，需自行切 UI 线程）。</summary>
+    public event Action<TodoTask>? ReminderDue;
+
+    public ReminderScheduler(TodoService service, string? statePath = null)
+    {
+        _service = service;
+        _statePath = statePath
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo", "data", "reminder-state.json");
+        LoadState();
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        // 立即做一次启动补偿扫描，再进入周期 tick
+        _ = Task.Run(ScanAsync, cancellationToken);
+        _timer = new Timer(_ => _ = ScanAsync(), null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        _timer?.Dispose();
+        _timer = null;
+        return Task.CompletedTask;
+    }
+
+    public async Task ScanAsync()
+    {
+        try
+        {
+            var now = DateTimeOffset.Now;
+            var due = new List<TodoTask>();
+
+            lock (_gate)
+            {
+                foreach (var task in _service.All())
+                {
+                    if (task.DeletedAt is not null || task.Status != TaskStatus.Active) continue;
+                    if (task.ReminderAt is not { } at || at > now) continue;
+
+                    var key = FireKey(task.Id, at);
+                    if (_fired.Contains(key)) continue;
+
+                    // 启动补偿：超过 24h 的陈旧提醒只记日志不弹（开发文档 10.1，防骚扰）
+                    if (now - at > TimeSpan.FromHours(24))
+                    {
+                        Warn($"陈旧提醒已跳过（超过 24h）：{task.Title}，提醒时刻 {at:yyyy-MM-dd HH:mm}");
+                    }
+                    else
+                    {
+                        due.Add(task);
+                    }
+                    _fired.Add(key);
+                }
+            }
+
+            if (due.Count > 0)
+            {
+                SaveState();
+                foreach (var task in due)
+                    ReminderDue?.Invoke(task);
+            }
+            else
+            {
+                SaveState();
+            }
+        }
+        catch (Exception ex)
+        {
+            Warn($"提醒扫描异常（不中断调度）?：{ex.Message}");
+        }
+    }
+
+    /// <summary>Toast「延期」/应用内延期入口：ReminderAt += minutes（正常写路径，自然进同步）。</summary>
+    public Task SnoozeAsync(Guid id, int minutes) =>
+        _service.UpdateAsync(id, t =>
+        {
+            if (t.ReminderAt is { } at)
+                t.ReminderAt = at.AddMinutes(minutes);
+        });
+
+    private static string FireKey(Guid id, DateTimeOffset at) => $"{id:N}@{at:O}";
+
+    private void LoadState()
+    {
+        try
+        {
+            if (!File.Exists(_statePath)) return;
+            var json = File.ReadAllText(_statePath);
+            var state = JsonSerializer.Deserialize<ReminderState>(json);
+            if (state?.Fired is { } fired)
+                _fired = [.. fired];
+        }
+        catch (Exception ex)
+        {
+            Warn($"reminder-state.json 收敛加载失败（按空状态启动）?：{ex.Message}");
+        }
+    }
+
+    private void SaveState()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
+            var tmp = _statePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new ReminderState(_fired.ToList())));
+            File.Move(tmp, _statePath, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            Warn($"reminder-state.json 写入失败?：{ex.Message}");
+        }
+    }
+
+    private static void Warn(string message) =>
+        Console.WriteLine($"[easyTodo][reminder] {message}  ({DateTimeOffset.Now:HH:mm:ss})");
+
+    private sealed record ReminderState(List<string> Fired);
 }

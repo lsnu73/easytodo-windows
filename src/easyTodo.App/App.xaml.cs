@@ -1,9 +1,9 @@
 using System.Windows;
+using easyTodo.App.Services;
 using easyTodo.App.ViewModels;
 using easyTodo.Core;
 using easyTodo.Core.Abstractions;
 using easyTodo.Core.Storage;
-using easyTodo.App.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -15,6 +15,10 @@ namespace easyTodo.App;
 public partial class App : Application
 {
     private IHost? _host;
+    private Views.ReminderPopupWindow? _popup;
+
+    /// <summary>退出标记：托盘「退出」后允许主窗真正关闭。</summary>
+    public static bool IsExiting { get; private set; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -32,7 +36,9 @@ public partial class App : Application
                 // services.AddTodoSyncClient(new SyncOptions());
 
                 // 提醒 / AI / 更新 / 组件可见性
-                services.AddHostedService<ReminderScheduler>();
+                services.AddSingleton<ReminderScheduler>();
+                services.AddHostedService(sp => sp.GetRequiredService<ReminderScheduler>());
+                services.AddSingleton<TrayIconService>();
                 services.AddSingleton<AiTaskGenerator>();
                 services.AddSingleton<UpdateService>();
                 services.AddSingleton<WidgetVisibilityService>();
@@ -50,11 +56,34 @@ public partial class App : Application
 
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
+
+        // 托盘常驻（关主窗 = 隐藏，托盘「退出」才结束进程）
+        _host.Services.GetRequiredService<TrayIconService>().Initialize(() =>
+        {
+            mainWindow.Show();
+            mainWindow.WindowState = WindowState.Normal;
+            mainWindow.Activate();
+        });
+
+        // 到期提醒 → 应用内弹窗（P0 形态；P2 换系统 Toast，开发文档 10.2）
+        _host.Services.GetRequiredService<ReminderScheduler>().ReminderDue += task =>
+            Dispatcher.Invoke(() => GetPopup().AddRange([task]));
+
         mainWindow.Show();
+    }
+
+    private Views.ReminderPopupWindow GetPopup()
+    {
+        if (_popup is { IsLoaded: true }) return _popup;
+        _popup = new Views.ReminderPopupWindow(
+            _host!.Services.GetRequiredService<TodoService>(),
+            _host.Services.GetRequiredService<ReminderScheduler>());
+        return _popup;
     }
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        IsExiting = true;
         if (_host is not null)
         {
             await _host.StopAsync();
