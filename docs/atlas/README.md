@@ -24,7 +24,7 @@
 | 改提醒/重复规则 | [features/提醒调度与托盘常驻.md](features/提醒调度与托盘常驻.md) |
 | 改分步任务/父子关系/链式顺序 | [features/分步任务与父子关系.md](features/分步任务与父子关系.md) |
 | 改日历视图 | [features/日历视图.md](features/日历视图.md) |
-| 改画布视图/连线 | [features/画布视图.md](features/画布视图.md) |
+| 改画布视图/连线/展开态 | [features/画布视图.md](features/画布视图.md) |
 | 改 AI 生成任务 | [features/AI任务生成.md](features/AI任务生成.md) |
 | 改局域网同步 | [features/局域网同步.md](features/局域网同步.md) |
 | 改桌面组件 | [features/桌面组件.md](features/桌面组件.md) |

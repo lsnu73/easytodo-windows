@@ -62,6 +62,11 @@ public partial class MainWindow : Window
     private (RotateTransform Rot, ScaleTransform Scale) _chainTransform;
     private bool _chainCanvasFront;
     private Guid? _chainRootId;
+    private bool _canvasExpanded;
+    private bool _canvasFolding;
+    private bool _chainExpanded;
+    private bool _chainFolding;
+    private Button? _canvasExpandBtn;
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
 
     public MainWindow(TaskListViewModel vm, CanvasViewModel canvas)
@@ -90,6 +95,7 @@ public partial class MainWindow : Window
         DetailPaper.MouseLeftButtonDown += OnBackPaperEdgeClick;
         ChainCanvasPaper.MouseLeftButtonDown += OnBackPaperEdgeClick;
         ChainCanvasPaper.SwitchRequested += SwapChainSheets;
+        ChainCanvasPaper.ExpandRequested += ToggleChainExpand;
         ChainCanvasPaper.CloseRequested += () =>
         {
             SoundService.PlayPaper();
@@ -99,6 +105,7 @@ public partial class MainWindow : Window
         {
             if (RootDetail(_vm.Detail) is { } root && root.ShowTimeline)
             {
+                if (_chainExpanded) ToggleChainExpand();
                 SoundService.PlayPaper();
                 _vm.OpenNodeDetail(root, id);
             }
@@ -114,7 +121,12 @@ public partial class MainWindow : Window
             await _canvas.DisconnectAsync(from, to);
             SoundService.PlayPaper();
         };
-        _vm.ViewSwitched += (_, _) => HideDetailSilently();
+        _vm.ViewSwitched += (_, _) =>
+        {
+            _canvasExpanded = false;
+            _canvasFolding = false;
+            HideDetailSilently();
+        };
         Loaded += (_, _) =>
         {
             ApplyLayout(false);
@@ -249,6 +261,20 @@ public partial class MainWindow : Window
             var sheet = SheetFor(ViewOrder[i]);
             if (sheet is null) continue;
             var isCenter = ViewOrder[i] == _vm.CurrentView;
+            if (sheet == SheetCanvas && isCenter && (_canvasExpanded || _canvasFolding))
+            {
+                // 展开态占满窗口；折叠动画进行中不干预位姿
+                sheet.IsCenter = true;
+                Panel.SetZIndex(sheet, 60);
+                if (_canvasExpanded)
+                {
+                    sheet.Width = w;
+                    sheet.Height = h;
+                    sheet.ApplyMob(mob);
+                    PlaceSheet(sheet, 0, 0, 0, 1, animate);
+                }
+                continue;
+            }
             sheet.IsCenter = isCenter;
             Panel.SetZIndex(sheet, isCenter ? 30 : 10 + i);
             sheet.Width = sheetW;
@@ -286,8 +312,18 @@ public partial class MainWindow : Window
         // 详情纸 / 节点详情纸 / 画布背纸（作文式 560×660 基准，任务详情-设计文档 §3）
         var dw = mob ? w * .93 : Math.Min(560, w * .93);
         var dh = mob ? h * .78 : Math.Min(660, h * .84);
-        DetailPaper.Width = NodePaper.Width = ChainCanvasPaper.Width = dw;
-        DetailPaper.Height = NodePaper.Height = ChainCanvasPaper.Height = dh;
+        DetailPaper.Width = NodePaper.Width = dw;
+        DetailPaper.Height = NodePaper.Height = dh;
+        if (_chainExpanded)
+        {
+            ChainCanvasPaper.Width = w;
+            ChainCanvasPaper.Height = h;
+        }
+        else if (!_chainFolding)
+        {
+            ChainCanvasPaper.Width = dw;
+            ChainCanvasPaper.Height = dh;
+        }
         DetailPaper.ApplyMob(mob);
         NodePaper.ApplyMob(mob);
 
@@ -308,7 +344,10 @@ public partial class MainWindow : Window
             var my = h / 2 + .02 * h - dh / 2;
             PlaceDetail(DetailPaper, _detailTransform, dual ? closedLeft : mx, dual ? closedTop : my, dual ? 10 : 1.1, 1, !dual, animate, 40);
             PlaceDetail(NodePaper, _nodeTransform, mx, my, 1.1, 1, dual, animate, 45);
-            PlaceDetail(ChainCanvasPaper, _chainTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
+            if (_chainExpanded)
+                PlaceDetail(ChainCanvasPaper, _chainTransform, 0, 0, 0, 1, true, animate, 60);
+            else if (!_chainFolding)
+                PlaceDetail(ChainCanvasPaper, _chainTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
             return;
         }
 
@@ -321,13 +360,26 @@ public partial class MainWindow : Window
 
         if (chainMode)
         {
-            // 时间线 ⇄ 画布：前纸占详情槽位，背纸偏移露边（点露边 = 切换）
-            UserControl frontPaper = _chainCanvasFront ? ChainCanvasPaper : DetailPaper;
-            UserControl backPaper = _chainCanvasFront ? DetailPaper : ChainCanvasPaper;
-            var frontT = _chainCanvasFront ? _chainTransform : _detailTransform;
-            var backT = _chainCanvasFront ? _detailTransform : _chainTransform;
-            PlaceDetail(backPaper, backT, frontLeft + 34, frontTop + 26, 3.4, frontScale, true, animate, 38);
-            PlaceDetail(frontPaper, frontT, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+            if (_chainExpanded)
+            {
+                // 画布背纸展开占满窗口，时间线纸留在前纸槽位（被盖住）
+                PlaceDetail(DetailPaper, _detailTransform, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+                PlaceDetail(ChainCanvasPaper, _chainTransform, 0, 0, 0, 1, true, animate, 60);
+            }
+            else if (_chainFolding)
+            {
+                PlaceDetail(DetailPaper, _detailTransform, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+            }
+            else
+            {
+                // 时间线 ⇄ 画布：前纸占详情槽位，背纸偏移露边（点露边 = 切换）
+                UserControl frontPaper = _chainCanvasFront ? ChainCanvasPaper : DetailPaper;
+                UserControl backPaper = _chainCanvasFront ? DetailPaper : ChainCanvasPaper;
+                var frontT = _chainCanvasFront ? _chainTransform : _detailTransform;
+                var backT = _chainCanvasFront ? _detailTransform : _chainTransform;
+                PlaceDetail(backPaper, backT, frontLeft + 34, frontTop + 26, 3.4, frontScale, true, animate, 38);
+                PlaceDetail(frontPaper, frontT, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+            }
         }
         else
         {
@@ -378,6 +430,8 @@ public partial class MainWindow : Window
         NodePaper.DataContext = null;
         _chainCanvasFront = false;
         _chainRootId = null;
+        _chainExpanded = false;
+        _chainFolding = false;
     }
 
     private void PlaceDetail(UserControl paper, (RotateTransform Rot, ScaleTransform Scale) transform,
@@ -413,6 +467,8 @@ public partial class MainWindow : Window
         {
             _chainRootId = root?.TaskId;
             _chainCanvasFront = false;
+            _chainExpanded = false;
+            _chainFolding = false;
         }
         var dual = d is not null && root is not null && !ReferenceEquals(d, root) && root.ShowTimeline;
         DetailPaper.DataContext = dual ? root : d;
@@ -426,6 +482,11 @@ public partial class MainWindow : Window
     private void SwapChainSheets()
     {
         if (_vm.Detail is null) return;
+        if (_chainExpanded)
+        {
+            ToggleChainExpand();
+            return;
+        }
         _vm.CloseNodeDetail();
         _chainCanvasFront = !_chainCanvasFront;
         SoundService.PlayPaper();
@@ -436,12 +497,192 @@ public partial class MainWindow : Window
     private void OnBackPaperEdgeClick(object sender, MouseButtonEventArgs e)
     {
         if (RootDetail(_vm.Detail) is not { ShowTimeline: true }) return;
+        if (_chainExpanded)
+        {
+            if (ChainCanvasPaper.IsBoardSource(e.OriginalSource as DependencyObject)) return;
+            ToggleChainExpand();
+            e.Handled = true;
+            return;
+        }
         var isBack = _chainCanvasFront
             ? ReferenceEquals(sender, DetailPaper)
             : ReferenceEquals(sender, ChainCanvasPaper);
         if (!isBack) return;
         SwapChainSheets();
         e.Handled = true;
+    }
+
+    // ===== 画布展开 / 折叠（纸张展开动画：先竖开后横开，折叠反序） =====
+    private static string ExpandLabel(bool expanded) => expanded ? "⤡ 收起画布" : "⤢ 展开画布";
+
+    private void ToggleCanvasExpand()
+    {
+        if (_canvasFolding || ActualWidth <= 10 || ActualHeight <= 10) return;
+        SoundService.PlayPaper();
+        var w = ActualWidth;
+        var h = ActualHeight;
+        var t = _sheetTransforms[SheetCanvas];
+        if (!_canvasExpanded)
+        {
+            _canvasExpanded = true;
+            StartUnfold(SheetCanvas, t, w, h);
+        }
+        else
+        {
+            _canvasExpanded = false;
+            _canvasFolding = true;
+            var mob = w < 760;
+            var sw = mob ? w * .94 : Math.Min(620, w * .92);
+            var sh = mob ? h * .78 : Math.Min(640, h * .84);
+            StartFold(SheetCanvas, t, sw, sh);
+            _ = FinishCanvasFoldAsync(sw, sh);
+        }
+        if (_canvasExpandBtn is not null) _canvasExpandBtn.Content = ExpandLabel(_canvasExpanded);
+    }
+
+    private void ToggleChainExpand()
+    {
+        if (_chainFolding || ActualWidth <= 10 || ActualHeight <= 10) return;
+        SoundService.PlayPaper();
+        var w = ActualWidth;
+        var h = ActualHeight;
+        if (!_chainExpanded)
+        {
+            _chainExpanded = true;
+            StartUnfold(ChainCanvasPaper, _chainTransform, w, h);
+        }
+        else
+        {
+            _chainExpanded = false;
+            _chainFolding = true;
+            var mob = w < 760;
+            var dw = mob ? w * .93 : Math.Min(560, w * .93);
+            var dh = mob ? h * .78 : Math.Min(660, h * .84);
+            StartFold(ChainCanvasPaper, _chainTransform, dw, dh);
+            _ = FinishChainFoldAsync(dw, dh);
+        }
+        ChainCanvasPaper.SetExpandState(_chainExpanded);
+    }
+
+    /// <summary>展开：纸面立即改为窗口大小，缩放从旧视觉比例错峰动画到 1（竖开→横开）。</summary>
+    private void StartUnfold(FrameworkElement paper, (RotateTransform Rot, ScaleTransform Scale) t, double w, double h)
+    {
+        var (r, s) = t;
+        FreezeTransform(paper, r, s);
+        var oldW = paper.Width;
+        var oldH = paper.Height;
+        var cx = Canvas.GetLeft(paper) + oldW / 2;
+        var cy = Canvas.GetTop(paper) + oldH / 2;
+        var rx = oldW * s.ScaleX / w;
+        var ry = oldH * s.ScaleY / h;
+        paper.Width = w;
+        paper.Height = h;
+        Canvas.SetLeft(paper, cx - w / 2);
+        Canvas.SetTop(paper, cy - h / 2);
+        s.ScaleX = rx;
+        s.ScaleY = ry;
+        Panel.SetZIndex(paper, 60);
+        PlayPaperFold(paper, r, s, rx, ry, 1, 1, 0, 0, 0, unfold: true);
+    }
+
+    /// <summary>折叠：先横折后竖折回基础纸比例，动画结束后恢复纸张尺寸并归位。</summary>
+    private void StartFold(FrameworkElement paper, (RotateTransform Rot, ScaleTransform Scale) t, double restoreW, double restoreH)
+    {
+        var (r, s) = t;
+        PlayPaperFold(paper, r, s, s.ScaleX, s.ScaleY, restoreW / paper.Width, restoreH / paper.Height,
+            0, Canvas.GetLeft(paper), Canvas.GetTop(paper), unfold: false);
+    }
+
+    private async Task FinishCanvasFoldAsync(double sw, double sh)
+    {
+        await Task.Delay(430);
+        if (_canvasExpanded || !_canvasFolding) return;
+        _canvasFolding = false;
+        if (_vm.CurrentView != SheetViewId.Canvas) return;
+        RestoreFolded(SheetCanvas, _sheetTransforms[SheetCanvas], sw, sh);
+    }
+
+    private async Task FinishChainFoldAsync(double dw, double dh)
+    {
+        await Task.Delay(430);
+        if (_chainExpanded || !_chainFolding) return;
+        _chainFolding = false;
+        if (!_vm.DetailOpen) return;
+        RestoreFolded(ChainCanvasPaper, _chainTransform, dw, dh);
+    }
+
+    private void RestoreFolded(FrameworkElement paper, (RotateTransform Rot, ScaleTransform Scale) t, double rw, double rh)
+    {
+        var (r, s) = t;
+        FreezeTransform(paper, r, s);
+        var cx = Canvas.GetLeft(paper) + paper.Width / 2;
+        var cy = Canvas.GetTop(paper) + paper.Height / 2;
+        paper.Width = rw;
+        paper.Height = rh;
+        Canvas.SetLeft(paper, cx - rw / 2);
+        Canvas.SetTop(paper, cy - rh / 2);
+        ApplyLayout(true);
+    }
+
+    /// <summary>把动画中的位姿落为基础值并清除动画，避免后续赋值被 HoldEnd 动画吞掉。</summary>
+    private void FreezeTransform(FrameworkElement paper, RotateTransform r, ScaleTransform s)
+    {
+        var left = Canvas.GetLeft(paper);
+        var top = Canvas.GetTop(paper);
+        var rot = r.Angle;
+        var sx = s.ScaleX;
+        var sy = s.ScaleY;
+        paper.BeginAnimation(Canvas.LeftProperty, null);
+        paper.BeginAnimation(Canvas.TopProperty, null);
+        r.BeginAnimation(RotateTransform.AngleProperty, null);
+        s.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        s.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        Canvas.SetLeft(paper, left);
+        Canvas.SetTop(paper, top);
+        r.Angle = rot;
+        s.ScaleX = sx;
+        s.ScaleY = sy;
+        _animTargets.Remove((paper, Canvas.LeftProperty));
+        _animTargets.Remove((paper, Canvas.TopProperty));
+        _animTargets.Remove((r, RotateTransform.AngleProperty));
+        _animTargets.Remove((s, ScaleTransform.ScaleXProperty));
+        _animTargets.Remove((s, ScaleTransform.ScaleYProperty));
+    }
+
+    private void PlayPaperFold(FrameworkElement paper, RotateTransform r, ScaleTransform s,
+        double fromSX, double fromSY, double toSX, double toSY, double toRot, double toLeft, double toTop, bool unfold)
+    {
+        void Anim(DependencyObject target, DependencyProperty prop, double to, int delayMs, int durMs)
+        {
+            _animTargets[(target, prop)] = to;
+            (target as IAnimatable)?.BeginAnimation(prop, new DoubleAnimation(to, TimeSpan.FromMilliseconds(durMs))
+            {
+                BeginTime = TimeSpan.FromMilliseconds(delayMs),
+                EasingFunction = CubicBezierEase.Paper,
+                FillBehavior = FillBehavior.HoldEnd,
+            });
+        }
+
+        if (unfold)
+        {
+            s.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            s.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            s.ScaleX = fromSX;
+            s.ScaleY = fromSY;
+            Anim(s, ScaleTransform.ScaleYProperty, toSY, 0, 300);
+            Anim(s, ScaleTransform.ScaleXProperty, toSX, 170, 300);
+            Anim(r, RotateTransform.AngleProperty, toRot, 0, 440);
+            Anim(paper, Canvas.LeftProperty, toLeft, 0, 440);
+            Anim(paper, Canvas.TopProperty, toTop, 0, 440);
+        }
+        else
+        {
+            Anim(s, ScaleTransform.ScaleXProperty, toSX, 0, 260);
+            Anim(s, ScaleTransform.ScaleYProperty, toSY, 140, 260);
+            Anim(r, RotateTransform.AngleProperty, toRot, 0, 400);
+            _animTargets[(paper, Canvas.LeftProperty)] = toLeft;
+            _animTargets[(paper, Canvas.TopProperty)] = toTop;
+        }
     }
 
     private void Choreograph(DependencyObject target, DependencyProperty prop, double to, bool animate, TimeSpan dur)
@@ -1336,6 +1577,16 @@ public partial class MainWindow : Window
             RebuildCanvas();
             ShowSnackLocal("布局已重置");
         };
+        var expandBtn = new Button
+        {
+            Content = ExpandLabel(_canvasExpanded),
+            Style = (Style)FindResource("GhostBtn"),
+            Padding = new Thickness(12, 5, 12, 5),
+            Margin = new Thickness(8, 0, 0, 0),
+            ToolTip = "展开为窗口大小 / 折叠回纸张",
+        };
+        expandBtn.Click += (_, _) => ToggleCanvasExpand();
+        _canvasExpandBtn = expandBtn;
         var hint = new TextBlock
         {
             Text = "拖卡片摆位 · 拖铜点连线定父子 · 点连线断开 · 空格放置",
@@ -1349,6 +1600,7 @@ public partial class MainWindow : Window
         _canvasHint = hint;
         bar.Children.Add(placeBtn);
         bar.Children.Add(resetBtn);
+        bar.Children.Add(expandBtn);
         bar.Children.Add(hint);
         Grid.SetRow(bar, 0);
         root.Children.Add(bar);
@@ -2262,7 +2514,17 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.Escape)
         {
-            if (_canvasPickerOpen)
+            if (_chainExpanded)
+            {
+                ToggleChainExpand();
+                e.Handled = true;
+            }
+            else if (_canvasExpanded && _vm.CurrentView == SheetViewId.Canvas)
+            {
+                ToggleCanvasExpand();
+                e.Handled = true;
+            }
+            else if (_canvasPickerOpen)
             {
                 CloseCanvasPicker();
                 e.Handled = true;

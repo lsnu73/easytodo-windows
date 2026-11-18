@@ -21,13 +21,33 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="画布 · 分步" FontFamily="{StaticResource SerifFont}" FontWeight="Black"
                                FontSize="15" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="拖卡片摆位 · 拖铜点连线 · 点连线断开 · 点卡片看详情"
                                FontFamily="{StaticResource SerifFont}" FontSize="9" Foreground="{StaticResource Ink3Brush}"
                                VerticalAlignment="Center" Margin="12,2,8,0" TextTrimming="CharacterEllipsis" />
-                    <Button x:Name="SwitchBtn" Grid.Column="2" Click="OnSwitchClick" VerticalAlignment="Center" Margin="0,0,8,0"
+                    <Button x:Name="ExpandBtn" Grid.Column="2" Click="OnExpandClick" VerticalAlignment="Center" Margin="0,0,8,0"
+                            ToolTip="展开为窗口大小 / 折叠回纸张" Cursor="Hand" Foreground="{StaticResource Ink2Brush}"
+                            FontFamily="{StaticResource SerifFont}" FontSize="11">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" CornerRadius="12" Padding="10,3"
+                                        BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" Background="Transparent">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BlueBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <TextBlock x:Name="ExpandText" Text="⤢ 展开" />
+                    </Button>
+                    <Button x:Name="SwitchBtn" Grid.Column="3" Click="OnSwitchClick" VerticalAlignment="Center" Margin="0,0,8,0"
                             ToolTip="切回时间线形式" Cursor="Hand" Foreground="{StaticResource Ink2Brush}"
                             FontFamily="{StaticResource SerifFont}" FontSize="11">
                         <Button.Template>
@@ -46,7 +66,7 @@
                         </Button.Template>
                         <TextBlock Text="⇄ 时间线" />
                     </Button>
-                    <Button x:Name="CloseBtn" Grid.Column="3" Width="26" Height="26" Content="✕" Click="OnCloseClick"
+                    <Button x:Name="CloseBtn" Grid.Column="4" Width="26" Height="26" Content="✕" Click="OnCloseClick"
                             Foreground="{StaticResource Ink2Brush}" Cursor="Hand" Background="Transparent" BorderThickness="0">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">

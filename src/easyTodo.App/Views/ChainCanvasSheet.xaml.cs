@@ -34,6 +34,7 @@ public partial class ChainCanvasSheet : UserControl
 
     public event Action? SwitchRequested;
     public event Action? CloseRequested;
+    public event Action? ExpandRequested;
     public event Action<Guid>? NodeClicked;
     public event Action<Guid, Guid>? ConnectRequested;
     public event Action<Guid, Guid>? DisconnectRequested;
@@ -444,6 +445,18 @@ public partial class ChainCanvasSheet : UserControl
         SwitchRequested?.Invoke();
         e.Handled = true;
     }
+
+    private void OnExpandClick(object sender, RoutedEventArgs e)
+    {
+        ExpandRequested?.Invoke();
+        e.Handled = true;
+    }
+
+    public void SetExpandState(bool expanded) => ExpandText.Text = expanded ? "⤡ 收起" : "⤢ 展开";
+
+    /// <summary>点击是否落在画板交互区（卡片/连线/滚动条）——展开态下这些点击不应触发折叠。</summary>
+    public bool IsBoardSource(DependencyObject? source) =>
+        source is not null && (ReferenceEquals(source, BoardHost) || BoardHost.IsAncestorOf(source));
 
     private void OnCloseClick(object sender, RoutedEventArgs e)
     {

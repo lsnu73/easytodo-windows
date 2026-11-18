@@ -33,6 +33,13 @@
 - 决策依据：见 [decisions/2026-11-18-双详情纸与画布背纸.md](decisions/2026-11-18-双详情纸与画布背纸.md)
 - 代码索引：见 [atlas/features/任务详情.md](../atlas/features/任务详情.md)
 
+### 画布展开态复位点
+- 职责：`_canvasExpanded/_chainExpanded`（+ 对应 `_folding` 守卫）决定画布页/背纸是否占满窗口；标志为 true 时 ApplyLayout 走展开分支
+- 关键依赖：复位点共四处——切页（`ViewSwitched` 处理器）、关详情/切页静默隐藏（`HideDetailSilently`）、换根任务（`SyncDetailSheets` 根变化分支）、折叠动画完成（`Finish*FoldAsync`）；新增任何「离开当前画布语境」的路径都必须同步复位
+- 易错点：漏复位会留下盖住全窗的幽灵纸（z60 高于详情纸）；折叠 430ms 期间 ApplyLayout 靠 `_folding` 跳过该纸，别在守卫期内手工改它的位姿/尺寸；背纸展开时画板内点击经 `IsBoardSource` 排除，改背纸版面结构时要同步该判别
+- 决策依据：见 [decisions/2026-11-18-画布展开用改尺寸而非缩放.md](decisions/2026-11-18-画布展开用改尺寸而非缩放.md)
+- 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
+
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）
 - 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）
