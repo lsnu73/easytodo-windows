@@ -106,6 +106,14 @@ public partial class MainWindow : Window
             SoundService.PlayPaper();
             _vm.CloseDay();
         };
+        // R4 级联关闭：点击当日纸（空白处，任务行自身处理点击）→ 焦点在当日纸，其右侧的任务详情纸收回
+        DayPaper.MouseLeftButtonDown += (_, e) =>
+        {
+            if (!_vm.DetailOpen) return;
+            _vm.CloseDetail();
+            RefreshAllSheets();
+            e.Handled = false; // 不吞事件，保持纸面默认行为
+        };
         DetailPaper.DetailRequested += OnDetailAction;
         NodePaper.DetailRequested += OnDetailAction;
         DetailPaper.MouseLeftButtonDown += OnBackPaperEdgeClick;
@@ -1370,6 +1378,16 @@ public partial class MainWindow : Window
             if (e.Key == Key.Enter && _vm.AddInput.Trim().Length > 0)
                 await AddFromBarAsync();
         };
+        // R1：添加任务触发列表重建（addbar 随之重建），新输入框就位后自动回焦并把光标移到内容末尾
+        if (_pendingAddFocus)
+        {
+            _pendingAddFocus = false;
+            input.Loaded += (_, _) =>
+            {
+                input.Focus();
+                input.CaretIndex = input.Text.Length;
+            };
+        }
         input.GotFocus += (_, _) => input.BorderBrush = (Brush)FindResource("RedBrush");
         input.LostFocus += (_, _) => input.BorderBrush = (Brush)FindResource("BrassBrush");
         inputWrap.Children.Add(input);
@@ -1418,11 +1436,21 @@ public partial class MainWindow : Window
         return bar;
     }
 
+    private bool _pendingAddFocus;
+
     private async Task AddFromBarAsync()
     {
+        if (_vm.AddInput.Trim().Length == 0) return;
+        _pendingAddFocus = true; // 列表重建后新输入框自动回焦（BuildAddBar 消费）
         await _vm.AddFromInputAsync();
         SoundService.PlayPaper();
-        _ = Dispatcher.BeginInvoke(new Action(() => _addInputBox?.Focus()));
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            var box = _addInputBox;
+            if (box is null || !box.IsLoaded) return;
+            box.Focus();
+            box.CaretIndex = box.Text.Length;
+        }), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     /// <summary>AI 拆解建任务（8.6）：首次使用前隐私确认（任务内容将发送至厂商）；降级链结果经撤销纸条回显。</summary>
@@ -1691,9 +1719,24 @@ public partial class MainWindow : Window
         {
             _calSelected = date;
             SoundService.PlayTick();
-            // 点已选中日期 → 收回当日纸（?25），与 ✕ / Esc / 切页等价
-            if (_vm.DayDate == date) _vm.CloseDay();
-            else _vm.OpenDay(date);
+            // 点已选中日期 → 收回当日纸（?25）；聚焦日历则右侧纸条全收（R4：当日纸+详情）
+            if (_vm.DayDate == date)
+            {
+                _vm.CloseDetail();
+                _vm.CloseDay();
+            }
+            else if (_vm.TasksDueOn(date).Count == 0)
+            {
+                // R5：没有代办的日子不抽当日纸（右侧已有的详情也收——焦点回到日历）
+                _vm.CloseDetail();
+                _vm.CloseDay();
+                ShowSnackLocal(date.ToString("M月d日") + "没有安排");
+            }
+            else
+            {
+                _vm.CloseDetail(); // R4：焦点移到新当日纸，右侧旧详情收回
+                _vm.OpenDay(date);
+            }
             RefreshAllSheets();
         }
     }

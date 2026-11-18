@@ -139,6 +139,12 @@ public partial class TaskListViewModel : ObservableObject
             var ordered = frontView
                 ? tasks.Where(t => t.Status == TaskStatus.Completed || IsFront(t, byId)).ToList()
                 : tasks;
+            // 列表按截止时间从早到晚（R2）；无时间的（未定时/回收站）保持原次序（新任务置顶）不参与排序
+            if (CurrentView is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week)
+                ordered = ordered
+                    .OrderBy(t => t.Status) // 活动任务在前（今天纸已完成组随后单独拆出）
+                    .ThenBy(t => t.DueAt ?? DateTimeOffset.MaxValue)
+                    .ToList();
 
             if (frontView)
                 hidden = tasks.Count - ordered.Count;
