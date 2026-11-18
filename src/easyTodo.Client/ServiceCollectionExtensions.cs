@@ -6,12 +6,12 @@ namespace easyTodo.Client;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// 注册同步客户端（骨架占位）：心跳 / 对账 / notify 监听在第 12 章接入。
+    /// 注册同步客户端：心跳 / 对账 / notify 监听（开发文档 12.6）。
+    /// 注意：不在此注册 SyncOptions（由 App 统一注册一次），扩展只消费工厂。
     /// </summary>
     public static IServiceCollection AddTodoSyncClient(this IServiceCollection services, Func<IServiceProvider, SyncOptions> optionsFactory)
     {
-        services.AddSingleton(optionsFactory);
-        services.AddHostedService<SyncClientHostedService>();
+        services.AddHostedService(sp => new SyncClientHostedService(optionsFactory(sp)));
         return services;
     }
 }

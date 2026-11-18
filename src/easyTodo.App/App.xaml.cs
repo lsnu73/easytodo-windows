@@ -54,6 +54,7 @@ public partial class App : Application
                 services.AddHostedService(sp => sp.GetRequiredService<ReminderScheduler>());
                 services.AddSingleton<TrayIconService>();
                 services.AddSingleton<SettingsStore>();
+                services.AddSingleton<CanvasLayoutStore>();
                 services.AddSingleton<ForegroundWatcher>();
                 services.AddSingleton<WidgetVisibilityService>();
                 services.AddSingleton<ToastService>();
