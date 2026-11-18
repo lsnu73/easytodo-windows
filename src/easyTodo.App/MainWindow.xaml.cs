@@ -576,7 +576,10 @@ public partial class MainWindow : Window
 
     private void FillDayPaper(DateTime day)
     {
-        var tasks = _vm.TasksDueOn(day);
+        // 当日纸同样按截止时间从早到晚（R2 扩展：日历侧）
+        var tasks = _vm.TasksDueOn(day)
+            .OrderBy(t => t.DueAt ?? DateTimeOffset.MaxValue)
+            .ToList();
         DayPaper.SetHeader(day.Month + " 月 " + day.Day + " 日 · 周" + Wd(new DateTimeOffset(day)),
             tasks.Count + " 项 · 点任务抽详情纸");
         DayPaper.Body.Children.Clear();
