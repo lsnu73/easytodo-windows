@@ -41,7 +41,16 @@ public partial class DetailSheet : UserControl
     {
         InitializeComponent();
         NoiseLayer.Fill = ArtBrushes.Noise(0.09);
+        SizeChanged += (_, _) => UpdateShadow();
         DataContextChanged += OnDataContextChanged;
+    }
+
+    private void UpdateShadow()
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0) return;
+        var s = ArtBrushes.PaperShadow(ActualWidth, ActualHeight, "detail");
+        ShadowImage.Source = s.Source;
+        ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
     }
 
     /// <summary>详情纸操作请求 → MainWindow 处理。</summary>

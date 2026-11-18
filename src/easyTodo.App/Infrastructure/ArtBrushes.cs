@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 
 namespace easyTodo.App.Infrastructure;
@@ -150,6 +152,56 @@ public static class ArtBrushes
             },
         },
     });
+
+    public sealed record BakedShadow(ImageSource Source, double Pad, double ExtraBottom);
+
+    private static readonly Dictionary<(double W, double H, string Variant), BakedShadow> _paperShadows = new();
+
+    /// <summary>纸张阴影一次性烘焙成冻结位图：实时 DropShadowEffect 会在纸张动画期间逐帧重算整面模糊。</summary>
+    public static BakedShadow PaperShadow(double w, double h, string variant)
+    {
+        w = Math.Ceiling(w);
+        h = Math.Ceiling(h);
+        var key = (w, h, variant);
+        if (_paperShadows.TryGetValue(key, out var cached)) return cached;
+
+        var (blur, depth, opacity) = variant switch
+        {
+            "sheet" => (50.0, 24.0, 0.55),
+            "pileHover" => (26.0, 14.0, 0.5),
+            "detail" => (44.0, 22.0, 0.5),
+            _ => (18.0, 8.0, 0.4),
+        };
+        var pad = blur + 2;
+        var bw = (int)(w + pad * 2);
+        var bh = (int)(h + pad * 2 + depth);
+        var border = new Border
+        {
+            Width = w,
+            Height = h,
+            CornerRadius = new CornerRadius(4),
+            Background = Brushes.White,
+            Effect = new DropShadowEffect
+            {
+                BlurRadius = blur,
+                ShadowDepth = depth,
+                Direction = 270,
+                Opacity = opacity,
+                Color = Color.FromRgb(0x14, 0x0A, 0x04),
+            },
+        };
+        border.Measure(new Size(bw, bh));
+        border.Arrange(new Rect(pad, pad, w, h));
+        var bmp = new RenderTargetBitmap(bw, bh, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(border);
+        bmp.Freeze();
+
+        var result = new BakedShadow(bmp, pad, depth);
+        foreach (var old in _paperShadows.Keys.Where(k => k.Variant == variant && k != key).ToList())
+            _paperShadows.Remove(old);
+        _paperShadows[key] = result;
+        return result;
+    }
 
     private static T Freeze<T>(T f) where T : Freezable
     {

@@ -58,6 +58,7 @@ public partial class MainWindow : Window
 
     private readonly Dictionary<SheetView, (RotateTransform Rot, ScaleTransform Scale)> _sheetTransforms = new();
     private (RotateTransform Rot, ScaleTransform Scale) _detailTransform;
+    private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
 
     public MainWindow(TaskListViewModel vm, CanvasViewModel canvas)
     {
@@ -244,7 +245,7 @@ public partial class MainWindow : Window
     private void PlaceSheet(SheetView sheet, double left, double top, double rot, double scale, bool animate)
     {
         var (r, s) = _sheetTransforms[sheet];
-        var dur = TimeSpan.FromMilliseconds(600);
+        var dur = TimeSpan.FromMilliseconds(400);
         Choreograph(sheet, Canvas.LeftProperty, left, animate, dur);
         Choreograph(sheet, Canvas.TopProperty, top, animate, dur);
         Choreograph(r, RotateTransform.AngleProperty, rot, animate, dur);
@@ -289,10 +290,15 @@ public partial class MainWindow : Window
         var current = target.GetValue(prop);
         if (!animate || double.IsNaN(to) || (current is double d && double.IsNaN(d)))
         {
+            _animTargets.Remove((target, prop));
             (target as IAnimatable)?.BeginAnimation(prop, null);
             if (!double.IsNaN(to)) target.SetValue(prop, to);
             return;
         }
+
+        // 目标值未变时不重启动画：数据刷新会反复触发布局，重启时钟会造成卡顿与抖动。
+        if (_animTargets.TryGetValue((target, prop), out var last) && last == to) return;
+        _animTargets[(target, prop)] = to;
 
         (target as IAnimatable)?.BeginAnimation(prop, new DoubleAnimation(to, new Duration(dur))
         {
@@ -613,12 +619,10 @@ public partial class MainWindow : Window
             ck.MouseEnter += (_, _) =>
             {
                 ck.BorderBrush = (Brush)FindResource("GreenBrush");
-                ck.Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 0, Opacity = 0.35, Color = Color.FromRgb(0x3E, 0x7A, 0x5E) };
             };
             ck.MouseLeave += (_, _) =>
             {
                 ck.BorderBrush = (Brush)FindResource("Ink2Brush");
-                ck.Effect = null;
             };
         }
         panel.Children.Add(ck);
@@ -779,7 +783,6 @@ public partial class MainWindow : Window
             IsHitTestVisible = false,
             Visibility = string.IsNullOrEmpty(_vm.AddInput) ? Visibility.Collapsed : Visibility.Visible,
             Child = chipText,
-            Effect = new DropShadowEffect { BlurRadius = 5, ShadowDepth = 2, Direction = 270, Opacity = 0.12 },
         };
         Panel.SetZIndex(preview, 20);
         Grid.SetRow(preview, 0);
@@ -908,7 +911,6 @@ public partial class MainWindow : Window
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x59, 0x8A, 0x6D, 0x1A)),
             BorderThickness = new Thickness(1),
             Child = grid,
-            Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 2, Direction = 270, Opacity = 0.12, Color = Color.FromRgb(0x8A, 0x6D, 0x1A) },
         };
         root.Children.Add(gridHost);
 
@@ -1446,7 +1448,6 @@ public partial class MainWindow : Window
             Cursor = Cursors.Hand,
             Tag = card,
             Child = grid,
-            Effect = new DropShadowEffect { BlurRadius = 9, ShadowDepth = 4, Direction = 270, Opacity = 0.22, Color = Color.FromRgb(0x33, 0x29, 0x1F) },
         };
 
         Canvas.SetLeft(border, card.X);
@@ -1466,7 +1467,7 @@ public partial class MainWindow : Window
         _cardDragMoved = false;
         el.CaptureMouse();
         Panel.SetZIndex(el, 9);
-        el.Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 12, Direction = 270, Opacity = 0.4, Color = Color.FromRgb(0x33, 0x29, 0x1F) };
+        el.BorderBrush = (Brush)FindResource("BrassBrush");
         e.Handled = true;
     }
 
@@ -1497,7 +1498,7 @@ public partial class MainWindow : Window
         if (_cardDrag is not { } drag) return;
         drag.Element.ReleaseMouseCapture();
         Panel.SetZIndex(drag.Element, 0);
-        drag.Element.Effect = new DropShadowEffect { BlurRadius = 9, ShadowDepth = 4, Direction = 270, Opacity = 0.22, Color = Color.FromRgb(0x33, 0x29, 0x1F) };
+        drag.Element.BorderBrush = drag.Card.IsFree ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink3Brush");
         _cardDrag = null;
 
         if (_cardDragMoved)
@@ -1624,7 +1625,6 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 12, 0, 0),
-            Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 12, Direction = 270, Opacity = 0.3 },
         };
         var stack = new StackPanel();
         stack.Children.Add(new TextBlock

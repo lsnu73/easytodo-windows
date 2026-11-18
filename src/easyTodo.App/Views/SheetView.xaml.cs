@@ -36,6 +36,7 @@ public partial class SheetView : UserControl
     private bool _calendar;
     private bool _mob;
     private bool _mobSet;
+    private string _shadowVariant = "pile";
 
     public SheetView()
     {
@@ -44,7 +45,7 @@ public partial class SheetView : UserControl
         NoiseLayer.Fill = ArtBrushes.Noise(0.09);
         CalendarRings.Background = ArtBrushes.BindingRings;
         BodyHost.Background = ArtBrushes.Ruling;
-        SizeChanged += (_, _) => UpdatePreviewLines();
+        SizeChanged += (_, _) => { UpdatePreviewLines(); UpdateShadow(); };
         MouseEnter += OnHoverEnter;
         MouseLeave += OnHoverLeave;
     }
@@ -71,9 +72,8 @@ public partial class SheetView : UserControl
         FullPanel.Visibility = center ? Visibility.Visible : Visibility.Collapsed;
         PreviewPanel.Visibility = center ? Visibility.Collapsed : Visibility.Visible;
         Tape.Visibility = center && !_calendar ? Visibility.Visible : Visibility.Collapsed;
-        PaperBorder.Effect = (center
-            ? Application.Current.Resources["SheetShadow"]
-            : Application.Current.Resources["PileShadow"]) as System.Windows.Media.Effects.Effect;
+        _shadowVariant = center ? "sheet" : "pile";
+        UpdateShadow();
         if (center) HoverRing.Visibility = Visibility.Collapsed;
         Cursor = center ? null : System.Windows.Input.Cursors.Hand;
     }
@@ -192,13 +192,27 @@ public partial class SheetView : UserControl
     {
         if (IsCenter) return;
         HoverRing.Visibility = Visibility.Visible;
-        PaperBorder.Effect = (System.Windows.Media.Effects.Effect)Application.Current.Resources["PileHoverShadow"];
+        _shadowVariant = "pileHover";
+        UpdateShadow();
     }
 
     private void OnHoverLeave(object sender, System.Windows.Input.MouseEventArgs e)
     {
         HoverRing.Visibility = Visibility.Collapsed;
         if (!IsCenter)
-            PaperBorder.Effect = (System.Windows.Media.Effects.Effect)Application.Current.Resources["PileShadow"];
+        {
+            _shadowVariant = "pile";
+            UpdateShadow();
+        }
+    }
+
+    private void UpdateShadow()
+    {
+        var w = ActualWidth;
+        var h = ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        var s = ArtBrushes.PaperShadow(w, h, _shadowVariant);
+        ShadowImage.Source = s.Source;
+        ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
     }
 }

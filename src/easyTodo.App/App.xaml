@@ -105,12 +105,6 @@
             <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
         </Style>
 
-        <!-- 纸张投影（设计文档 §5.1：堆 8/18 .4、中央 24/50 .55、hover 14/26 .5） -->
-        <DropShadowEffect x:Key="SheetShadow" BlurRadius="50" ShadowDepth="24" Direction="270" Opacity="0.55" Color="#140a04" />
-        <DropShadowEffect x:Key="PileShadow" BlurRadius="18" ShadowDepth="8" Direction="270" Opacity="0.4" Color="#140a04" />
-        <DropShadowEffect x:Key="PileHoverShadow" BlurRadius="26" ShadowDepth="14" Direction="270" Opacity="0.5" Color="#140a04" />
-        <DropShadowEffect x:Key="DetailShadow" BlurRadius="44" ShadowDepth="22" Direction="270" Opacity="0.5" Color="#140a04" />
-
         <!-- 完成/删除纸面色（设计文档 §2.1） -->
         <LinearGradientBrush x:Key="DonePaperGradient" StartPoint="0,0" EndPoint="0.03,1">
             <GradientStop Color="#f4f1e4" Offset="0" />

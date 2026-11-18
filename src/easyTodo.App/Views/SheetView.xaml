@@ -4,9 +4,10 @@
              Width="620" Height="640">
     <!-- 一张纸（交互模型 .sheet）：纸堆态露预览，中央态展示完整视图。 -->
     <Grid x:Name="Root">
-        <!-- 纸面（设计文档 §5.1） -->
+        <!-- 纸面（设计文档 §5.1）；阴影为烘焙位图，见 ArtBrushes.PaperShadow -->
+        <Image x:Name="ShadowImage" Stretch="Fill" IsHitTestVisible="False" />
         <Border x:Name="PaperBorder" CornerRadius="3,5,4,6" Background="{StaticResource PaperGradient}"
-                Effect="{StaticResource PileShadow}" BorderBrush="#d8ccb0" BorderThickness="0.5" />
+                BorderBrush="#d8ccb0" BorderThickness="0.5" />
 
         <!-- 台历纸面（日历视图启用） -->
         <Rectangle x:Name="PaperTint" RadiusX="3" RadiusY="5" Opacity="0"

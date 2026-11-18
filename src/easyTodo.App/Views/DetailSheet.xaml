@@ -87,7 +87,8 @@
     </UserControl.Resources>
 
     <Grid>
-        <Border CornerRadius="4,6,3,5" Background="{StaticResource PaperGradient}" Effect="{StaticResource DetailShadow}"
+        <Image x:Name="ShadowImage" Stretch="Fill" IsHitTestVisible="False" />
+        <Border CornerRadius="4,6,3,5" Background="{StaticResource PaperGradient}"
                 BorderBrush="#d8ccb0" BorderThickness="0.5" />
         <Border Height="22" Width="88" VerticalAlignment="Top" Margin="0,-11,0,0" HorizontalAlignment="Center"
                 Background="#8CDEC48A" BorderBrush="#578A6D19" BorderThickness="1" IsHitTestVisible="False">

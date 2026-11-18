@@ -8,3 +8,5 @@
 | 2026-11-18 | 修复启动卡死：同步扩展自引用 DI 注册 + 补注册 CanvasLayoutStore（用户实机启动暴露） |
 | 2026-11-18 | 主窗恢复系统边框（用户决策）；ITodoStore 加同步 LoadAll（死锁修复）；lore 地图初始化（约束 7/决策 2/坑点 3） |
 | 2026-11-18 | UI 一比一复刻更新：动画/音效/纸面纹理/四形态详情/链式时间线/窄屏断点；新增「分步任务与父子关系」功能文档；重写 file-map 并生成目录树；修正 README task-router / _index / glossary 锚点 |
+| 2026-11-18 | 切纸卡顿修复：纸张/详情纸阴影改烘焙位图（ArtBrushes.PaperShadow），移除动画元素上的实时 DropShadowEffect，Choreograph 目标值去重；更新架构约定与两功能文档已知限制 |
+| 2026-11-18 | 纸张切换动效用户调优：600ms→400ms、曲线改 cubic-bezier(0.65,0,0.35,1)；设计文档 §9.2 与 atlas 同步 |

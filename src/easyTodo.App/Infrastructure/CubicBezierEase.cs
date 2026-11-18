@@ -9,10 +9,10 @@ namespace easyTodo.App.Infrastructure;
 /// </summary>
 public sealed class CubicBezierEase : EasingFunctionBase
 {
-    public double X1 { get; set; } = .22;
-    public double Y1 { get; set; } = 1;
-    public double X2 { get; set; } = .36;
-    public double Y2 { get; set; } = 1;
+    public double X1 { get; set; } = 0.65;
+    public double Y1 { get; set; } = 0;
+    public double X2 { get; set; } = 0.35;
+    public double Y2 { get; set; } = 1.00;
 
     private static double Bez(double t, double a, double b)
     {
