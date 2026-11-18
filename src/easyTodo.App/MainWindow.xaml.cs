@@ -2871,7 +2871,11 @@ public partial class MainWindow : Window
                 break;
             case DetailActionKind.Close:
                 SoundService.PlayPaper();
-                _vm.CloseDetail();
+                // R4 修正：三纸态下 ✕ 最右节点详情纸 = 焦点回左侧时间线背纸，只关这一张（此前 CloseDetail 连时间线一起收）
+                if (ReferenceEquals(sender, NodePaper) && _vm.Detail?.Back is not null)
+                    _vm.CloseNodeDetail();
+                else
+                    _vm.CloseDetail();
                 break;
             case DetailActionKind.SwitchToCanvas:
                 SwapChainSheets();
