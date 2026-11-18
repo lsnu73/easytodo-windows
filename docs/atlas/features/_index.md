@@ -37,4 +37,4 @@
 | ?13 | AI：Microsoft.Extensions.AI 未引入（HttpClient 直连）；设置页 UI 未做；AI 入口未接建任务 | AI任务生成 |
 | ?14 | 画布：框选/缩放/平移/Delete 键；StepGraphView 占位未接线（触发方式未定案） | 画布视图 |
 | ?15 | TimeProvider 注入未在 UI 层强制（测试层已用 FakeTimeProvider） | 架构约定 |
-| ?16 | 主窗无窗口控制按钮（托盘退出可用）；Alt+F4 = 隐藏 | 纸堆主界面 |
+| ?16 | ~~主窗无窗口控制按钮~~ → 已恢复系统边框（lore 决策：主窗保留系统边框）；Alt+F4/关闭 = 隐藏到托盘 | 纸堆主界面 |

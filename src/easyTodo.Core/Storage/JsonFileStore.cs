@@ -27,14 +27,14 @@ public sealed class JsonFileStore : ITodoStore
         return Path.Combine(appData, "easyTodo", "data", "tasks.json");
     }
 
-    public async Task<IReadOnlyList<TodoTask>> LoadAllAsync(CancellationToken ct = default)
+    public IReadOnlyList<TodoTask> LoadAll()
     {
         if (!File.Exists(_filePath)) return [];
 
         string json;
         try
         {
-            json = await File.ReadAllTextAsync(_filePath, ct);
+            json = File.ReadAllText(_filePath);
         }
         catch (IOException)
         {
@@ -60,6 +60,9 @@ public sealed class JsonFileStore : ITodoStore
         foreach (var w in warnings) WriteWarning(w);
         return result.Tasks;
     }
+
+    /// <summary>异步形态复用同步核心：本地小文件同步完成即可，避免双实现漂移。</summary>
+    public Task<IReadOnlyList<TodoTask>> LoadAllAsync(CancellationToken ct = default) => Task.FromResult(LoadAll());
 
     public async Task SaveAsync(IReadOnlyList<TodoTask> tasks, CancellationToken ct = default)
     {

@@ -238,7 +238,7 @@ public sealed class TodoService : ITodoService
     private void EnsureLoadedSync()
     {
         if (_loaded) return;
-        _tasks = [.. _store.LoadAllAsync().GetAwaiter().GetResult()];
+        _tasks = [.. _store.LoadAll()]; // 同步读取：UI 线程禁止 GetResult 等待异步 IO（死锁，见 lore pitfalls）
         _loaded = true;
     }
 

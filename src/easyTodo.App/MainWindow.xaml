@@ -3,7 +3,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:easyTodo.App.Views"
         Title="easyTodo"
-        WindowStyle="None" AllowsTransparency="True"
         WindowState="Maximized" ResizeMode="CanResize" ShowInTaskbar="True"
         PreviewKeyDown="OnPreviewKeyDown"
         FontFamily="{StaticResource SansFont}">

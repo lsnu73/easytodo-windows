@@ -7,6 +7,9 @@ namespace easyTodo.Core.Abstractions;
 /// </summary>
 public interface ITodoStore
 {
+    /// <summary>同步读取（UI 线程懒加载兜底用；禁止对 LoadAllAsync 做 GetResult——会死锁，见 lore pitfalls）。</summary>
+    IReadOnlyList<TodoTask> LoadAll();
+
     Task<IReadOnlyList<TodoTask>> LoadAllAsync(CancellationToken ct = default);
 
     /// <summary>全量原子写。</summary>

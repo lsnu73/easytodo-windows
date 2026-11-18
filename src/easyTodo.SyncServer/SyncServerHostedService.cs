@@ -68,7 +68,7 @@ internal sealed class SyncServerHostedService : IHostedService
             if (_loadedRevision == 0)
             {
                 // 从存储推导初始 revision（所有任务 Revision 最大值）
-                var tasks = _store.LoadAllAsync().GetAwaiter().GetResult();
+                var tasks = _store.LoadAll();
                 _revision = tasks.Count == 0 ? 0 : tasks.Max(t => t.Revision);
                 _loadedRevision = 1;
             }

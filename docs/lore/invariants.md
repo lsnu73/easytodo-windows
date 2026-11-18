@@ -1,0 +1,38 @@
+# 硬约束清单（invariants）
+
+违反任何一条都会造成静默错误或用户可见故障；新增约束按 INV-00x 递增编号。
+
+- **INV-001** 所有任务写操作（增/删/改/完成/连线/恢复）必须经 `TodoService`，禁止绕过它直接读写 `ITodoStore`。
+  - 违反代价：提醒推导（ReminderAt）、LWW 字段刷新、TasksChangedMessage 广播被跳过 → 视图不同步、同步漏传。
+  - 强制点：`src/easyTodo.Core/TodoService.cs`（写路径唯一入口，SemaphoreSlim 串行）。
+  - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
+
+- **INV-002** 所有配置/数据文件加载一律「收敛式」：只丢弃、不抛错、逐条 warning，坏文件永不崩溃。
+  - 违反代价：用户手编的坏 JSON 使应用无法启动（开发文档 4.2/8.5 的核心承诺）。
+  - 强制点：`JsonFileStore` / `ProviderCatalog` / `HolidayCalendar` / `SettingsStore` / `CanvasLayoutStore`（catch + warning 模式）。
+  - 代码索引：见 [atlas/features/任务模型与存储.md](../atlas/features/任务模型与存储.md)
+
+- **INV-003** UI 线程禁止用 `.GetAwaiter().GetResult()` / `.Result` 同步等待异步 IO 任务。
+  - 违反代价：WPF SynchronizationContext 死锁——await 的 continuation 排回 UI 线程，而 UI 线程正被阻塞，应用"有进程无窗口"。已实际发生（见 [pitfalls/2026-11-18-UI线程同步等待异步IO死锁.md](pitfalls/2026-11-18-UI线程同步等待异步IO死锁.md)）。
+  - 强制点：`ITodoStore.LoadAll()` 同步方法供懒加载使用；异步 IO 一律 await 或 `Task.Run`。
+  - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
+
+- **INV-004** DI 扩展方法（`AddTodoSyncServer/Client`）不得注册调用方传入工厂所指向的类型（如 SyncOptions），只注册 HostedService 并在工厂内消费实例。
+  - 违反代价：自引用注册 → DI 无限递归，应用启动卡死且无任何日志（已实际发生，见 [pitfalls/2026-11-18-DI自引用注册导致启动卡死.md](pitfalls/2026-11-18-DI自引用注册导致启动卡死.md)）。
+  - 强制点：`src/easyTodo.SyncServer/ServiceCollectionExtensions.cs`、`src/easyTodo.Client/ServiceCollectionExtensions.cs`；SyncOptions 唯一注册点在 `App.xaml.cs`。
+  - 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)
+
+- **INV-005** 同步范围白名单：任务数据（含父子关系）进同步；布局坐标、窗口/组件位置、AI 配置、凭据、去重状态一律本地不同步。
+  - 违反代价：设备视角数据污染其他设备；providers.json 密文跨机无法解密产生"密钥不可用"误报。
+  - 强制点：同步协议只传 `TodoTask`；各文件"进同步?"标记见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md) 与开发文档 §14。
+  - ⚠️ 此条暂无代码强制（协议层只序列化任务 DTO，属结构保证），属结构性约定。
+
+- **INV-006** 删除一律墓碑（`DeletedAt`），父任务删除递归级联所有后代，30 天内可恢复；禁止物理删除（同步清理除外，尚未实现 ?）。
+  - 违反代价：LWW 语义破坏——其他设备的"删除"会把本地已恢复的任务再次删掉；级联遗漏留下孤儿步骤。
+  - 强制点：`TodoService.DeleteAsync` + `TaskRelationValidator.CascadeDescendants`（本地与同步裁决共用）。
+  - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
+
+- **INV-007** 父子关系是一棵树：每任务至多一个父、禁止自引用、禁止环；连线/改父/写路径全部经 `TaskRelationValidator.ValidateSetParent` 校验。
+  - 违反代价：级联墓碑推导死循环或遗漏；画布连线语义崩坏。
+  - 强制点：`TodoService.UpdateAsync/SetParentAsync/AddAsync` 调用 `EnsureParentValid`；`TaskRelationValidator.MaxDepth=64` 兜底。
+  - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
