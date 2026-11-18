@@ -6,8 +6,12 @@ using System.ComponentModel;
 using System.Windows.Media;
 using System.Windows.Controls.Primitives;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Threading;
+using easyTodo.App.Infrastructure;
+using easyTodo.App.Services;
 using easyTodo.App.ViewModels;
 using easyTodo.Core.Models;
 using easyTodo.Core.TimeParsing;
@@ -19,12 +23,16 @@ namespace easyTodo.App;
 
 /// <summary>
 /// 纸堆主窗（交互模型一比一复刻）：桌面 + 七张纸（纸堆/中央两态）+ 详情纸 + 铜牌/提示/撤销纸条。
-/// 布局引擎 = 交互模型 layout() 的 WPF 移植（SLOTS 槽位 + 中央位移 + 详情联动）。
+/// 布局引擎 = 交互模型 layout() 的 WPF 移植（SLOTS 槽位 + 中央位移 + 详情联动 + 600ms 过渡）。
 /// </summary>
 public partial class MainWindow : Window
 {
     private readonly TaskListViewModel _vm;
     private readonly CanvasViewModel _canvas;
+    private Guid? _lastDeletedId;
+    private bool _snackShown;
+    private readonly Random _rng = new();
+
     private static readonly (double X, double Y, double Rot, double Scale)[] Slots =
     [
         (-.36, -.20, -14, .60),
@@ -36,27 +44,47 @@ public partial class MainWindow : Window
         (0, -.27, 4, .52),
     ];
 
-    private Guid? _lastDeletedId;
+    // mob（W < 760）槽位
+    private static readonly (double X, double Y, double Rot, double Scale)[] MSlots =
+    [
+        (-.32, -.32, -12, .34),
+        (0, -.34, 5, .34),
+        (.32, -.32, 10, .34),
+        (-.40, .52, -8, .34),
+        (-.13, .53, 6, .34),
+        (.14, .52, -6, .34),
+        (.40, .53, 9, .34),
+    ];
+
+    private readonly Dictionary<SheetView, (RotateTransform Rot, ScaleTransform Scale)> _sheetTransforms = new();
+    private (RotateTransform Rot, ScaleTransform Scale) _detailTransform;
 
     public MainWindow(TaskListViewModel vm, CanvasViewModel canvas)
     {
         InitializeComponent();
         _vm = vm;
         _canvas = canvas;
-        _vm.LayoutInvalidated += ApplyLayout;
+        InitDesk();
+        InitTransforms();
+
+        _vm.LayoutInvalidated += () => ApplyLayout();
         _vm.ListRefreshed += OnListRefreshed;
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(TaskListViewModel.SnackText) or nameof(TaskListViewModel.SnackVisible))
                 UpdateSnack();
-        };
-        _vm.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(TaskListViewModel.AddInput))
+            else if (e.PropertyName is nameof(TaskListViewModel.AddInput))
                 UpdateAddPreview();
+            else if (e.PropertyName is nameof(TaskListViewModel.SyncBusy) or nameof(TaskListViewModel.SyncText))
+                ApplySyncState();
         };
         DetailPaper.DetailRequested += OnDetailAction;
-        Loaded += (_, _) => { ApplyLayout(); RefreshAllSheets(); };
+        _vm.ViewSwitched += (_, _) => HideDetailSilently();
+        Loaded += (_, _) =>
+        {
+            ApplyLayout(false);
+            RefreshAllSheets();
+        };
         SizeChanged += (_, _) => ApplyLayout();
         RefreshAllSheets();
     }
@@ -71,6 +99,47 @@ public partial class MainWindow : Window
             return;
         }
         base.OnClosing(e);
+    }
+
+    private void InitDesk()
+    {
+        DeskFineLines.Fill = ArtBrushes.DeskLines;
+        DeskPlankSeams.Fill = ArtBrushes.PlankSeams;
+        DeskNoise.Fill = ArtBrushes.Noise(0.15);
+        Scrap1Lines.Fill = ArtBrushes.ScrapLines;
+        if (Scrap2.Child is Rectangle r2) r2.Fill = ArtBrushes.ScrapLines;
+        if (Scrap3.Child is Rectangle r3) r3.Fill = ArtBrushes.ScrapLines;
+        SoundButton.Background = new RadialGradientBrush
+        {
+            GradientOrigin = new Point(.35, .3),
+            Center = new Point(.5, .5),
+            GradientStops =
+            {
+                new GradientStop(Color.FromRgb(0x5A, 0x46, 0x30), 0),
+                new GradientStop(Color.FromRgb(0x2C, 0x1F, 0x15), 1),
+            },
+        };
+        SyncChipText.Text = "同步模型 · 已同步 " + DateTime.Now.ToString("HH:mm");
+    }
+
+    private void InitTransforms()
+    {
+        foreach (var v in ViewOrder)
+        {
+            var sheet = SheetFor(v);
+            if (sheet is null) continue;
+            var rot = new RotateTransform();
+            var scale = new ScaleTransform(1, 1);
+            sheet.RenderTransform = new TransformGroup { Children = { rot, scale } };
+            sheet.RenderTransformOrigin = new Point(.5, .5);
+            _sheetTransforms[sheet] = (rot, scale);
+        }
+
+        var drot = new RotateTransform();
+        var dscale = new ScaleTransform(1, 1);
+        DetailPaper.RenderTransform = new TransformGroup { Children = { drot, dscale } };
+        DetailPaper.RenderTransformOrigin = new Point(.5, .5);
+        _detailTransform = (drot, dscale);
     }
 
     private SheetView? SheetFor(SheetViewId id) => id switch
@@ -100,24 +169,30 @@ public partial class MainWindow : Window
         _ => "",
     };
 
-    // ===== 布局引擎（HTML layout() 移植） =====
-    private void ApplyLayout()
+    // ===== 布局引擎（HTML layout() 移植 + 设计文档 §1.4） =====
+    private void ApplyLayout() => ApplyLayout(true);
+
+    private void ApplyLayout(bool animate)
     {
         var w = ActualWidth;
         var h = ActualHeight;
-        if (w <= 0 || h <= 0) return;
+        if (w <= 10 || h <= 10) return;
+
+        var mob = w < 760;
+        if (_canvasHint is not null)
+            _canvasHint.Visibility = mob ? Visibility.Collapsed : Visibility.Visible;
         var detailOpen = _vm.DetailOpen;
+        PositionDecorations(w, h, mob);
 
-        // 桌面装饰（HTML .stain/.pencil 相对定位）
-        Canvas.SetLeft(DecorStain1, w * 0.07);
-        Canvas.SetTop(DecorStain1, h * 0.64);
-        Canvas.SetLeft(DecorStain2, w * 0.90);
-        Canvas.SetTop(DecorStain2, h * 0.14);
-        Canvas.SetLeft(DecorPencil, w * 0.52);
-        Canvas.SetTop(DecorPencil, h * 0.955);
+        var sheetW = mob ? w * .94 : Math.Min(620, w * .92);
+        var sheetH = mob ? h * .78 : Math.Min(640, h * .84);
+        var sc = mob ? 1 : Math.Min(1, Math.Min((h - 190) / 521.0, (w - 320) / 620.0));
+        if (sc < .1) sc = .1;
 
-        var sc = Math.Min(1, Math.Min((h - 190) / 521.0, (w - 320) / 620.0));
-        if (sc < 0.1) sc = 0.1;
+        var cScale = detailOpen ? (mob ? .86 : .95) : sc;
+        var cw = sheetW * cScale;
+        var ch = sheetH * cScale;
+        var slots = mob ? MSlots : Slots;
 
         for (var i = 0; i < ViewOrder.Length; i++)
         {
@@ -126,62 +201,134 @@ public partial class MainWindow : Window
             var isCenter = ViewOrder[i] == _vm.CurrentView;
             sheet.IsCenter = isCenter;
             Panel.SetZIndex(sheet, isCenter ? 30 : 10 + i);
+            sheet.Width = sheetW;
+            sheet.Height = sheetH;
+            sheet.ApplyMob(mob);
 
             double x, y, r, s;
             if (isCenter)
             {
-                (x, y, r, s) = detailOpen ? (-w * .17, h * .01, -1.6, .95) : (0, 0, 0, sc);
+                (x, y, r, s) = detailOpen
+                    ? (mob ? -w * .36 : -w * .17, h * .01, -1.6, mob ? .86 : .95)
+                    : (0, 0, 0, sc);
             }
             else
             {
-                var sl = Slots[i];
+                var sl = slots[i];
                 x = sl.X * w;
                 y = sl.Y * h;
                 r = sl.Rot;
                 s = sl.Scale;
-                var cw = 620 * (detailOpen ? .95 : sc);
-                var ch = 520 * (detailOpen ? .95 : sc);
                 if (sl.Y <= -.15)
                     y = Math.Max(Math.Min(y, -(ch / 2 + 34)), -h / 2 + 30);
                 else if (sl.Y >= .4)
-                    y = Math.Min(Math.Max(y, ch / 2 + 34), h / 2 - 26);
+                    y = Math.Min(Math.Max(y, ch / 2 + 34), h / 2 - (mob ? 56 : 26));
                 else
                     x = x < 0 ? Math.Min(x, -(cw / 2 + 46)) : Math.Max(x, cw / 2 + 46);
             }
 
-            sheet.Width = 620;
-            sheet.Height = 520;
-            Canvas.SetLeft(sheet, w / 2 + x - 310);
-            Canvas.SetTop(sheet, h / 2 + y - 260);
-            sheet.RenderTransform = new TransformGroup
-            {
-                Children = [new RotateTransform(r), new ScaleTransform(s, s)],
-            };
-            sheet.RenderTransformOrigin = new Point(0.5, 0.5);
-            sheet.Opacity = 1;
+            PlaceSheet(sheet, w / 2 + x - sheetW / 2, h / 2 + y - sheetH / 2, r, s, animate);
         }
 
         // 详情纸
-        if (detailOpen)
+        var dw = mob ? w * .88 : Math.Min(392, w * .88);
+        var dh = mob ? h * .74 : Math.Min(600, h * .8);
+        DetailPaper.Width = dw;
+        DetailPaper.Height = dh;
+        var dx = detailOpen ? (mob ? .03 * w : .235 * w) : .75 * w;
+        var dy = detailOpen ? .02 * h : .1 * h;
+        var dr = detailOpen ? 1.1 : 10;
+        PlaceDetail(w / 2 + dx - dw / 2, h / 2 + dy - dh / 2, dr, detailOpen, animate);
+    }
+
+    private void PlaceSheet(SheetView sheet, double left, double top, double rot, double scale, bool animate)
+    {
+        var (r, s) = _sheetTransforms[sheet];
+        var dur = TimeSpan.FromMilliseconds(600);
+        Choreograph(sheet, Canvas.LeftProperty, left, animate, dur);
+        Choreograph(sheet, Canvas.TopProperty, top, animate, dur);
+        Choreograph(r, RotateTransform.AngleProperty, rot, animate, dur);
+        Choreograph(s, ScaleTransform.ScaleXProperty, scale, animate, dur);
+        Choreograph(s, ScaleTransform.ScaleYProperty, scale, animate, dur);
+        Choreograph(sheet, UIElement.OpacityProperty, 1, animate, dur);
+    }
+
+    /// <summary>切页时详情纸直接隐藏（设计文档 §7.3：无收回动画）。</summary>
+    private void HideDetailSilently()
+    {
+        var w = ActualWidth;
+        var h = ActualHeight;
+        if (w <= 10 || h <= 10) return;
+        var mob = w < 760;
+        var dw = mob ? w * .88 : Math.Min(392, w * .88);
+        var dh = mob ? h * .74 : Math.Min(600, h * .8);
+        DetailPaper.Width = dw;
+        DetailPaper.Height = dh;
+        PlaceDetail(w / 2 + .75 * w - dw / 2, h / 2 + .1 * h - dh / 2, 10, open: false, animate: false);
+        DetailPaper.DataContext = null;
+    }
+
+    private void PlaceDetail(double left, double top, double rot, bool open, bool animate)
+    {
+        var (r, s) = _detailTransform;
+        var dur = TimeSpan.FromMilliseconds(550);
+        Choreograph(DetailPaper, Canvas.LeftProperty, left, animate, dur);
+        Choreograph(DetailPaper, Canvas.TopProperty, top, animate, dur);
+        Choreograph(r, RotateTransform.AngleProperty, rot, animate, dur);
+        Choreograph(s, ScaleTransform.ScaleXProperty, 1, animate, dur);
+        Choreograph(s, ScaleTransform.ScaleYProperty, 1, animate, dur);
+        Choreograph(DetailPaper, UIElement.OpacityProperty, open ? 1 : 0, animate, TimeSpan.FromMilliseconds(400));
+
+        DetailPaper.IsHitTestVisible = open;
+        Panel.SetZIndex(DetailPaper, open ? 40 : 5);
+    }
+
+    private void Choreograph(DependencyObject target, DependencyProperty prop, double to, bool animate, TimeSpan dur)
+    {
+        // 首次布局前 Canvas.Left/Top 尚未赋值（NaN），无有效动画起点，直接落位。
+        var current = target.GetValue(prop);
+        if (!animate || double.IsNaN(to) || (current is double d && double.IsNaN(d)))
         {
-            Canvas.SetLeft(DetailPaper, w / 2 + w * .235 - 196);
-            Canvas.SetTop(DetailPaper, h / 2 + h * .02 - 260);
-            DetailPaper.RenderTransform = new TransformGroup { Children = [new RotateTransform(1.1)] };
-            DetailPaper.RenderTransformOrigin = new Point(0.5, 0.5);
-            DetailPaper.Opacity = 1;
-            DetailPaper.IsHitTestVisible = true;
-            Panel.SetZIndex(DetailPaper, 40);
+            (target as IAnimatable)?.BeginAnimation(prop, null);
+            if (!double.IsNaN(to)) target.SetValue(prop, to);
+            return;
         }
-        else
+
+        (target as IAnimatable)?.BeginAnimation(prop, new DoubleAnimation(to, new Duration(dur))
         {
-            Canvas.SetLeft(DetailPaper, w / 2 + w * .75 - 196);
-            Canvas.SetTop(DetailPaper, h / 2 + h * .1 - 260);
-            DetailPaper.RenderTransform = new TransformGroup { Children = [new RotateTransform(10)] };
-            DetailPaper.RenderTransformOrigin = new Point(0.5, 0.5);
-            DetailPaper.Opacity = 0;
-            DetailPaper.IsHitTestVisible = false;
-            Panel.SetZIndex(DetailPaper, 5);
-        }
+            EasingFunction = CubicBezierEase.Paper,
+            FillBehavior = FillBehavior.HoldEnd,
+        });
+    }
+
+    private void PositionDecorations(double w, double h, bool mob)
+    {
+        Canvas.SetLeft(Scrap1, w * .12);
+        Canvas.SetTop(Scrap1, h * .06);
+        Canvas.SetLeft(Scrap2, w * .91 - 250);
+        Canvas.SetTop(Scrap2, h * .92 - 180);
+        Scrap2.Visibility = mob ? Visibility.Collapsed : Visibility.Visible;
+        Canvas.SetLeft(Scrap3, w * .20);
+        Canvas.SetTop(Scrap3, h * .96 - 140);
+
+        Canvas.SetLeft(DecorStain1, w * .07);
+        Canvas.SetTop(DecorStain1, h * .64);
+        Canvas.SetLeft(DecorStain2, w * .90 - 70);
+        Canvas.SetTop(DecorStain2, h * .16);
+        DecorStain2.Visibility = mob ? Visibility.Collapsed : Visibility.Visible;
+
+        Canvas.SetLeft(DecorPencil, w * .56);
+        Canvas.SetTop(DecorPencil, h * .955 - 11);
+        DecorPencil.Visibility = mob ? Visibility.Collapsed : Visibility.Visible;
+
+        Canvas.SetLeft(Clip1, w * .16);
+        Canvas.SetTop(Clip1, h * .12);
+        Canvas.SetLeft(Clip2, w * .80 - 14);
+        Canvas.SetTop(Clip2, h * .86 - 44);
+
+        Plaque.Margin = mob ? new Thickness(8, 8, 0, 0) : new Thickness(14, 12, 0, 0);
+        Plaque.Padding = mob ? new Thickness(10, 5, 10, 5) : new Thickness(14, 7, 14, 7);
+        PlaqueSub.Visibility = mob ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // ===== 页身构建（HTML body()/item()/listBody() 移植） =====
@@ -189,6 +336,7 @@ public partial class MainWindow : Window
 
     private void RefreshAllSheets()
     {
+        _canvas.Refresh();
         UpdateHeaders();
         BuildBodies();
         ApplyLayout();
@@ -197,52 +345,54 @@ public partial class MainWindow : Window
     private void UpdateHeaders()
     {
         var now = DateTimeOffset.Now;
-        var counts = _vm.PreviewCounts;
+        var counts = new Dictionary<SheetViewId, int>(_vm.PreviewCounts)
+        {
+            [SheetViewId.Canvas] = _canvas.Cards.Count,
+        };
 
         for (var i = 0; i < ViewOrder.Length; i++)
         {
             var sheet = SheetFor(ViewOrder[i]);
             if (sheet is null) continue;
             var v = ViewOrder[i];
-            var isCenter = v == _vm.CurrentView;
 
             (string Num, string Title, string Sub, string Count)? head = null;
             var suffix = "项";
+            var greenNum = false;
             switch (v)
             {
                 case SheetViewId.Today:
                 case SheetViewId.Tomorrow:
                 {
                     var d = now.AddDays(v == SheetViewId.Today ? 0 : 1);
-                    var we = d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+                    var weekend = d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+                    greenNum = !weekend;
                     head = ($"{d.Day}", v == SheetViewId.Today ? "今天" : "明天",
                         $"{d.Month} 月 · 星期{Wd(d)} · {d.Year}", $"{counts.GetValueOrDefault(v)} 项");
-                    _ = we;
-                    sheet.ApplyTexts(counts.GetValueOrDefault(v), suffix, head, !we);
                     break;
                 }
                 case SheetViewId.Week:
-                    suffix = "项";
                     head = ("7", "近 7 天", "今天起一周", $"{counts.GetValueOrDefault(v)} 项");
-                    sheet.ApplyTexts(counts.GetValueOrDefault(v), suffix, head, false);
                     break;
                 case SheetViewId.Calendar:
-                    sheet.ApplyTexts(counts.GetValueOrDefault(v), suffix, ("历", "日历", "按月翻阅", $"{counts.GetValueOrDefault(v)} 项"), false);
+                    head = ("历", "日历", "按月翻阅", $"{counts.GetValueOrDefault(v)} 项");
                     break;
                 case SheetViewId.Canvas:
-                    sheet.ApplyTexts(counts.GetValueOrDefault(v), "张", ("布", "画布", "连线定父子", $"{counts.GetValueOrDefault(v)} 张"), false);
+                    suffix = "张卡片";
+                    head = ("布", "画布", "连线定父子", $"{counts.GetValueOrDefault(v)} 张");
                     break;
                 case SheetViewId.Done:
+                    greenNum = true;
                     head = ("✓", "已完成", "走过的路都算数", $"{counts.GetValueOrDefault(v)} 项");
-                    sheet.ApplyTexts(counts.GetValueOrDefault(v), suffix, head, true);
                     break;
                 case SheetViewId.Trash:
                     head = ("篓", "已删除", "30 天内可恢复", $"{counts.GetValueOrDefault(v)} 项");
-                    sheet.ApplyTexts(counts.GetValueOrDefault(v), suffix, head, false);
                     break;
             }
 
-            sheet.ApplyCalendarHead(v == SheetViewId.Calendar);
+            sheet.SetCalendarMode(v == SheetViewId.Calendar);
+            sheet.ApplyTone(KeyOf(v));
+            sheet.ApplyTexts(counts.GetValueOrDefault(v), suffix, head, greenNum);
         }
     }
 
@@ -281,8 +431,12 @@ public partial class MainWindow : Window
 
     private FrameworkElement BuildListBody(SheetViewId view)
     {
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 4, 0, 8) };
-        var panel = new StackPanel { Margin = new Thickness(26, 4, 16, 0) };
+        var scroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(0, 2, 0, 0),
+        };
+        var panel = new StackPanel { Margin = new Thickness(26, 4, 16, 18) };
         scroll.Content = panel;
 
         var items = _vm.Items;
@@ -315,7 +469,38 @@ public partial class MainWindow : Window
             }
         }
 
-        if (items.Count == 0 && (view != SheetViewId.Today || _vm.UndatedItems.Count == 0))
+        var chainNote = (view is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week)
+                        && _vm.HiddenChainedCount > 0;
+        if (chainNote)
+        {
+            var box = new Grid
+            {
+                Margin = new Thickness(6, 10, 6, 2),
+                Background = new SolidColorBrush(Color.FromArgb(0x12, 0xC9, 0xA2, 0x27)),
+            };
+            box.Children.Add(new System.Windows.Shapes.Rectangle
+            {
+                RadiusX = 6,
+                RadiusY = 6,
+                Stroke = new SolidColorBrush(Color.FromArgb(0x80, 0x8A, 0x6D, 0x1A)),
+                StrokeThickness = 1,
+                StrokeDashArray = new DoubleCollection { 3, 3 },
+                Margin = new Thickness(0.5),
+                IsHitTestVisible = false,
+            });
+            box.Children.Add(new TextBlock
+            {
+                Text = $"⛓ 另有 {_vm.HiddenChainedCount} 项排在后续顺序里 · 完成前置任务后自动出现",
+                Margin = new Thickness(10, 7, 10, 7),
+                FontFamily = (FontFamily)FindResource("SerifFont"),
+                FontSize = 11,
+                Foreground = (Brush)FindResource("Ink2Brush"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            panel.Children.Add(box);
+        }
+
+        if (items.Count == 0 && (view != SheetViewId.Today || _vm.UndatedItems.Count == 0) && !chainNote)
         {
             var (icon, text) = view switch
             {
@@ -345,6 +530,9 @@ public partial class MainWindow : Window
 
     private FrameworkElement BuildGroupHeader(string text)
     {
+        var grid = new Grid { Margin = new Thickness(4, 12, 4, 2) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var tb = new TextBlock
         {
             Text = text,
@@ -352,29 +540,52 @@ public partial class MainWindow : Window
             FontSize = 11,
             FontWeight = FontWeights.SemiBold,
             Foreground = (Brush)FindResource("Ink2Brush"),
-            Margin = new Thickness(4, 12, 4, 2),
         };
-        return tb;
+        grid.Children.Add(tb);
+        var line = new Rectangle
+        {
+            Height = 1,
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Fill = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(1, 0),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(0xFF, 0xA5, 0x94, 0x7C), 0),
+                    new GradientStop(Color.FromArgb(0x00, 0xA5, 0x94, 0x7C), 1),
+                },
+            },
+        };
+        Grid.SetColumn(line, 1);
+        grid.Children.Add(line);
+        return grid;
     }
 
     private FrameworkElement BuildItemRow(TaskItemViewModel item, bool trash)
     {
+        var selected = _vm.Detail?.TargetId == item.Id;
+        var mob = ActualWidth < 760;
+        var baseBackground = selected
+            ? new SolidColorBrush(Color.FromArgb(0x1A, 0x2F, 0x5D, 0x8A))
+            : (Brush)Brushes.Transparent;
         var row = new Border
         {
-            Padding = new Thickness(6, 8, 6, 8),
+            Padding = selected ? new Thickness(3, 8, 6, 8) : new Thickness(6, 8, 6, 8),
             CornerRadius = new CornerRadius(6),
             Cursor = Cursors.Hand,
             Margin = new Thickness(0, 0, 0, 1),
-            Background = Brushes.Transparent,
+            Background = baseBackground,
+            BorderThickness = selected ? new Thickness(3, 0, 0, 0) : new Thickness(0),
+            BorderBrush = (Brush)FindResource("BlueBrush"),
             Tag = item,
         };
         row.MouseLeftButtonDown += OnItemClick;
-        row.MouseEnter += (s, _) => row.Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xC9, 0xA2, 0x27));
-        row.MouseLeave += (s, _) => row.Background = Brushes.Transparent;
 
         var panel = new StackPanel { Orientation = Orientation.Horizontal };
 
-        // 完成圆（.ck）：点击切换完成态
+        // 完成圆（.ck）
         var ck = new Border
         {
             Width = 21,
@@ -397,6 +608,19 @@ public partial class MainWindow : Window
             },
         };
         ck.MouseLeftButtonDown += OnToggleClick;
+        if (!item.IsDone)
+        {
+            ck.MouseEnter += (_, _) =>
+            {
+                ck.BorderBrush = (Brush)FindResource("GreenBrush");
+                ck.Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 0, Opacity = 0.35, Color = Color.FromRgb(0x3E, 0x7A, 0x5E) };
+            };
+            ck.MouseLeave += (_, _) =>
+            {
+                ck.BorderBrush = (Brush)FindResource("Ink2Brush");
+                ck.Effect = null;
+            };
+        }
         panel.Children.Add(ck);
 
         // 标题 + 芯片
@@ -407,6 +631,7 @@ public partial class MainWindow : Window
             FontFamily = (FontFamily)FindResource("HandFont"),
             FontSize = 16,
             TextWrapping = TextWrapping.Wrap,
+            Foreground = trash ? (Brush)FindResource("Ink2Brush") : (Brush)FindResource("InkBrush"),
         };
         if (item.IsDone)
         {
@@ -416,20 +641,22 @@ public partial class MainWindow : Window
                 new TextDecoration
                 {
                     Location = TextDecorationLocation.Strikethrough,
-                    Pen = new Pen((Brush)FindResource("RedBrush"), 1),
+                    Pen = new Pen(new SolidColorBrush(Color.FromArgb(0x8C, 0xB0, 0x3A, 0x3A)), 1),
                 },
             };
         }
         body.Children.Add(title);
 
-        var chips = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
-        foreach (var chip in item.Chips)
-            chips.Children.Add(BuildChip(chip));
-        body.Children.Add(chips);
-
+        if (item.Chips.Count > 0)
+        {
+            var chips = new WrapPanel { Margin = new Thickness(0, 3, 0, 0) };
+            foreach (var chip in item.Chips)
+                chips.Children.Add(BuildChip(chip));
+            body.Children.Add(chips);
+        }
         panel.Children.Add(body);
 
-        // 删除/恢复按钮（悬停显示）
+        // 删除/恢复按钮（默认隐藏，行 hover 显示）
         var tx = new Button
         {
             Content = trash ? "↩" : "✕",
@@ -442,9 +669,36 @@ public partial class MainWindow : Window
             BorderThickness = new Thickness(0),
             Foreground = (Brush)FindResource("Ink3Brush"),
             FontSize = 12,
+            Opacity = mob ? 1 : 0,
         };
         tx.Click += trash ? OnRestoreClick : OnDeleteClick;
+        tx.MouseEnter += (_, _) =>
+        {
+            tx.Background = trash
+                ? new SolidColorBrush(Color.FromArgb(0x1F, 0x3E, 0x7A, 0x5E))
+                : new SolidColorBrush(Color.FromArgb(0x1F, 0xB0, 0x3A, 0x3A));
+            tx.Foreground = trash ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("RedBrush");
+        };
+        tx.MouseLeave += (_, _) =>
+        {
+            tx.Background = Brushes.Transparent;
+            tx.Foreground = (Brush)FindResource("Ink3Brush");
+        };
         panel.Children.Add(tx);
+
+        void FadeTx(double to) => tx.BeginAnimation(UIElement.OpacityProperty,
+            new DoubleAnimation(to, TimeSpan.FromMilliseconds(150)) { FillBehavior = FillBehavior.HoldEnd });
+
+        row.MouseEnter += (_, _) =>
+        {
+            row.Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xC9, 0xA2, 0x27));
+            FadeTx(1);
+        };
+        row.MouseLeave += (_, _) =>
+        {
+            row.Background = baseBackground;
+            FadeTx(mob ? 1 : 0);
+        };
 
         row.Child = panel;
         return row;
@@ -452,31 +706,34 @@ public partial class MainWindow : Window
 
     private FrameworkElement BuildChip(ChipViewModel chip)
     {
-        var color = chip.Kind switch
+        var (foreground, border, background) = chip.Kind switch
         {
-            "time" => (Brush)FindResource("BlueBrush"),
-            "rem" => new SolidColorBrush(Color.FromRgb(0xa8, 0x64, 0x1a)),
-            "rep" => (Brush)FindResource("GreenBrush"),
-            "step" => (Brush)FindResource("RedBrush"),
-            _ => (Brush)FindResource("Ink3Brush"),
+            "time" => ((Brush)FindResource("BlueBrush"), Color.FromArgb(0x66, 0x2F, 0x5D, 0x8A), Color.FromArgb(0x12, 0x2F, 0x5D, 0x8A)),
+            "nd" => ((Brush)FindResource("Ink3Brush"), Color.FromArgb(0x80, 0xA5, 0x94, 0x7C), Color.FromArgb(0x1A, 0xA5, 0x94, 0x7C)),
+            "rem" => ((Brush)FindResource("RemBrush"), Color.FromArgb(0x80, 0xD9, 0x8E, 0x32), Color.FromArgb(0x1A, 0xD9, 0x8E, 0x32)),
+            "rep" => ((Brush)FindResource("GreenBrush"), Color.FromArgb(0x66, 0x3E, 0x7A, 0x5E), Color.FromArgb(0x12, 0x3E, 0x7A, 0x5E)),
+            "step" => ((Brush)FindResource("RedBrush"), Color.FromArgb(0x66, 0xB0, 0x3A, 0x3A), Color.FromArgb(0x0F, 0xB0, 0x3A, 0x3A)),
+            "chain" => ((Brush)FindResource("ChainBrush"), Color.FromArgb(0x73, 0x6B, 0x4F, 0xA0), Color.FromArgb(0x12, 0x6B, 0x4F, 0xA0)),
+            _ => ((Brush)FindResource("Ink3Brush"), Color.FromArgb(0x80, 0xA5, 0x94, 0x7C), Color.FromArgb(0x1A, 0xA5, 0x94, 0x7C)),
         };
-        var border = new Border
+
+        var borderEl = new Border
         {
             Padding = new Thickness(8, 1, 8, 1),
-            Margin = new Thickness(0, 0, 5, 0),
+            Margin = new Thickness(0, 0, 5, 3),
             CornerRadius = new CornerRadius(9),
             BorderThickness = new Thickness(1),
-            BorderBrush = color,
-            Background = new SolidColorBrush(Color.FromArgb(0x14, 0xa5, 0x94, 0x7c)),
+            BorderBrush = new SolidColorBrush(border),
+            Background = new SolidColorBrush(background),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        border.Child = new TextBlock
+        borderEl.Child = new TextBlock
         {
             Text = chip.Text,
             FontSize = 10,
-            Foreground = color,
+            Foreground = foreground,
         };
-        return border;
+        return borderEl;
     }
 
     private FrameworkElement BuildAddBar(SheetViewId view)
@@ -484,32 +741,59 @@ public partial class MainWindow : Window
         if (view is not (SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week))
             return new Border { Height = 0 };
 
-        var bar = new Border
+        var bar = new Grid
         {
-            BorderBrush = (Brush)FindResource("Ink3Brush"),
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(16, 10, 16, 10),
             Background = new SolidColorBrush(Color.FromArgb(0x59, 0xFF, 0xFF, 0xFF)),
         };
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // 解析预览芯片（pchip）
-        var preview = new TextBlock
+        var dash = new Rectangle
         {
-            Name = "AddPreviewChip",
-            FontFamily = (FontFamily)FindResource("SerifFont"),
+            Height = 1,
+            Stroke = (Brush)FindResource("Ink3Brush"),
+            StrokeDashArray = new DoubleCollection { 3, 3 },
+            StrokeThickness = 1,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        bar.Children.Add(dash);
+
+        // 解析预览芯片（pchip：输入框左上方悬浮）
+        var chipText = new TextBlock
+        {
             FontSize = 10,
             Foreground = (Brush)FindResource("BlueBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 8, 0),
-            MaxWidth = 420,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Visibility = _vm.AddPreviewVisible ? Visibility.Visible : Visibility.Collapsed,
-            Text = _vm.AddPreview ?? "",
+            MaxWidth = 420,
         };
-        panel.Children.Add(preview);
+        var preview = new Border
+        {
+            Background = (Brush)FindResource("WhiteBrush"),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x2F, 0x5D, 0x8A)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(9, 2, 9, 2),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(18, -24, 0, 2),
+            IsHitTestVisible = false,
+            Visibility = string.IsNullOrEmpty(_vm.AddInput) ? Visibility.Collapsed : Visibility.Visible,
+            Child = chipText,
+            Effect = new DropShadowEffect { BlurRadius = 5, ShadowDepth = 2, Direction = 270, Opacity = 0.12 },
+        };
+        Panel.SetZIndex(preview, 20);
+        Grid.SetRow(preview, 0);
+        bar.Children.Add(preview);
         _previewChip = preview;
+        _previewChipText = chipText;
 
+        var content = new Grid { Margin = new Thickness(16, 10, 16, 10) };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetRow(content, 1);
+        bar.Children.Add(content);
+
+        var inputWrap = new Grid();
         var input = new TextBox
         {
             FontFamily = (FontFamily)FindResource("HandFont"),
@@ -531,12 +815,27 @@ public partial class MainWindow : Window
         input.KeyDown += async (_, e) =>
         {
             if (e.Key == Key.Enter && _vm.AddInput.Trim().Length > 0)
-            {
-                await _vm.AddFromInputAsync();
-                input.Focus();
-            }
+                await AddFromBarAsync();
         };
-        panel.Children.Add(input);
+        input.GotFocus += (_, _) => input.BorderBrush = (Brush)FindResource("RedBrush");
+        input.LostFocus += (_, _) => input.BorderBrush = (Brush)FindResource("BrassBrush");
+        inputWrap.Children.Add(input);
+
+        var placeholder = new TextBlock
+        {
+            Text = "写下要做的事… 试试「明天下午3点开会 提前5分钟」",
+            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontSize = 15,
+            Foreground = (Brush)FindResource("Ink3Brush"),
+            Margin = new Thickness(5, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Visibility = string.IsNullOrEmpty(_vm.AddInput) ? Visibility.Visible : Visibility.Collapsed,
+        };
+        inputWrap.Children.Add(placeholder);
+        _addPlaceholder = placeholder;
+
+        content.Children.Add(inputWrap);
         _addInputBox = input;
 
         var addBtn = new Button
@@ -546,23 +845,34 @@ public partial class MainWindow : Window
             Margin = new Thickness(8, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        addBtn.Click += async (_, _) => await _vm.AddFromInputAsync();
-        panel.Children.Add(addBtn);
+        addBtn.Click += async (_, _) => await AddFromBarAsync();
+        Grid.SetColumn(addBtn, 1);
+        content.Children.Add(addBtn);
 
-        bar.Child = panel;
         return bar;
     }
 
-    private TextBlock? _previewChip;
+    private async Task AddFromBarAsync()
+    {
+        await _vm.AddFromInputAsync();
+        SoundService.PlayPaper();
+        _ = Dispatcher.BeginInvoke(new Action(() => _addInputBox?.Focus()));
+    }
+
+    private Border? _previewChip;
+    private TextBlock? _previewChipText;
     private TextBox? _addInputBox;
+    private TextBlock? _addPlaceholder;
 
     // ===== 日历（台历形态，HTML calBody() 移植） =====
     private int _calMonthOffset;
     private DateTime _calSelected = DateTime.Today;
+    private readonly List<Border> _calCells = [];
 
     private FrameworkElement BuildCalendarBody()
     {
-        var root = new StackPanel { Margin = new Thickness(26, 6, 18, 14) };
+        _calCells.Clear();
+        var root = new StackPanel { Margin = new Thickness(26, 10, 18, 18) };
 
         // 月份导航（calnav）
         var baseMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(_calMonthOffset);
@@ -572,8 +882,8 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 4, 0, 8),
         };
-        var prevBtn = RoundNavButton("‹", () => { _calMonthOffset--; RefreshAllSheets(); });
-        var nextBtn = RoundNavButton("›", () => { _calMonthOffset++; RefreshAllSheets(); });
+        var prevBtn = RoundNavButton("‹", () => { _calMonthOffset--; SoundService.PlayTick(); RefreshAllSheets(); });
+        var nextBtn = RoundNavButton("›", () => { _calMonthOffset++; SoundService.PlayTick(); RefreshAllSheets(); });
         var monthLabel = new TextBlock
         {
             Text = baseMonth.Year + " 年 " + baseMonth.Month + " 月",
@@ -591,15 +901,23 @@ public partial class MainWindow : Window
 
         // 月格（cgrid）
         var grid = new UniformGrid { Columns = 7 };
-        var white = (Brush)FindResource("WhiteBrush");
-        var cellBorder = new SolidColorBrush(Color.FromArgb(0x38, 0x8a, 0x6d, 0x1a));
+        var cellBorder = new SolidColorBrush(Color.FromArgb(0x38, 0x8A, 0x6D, 0x1A));
+        var gridHost = new Border
+        {
+            Background = (Brush)FindResource("WhiteBrush"),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x59, 0x8A, 0x6D, 0x1A)),
+            BorderThickness = new Thickness(1),
+            Child = grid,
+            Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 2, Direction = 270, Opacity = 0.12, Color = Color.FromRgb(0x8A, 0x6D, 0x1A) },
+        };
+        root.Children.Add(gridHost);
 
         string[] weekdays = { "一", "二", "三", "四", "五", "六", "日" };
         for (var i = 0; i < 7; i++)
         {
             grid.Children.Add(new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(0xf6, 0xf0, 0xe2)),
+                Background = new SolidColorBrush(Color.FromRgb(0xF6, 0xF0, 0xE2)),
                 BorderBrush = cellBorder,
                 BorderThickness = new Thickness(1),
                 Child = new TextBlock
@@ -617,9 +935,16 @@ public partial class MainWindow : Window
         }
 
         var firstOffset = ((int)baseMonth.DayOfWeek + 6) % 7;
-        var dimBrush = new SolidColorBrush(Color.FromRgb(0xf3, 0xed, 0xde));
         for (var i = 0; i < firstOffset; i++)
-            grid.Children.Add(new Border { Background = dimBrush, Height = 58, BorderBrush = cellBorder, BorderThickness = new Thickness(1) });
+        {
+            grid.Children.Add(new Border
+            {
+                Background = ArtBrushes.CalendarDim,
+                BorderBrush = cellBorder,
+                BorderThickness = new Thickness(1),
+                Height = 58,
+            });
+        }
 
         var days = DateTime.DaysInMonth(baseMonth.Year, baseMonth.Month);
         for (var d = 1; d <= days; d++)
@@ -632,7 +957,7 @@ public partial class MainWindow : Window
 
             var cell = new Border
             {
-                Background = white,
+                Background = (Brush)FindResource("WhiteBrush"),
                 BorderBrush = cellBorder,
                 BorderThickness = new Thickness(1),
                 Height = 58,
@@ -687,13 +1012,26 @@ public partial class MainWindow : Window
             }
             stack.Children.Add(dots);
             cell.Child = stack;
-            if (isSelected) cell.Background = new SolidColorBrush(Color.FromArgb(0x24, 0x2f, 0x5d, 0x8a));
+
+            Brush defaultBg = (Brush)FindResource("WhiteBrush");
+            if (isSelected)
+            {
+                defaultBg = new SolidColorBrush(Color.FromArgb(0x24, 0x2F, 0x5D, 0x8A));
+                cell.Background = defaultBg;
+                cell.BorderBrush = (Brush)FindResource("BlueBrush");
+                cell.BorderThickness = new Thickness(2);
+            }
+            cell.MouseEnter += (_, _) => cell.Background = new SolidColorBrush(Color.FromArgb(0x24, 0xC9, 0xA2, 0x27));
+            cell.MouseLeave += (_, _) => cell.Background = defaultBg;
+
+            _calCells.Add(cell);
             grid.Children.Add(cell);
         }
 
-        root.Children.Add(grid);
+        grid.SizeChanged += (_, _) => AdjustCalendarCells(grid, firstOffset);
+        grid.Loaded += (_, _) => AdjustCalendarCells(grid, firstOffset);
 
-        // 选中日详情（dgroup + item 复用）
+        // 选中日任务（不做顺序过滤）
         var selHeader = new TextBlock
         {
             Text = _calSelected.Month + " 月 " + _calSelected.Day + " 日 · 周" + Wd(new DateTimeOffset(_calSelected)),
@@ -728,10 +1066,27 @@ public partial class MainWindow : Window
             }
         }
 
-        return root;
+        return new ScrollViewer
+        {
+            Content = root,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
     }
 
-    private static readonly Brush WhiteNav = new SolidColorBrush(Color.FromRgb(0xff, 0xff, 0xff));
+    private void AdjustCalendarCells(UniformGrid grid, int firstOffset)
+    {
+        var width = grid.ActualWidth;
+        if (width <= 0) return;
+        var h = Math.Max(30, width / 7 / 1.15);
+        for (var i = 0; i < grid.Children.Count; i++)
+        {
+            if (i < 7) continue;
+            if (grid.Children[i] is Border b) b.Height = h;
+        }
+        _ = firstOffset;
+    }
 
     private Button RoundNavButton(string content, Action onClick)
     {
@@ -743,10 +1098,26 @@ public partial class MainWindow : Window
             FontSize = 14,
             Cursor = Cursors.Hand,
             Foreground = (Brush)FindResource("RedBrush"),
-            Background = WhiteNav,
+            Background = (Brush)FindResource("WhiteBrush"),
             BorderBrush = (Brush)FindResource("RedBrush"),
             BorderThickness = new Thickness(1),
         };
+        var template = new ControlTemplate(typeof(Button));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        cp.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        cp.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(cp);
+        template.VisualTree = border;
+        var trigger = new Trigger { Property = IsMouseOverProperty, Value = true };
+        trigger.Setters.Add(new Setter(Control.BackgroundProperty, (Brush)FindResource("RedBrush")));
+        trigger.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White));
+        template.Triggers.Add(trigger);
+        btn.Template = template;
         btn.Click += (_, _) => onClick();
         return btn;
     }
@@ -756,24 +1127,36 @@ public partial class MainWindow : Window
         if (sender is Border { Tag: DateTime date })
         {
             _calSelected = date;
+            SoundService.PlayTick();
             RefreshAllSheets();
         }
     }
 
-    // ===== 画布（HTML cvBody/board 移植）：点状网格、卡片拖动、铜点连线、断开、放置面板 =====
+    // ===== 画布（HTML cvBody/board 移植） =====
     private Canvas? _canvasCardLayer;
     private Canvas? _canvasLinkLayer;
     private Canvas? _canvasBoard;
     private TextBlock? _canvasEmptyHint;
+    private TextBlock? _canvasHint;
     private Guid? _connectingFrom;
     private Path? _tempPath;
     private (CanvasCardViewModel Card, Point Offset, Border Element)? _cardDrag;
+    private Point _cardDragStart;
+    private bool _cardDragMoved;
     private bool _canvasPickerOpen;
-    private Dictionary<Guid, (double X, double Y)> _cardPositions = new();
+    private readonly Dictionary<Guid, (double X, double Y)> _cardPositions = new();
+    private readonly Dictionary<Guid, (double Width, double Height)> _cardSizes = new();
+    private readonly Dictionary<Guid, Ellipse> _ports = new();
 
     private FrameworkElement BuildCanvasBody()
     {
-        var root = new Grid { Margin = new Thickness(22, 6, 22, 12) };
+        _canvasPicker = null;
+        _canvasPickerOpen = false;
+        _connectingFrom = null;
+        _tempPath = null;
+        _cardDrag = null;
+
+        var root = new Grid { Margin = new Thickness(22, 8, 16, 14) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -782,7 +1165,13 @@ public partial class MainWindow : Window
         var placeBtn = new Button { Content = "＋ 放置任务", Style = (Style)FindResource("BrassBtn"), Padding = new Thickness(12, 5, 12, 5) };
         placeBtn.Click += (_, _) => ShowCanvasPicker();
         var resetBtn = new Button { Content = "重置布局", Style = (Style)FindResource("GhostBtn"), Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(8, 0, 0, 0) };
-        resetBtn.Click += (_, _) => { _canvas.ResetLayout(560, 380); RebuildCanvas(); ShowSnackLocal("布局已重置"); };
+        resetBtn.Click += (_, _) =>
+        {
+            _canvas.ResetLayout(_canvasBoard?.ActualWidth ?? 560, _canvasBoard?.ActualHeight ?? 380);
+            SoundService.PlayPaper();
+            RebuildCanvas();
+            ShowSnackLocal("布局已重置");
+        };
         var hint = new TextBlock
         {
             Text = "拖卡片摆位 · 拖铜点连线定父子 · 点连线断开 · 空格放置",
@@ -791,7 +1180,9 @@ public partial class MainWindow : Window
             Foreground = (Brush)FindResource("Ink2Brush"),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0),
+            Visibility = ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible,
         };
+        _canvasHint = hint;
         bar.Children.Add(placeBtn);
         bar.Children.Add(resetBtn);
         bar.Children.Add(hint);
@@ -803,17 +1194,24 @@ public partial class MainWindow : Window
         {
             CornerRadius = new CornerRadius(6),
             BorderThickness = new Thickness(1),
+            BorderBrush = (Brush)FindResource("Paper3Brush"),
             Background = DotGridBrush(),
             ClipToBounds = true,
+            MinHeight = 260,
         };
         Grid.SetRow(board, 1);
         root.Children.Add(board);
 
-        _canvasBoard = new Canvas();
-        board.Child = _canvasBoard;
+        var boardGrid = new Grid();
+        board.Child = boardGrid;
+        _canvasBoard = new Canvas { ClipToBounds = false };
+        boardGrid.Children.Add(_canvasBoard);
 
         _canvasLinkLayer = new Canvas { IsHitTestVisible = true };
         _canvasCardLayer = new Canvas();
+        _canvasBoard.Children.Add(_canvasLinkLayer);
+        _canvasBoard.Children.Add(_canvasCardLayer);
+
         _canvasEmptyHint = new TextBlock
         {
             Text = "按 空格 或「＋ 放置任务」\n把待办放到这张纸上",
@@ -821,7 +1219,12 @@ public partial class MainWindow : Window
             FontSize = 12,
             Foreground = (Brush)FindResource("Ink3Brush"),
             TextAlignment = TextAlignment.Center,
+            LineHeight = 24,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
         };
+        boardGrid.Children.Add(_canvasEmptyHint);
 
         RebuildCanvas();
         return root;
@@ -837,8 +1240,8 @@ public partial class MainWindow : Window
         });
         group.Children.Add(new GeometryDrawing
         {
-            Brush = new SolidColorBrush(Color.FromArgb(0x40, 0x2f, 0x5d, 0x8a)),
-            Geometry = new EllipseGeometry(new Point(1, 1), 1.4, 1.4),
+            Brush = new SolidColorBrush(Color.FromArgb(0x40, 0x2F, 0x5D, 0x8A)),
+            Geometry = new EllipseGeometry(new Point(1, 1), 1, 1),
         });
         return new DrawingBrush
         {
@@ -855,28 +1258,70 @@ public partial class MainWindow : Window
         _canvasCardLayer.Children.Clear();
         _canvasLinkLayer.Children.Clear();
         _cardPositions.Clear();
+        _cardSizes.Clear();
+        _ports.Clear();
 
-        // 空画布提示
-        if (_canvasBoard.Children.Contains(_canvasEmptyHint!))
-            _canvasBoard.Children.Remove(_canvasEmptyHint!);
-        if (_canvas.Cards.Count == 0)
+        if (_canvasEmptyHint is not null)
+            _canvasEmptyHint.Visibility = _canvas.Cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var layoutPositions = _canvas.LayoutStore.Cards.ToDictionary(c => c.TaskId, c => (c.X, c.Y));
+        foreach (var card in _canvas.Cards)
         {
-            Canvas.SetLeft(_canvasEmptyHint!, 200);
-            Canvas.SetTop(_canvasEmptyHint!, 160);
-            _canvasBoard.Children.Add(_canvasEmptyHint!);
+            var pos = layoutPositions.TryGetValue(card.TaskId, out var p) ? p : (card.X, card.Y);
+            _cardPositions[card.TaskId] = pos;
         }
 
         foreach (var card in _canvas.Cards)
-            _cardPositions[card.TaskId] = (card.X, card.Y);
+        {
+            var border = BuildCanvasCard(card);
+            var pos = _cardPositions[card.TaskId];
+            Canvas.SetLeft(border, pos.X);
+            Canvas.SetTop(border, pos.Y);
+            border.Measure(new Size(158, double.PositiveInfinity));
+            var height = Math.Max(62, border.DesiredSize.Height);
+            _cardSizes[card.TaskId] = (158, height);
+            _canvasCardLayer.Children.Add(border);
 
-        // 连线（父右缘 → 子左缘，贝塞尔）
+            var port = new Ellipse
+            {
+                Width = 14,
+                Height = 14,
+                Fill = (Brush)FindResource("BrassButton"),
+                Stroke = new SolidColorBrush(Color.FromRgb(0x5F, 0x4B, 0x10)),
+                StrokeThickness = 1.5,
+                Cursor = Cursors.Cross,
+                Tag = card,
+                ToolTip = "拖到子任务上建立连线",
+                RenderTransformOrigin = new Point(.5, .5),
+                RenderTransform = new ScaleTransform(1, 1),
+            };
+            var scale = (ScaleTransform)port.RenderTransform;
+            port.MouseEnter += (_, _) => scale.ScaleX = scale.ScaleY = 1.25;
+            port.MouseLeave += (_, _) => scale.ScaleX = scale.ScaleY = 1;
+            port.MouseLeftButtonDown += OnCanvasPortDown;
+            Canvas.SetLeft(port, pos.X + 158 - 7);
+            Canvas.SetTop(port, pos.Y + height / 2 - 7);
+            _canvasCardLayer.Children.Add(port);
+            _ports[card.TaskId] = port;
+        }
+
+        DrawLinks();
+    }
+
+    private void DrawLinks()
+    {
+        if (_canvasLinkLayer is null) return;
+        _canvasLinkLayer.Children.Clear();
+        var stroke = new SolidColorBrush(Color.FromRgb(0x8A, 0x7A, 0x66));
         foreach (var link in _canvas.Links)
         {
             if (!_cardPositions.TryGetValue(link.FromId, out var from) || !_cardPositions.TryGetValue(link.ToId, out var to)) continue;
+            var fromH = _cardSizes.TryGetValue(link.FromId, out var fs) ? fs.Height : 62;
+            var toH = _cardSizes.TryGetValue(link.ToId, out var ts) ? ts.Height : 62;
             var x1 = from.X + 158;
-            var y1 = from.Y + 31;
+            var y1 = from.Y + fromH / 2;
             var x2 = Math.Max(3, to.X - 3);
-            var y2 = to.Y + 31;
+            var y2 = to.Y + toH / 2;
             var dx = Math.Max(30, Math.Abs(x2 - x1) * 0.45);
             var pathData = Geometry.Parse($"M{x1},{y1} C{x1 + dx},{y1} {x2 - dx},{y2} {x2},{y2}");
 
@@ -891,39 +1336,28 @@ public partial class MainWindow : Window
             hit.MouseLeftButtonDown += OnCanvasLinkClick;
             _canvasLinkLayer.Children.Add(hit);
 
-            var visible = new Path
+            _canvasLinkLayer.Children.Add(new Path
             {
                 Data = pathData,
-                Stroke = new SolidColorBrush(Color.FromRgb(0x8a, 0x7a, 0x66)),
+                Stroke = stroke,
                 StrokeThickness = 2,
                 IsHitTestVisible = false,
-            };
-            _canvasLinkLayer.Children.Add(visible);
-        }
+            });
 
-        // 卡片 + 右缘铜点
-        foreach (var card in _canvas.Cards)
-        {
-            var border = BuildCanvasCard(card);
-            _canvasCardLayer.Children.Add(border);
-
-            var port = new Ellipse
+            // 终点箭头：曲线端点切线方向恒为水平向右（P3 - P2）
+            var arrow = new Polygon
             {
-                Width = 14,
-                Height = 14,
-                Fill = (Brush)FindResource("BrassButton"),
-                Stroke = new SolidColorBrush(Color.FromRgb(0x5f, 0x4b, 0x10)),
-                StrokeThickness = 1.5,
-                Cursor = Cursors.Cross,
-                Tag = card,
-                ToolTip = "拖到子任务上建立连线",
+                Fill = stroke,
+                IsHitTestVisible = false,
+                Points = new PointCollection { new(-7, -3.5), new(0, 0), new(-7, 3.5) },
             };
-            port.MouseLeftButtonDown += OnCanvasPortDown;
-            Canvas.SetLeft(port, card.X + 158 - 7);
-            Canvas.SetTop(port, card.Y + 31 - 7);
-            _canvasCardLayer.Children.Add(port);
+            Canvas.SetLeft(arrow, x2);
+            Canvas.SetTop(arrow, y2);
+            _canvasLinkLayer.Children.Add(arrow);
         }
     }
+
+    private void RedrawCanvasLinks() => DrawLinks();
 
     private Border BuildCanvasCard(CanvasCardViewModel card)
     {
@@ -933,8 +1367,9 @@ public partial class MainWindow : Window
             Text = card.Title,
             FontFamily = (FontFamily)FindResource("HandFont"),
             FontSize = 14,
+            LineHeight = 19,
             TextWrapping = TextWrapping.Wrap,
-            MaxWidth = 132,
+            Padding = new Thickness(0, 0, 14, 0),
             Foreground = (Brush)FindResource("InkBrush"),
         };
         var status = new TextBlock
@@ -943,6 +1378,7 @@ public partial class MainWindow : Window
             FontSize = 10,
             Margin = new Thickness(0, 2, 0, 0),
             Foreground = card.IsFree ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink2Brush"),
+            TextWrapping = TextWrapping.Wrap,
         };
         var close = new Button
         {
@@ -960,6 +1396,18 @@ public partial class MainWindow : Window
             Tag = card,
         };
         close.Click += OnCanvasCardRemove;
+        close.MouseEnter += (_, _) => close.Foreground = (Brush)FindResource("RedBrush");
+        close.MouseLeave += (_, _) => close.Foreground = (Brush)FindResource("Ink3Brush");
+        var closeTemplate = new ControlTemplate(typeof(Button));
+        var closeBorder = new FrameworkElementFactory(typeof(Border));
+        closeBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+        closeBorder.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        var closeContent = new FrameworkElementFactory(typeof(ContentPresenter));
+        closeContent.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        closeContent.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        closeBorder.AppendChild(closeContent);
+        closeTemplate.VisualTree = closeBorder;
+        close.Template = closeTemplate;
         var stack = new StackPanel();
         stack.Children.Add(title);
         stack.Children.Add(status);
@@ -969,6 +1417,7 @@ public partial class MainWindow : Window
         var border = new Border
         {
             Width = 158,
+            MinHeight = 62,
             Padding = new Thickness(11, 8, 11, 8),
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1.5),
@@ -980,15 +1429,24 @@ public partial class MainWindow : Window
                     EndPoint = new Point(0, 1),
                     GradientStops =
                     {
-                        new GradientStop(Color.FromRgb(0xea, 0xf5, 0xee), 0),
-                        new GradientStop(Color.FromRgb(0xd8, 0xec, 0xdf), 1),
+                        new GradientStop(Color.FromRgb(0xEA, 0xF5, 0xEE), 0),
+                        new GradientStop(Color.FromRgb(0xD8, 0xEC, 0xDF), 1),
                     },
                 }
-                : (Brush)FindResource("PaperGradient"),
+                : new LinearGradientBrush
+                {
+                    StartPoint = new Point(0, 0),
+                    EndPoint = new Point(0, 1),
+                    GradientStops =
+                    {
+                        new GradientStop(Color.FromRgb(0xFF, 0xFD, 0xF6), 0),
+                        new GradientStop(Color.FromRgb(0xF7, 0xF1, 0xE1), 1),
+                    },
+                },
             Cursor = Cursors.Hand,
             Tag = card,
             Child = grid,
-            Effect = new DropShadowEffect { BlurRadius = 9, ShadowDepth = 4, Opacity = 0.22 },
+            Effect = new DropShadowEffect { BlurRadius = 9, ShadowDepth = 4, Direction = 270, Opacity = 0.22, Color = Color.FromRgb(0x33, 0x29, 0x1F) },
         };
 
         Canvas.SetLeft(border, card.X);
@@ -1004,7 +1462,11 @@ public partial class MainWindow : Window
         if (sender is not Border { Tag: CanvasCardViewModel card } el) return;
         var pos = e.GetPosition(_canvasBoard);
         _cardDrag = (card, new Point(pos.X - card.X, pos.Y - card.Y), el);
+        _cardDragStart = pos;
+        _cardDragMoved = false;
         el.CaptureMouse();
+        Panel.SetZIndex(el, 9);
+        el.Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 12, Direction = 270, Opacity = 0.4, Color = Color.FromRgb(0x33, 0x29, 0x1F) };
         e.Handled = true;
     }
 
@@ -1013,57 +1475,49 @@ public partial class MainWindow : Window
         if (_cardDrag is not { } drag || _canvasBoard is null) return;
         if (e.LeftButton != MouseButtonState.Pressed) return;
         var pos = e.GetPosition(_canvasBoard);
-        var x = Math.Max(2, Math.Min(pos.X - drag.Offset.X, _canvasBoard.ActualWidth - 160));
-        var y = Math.Max(2, Math.Min(pos.Y - drag.Offset.Y, _canvasBoard.ActualHeight - 66));
+        if (!_cardDragMoved && Math.Abs(pos.X - _cardDragStart.X) + Math.Abs(pos.Y - _cardDragStart.Y) > 3)
+            _cardDragMoved = true;
+        var x = Math.Max(2, Math.Min(pos.X - drag.Offset.X, _canvasBoard.ActualWidth - 158));
+        var y = Math.Max(2, Math.Min(pos.Y - drag.Offset.Y, _canvasBoard.ActualHeight - 60));
         Canvas.SetLeft(drag.Element, x);
         Canvas.SetTop(drag.Element, y);
+        if (_ports.TryGetValue(drag.Card.TaskId, out var port))
+        {
+            var h = _cardSizes.TryGetValue(drag.Card.TaskId, out var size) ? size.Height : 62;
+            Canvas.SetLeft(port, x + 158 - 7);
+            Canvas.SetTop(port, y + h / 2 - 7);
+        }
         _cardPositions[drag.Card.TaskId] = (x, y);
         RedrawCanvasLinks();
         e.Handled = true;
-    }
-
-    /// <summary>拖动中只重画连线（卡片位置以 _cardPositions 为准）。</summary>
-    private void RedrawCanvasLinks()
-    {
-        if (_canvasLinkLayer is null) return;
-        _canvasLinkLayer.Children.Clear();
-        foreach (var link in _canvas.Links)
-        {
-            if (!_cardPositions.TryGetValue(link.FromId, out var from) || !_cardPositions.TryGetValue(link.ToId, out var to)) continue;
-            var x1 = from.X + 158;
-            var y1 = from.Y + 31;
-            var x2 = Math.Max(3, to.X - 3);
-            var y2 = to.Y + 31;
-            var dx = Math.Max(30, Math.Abs(x2 - x1) * 0.45);
-            var pathData = Geometry.Parse($"M{x1},{y1} C{x1 + dx},{y1} {x2 - dx},{y2} {x2},{y2}");
-
-            var hit = new Path { Data = pathData, Stroke = Brushes.Transparent, StrokeThickness = 14, Cursor = Cursors.Hand, Tag = link };
-            hit.MouseLeftButtonDown += OnCanvasLinkClick;
-            var visible = new Path
-            {
-                Data = pathData,
-                Stroke = new SolidColorBrush(Color.FromRgb(0x8a, 0x7a, 0x66)),
-                StrokeThickness = 2,
-                IsHitTestVisible = false,
-            };
-            _canvasLinkLayer.Children.Add(hit);
-            _canvasLinkLayer.Children.Add(visible);
-        }
     }
 
     private void OnCanvasCardDragEnd(object sender, MouseButtonEventArgs e)
     {
         if (_cardDrag is not { } drag) return;
         drag.Element.ReleaseMouseCapture();
-        _canvas.LayoutStore.Upsert(drag.Card.TaskId, Canvas.GetLeft(drag.Element), Canvas.GetTop(drag.Element));
+        Panel.SetZIndex(drag.Element, 0);
+        drag.Element.Effect = new DropShadowEffect { BlurRadius = 9, ShadowDepth = 4, Direction = 270, Opacity = 0.22, Color = Color.FromRgb(0x33, 0x29, 0x1F) };
         _cardDrag = null;
+
+        if (_cardDragMoved)
+        {
+            _canvas.LayoutStore.Upsert(drag.Card.TaskId, Canvas.GetLeft(drag.Element), Canvas.GetTop(drag.Element));
+        }
+        else
+        {
+            SoundService.PlayPaper();
+            _vm.OpenDetail(drag.Card.TaskId);
+            DetailPaper.DataContext = _vm.Detail;
+        }
         e.Handled = true;
     }
 
     private async void OnCanvasCardRemove(object sender, RoutedEventArgs e)
     {
-        if ((sender as Button)?.Tag is not CanvasCardViewModel card || _canvasBoard is null) return;
-        await _canvas.RemoveCardAsync(card.TaskId, _canvasBoard.ActualWidth, _canvasBoard.ActualHeight);
+        if ((sender as Button)?.Tag is not CanvasCardViewModel card) return;
+        await _canvas.RemoveCardAsync(card.TaskId, 0, 0);
+        SoundService.PlayPaper();
         ShowSnackLocal("已从画布移除（任务仍在）");
         RebuildCanvas();
         e.Handled = true;
@@ -1078,6 +1532,7 @@ public partial class MainWindow : Window
             Stroke = (Brush)FindResource("RedBrush"),
             StrokeThickness = 2,
             StrokeDashArray = new DoubleCollection { 5, 4 },
+            IsHitTestVisible = false,
         };
         _canvasLinkLayer!.Children.Add(_tempPath);
         _canvasBoard.CaptureMouse();
@@ -1091,8 +1546,9 @@ public partial class MainWindow : Window
         if (_connectingFrom is not { } fromId || _tempPath is null || _canvasBoard is null) return;
         if (!_cardPositions.TryGetValue(fromId, out var fromPos)) return;
         var pos = e.GetPosition(_canvasBoard);
+        var fromH = _cardSizes.TryGetValue(fromId, out var fs) ? fs.Height : 62;
         var x1 = fromPos.X + 158;
-        var y1 = fromPos.Y + 31;
+        var y1 = fromPos.Y + fromH / 2;
         var dx = Math.Max(28, Math.Abs(pos.X - x1) * 0.4);
         _tempPath.Data = Geometry.Parse($"M{x1},{y1} C{x1 + dx},{y1} {pos.X - dx},{pos.Y} {pos.X},{pos.Y}");
     }
@@ -1112,16 +1568,27 @@ public partial class MainWindow : Window
         _connectingFrom = null;
 
         var pos = e.GetPosition(_canvasBoard);
-        var hit = _canvas.Cards.FirstOrDefault(c =>
-            pos.X >= c.X - 6 && pos.X <= c.X + 164 && pos.Y >= c.Y - 6 && pos.Y <= c.Y + 70 && c.TaskId != fromId);
+        var hitId = _cardPositions
+            .Where(kv =>
+            {
+                var h = _cardSizes.TryGetValue(kv.Key, out var s) ? s.Height : 62;
+                return kv.Key != fromId &&
+                       pos.X >= kv.Value.X - 6 && pos.X <= kv.Value.X + 164 &&
+                       pos.Y >= kv.Value.Y - 6 && pos.Y <= kv.Value.Y + h + 6;
+            })
+            .Select(kv => (Guid?)kv.Key)
+            .FirstOrDefault();
+        if (hitId is not { } toId) return;
+        var hit = _canvas.Cards.FirstOrDefault(c => c.TaskId == toId);
         if (hit is null) return;
 
-        var ok = await _canvas.ConnectAsync(fromId, hit.TaskId);
+        var ok = await _canvas.ConnectAsync(fromId, toId);
         if (!ok)
             ShowSnackLocal("连线无效：" + (_canvas.LastError ?? ""));
         else
         {
             var from = await _canvas.GetTaskAsync(fromId);
+            SoundService.PlayPaper();
             ShowSnackLocal($"已连线：「{from?.Title}」→「{hit.Title}」");
         }
         RebuildCanvas();
@@ -1132,6 +1599,7 @@ public partial class MainWindow : Window
     {
         if ((sender as Path)?.Tag is not CanvasLinkViewModel link) return;
         await _canvas.DisconnectAsync(link.FromId, link.ToId);
+        SoundService.PlayPaper();
         RebuildCanvas();
         e.Handled = true;
     }
@@ -1147,7 +1615,7 @@ public partial class MainWindow : Window
 
         var panel = new Border
         {
-            Width = 300,
+            Width = Math.Min(300, Math.Max(180, _canvasBoard.ActualWidth * .92)),
             Background = (Brush)FindResource("WhiteBrush"),
             BorderBrush = (Brush)FindResource("BrassBrush"),
             BorderThickness = new Thickness(1),
@@ -1155,14 +1623,21 @@ public partial class MainWindow : Window
             Padding = new Thickness(11),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
-            Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 12, Opacity = 0.3 },
+            Margin = new Thickness(0, 12, 0, 0),
+            Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 12, Direction = 270, Opacity = 0.3 },
         };
         var stack = new StackPanel();
-        stack.Children.Add(new TextBlock { Text = "放置到画布", FontFamily = (FontFamily)FindResource("SerifFont"), FontSize = 12, Margin = new Thickness(0, 0, 0, 7) });
+        stack.Children.Add(new TextBlock
+        {
+            Text = "放置到画布",
+            FontFamily = (FontFamily)FindResource("SerifFont"),
+            FontSize = 12,
+            Margin = new Thickness(0, 0, 0, 7),
+        });
 
         var pickable = _canvas.PickableTasks().ToList();
-        var list = new StackPanel { MaxHeight = 132 };
-        foreach (var t in pickable.Take(10))
+        var list = new StackPanel();
+        foreach (var t in pickable)
         {
             var id = t.Id;
             var item = new Button
@@ -1176,32 +1651,77 @@ public partial class MainWindow : Window
                 Cursor = Cursors.Hand,
                 Padding = new Thickness(8, 6, 8, 6),
             };
+            var itemTemplate = new ControlTemplate(typeof(Button));
+            var itemBorder = new FrameworkElementFactory(typeof(Border));
+            itemBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+            itemBorder.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            itemBorder.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            var itemContent = new FrameworkElementFactory(typeof(ContentPresenter));
+            itemContent.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Left);
+            itemContent.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            itemBorder.AppendChild(itemContent);
+            itemTemplate.VisualTree = itemBorder;
+            item.Template = itemTemplate;
+            item.MouseEnter += (_, _) => item.Background = new SolidColorBrush(Color.FromArgb(0x29, 0xC9, 0xA2, 0x27));
+            item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
             item.Click += (_, _) =>
             {
-                _canvas.Place(id, Math.Max(4, _canvasBoard.ActualWidth / 2 - 79), Math.Max(4, _canvasBoard.ActualHeight / 2 - 28));
+                var (x, y) = PlacePoint();
+                _canvas.Place(id, x, y);
+                SoundService.PlayPaper();
                 CloseCanvasPicker();
                 RebuildCanvas();
             };
             list.Children.Add(item);
         }
         if (pickable.Count == 0)
-            list.Children.Add(new TextBlock { Text = "所有任务都已在画布上", FontSize = 11, Foreground = (Brush)FindResource("Ink3Brush") });
-        stack.Children.Add(list);
+            list.Children.Add(new TextBlock
+            {
+                Text = "所有任务都已在画布上",
+                FontSize = 11,
+                Foreground = (Brush)FindResource("Ink3Brush"),
+                Padding = new Thickness(5),
+            });
+        stack.Children.Add(new ScrollViewer
+        {
+            Content = list,
+            MaxHeight = 132,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        });
 
         var newRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
         var input = new TextBox
         {
             FontFamily = (FontFamily)FindResource("HandFont"),
             FontSize = 13,
-            MinWidth = 190,
             Padding = new Thickness(8, 5, 8, 5),
+            BorderBrush = (Brush)FindResource("Ink3Brush"),
+            BorderThickness = new Thickness(1),
+            MaxLength = 40,
         };
+        var placeholder = new TextBlock
+        {
+            Text = "或新建一条…",
+            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontSize = 13,
+            Foreground = (Brush)FindResource("Ink3Brush"),
+            Margin = new Thickness(10, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+        var inputHost = new Grid { Width = 200 };
+        inputHost.Children.Add(input);
+        inputHost.Children.Add(placeholder);
+        input.TextChanged += (_, _) =>
+            placeholder.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var newBtn = new Button { Content = "新建", Style = (Style)FindResource("BrassBtn"), Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(12, 5, 12, 5) };
         newBtn.Click += async (_, _) =>
         {
             if (input.Text.Trim().Length > 0)
             {
-                await _canvas.CreateAndPlaceAsync(input.Text.Trim(), Math.Max(4, _canvasBoard.ActualWidth / 2 - 79), Math.Max(4, _canvasBoard.ActualHeight / 2 - 28));
+                var (x, y) = PlacePoint();
+                await _canvas.CreateAndPlaceAsync(input.Text.Trim(), x, y);
+                SoundService.PlayPaper();
                 CloseCanvasPicker();
                 RebuildCanvas();
             }
@@ -1210,21 +1730,39 @@ public partial class MainWindow : Window
         {
             if (args.Key == Key.Enter && input.Text.Trim().Length > 0)
             {
-                await _canvas.CreateAndPlaceAsync(input.Text.Trim(), Math.Max(4, _canvasBoard.ActualWidth / 2 - 79), Math.Max(4, _canvasBoard.ActualHeight / 2 - 28));
+                var (x, y) = PlacePoint();
+                await _canvas.CreateAndPlaceAsync(input.Text.Trim(), x, y);
+                SoundService.PlayPaper();
                 CloseCanvasPicker();
                 RebuildCanvas();
             }
         };
-        newRow.Children.Add(input);
+        newRow.Children.Add(inputHost);
         newRow.Children.Add(newBtn);
         stack.Children.Add(newRow);
 
         panel.Child = stack;
-        var wrap = new Grid { Width = 560, Height = 380 };
+        var wrap = new Grid
+        {
+            Width = Math.Max(1, _canvasBoard.ActualWidth),
+            Height = Math.Max(1, _canvasBoard.ActualHeight),
+            Background = Brushes.Transparent,
+        };
         wrap.Children.Add(panel);
         _canvasBoard.Children.Add(wrap);
+        Canvas.SetLeft(wrap, 0);
+        Canvas.SetTop(wrap, 0);
         _canvasPicker = wrap;
         input.Focus();
+    }
+
+    private (double X, double Y) PlacePoint()
+    {
+        var bw = _canvasBoard?.ActualWidth ?? 560;
+        var bh = _canvasBoard?.ActualHeight ?? 380;
+        var x = Math.Clamp(bw / 2 - 79 + _rng.Next(-25, 26), 4, Math.Max(4, bw - 164));
+        var y = Math.Clamp(bh / 2 - 28 + _rng.Next(-20, 21), 4, Math.Max(4, bh - 64));
+        return (x, y);
     }
 
     private void CloseCanvasPicker()
@@ -1235,34 +1773,7 @@ public partial class MainWindow : Window
         _canvasPickerOpen = false;
     }
 
-    private void ShowSnackLocal(string text)
-    {
-        _vm.ShowSnackManual(text);
-    }
-
-    private FrameworkElement BuildPlaceholderBody(string scribble, string note)
-    {
-        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        panel.Children.Add(new TextBlock
-        {
-            Text = scribble,
-            FontFamily = (FontFamily)FindResource("HandFont"),
-            FontSize = 24,
-            Foreground = (Brush)FindResource("Ink3Brush"),
-            HorizontalAlignment = HorizontalAlignment.Center,
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = note,
-            FontFamily = (FontFamily)FindResource("SerifFont"),
-            FontSize = 11,
-            Foreground = (Brush)FindResource("Ink3Brush"),
-            Margin = new Thickness(0, 10, 0, 0),
-            TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-        });
-        return panel;
-    }
+    private void ShowSnackLocal(string text) => _vm.ShowSnackManual(text);
 
     // ===== 交互 =====
     private void OnPileSheetClick(object sender, MouseButtonEventArgs e)
@@ -1270,8 +1781,8 @@ public partial class MainWindow : Window
         if (sender is SheetView { IsCenter: false } sheet)
         {
             var id = ViewOrder.First(v => KeyOf(v) == sheet.ViewKey);
+            SoundService.PlayPaper();
             _vm.SwitchView(id);
-            RefreshAllSheets();
         }
     }
 
@@ -1279,24 +1790,29 @@ public partial class MainWindow : Window
     {
         if (sender is Border { Tag: TaskItemViewModel item })
         {
+            SoundService.PlayPaper();
             _vm.OpenDetail(item.Id);
             DetailPaper.DataContext = _vm.Detail;
-            ApplyLayout();
         }
     }
 
     private async void OnToggleClick(object sender, MouseButtonEventArgs e)
     {
         if ((sender as Border)?.Tag is TaskItemViewModel item)
+        {
+            e.Handled = true;
+            var completing = !item.IsDone;
+            if (completing) SoundService.PlayDone(); else SoundService.PlayTick();
             await _vm.ToggleAsync(item.Id);
+        }
     }
 
     private async void OnDeleteClick(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is TaskItemViewModel item)
         {
-            var task = _vm.Items.FirstOrDefault(t => t.Id == item.Id);
             _lastDeletedId = item.Id;
+            SoundService.PlayPaper();
             await _vm.DeleteAsync(item.Id);
         }
     }
@@ -1304,7 +1820,11 @@ public partial class MainWindow : Window
     private async void OnRestoreClick(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is TaskItemViewModel item)
+        {
+            _lastDeletedId = null;
+            SoundService.PlayTick();
             await _vm.RestoreAsync(item.Id);
+        }
     }
 
     private void OnSnackUndo(object sender, RoutedEventArgs e)
@@ -1316,57 +1836,124 @@ public partial class MainWindow : Window
     {
         if (_lastDeletedId is { } id)
         {
+            SoundService.PlayPaper();
             await _vm.RestoreAsync(id);
             _lastDeletedId = null;
         }
         SnackBar.Visibility = Visibility.Collapsed;
+        _snackShown = false;
     }
 
     private void UpdateSnack()
     {
-        SnackBar.Visibility = _vm.SnackVisible ? Visibility.Visible : Visibility.Collapsed;
-        SnackText.Text = _vm.SnackText ?? "";
+        if (_vm.SnackVisible)
+        {
+            SnackText.Text = _vm.SnackText ?? "";
+            SnackUndo.Visibility = SnackText.Text.StartsWith("已删除") ? Visibility.Visible : Visibility.Collapsed;
+            if (!_snackShown)
+            {
+                _snackShown = true;
+                SnackBar.Visibility = Visibility.Visible;
+                SnackTranslate.Y = 90;
+                SnackTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(300))
+                {
+                    EasingFunction = CubicBezierEase.Snack,
+                    FillBehavior = FillBehavior.HoldEnd,
+                });
+            }
+        }
+        else
+        {
+            if (!_snackShown) return;
+            _snackShown = false;
+            var anim = new DoubleAnimation(90, TimeSpan.FromMilliseconds(300))
+            {
+                EasingFunction = CubicBezierEase.Snack,
+                FillBehavior = FillBehavior.Stop,
+            };
+            anim.Completed += (_, _) =>
+            {
+                if (!_snackShown) SnackBar.Visibility = Visibility.Collapsed;
+            };
+            SnackTranslate.BeginAnimation(TranslateTransform.YProperty, anim);
+        }
     }
 
     private void UpdateAddPreview()
     {
-        if (_previewChip is null) return;
+        if (_previewChip is null || _previewChipText is null) return;
+        if (_addPlaceholder is not null)
+            _addPlaceholder.Visibility = _vm.AddInput.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
         var input = _vm.AddInput.Trim();
         if (input.Length == 0)
         {
-            _previewChip.Visibility = Visibility.Collapsed;
+            HidePreviewChip();
             return;
         }
 
         var p = NaturalTimeParser.Parse(input, DateTimeOffset.Now);
         var bits = new List<string>();
+        string text;
         if (p.Time is { } t)
         {
-            var sameDay = t.Date == DateTimeOffset.Now.Date;
-            var tomorrow = t.Date == DateTimeOffset.Now.Date.AddDays(1);
+            var sameDay = t.LocalDateTime.Date == DateTimeOffset.Now.LocalDateTime.Date;
+            var tomorrow = t.LocalDateTime.Date == DateTimeOffset.Now.LocalDateTime.Date.AddDays(1);
             bits.Add($"{(sameDay ? "今天" : tomorrow ? "明天" : $"{t.Month}/{t.Day}")} {t:HH:mm}");
             bits.Add(p.Reminder switch
             {
-                ReminderHint { Custom: false, CustomAmount: 5 } => "提前 5 分钟",
-                ReminderHint { Custom: false, CustomAmount: 1 } when p.Reminder.Unit == CustomUnit.Hour => "提前 1 小时",
                 ReminderHint { Custom: true } h => $"提前{h.CustomAmount}{UnitName(h.Unit)}",
+                ReminderHint { CustomAmount: 5, Unit: CustomUnit.Minute } => "提前 5 分钟",
+                ReminderHint { CustomAmount: 1, Unit: CustomUnit.Hour } => "提前 1 小时",
                 _ => "准时提醒",
             });
+            if (p.Recurrence != RecurrenceHint.None)
+                bits.Add(p.Recurrence switch
+                {
+                    RecurrenceHint.Daily => "每天",
+                    RecurrenceHint.Weekly => "每周",
+                    RecurrenceHint.Monthly => "每月",
+                    RecurrenceHint.Yearly => "每年",
+                    RecurrenceHint.WorkdaysOnly => "只工作日",
+                    RecurrenceHint.HolidaysOnly => "只节假日",
+                    _ => "",
+                });
+            text = "📅 " + string.Join(" · ", bits);
         }
-        if (p.Recurrence != RecurrenceHint.None)
-            bits.Add(p.Recurrence switch
-            {
-                RecurrenceHint.Daily => "每天",
-                RecurrenceHint.Weekly => "每周",
-                RecurrenceHint.Monthly => "每月",
-                RecurrenceHint.Yearly => "每年",
-                RecurrenceHint.WorkdaysOnly => "只工作日",
-                RecurrenceHint.HolidaysOnly => "只节假日",
-                _ => "",
-            });
+        else
+        {
+            text = "未识别到时间 → 未定时";
+        }
 
-        _previewChip.Text = bits.Count > 0 ? "📅 " + string.Join(" · ", bits) : "未识别到时间 → 未定时";
+        _previewChipText.Text = text;
+        ShowPreviewChip();
+    }
+
+    private void ShowPreviewChip()
+    {
+        if (_previewChip is null) return;
         _previewChip.Visibility = Visibility.Visible;
+        _previewChip.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200))
+        {
+            EasingFunction = CubicBezierEase.Paper,
+            FillBehavior = FillBehavior.HoldEnd,
+        });
+    }
+
+    private void HidePreviewChip()
+    {
+        if (_previewChip is null || _previewChip.Visibility != Visibility.Visible) return;
+        var anim = new DoubleAnimation(0, TimeSpan.FromMilliseconds(200))
+        {
+            EasingFunction = CubicBezierEase.Paper,
+            FillBehavior = FillBehavior.HoldEnd,
+        };
+        anim.Completed += (_, _) =>
+        {
+            if (_previewChip is not null && string.IsNullOrWhiteSpace(_vm.AddInput))
+                _previewChip.Visibility = Visibility.Collapsed;
+        };
+        _previewChip.BeginAnimation(UIElement.OpacityProperty, anim);
     }
 
     private static string UnitName(CustomUnit unit) => unit switch
@@ -1376,6 +1963,56 @@ public partial class MainWindow : Window
         _ => "天",
     };
 
+    // ===== 同步状态机（设计文档 §8.5） =====
+    private readonly DispatcherTimer _syncBlink = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private bool _syncBlinkOn;
+
+    private void ApplySyncState()
+    {
+        SyncChipText.Text = _vm.SyncText;
+        var dot = SyncDot;
+        if (_vm.SyncBusy)
+        {
+            dot.Fill = (Brush)FindResource("AmberBrush");
+            ((DropShadowEffect)dot.Effect).Color = Color.FromRgb(0xD9, 0x8E, 0x32);
+            if (!_syncBlink.IsEnabled)
+            {
+                _syncBlinkOn = false;
+                _syncBlink.Tick += OnSyncBlinkTick;
+                _syncBlink.Start();
+            }
+        }
+        else
+        {
+            _syncBlink.Stop();
+            _syncBlink.Tick -= OnSyncBlinkTick;
+            dot.Opacity = 1;
+            dot.Fill = new SolidColorBrush(Color.FromRgb(0x5B, 0xA3, 0x82));
+            ((DropShadowEffect)dot.Effect).Color = Color.FromRgb(0x5B, 0xA3, 0x82);
+        }
+    }
+
+    private void OnSyncBlinkTick(object? sender, EventArgs e)
+    {
+        _syncBlinkOn = !_syncBlinkOn;
+        SyncDot.Opacity = _syncBlinkOn ? 0.25 : 1;
+    }
+
+    private void OnSoundClick(object sender, RoutedEventArgs e)
+    {
+        SoundService.Muted = !SoundService.Muted;
+        SoundButton.Content = new TextBlock
+        {
+            Text = SoundService.Muted ? "✕" : "♪",
+            TextDecorations = SoundService.Muted ? TextDecorations.Strikethrough : null,
+        };
+        SoundButton.Foreground = SoundService.Muted
+            ? new SolidColorBrush(Color.FromRgb(0x7A, 0x62, 0x48))
+            : new SolidColorBrush(Color.FromRgb(0xD8, 0xC4, 0x96));
+        SoundButton.ToolTip = SoundService.Muted ? "音效关" : "音效开";
+        if (!SoundService.Muted) SoundService.PlayTick();
+    }
+
     // ===== 详情纸操作 =====
     private void OnDetailAction(object? sender, DetailAction action)
     {
@@ -1384,39 +2021,46 @@ public partial class MainWindow : Window
         switch (action.Kind)
         {
             case DetailActionKind.Back:
+                SoundService.PlayPaper();
                 _vm.DetailBack();
                 DetailPaper.DataContext = _vm.Detail;
                 break;
             case DetailActionKind.Close:
+                SoundService.PlayPaper();
                 _vm.CloseDetail();
                 break;
             case DetailActionKind.ToggleDone:
+                if (detail.Mode == DetailViewModel.DetailMode.Step) SoundService.PlayTick();
+                else if (detail.IsDone) SoundService.PlayTick();
+                else SoundService.PlayDone();
                 _ = DetailToggleAsync(detail);
                 break;
             case DetailActionKind.Delete:
                 _lastDeletedId = detail.TargetId;
+                SoundService.PlayPaper();
                 _ = DetailDeleteAsync(detail);
                 break;
             case DetailActionKind.OpenStep when action.Payload is TaskItemViewModel step:
+                SoundService.PlayPaper();
                 _vm.OpenStepDetail(detail, detail.TaskId, step.Id);
                 DetailPaper.DataContext = _vm.Detail;
                 break;
             case DetailActionKind.OpenNode when action.Payload is TimelineNodeViewModel node:
-                _vm.OpenParentFromTimeline(detail, node.TargetId);
+                SoundService.PlayPaper();
+                _vm.OpenNodeDetail(detail, node.TargetId);
                 DetailPaper.DataContext = _vm.Detail;
                 break;
             case DetailActionKind.AddStep when action.Payload is string title:
+                SoundService.PlayTick();
                 _ = DetailAddStepAsync(detail, title);
                 break;
         }
-        ApplyLayout();
     }
 
     private async Task DetailToggleAsync(DetailViewModel detail)
     {
         await detail.ToggleDoneAsync();
         detail.RefreshCollections();
-        _vm.Refresh();
     }
 
     private async Task DetailDeleteAsync(DetailViewModel detail)
@@ -1424,42 +2068,61 @@ public partial class MainWindow : Window
         var id = detail.TargetId;
         var title = detail.Title;
         await detail.DeleteCurrentAsync();
-        _vm.CloseDetail();
-        _vm.ShowSnackManual($"已删除「{title}」");
-        _lastDeletedId = id;
-        _vm.Refresh();
+
+        if (detail.Mode == DetailViewModel.DetailMode.Step && detail.Back is { } back)
+        {
+            back.RefreshCollections();
+            _vm.Detail = back;
+            DetailPaper.DataContext = _vm.Detail;
+        }
+        else
+        {
+            _vm.CloseDetail();
+            _vm.ShowSnackManual($"已删除「{title}」");
+            _lastDeletedId = id;
+        }
     }
 
     private async Task DetailAddStepAsync(DetailViewModel detail, string title)
     {
         await detail.AddStepAsync(title);
         detail.RefreshCollections();
-        _vm.Refresh();
     }
 
-    // ===== 键盘 =====
+    // ===== 键盘（设计文档 §8.2） =====
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
-            if (_vm.DetailOpen)
+            if (_canvasPickerOpen)
             {
+                CloseCanvasPicker();
+                e.Handled = true;
+            }
+            else if (_vm.DetailOpen)
+            {
+                SoundService.PlayPaper();
                 _vm.CloseDetail();
                 e.Handled = true;
             }
         }
         else if (e.Key is Key.Left or Key.Right)
         {
-            var focusScope = FocusManager.GetFocusedElement(this) as TextBox;
-            if (focusScope is not null) return; // 输入框中不切纸
+            if (IsTextInputFocused()) return;
+            SoundService.PlayPaper();
             _vm.CycleView(e.Key == Key.Right ? 1 : -1);
-            RefreshAllSheets();
             e.Handled = true;
         }
-        else if (e.Key == Key.Space && _vm.CurrentView == SheetViewId.Canvas)
+        else if (e.Key == Key.Space && _vm.CurrentView == SheetViewId.Canvas && !IsTextInputFocused())
         {
             ShowCanvasPicker();
             e.Handled = true;
         }
+    }
+
+    private static bool IsTextInputFocused()
+    {
+        var focused = Keyboard.FocusedElement;
+        return focused is TextBoxBase or ComboBox or PasswordBox;
     }
 }

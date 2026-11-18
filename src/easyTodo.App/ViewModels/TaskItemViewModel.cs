@@ -17,13 +17,13 @@ public enum SheetViewId
     Trash,
 }
 
-/// <summary>任务条目上的小芯片。</summary>
-public sealed record ChipViewModel(string Text, string Kind); // Kind: time/rem/rep/step/nd
+/// <summary>任务条目上的小芯片（time/nd/rem/rep/step/chain）。</summary>
+public sealed record ChipViewModel(string Text, string Kind);
 
 /// <summary>
 /// 列表中的单个任务条目（对应交互模型 .titem）。
 /// </summary>
-public partial class TaskItemViewModel(TodoTask task) : ObservableObject
+public partial class TaskItemViewModel(TodoTask task, int stepTotal = 0, int stepDone = 0, bool hasParent = false) : ObservableObject
 {
     public TodoTask Task { get; } = task;
 
@@ -42,7 +42,7 @@ public partial class TaskItemViewModel(TodoTask task) : ObservableObject
         var chips = new ObservableCollection<ChipViewModel>();
         if (Task.DueAt is { } due)
         {
-            var sameDay = due.Date == now.Date;
+            var sameDay = due.LocalDateTime.Date == now.LocalDateTime.Date;
             chips.Add(new ChipViewModel((sameDay ? "" : $"{due.Month}/{due.Day} ") + due.ToString("HH:mm"), "time"));
         }
         else
@@ -78,8 +78,11 @@ public partial class TaskItemViewModel(TodoTask task) : ObservableObject
             chips.Add(new ChipViewModel("↻ " + text, "rep"));
         }
 
-        var children = 0; // ? 分步芯片（▤ N/M 步）待子任务统计接入（分步任务功能）
-        if (children > 0) chips.Add(new ChipViewModel("▤ 0/0 步", "step"));
+        if (stepTotal > 0)
+            chips.Add(new ChipViewModel($"▤ {stepDone}/{stepTotal} 步", "step"));
+
+        if (hasParent)
+            chips.Add(new ChipViewModel("⛓ 有先后", "chain"));
 
         Chips = chips;
         OnPropertyChanged(nameof(Chips));

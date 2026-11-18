@@ -1,6 +1,6 @@
-using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using System.Collections.ObjectModel;
+using System.Windows;
 using easyTodo.Core.Models;
 using easyTodo.Core;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
@@ -13,13 +13,17 @@ public sealed record TimelineNodeViewModel(
     Guid TargetId,
     string Label,
     string StatusText,
+    string StatusTone,   // done / free / wait
     bool IsDone,
     bool IsFree,
-    int Indent,
-    bool IsCurrent);
+    double Indent,
+    bool IsCurrent)
+{
+    public Thickness IndentMargin => new(Indent, 0, 0, 0);
+}
 
 /// <summary>
-/// 右侧详情纸（交互模型 #detail）：任务字段编辑 / 分步时间线。
+/// 右侧详情纸（交互模型 #detail）：任务字段 / 分步时间线 / 顺序时间线 / 步骤详情。
 /// 字段编辑按任务 Id 防抖 500ms 合并提交（开发文档 5.1 写防抖硬规则）。
 /// </summary>
 public partial class DetailViewModel : ObservableObject
@@ -27,6 +31,7 @@ public partial class DetailViewModel : ObservableObject
     private readonly TodoService _service;
     private Guid _debounceTargetId;
     private CancellationTokenSource? _debounce;
+    private bool _loading;
 
     public DetailViewModel(TodoService service, Guid taskId, DetailMode mode, Guid? stepId = null, DetailViewModel? back = null)
     {
@@ -42,6 +47,7 @@ public partial class DetailViewModel : ObservableObject
     {
         TaskFields,
         Timeline,
+        Chain,
         Step,
     }
 
@@ -62,7 +68,6 @@ public partial class DetailViewModel : ObservableObject
 
     [ObservableProperty] private TimeSpan _timePart = new(9, 0, 0);
 
-    /// <summary>提醒模式：none/ontime/5m/1h/custom（对应交互模型 REM 键）。</summary>
     [ObservableProperty] private string _reminderKey = "none";
 
     [ObservableProperty] private int _customReminderAmount = 30;
@@ -84,14 +89,20 @@ public partial class DetailViewModel : ObservableObject
 
     public bool ShowStepsList => Mode == DetailMode.TaskFields && HasSteps;
 
-    public bool ShowTimelineNote => Mode == DetailMode.Timeline;
+    public bool ShowTimeline => Mode is DetailMode.Timeline or DetailMode.Chain;
+
+    public bool ShowAddStep => Mode == DetailMode.Timeline;
+
+    public bool ShowChainTail => Mode == DetailMode.Chain;
+
+    public string TimelineNote => Mode == DetailMode.Chain
+        ? "画布连线决定的先后顺序 · 点节点看它的详情"
+        : "父任务在前，步骤依次解锁 · 点节点看它的详情";
 
     public DateTimeOffset? DueAt { get; private set; }
 
-    /// <summary>当前目标（任务/步骤）是否已完成。</summary>
     public bool IsDone => Target?.Status == TaskStatus.Completed;
 
-    /// <summary>时间输入代理（TextBox 文本 ↔ TimeSpan）。</summary>
     public string TimePartText
     {
         get => TimePart.ToString(@"hh\:mm");
@@ -101,7 +112,6 @@ public partial class DetailViewModel : ObservableObject
         }
     }
 
-    /// <summary>当前编辑对象（任务或步骤均为独立任务记录）。</summary>
     public Guid TargetId => Mode == DetailMode.Step ? StepId ?? TaskId : TaskId;
 
     private TodoTask? Target => _service.All().FirstOrDefault(t => t.Id == TargetId);
@@ -110,10 +120,12 @@ public partial class DetailViewModel : ObservableObject
     {
         var target = Target;
         if (target is null) return;
+        _loading = true;
 
         HeaderTitle = Mode switch
         {
             DetailMode.Timeline => "时间线 · 分步",
+            DetailMode.Chain => "时间线 · 顺序",
             DetailMode.Step => "步骤详情",
             _ => "任务详情",
         };
@@ -160,24 +172,33 @@ public partial class DetailViewModel : ObservableObject
         };
         Note = target.Note;
 
+        _loading = false;
         RefreshCollections();
     }
 
-    partial void OnTitleChanged(string value) => ScheduleSave();
+    partial void OnTitleChanged(string value) { if (!_loading) ScheduleSave(); }
 
-    partial void OnDatePartChanged(DateTime? value) => ScheduleSave();
+    partial void OnDatePartChanged(DateTime? value) { if (!_loading) ScheduleSave(); }
 
-    partial void OnTimePartChanged(TimeSpan value) => ScheduleSave();
+    partial void OnTimePartChanged(TimeSpan value) { if (!_loading) ScheduleSave(); }
 
-    partial void OnReminderKeyChanged(string value) => ScheduleSave();
+    partial void OnReminderKeyChanged(string value) { if (!_loading) ScheduleSave(); }
 
-    partial void OnCustomReminderAmountChanged(int value) => ScheduleSave();
+    partial void OnCustomReminderAmountChanged(int value) { if (!_loading) ScheduleSave(); }
 
-    partial void OnCustomReminderUnitChanged(string value) => ScheduleSave();
+    partial void OnCustomReminderUnitChanged(string value) { if (!_loading) ScheduleSave(); }
 
-    partial void OnRecurrenceKeyChanged(string value) => ScheduleSave();
+    partial void OnRecurrenceKeyChanged(string value) { if (!_loading) ScheduleSave(); }
 
-    partial void OnNoteChanged(string value) => ScheduleSave();
+    partial void OnNoteChanged(string value) { if (!_loading) ScheduleSave(); }
+
+    partial void OnModeChanged(DetailMode value)
+    {
+        OnPropertyChanged(nameof(ShowTimeline));
+        OnPropertyChanged(nameof(ShowAddStep));
+        OnPropertyChanged(nameof(ShowChainTail));
+        OnPropertyChanged(nameof(TimelineNote));
+    }
 
     /// <summary>写防抖 500ms：同任务连续编辑合并为一次 UpdateAsync（开发文档 5.1）。</summary>
     private void ScheduleSave()
@@ -235,38 +256,96 @@ public partial class DetailViewModel : ObservableObject
         }, token);
     }
 
-    /// <summary>写盘后重建时间线与步骤集合（父任务 + 子任务节点）。</summary>
+    /// <summary>写盘后重建时间线与步骤集合。</summary>
     public void RefreshCollections()
     {
-        var task = _service.All().FirstOrDefault(t => t.Id == TaskId);
+        var all = _service.All().Where(t => t.DeletedAt is null).ToList();
+        var task = all.FirstOrDefault(t => t.Id == TaskId);
         if (task is null) return;
 
-        var children = _service.All().Where(t => t.ParentTaskId == TaskId && t.DeletedAt is null)
-            .OrderBy(t => t.UpdatedAt).ToList();
-
+        var children = all.Where(t => t.ParentTaskId == TaskId).OrderBy(t => t.UpdatedAt).ToList();
         Steps = [.. children.Select(c => new TaskItemViewModel(c))];
         OnPropertyChanged(nameof(HasSteps));
         OnPropertyChanged(nameof(ShowStepsList));
+        OnPropertyChanged(nameof(TimelineNote));
 
-        // 时间线：父在前，子步骤依次（HTML renderDetail tl 形态；父完成后首步解锁）
-        var nodes = new List<TimelineNodeViewModel>
-        {
-            new(task.Id, task.Title,
-                task.Status == TaskStatus.Completed ? "已完成" : $"解锁 {children.Count} 项",
-                task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false),
-        };
+        if (Mode == DetailMode.Chain)
+            TimelineNodes = [.. BuildChainNodes(all)];
+        else
+            TimelineNodes = [.. BuildStepTimeline(task, children)];
+
+        OnPropertyChanged(nameof(IsDone));
+    }
+
+    /// <summary>分步时间线：父在前，步骤依次解锁（图1）。</summary>
+    private IEnumerable<TimelineNodeViewModel> BuildStepTimeline(TodoTask task, List<TodoTask> children)
+    {
+        yield return new TimelineNodeViewModel(task.Id, task.Title,
+            task.Status == TaskStatus.Completed ? "已完成" : $"解锁 {children.Count} 项",
+            task.Status == TaskStatus.Completed ? "done" : "free",
+            task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false);
+
         for (var i = 0; i < children.Count; i++)
         {
             var c = children[i];
             var prevDone = i == 0 ? task.Status == TaskStatus.Completed : children[i - 1].Status == TaskStatus.Completed;
             var free = prevDone && c.Status != TaskStatus.Completed;
-            nodes.Add(new TimelineNodeViewModel(c.Id, c.Title,
-                c.Status == TaskStatus.Completed ? "已完成" : free ? "可执行" : "等 1 项",
-                c.Status == TaskStatus.Completed, free, 0, false));
+            var done = c.Status == TaskStatus.Completed;
+            yield return new TimelineNodeViewModel(c.Id, c.Title,
+                done ? "✓ 已完成" : free ? "↳ 可执行" : "↩ 等 1 项",
+                done ? "done" : free ? "free" : "wait",
+                done, free, 0, false);
         }
+    }
 
-        TimelineNodes = [.. nodes];
-        OnPropertyChanged(nameof(IsDone));
+    /// <summary>顺序时间线：从当前任务上溯到根（≤50 步），再自根 DFS 先序；缩进 = depth × 14px。</summary>
+    private IEnumerable<TimelineNodeViewModel> BuildChainNodes(List<TodoTask> all)
+    {
+        var byId = all.ToDictionary(t => t.Id);
+        if (!byId.TryGetValue(TaskId, out var current)) yield break;
+
+        var root = current;
+        var guard = 0;
+        while (root.ParentTaskId is { } pid && byId.TryGetValue(pid, out var parent) && guard++ < 50)
+            root = parent;
+
+        var visited = new HashSet<Guid>();
+        var stack = new Stack<(TodoTask Node, int Depth)>();
+        stack.Push((root, 0));
+
+        while (stack.Count > 0)
+        {
+            var (node, depth) = stack.Pop();
+            if (!visited.Add(node.Id)) continue;
+
+            var parent = node.ParentTaskId is { } pid && byId.TryGetValue(pid, out var p) ? p : null;
+            var done = node.Status == TaskStatus.Completed;
+            var free = !done && (parent is null || parent.Status == TaskStatus.Completed);
+            string status;
+            string tone;
+            if (done)
+            {
+                status = "✓ 已完成";
+                tone = "done";
+            }
+            else if (free)
+            {
+                status = "↳ 可执行";
+                tone = "free";
+            }
+            else
+            {
+                status = $"↩ 等 · {parent!.Title}";
+                tone = "wait";
+            }
+
+            yield return new TimelineNodeViewModel(node.Id, node.Title, status, tone,
+                done, free, depth * 14, node.Id == TaskId);
+
+            var children = all.Where(t => t.ParentTaskId == node.Id).OrderBy(t => t.UpdatedAt).ToList();
+            for (var i = children.Count - 1; i >= 0; i--)
+                stack.Push((children[i], depth + 1));
+        }
     }
 
     public async Task ToggleDoneAsync()
@@ -289,7 +368,6 @@ public partial class DetailViewModel : ObservableObject
     public async Task AddStepAsync(string rawTitle)
     {
         if (string.IsNullOrWhiteSpace(rawTitle)) return;
-        // 分步任务的步骤 = 子任务（ParentTaskId 指向父任务，开发文档 7.1）
         var parsed = NaturalTimeParser.Parse(rawTitle, DateTimeOffset.Now);
         await _service.AddAsync(parsed.CleanedText.Length > 0 ? parsed.CleanedText : rawTitle, parsed.Time, TaskId);
     }

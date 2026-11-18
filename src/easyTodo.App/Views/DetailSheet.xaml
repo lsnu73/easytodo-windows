@@ -1,20 +1,103 @@
 <UserControl x:Class="easyTodo.App.Views.DetailSheet"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Width="392" Height="520">
-    <!-- 详情纸（交互模型 #detail）：任务详情 / 分步时间线 / 步骤详情。 -->
+             Width="392" Height="600">
+    <UserControl.Resources>
+        <TextDecorationCollection x:Key="StrikeLine">
+            <TextDecoration Location="Strikethrough">
+                <TextDecoration.Pen>
+                    <Pen Brush="#8CB03A3A" Thickness="1" />
+                </TextDecoration.Pen>
+            </TextDecoration>
+        </TextDecorationCollection>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource SerifFont}" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+
+        <Style x:Key="FieldBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#99FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="9,7" />
+            <Setter Property="FontSize" Value="13" />
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource BrassBrush}" />
+                    <Setter Property="Background" Value="{StaticResource WhiteBrush}" />
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.18" Color="#C9A227" />
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="FieldCombo" TargetType="ComboBox">
+            <Setter Property="Margin" Value="0,0,0,11" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="7,5" />
+            <Setter Property="Background" Value="#99FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
+        </Style>
+
+        <Style x:Key="DetailBtn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Padding" Value="8,8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border CornerRadius="6" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RoundIconBtn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border CornerRadius="13" Background="{TemplateBinding Background}" Padding="0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1FB03A3A" />
+                    <Setter Property="Foreground" Value="{StaticResource RedBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
     <Grid>
-        <Border CornerRadius="4,6,3,5" Background="{StaticResource PaperGradient}" Effect="{StaticResource SheetShadow}"
+        <Border CornerRadius="4,6,3,5" Background="{StaticResource PaperGradient}" Effect="{StaticResource DetailShadow}"
                 BorderBrush="#d8ccb0" BorderThickness="0.5" />
         <Border Height="22" Width="88" VerticalAlignment="Top" Margin="0,-11,0,0" HorizontalAlignment="Center"
-                Background="#8CDEC48A" BorderBrush="#578A6D19" BorderThickness="1">
+                Background="#8CDEC48A" BorderBrush="#578A6D19" BorderThickness="1" IsHitTestVisible="False">
             <Border.LayoutTransform>
                 <RotateTransform Angle="2" />
             </Border.LayoutTransform>
         </Border>
 
         <DockPanel Margin="0,10,0,0" LastChildFill="True">
-            <!-- 头部 -->
+            <!-- 头部（dhead） -->
             <Border DockPanel.Dock="Top" BorderBrush="#662F5D8A" BorderThickness="0,0,0,2" Margin="18,0,18,0">
                 <Grid Margin="0,14,0,9">
                     <Grid.ColumnDefinitions>
@@ -26,28 +109,44 @@
                                FontSize="15" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" />
                     <Button x:Name="BackButton" Grid.Column="1" HorizontalAlignment="Left" Margin="12,0,0,0"
                             Click="OnBackClick" Cursor="Hand" Background="Transparent" BorderThickness="0"
-                            Visibility="Collapsed">
-                        <Border CornerRadius="12" Padding="10,3" BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1">
-                            <TextBlock Text="← 时间线" FontFamily="{StaticResource SerifFont}" FontSize="11"
-                                       Foreground="{StaticResource Ink2Brush}" />
-                        </Border>
+                            Visibility="Collapsed" FontFamily="{StaticResource SerifFont}" FontSize="11">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border CornerRadius="12" Padding="10,3"
+                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                        Background="{TemplateBinding Background}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                        <Setter Property="BorderBrush" Value="{StaticResource BlueBrush}" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="← 时间线" />
                     </Button>
-                    <Button Grid.Column="2" Width="26" Height="26" Content="✕" Click="OnCloseClick" Cursor="Hand"
-                            Background="Transparent" BorderThickness="0" Foreground="{StaticResource Ink2Brush}" />
+                    <Button x:Name="CloseButton" Grid.Column="2" Width="26" Height="26" Content="✕" Click="OnCloseClick"
+                            Foreground="{StaticResource Ink2Brush}" Style="{StaticResource RoundIconBtn}" />
                 </Grid>
             </Border>
 
-            <!-- 内容 -->
+            <!-- 内容（dbody） -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18,14,18,18">
                 <StackPanel>
                     <!-- ===== 字段表单（TaskFields / Step） ===== -->
                     <StackPanel x:Name="FieldsPanel">
-                        <TextBlock Text="标题" FontFamily="{StaticResource SerifFont}" FontSize="10"
-                                   Foreground="{StaticResource Ink2Brush}" Margin="0,0,0,4" />
+                        <TextBlock Text="标题" Style="{StaticResource FieldLabel}" />
                         <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
                                  FontFamily="{StaticResource HandFont}" FontSize="16" Margin="0,0,0,11"
-                                 Background="#99FFFFFF" BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1"
-                                 Padding="9,7" MaxLength="60" />
+                                 MaxLength="60" Style="{StaticResource FieldBox}" />
 
                         <Grid Margin="0,0,0,11">
                             <Grid.ColumnDefinitions>
@@ -56,80 +155,119 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="开始日期" FontFamily="{StaticResource SerifFont}" FontSize="10"
-                                           Foreground="{StaticResource Ink2Brush}" Margin="0,0,0,4" />
-                                <DatePicker SelectedDate="{Binding DatePart}" />
+                                <TextBlock Text="开始日期" Style="{StaticResource FieldLabel}" />
+                                <DatePicker SelectedDate="{Binding DatePart}" FontSize="13" Background="#99FFFFFF"
+                                            BorderBrush="{StaticResource Ink3Brush}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="时间" FontFamily="{StaticResource SerifFont}" FontSize="10"
-                                           Foreground="{StaticResource Ink2Brush}" Margin="0,0,0,4" />
+                                <TextBlock Text="时间" Style="{StaticResource FieldLabel}" />
                                 <TextBox Text="{Binding TimePartText, UpdateSourceTrigger=PropertyChanged}"
-                                         Background="#99FFFFFF" BorderBrush="{StaticResource Ink3Brush}"
-                                         BorderThickness="1" Padding="7,7" />
+                                         Style="{StaticResource FieldBox}" />
                             </StackPanel>
                         </Grid>
 
-                        <TextBlock Text="提醒" FontFamily="{StaticResource SerifFont}" FontSize="10"
-                                   Foreground="{StaticResource Ink2Brush}" Margin="0,0,0,4" />
+                        <TextBlock Text="提醒（模型）" Style="{StaticResource FieldLabel}" />
                         <ComboBox x:Name="ReminderBox" SelectedValue="{Binding ReminderKey}" SelectedValuePath="Key"
-                                  DisplayMemberPath="Label" Margin="0,0,0,4" />
-                        <StackPanel x:Name="CustomReminderRow" Orientation="Horizontal" Margin="0,4,0,11" Visibility="Collapsed">
+                                  DisplayMemberPath="Label" Style="{StaticResource FieldCombo}" />
+                        <StackPanel x:Name="CustomReminderRow" Orientation="Horizontal" Margin="0,-4,0,11" Visibility="Collapsed">
                             <TextBox Width="84" Text="{Binding CustomReminderAmount, UpdateSourceTrigger=PropertyChanged}"
-                                     Background="#99FFFFFF" BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" Padding="7,5" />
+                                     Style="{StaticResource FieldBox}" Padding="7,5" />
                             <ComboBox x:Name="CustomUnitBox" Width="110" Margin="7,0,0,0"
-                                      SelectedValue="{Binding CustomReminderUnit}" SelectedValuePath="Key" DisplayMemberPath="Label" />
+                                      SelectedValue="{Binding CustomReminderUnit}" SelectedValuePath="Key"
+                                      DisplayMemberPath="Label" FontSize="13" Padding="7,5"
+                                      BorderBrush="{StaticResource Ink3Brush}" />
                         </StackPanel>
 
-                        <TextBlock Text="重复" FontFamily="{StaticResource SerifFont}" FontSize="10"
-                                   Foreground="{StaticResource Ink2Brush}" Margin="0,0,0,4" />
+                        <TextBlock Text="重复（模型）" Style="{StaticResource FieldLabel}" />
                         <ComboBox x:Name="RecurrenceBox" SelectedValue="{Binding RecurrenceKey}" SelectedValuePath="Key"
-                                  DisplayMemberPath="Label" Margin="0,0,0,11" />
+                                  DisplayMemberPath="Label" Style="{StaticResource FieldCombo}" />
 
-                        <TextBlock Text="正文" FontFamily="{StaticResource SerifFont}" FontSize="10"
-                                   Foreground="{StaticResource Ink2Brush}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"
-                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="104" VerticalScrollBarVisibility="Auto"
-                                 FontFamily="{StaticResource HandFont}" FontSize="13"
-                                 Background="#8CFFFFFF" BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1"
-                                 Padding="9,7" />
+                        <TextBlock Text="正文" Style="{StaticResource FieldLabel}" />
+                        <Grid>
+                            <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"
+                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="104" VerticalScrollBarVisibility="Auto"
+                                     FontFamily="{StaticResource HandFont}" FontSize="13" TextBlock.LineHeight="23"
+                                     Style="{StaticResource FieldBox}" Padding="9,7" />
+                            <TextBlock Text="这件事的具体细节、清单、链接…"
+                                       FontFamily="{StaticResource HandFont}" FontSize="13"
+                                       Foreground="{StaticResource Ink3Brush}" Opacity="0.85"
+                                       Margin="11,9,9,0" VerticalAlignment="Top"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Note}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
 
                         <!-- 分步 mini 列表（TaskFields 且有子任务） -->
                         <StackPanel x:Name="StepsListPanel" Visibility="Collapsed" Margin="0,12,0,0">
-                            <TextBlock Text="分步" FontFamily="{StaticResource SerifFont}" FontSize="10"
-                                       Foreground="{StaticResource Ink2Brush}" Margin="0,0,0,4" />
+                            <TextBlock Text="分步" Style="{StaticResource FieldLabel}" />
                             <ItemsControl x:Name="StepsList">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Padding="6,6" CornerRadius="5" Cursor="Hand"
+                                        <Border Padding="6,4" CornerRadius="5" Cursor="Hand" Margin="0,0,0,1"
                                                 MouseLeftButtonDown="OnStepClick">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Style.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter Property="Background" Value="#29C9A227" />
+                                                            <Setter Property="Background" Value="#1FC9A227" />
                                                         </Trigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </Border.Style>
                                             <StackPanel Orientation="Horizontal">
-                                                <Ellipse Width="15" Height="15" VerticalAlignment="Center">
-                                                    <Ellipse.Style>
-                                                        <Style TargetType="Ellipse">
-                                                            <Setter Property="Stroke" Value="{StaticResource Ink2Brush}" />
-                                                            <Setter Property="StrokeThickness" Value="1.5" />
-                                                            <Setter Property="Fill" Value="Transparent" />
+                                                <Grid Width="15" Height="15" VerticalAlignment="Center">
+                                                    <Ellipse>
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Stroke" Value="{StaticResource Ink2Brush}" />
+                                                                <Setter Property="StrokeThickness" Value="1.5" />
+                                                                <Setter Property="Fill" Value="Transparent" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                        <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
+                                                                        <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <TextBlock Text="✓" FontSize="9" Foreground="White" FontWeight="Bold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource HandFont}"
+                                                           FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                                    <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
-                                                                    <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
+                                                                    <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
+                                                                    <Setter Property="TextDecorations" Value="{StaticResource StrikeLine}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
-                                                    </Ellipse.Style>
-                                                </Ellipse>
-                                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource HandFont}"
-                                                           FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                           Foreground="{StaticResource InkBrush}" />
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -137,87 +275,165 @@
                             </ItemsControl>
                         </StackPanel>
 
-                        <!-- 操作按钮 -->
-                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                            <Button x:Name="DoneButton" Click="OnToggleDone" Cursor="Hand" HorizontalAlignment="Stretch" />
-                            <Button x:Name="DeleteButton" Click="OnDelete" Cursor="Hand" Margin="8,0,0,0" Content="✕ 删除" />
-                        </StackPanel>
+                        <!-- 操作按钮（dbtns） -->
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="DoneButton" Grid.Column="0" Click="OnToggleDone" Style="{StaticResource DetailBtn}" />
+                            <Button x:Name="DeleteButton" Grid.Column="2" Click="OnDelete" Style="{StaticResource DetailBtn}" />
+                        </Grid>
                     </StackPanel>
 
-                    <!-- ===== 时间线（Timeline） ===== -->
+                    <!-- ===== 时间线（Timeline / Chain） ===== -->
                     <StackPanel x:Name="TimelinePanel" Visibility="Collapsed">
-                        <TextBlock Text="父任务在前，步骤依次解锁 · 点节点看它的详情" FontFamily="{StaticResource SerifFont}"
+                        <TextBlock x:Name="TimelineNoteText" FontFamily="{StaticResource SerifFont}"
                                    FontSize="10" Foreground="{StaticResource Ink3Brush}" Margin="2,0,0,8" />
-                        <ItemsControl x:Name="TimelineList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Padding="12,9,6,9" CornerRadius="7" Cursor="Hand" Margin="0,0,0,2"
-                                            MouseLeftButtonDown="OnTimelineNodeClick">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Style.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter Property="Background" Value="#29C9A227" />
-                                                    </Trigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Ellipse Width="12" Height="12" VerticalAlignment="Center">
+
+                        <Grid>
+                            <Rectangle Width="2" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                       Margin="11,16,0,16" IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#8C3E7A5E" Offset="0" />
+                                        <GradientStop Color="#8CA5947C" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+
+                            <ItemsControl x:Name="TimelineList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="{Binding IndentMargin}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="24" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Grid.Column="0" Width="12" Height="12" HorizontalAlignment="Center"
+                                                     VerticalAlignment="Top" Margin="0,17,0,0"
+                                                     StrokeDashArray="2 2">
                                                 <Ellipse.Style>
                                                     <Style TargetType="Ellipse">
                                                         <Setter Property="Stroke" Value="{StaticResource Ink3Brush}" />
                                                         <Setter Property="StrokeThickness" Value="2" />
                                                         <Setter Property="Fill" Value="{StaticResource PaperBrush}" />
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                            <DataTrigger Binding="{Binding StatusTone}" Value="done">
+                                                                <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
                                                                 <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
-                                                                <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
+                                                                <Setter Property="StrokeDashArray" Value="{x:Null}" />
+                                                                <Setter Property="Effect">
+                                                                    <Setter.Value>
+                                                                        <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.35"
+                                                                                          Color="#3E7A5E" />
+                                                                    </Setter.Value>
+                                                                </Setter>
                                                             </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsFree}" Value="True">
+                                                            <DataTrigger Binding="{Binding StatusTone}" Value="free">
                                                                 <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
+                                                                <Setter Property="StrokeDashArray" Value="{x:Null}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </Ellipse.Style>
                                             </Ellipse>
-                                            <StackPanel Margin="12,0,0,0">
-                                                <TextBlock Text="{Binding Label}" FontFamily="{StaticResource HandFont}"
-                                                           FontSize="16" Foreground="{StaticResource InkBrush}" />
-                                                <TextBlock Text="{Binding StatusText}" FontFamily="{StaticResource SerifFont}"
-                                                           FontSize="11">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{StaticResource GreenBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsFree}" Value="False">
-                                                                    <Setter Property="Foreground" Value="{StaticResource AmberBrush}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <!-- 加步骤 -->
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBox x:Name="StepInput" MinWidth="240" FontFamily="{StaticResource HandFont}" FontSize="13"
-                                     VerticalAlignment="Center" Padding="8,5"
-                                     BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" MaxLength="40"
-                                     KeyDown="OnStepInputKeyDown" />
+
+                                            <Border Grid.Column="1" Padding="12,9,6,9" CornerRadius="7" Cursor="Hand"
+                                                    MouseLeftButtonDown="OnTimelineNodeClick" BorderThickness="0">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="Transparent" />
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Background" Value="#1FC9A227" />
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                <Setter Property="Background" Value="#1A2F5D8A" />
+                                                                <Setter Property="BorderBrush" Value="{StaticResource BlueBrush}" />
+                                                                <Setter Property="BorderThickness" Value="3,0,0,0" />
+                                                                <Setter Property="Padding" Value="9,9,6,9" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Label}" FontFamily="{StaticResource HandFont}"
+                                                               FontSize="16" TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
+                                                                        <Setter Property="TextDecorations" Value="{StaticResource StrikeLine}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding StatusText}" FontFamily="{StaticResource SerifFont}"
+                                                               FontSize="11" Margin="0,2,0,0">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{StaticResource GreenBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding StatusTone}" Value="done">
+                                                                        <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding StatusTone}" Value="wait">
+                                                                        <Setter Property="Foreground" Value="{StaticResource AmberBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+
+                        <!-- 加步骤（仅 tl） -->
+                        <StackPanel x:Name="AddStepPanel" Orientation="Horizontal" Margin="0,10,0,0">
+                            <Grid Width="240">
+                                <TextBox x:Name="StepInput" FontFamily="{StaticResource HandFont}" FontSize="13"
+                                         VerticalAlignment="Center" Padding="8,5"
+                                         BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" MaxLength="40"
+                                         KeyDown="OnStepInputKeyDown" Background="#99FFFFFF" />
+                                <TextBlock Text="加一个步骤…" IsHitTestVisible="False" Margin="9,0,0,0"
+                                           VerticalAlignment="Center" FontFamily="{StaticResource HandFont}"
+                                           FontSize="13" Foreground="{StaticResource Ink3Brush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=StepInput}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
                             <Button Content="添加" Style="{StaticResource BrassBtn}" Margin="6,0,0,0"
                                     Padding="12,5" FontSize="13" Click="OnAddStep" />
                         </StackPanel>
+
+                        <!-- 尾部提示（仅 chain） -->
+                        <TextBlock x:Name="ChainTailText" Text="想改顺序？到「画布」纸上重新连线"
+                                   FontFamily="{StaticResource SerifFont}" FontSize="10"
+                                   Foreground="{StaticResource Ink3Brush}" Margin="2,10,0,0"
+                                   Visibility="Collapsed" />
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>
+
+        <!-- 噪点（.09） -->
+        <Rectangle x:Name="NoiseLayer" RadiusX="4" RadiusY="6" IsHitTestVisible="False" />
     </Grid>
 </UserControl>

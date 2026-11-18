@@ -33,7 +33,7 @@ dotnet test easyTodo.sln
 
 ## 数据文件
 
-全部在 `%APPDATA%\easyTodo\`：`data\tasks.json`（任务全量）、`data\canvas-layout.json`、`config\providers.json`、`config\holidays.json`、`config\settings.json`。删除目录即重置。
+全部在 %APPDATA%\easyTodo\：data\tasks.json（任务全量）、data\canvas-layout.json、config\providers.json、config\holidays.json、config\settings.json。删除目录即重置。
 
 ## 排障
 

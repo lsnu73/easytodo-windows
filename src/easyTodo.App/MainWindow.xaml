@@ -14,23 +14,96 @@
         </LinearGradientBrush>
     </Window.Background>
     <Grid>
-        <!-- ===== 木纹桌面装饰（desk + scraps/stains/pencil/clips） ===== -->
-        <Canvas x:Name="DeskCanvas" ClipToBounds="True">
+        <!-- ===== 桌面叠层（设计文档 §3.1，自下而上） ===== -->
+        <Rectangle x:Name="DeskFineLines" IsHitTestVisible="False" />
+        <Rectangle x:Name="DeskPlankSeams" IsHitTestVisible="False" />
+        <Rectangle IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <RadialGradientBrush Center="0.5,1.15" GradientOrigin="0.5,1.15" RadiusX="0.625" RadiusY="0.625">
+                    <GradientStop Color="#80000000" Offset="0" />
+                    <GradientStop Color="#00000000" Offset="0.7" />
+                </RadialGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <Rectangle IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <RadialGradientBrush Center="0.5,0.38" GradientOrigin="0.5,0.38" RadiusX="0.43" RadiusY="0.4">
+                    <GradientStop Color="#4DFFE2A0" Offset="0" />
+                    <GradientStop Color="#00FFE2A0" Offset="0.65" />
+                </RadialGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <Rectangle x:Name="DeskNoise" IsHitTestVisible="False" Opacity="0.15" />
+
+        <!-- ===== 桌面装饰 scrap / stain / pencil / clip（坐标由 ApplyLayout 注入） ===== -->
+        <Canvas x:Name="DecorLayer" IsHitTestVisible="False" ClipToBounds="False">
+            <Border x:Name="Scrap1" Width="250" Height="180" Opacity="0.85">
+                <Border.LayoutTransform><RotateTransform Angle="17" /></Border.LayoutTransform>
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
+                        <GradientStop Color="#f2ecdb" Offset="0" />
+                        <GradientStop Color="#e6dcc4" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="6" Direction="270" Opacity="0.35" Color="#140A04" /></Border.Effect>
+                <Rectangle x:Name="Scrap1Lines" Margin="14" />
+            </Border>
+            <Border x:Name="Scrap2" Width="250" Height="180" Opacity="0.85">
+                <Border.LayoutTransform><RotateTransform Angle="-22" /></Border.LayoutTransform>
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
+                        <GradientStop Color="#f2ecdb" Offset="0" />
+                        <GradientStop Color="#e6dcc4" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="6" Direction="270" Opacity="0.35" Color="#140A04" /></Border.Effect>
+                <Rectangle Margin="14" />
+            </Border>
+            <Border x:Name="Scrap3" Width="200" Height="140" Opacity="0.85">
+                <Border.LayoutTransform><RotateTransform Angle="9" /></Border.LayoutTransform>
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
+                        <GradientStop Color="#f2ecdb" Offset="0" />
+                        <GradientStop Color="#e6dcc4" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="6" Direction="270" Opacity="0.35" Color="#140A04" /></Border.Effect>
+                <Rectangle Margin="14" />
+            </Border>
+
             <Ellipse x:Name="DecorStain1" Width="120" Height="112" Opacity="0.85"
                      Stroke="#475E3A1A" StrokeThickness="10">
                 <Ellipse.LayoutTransform>
                     <RotateTransform Angle="8" />
                 </Ellipse.LayoutTransform>
             </Ellipse>
-            <Ellipse x:Name="DecorStain2" Width="70" Height="66" Opacity="0.6"
+            <Ellipse x:Name="DecorStain2" Width="70" Height="66" Opacity="0.7"
                      Stroke="#475E3A1A" StrokeThickness="7" />
-            <Rectangle x:Name="DecorPencil" Width="190" Height="11" RadiusX="5" RadiusY="5"
-                       Fill="#c98f2b" Opacity="0.9">
+            <Rectangle x:Name="DecorPencil" Width="190" Height="11">
                 <Rectangle.LayoutTransform>
                     <RotateTransform Angle="-14" />
                 </Rectangle.LayoutTransform>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#e8b64c" Offset="0" />
+                        <GradientStop Color="#c98f2b" Offset="0.6" />
+                        <GradientStop Color="#a8741d" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+                <Rectangle.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="4" Direction="270" Opacity="0.4" /></Rectangle.Effect>
             </Rectangle>
-            <!-- 七张纸（布局由代码注入 Canvas.Left/Top + RenderTransform） -->
+            <Path x:Name="Clip1" Stroke="#9aa0a6" StrokeThickness="3" StrokeLineJoin="Round" Data="M2,42 L2,12 A9,9 0 0 1 12,12 L12,42">
+                <Path.RenderTransform><RotateTransform Angle="24" /></Path.RenderTransform>
+                <Path.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="2" Direction="270" Opacity="0.3" /></Path.Effect>
+            </Path>
+            <Path x:Name="Clip2" Stroke="#9aa0a6" StrokeThickness="3" StrokeLineJoin="Round" Data="M2,42 L2,12 A9,9 0 0 1 12,12 L12,42">
+                <Path.RenderTransform><RotateTransform Angle="-40" /></Path.RenderTransform>
+                <Path.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="2" Direction="270" Opacity="0.3" /></Path.Effect>
+            </Path>
+        </Canvas>
+
+        <!-- ===== 纸张舞台 ===== -->
+        <Canvas x:Name="DeskCanvas" ClipToBounds="False">
             <views:SheetView x:Name="SheetToday" ViewKey="today" ViewIndex="1" MouseLeftButtonDown="OnPileSheetClick" />
             <views:SheetView x:Name="SheetTomorrow" ViewKey="tomorrow" ViewIndex="2" MouseLeftButtonDown="OnPileSheetClick" />
             <views:SheetView x:Name="SheetWeek" ViewKey="week" ViewIndex="3" MouseLeftButtonDown="OnPileSheetClick" />
@@ -44,44 +117,74 @@
         </Canvas>
 
         <!-- ===== 顶部小铜牌（plaque） ===== -->
-        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,12,0,0" Padding="14,7" CornerRadius="6"
-                Background="{StaticResource DeskWood}" BorderBrush="#6b5433" BorderThickness="1">
+        <Border x:Name="Plaque" Panel.ZIndex="70" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,12,0,0"
+                Padding="14,7" CornerRadius="6" Background="{StaticResource DeskWood}" BorderBrush="#6b5433" BorderThickness="1">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="10" ShadowDepth="4" Opacity="0.5" />
+                <DropShadowEffect BlurRadius="10" ShadowDepth="4" Direction="270" Opacity="0.5" />
             </Border.Effect>
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="easyTodo" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="15"
                            Foreground="#e8c95a" VerticalAlignment="Center" />
-                <TextBlock Text="纸堆原型 v0.1" FontSize="10" Foreground="#9c8560" Margin="10,2,0,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="PlaqueSub" Text="纸堆原型 v0.1" FontSize="10" Foreground="#9c8560" Margin="10,2,0,0" VerticalAlignment="Center" />
                 <Border Background="#59000000" BorderBrush="#55432a" BorderThickness="1" CornerRadius="14"
                         Padding="9,4" Margin="10,0,0,0">
-                    <TextBlock x:Name="SyncChipText" Text="同步模型 · 本机模式" FontSize="10" Foreground="#cbb684" />
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="SyncDot" Width="6" Height="6" Fill="#5ba382" VerticalAlignment="Center"
+                                 Margin="0,0,6,0">
+                            <Ellipse.Effect>
+                                <DropShadowEffect BlurRadius="5" ShadowDepth="0" Direction="0" Opacity="1" Color="#5ba382" />
+                            </Ellipse.Effect>
+                        </Ellipse>
+                        <TextBlock x:Name="SyncChipText" Text="同步模型 · 已同步" FontSize="10" Foreground="#cbb684" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Border>
-                <Button Content="♪" Width="28" Height="28" Margin="8,0,0,0" Foreground="#d8c496" FontSize="13"
-                        Background="{StaticResource DeskWood}" BorderBrush="#6b5433" BorderThickness="1" Cursor="Hand"
-                        IsEnabled="False" ToolTip="音效（? 待实现）" />
+                <Button x:Name="SoundButton" Content="♪" Width="28" Height="28" Margin="8,0,0,0" Foreground="#d8c496" FontSize="13"
+                        BorderBrush="#6b5433" BorderThickness="1" Cursor="Hand" Click="OnSoundClick" ToolTip="音效开">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border CornerRadius="14" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
             </StackPanel>
         </Border>
 
         <!-- ===== 底部提示（hint） ===== -->
-        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,8" FontSize="11"
+        <TextBlock Panel.ZIndex="70" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,8" FontSize="11"
                    FontFamily="{StaticResource SerifFont}" Foreground="#CCECC8" TextWrapping="Wrap">
+            <TextBlock.Effect>
+                <DropShadowEffect BlurRadius="3" ShadowDepth="1" Direction="270" Opacity="0.7" Color="#000000" />
+            </TextBlock.Effect>
             <Run Text="点击" Foreground="#CCECC8" /><Run Text="纸堆中的任意纸张" Foreground="#e8c95a" /><Run Text="把它换到中央 · 点击任务 → 右侧抽出" Foreground="#CCECC8" /><Run Text="详情纸" Foreground="#e8c95a" /><Run Text="（分步任务先抽" Foreground="#CCECC8" /><Run Text="时间线" Foreground="#e8c95a" /><Run Text="）· Esc 收回" Foreground="#CCECC8" />
         </TextBlock>
 
         <!-- ===== 撤销纸条（snack） ===== -->
-        <Border x:Name="SnackBar" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,34"
+        <Border x:Name="SnackBar" Panel.ZIndex="90" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,34"
                 Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
                 CornerRadius="6" Padding="16,9" Visibility="Collapsed">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="24" ShadowDepth="10" Opacity="0.45" />
+                <DropShadowEffect BlurRadius="24" ShadowDepth="10" Direction="270" Opacity="0.45" />
             </Border.Effect>
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="SnackTranslate" Y="90" />
+            </Border.RenderTransform>
             <StackPanel Orientation="Horizontal">
                 <TextBlock x:Name="SnackText" FontFamily="{StaticResource SerifFont}" FontSize="12"
                            Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" />
                 <Button x:Name="SnackUndo" Content="撤销" Margin="14,0,0,0" FontFamily="{StaticResource SerifFont}"
                         FontSize="12" FontWeight="Bold" Foreground="{StaticResource RedBrush}" Background="Transparent"
-                        BorderThickness="0" Cursor="Hand" Click="OnSnackUndo" />
+                        BorderThickness="0" Cursor="Hand" Click="OnSnackUndo">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border BorderBrush="{StaticResource RedBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,1">
+                                <ContentPresenter />
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
             </StackPanel>
         </Border>
     </Grid>

@@ -1,7 +1,7 @@
-using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using easyTodo.App.Infrastructure;
 using easyTodo.App.ViewModels;
 
 namespace easyTodo.App.Views;
@@ -10,7 +10,7 @@ namespace easyTodo.App.Views;
 /// 一张纸（交互模型 .sheet）：纸堆态露预览，中央态展示完整视图。
 /// 头部/预览文案由 MainWindow 按视图注入；页身/页脚由外部注入 ContentControl。
 /// </summary>
-public partial class SheetView : UserControl, INotifyPropertyChanged
+public partial class SheetView : UserControl
 {
     public static readonly DependencyProperty IsCenterProperty = DependencyProperty.Register(
         nameof(IsCenter), typeof(bool), typeof(SheetView),
@@ -33,13 +33,21 @@ public partial class SheetView : UserControl, INotifyPropertyChanged
         ["canvas"] = "画布", ["done"] = "已完成", ["trash"] = "已删除",
     };
 
+    private bool _calendar;
+    private bool _mob;
+    private bool _mobSet;
+
     public SheetView()
     {
         InitializeComponent();
         DataContext = this;
+        NoiseLayer.Fill = ArtBrushes.Noise(0.09);
+        CalendarRings.Background = ArtBrushes.BindingRings;
+        BodyHost.Background = ArtBrushes.Ruling;
+        SizeChanged += (_, _) => UpdatePreviewLines();
+        MouseEnter += OnHoverEnter;
+        MouseLeave += OnHoverLeave;
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
 
     public bool IsCenter
     {
@@ -54,13 +62,20 @@ public partial class SheetView : UserControl, INotifyPropertyChanged
     private static void OnIsCenterChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var s = (SheetView)d;
-        var center = (bool)e.NewValue;
-        s.FullPanel.Visibility = center ? Visibility.Visible : Visibility.Collapsed;
-        s.PreviewPanel.Visibility = center ? Visibility.Collapsed : Visibility.Visible;
-        s.Tape.Visibility = center ? Visibility.Visible : Visibility.Collapsed;
-        s.PaperBorder.Effect = center
-            ? Application.Current.Resources["SheetShadow"] as System.Windows.Media.Effects.Effect
-            : Application.Current.Resources["PileShadow"] as System.Windows.Media.Effects.Effect;
+        s.UpdateMode();
+    }
+
+    private void UpdateMode()
+    {
+        var center = IsCenter;
+        FullPanel.Visibility = center ? Visibility.Visible : Visibility.Collapsed;
+        PreviewPanel.Visibility = center ? Visibility.Collapsed : Visibility.Visible;
+        Tape.Visibility = center && !_calendar ? Visibility.Visible : Visibility.Collapsed;
+        PaperBorder.Effect = (center
+            ? Application.Current.Resources["SheetShadow"]
+            : Application.Current.Resources["PileShadow"]) as System.Windows.Media.Effects.Effect;
+        if (center) HoverRing.Visibility = Visibility.Collapsed;
+        Cursor = center ? null : System.Windows.Input.Cursors.Hand;
     }
 
     /// <summary>设置预览与头部文案（MainWindow 调用）。</summary>
@@ -70,6 +85,7 @@ public partial class SheetView : UserControl, INotifyPropertyChanged
         PreviewTitle.Text = Labels.GetValueOrDefault(ViewKey, ViewKey);
         PreviewCount.Text = $"{count} {countSuffix}";
         PreviewScribble.Text = Scribbles.GetValueOrDefault(ViewKey, "");
+        UpdatePreviewLines();
 
         if (head is { } h)
         {
@@ -77,9 +93,10 @@ public partial class SheetView : UserControl, INotifyPropertyChanged
             HeadTitle.Text = h.Title;
             HeadSub.Text = h.Sub;
             HeadCount.Text = h.Count;
-            HeadNum.Foreground = greenNum
-                ? (Brush)Application.Current.Resources["GreenBrush"]
-                : (Brush)Application.Current.Resources["RedBrush"];
+            if (!_calendar)
+                HeadNum.Foreground = greenNum
+                    ? (Brush)Application.Current.Resources["GreenBrush"]
+                    : (Brush)Application.Current.Resources["RedBrush"];
         }
     }
 
@@ -89,30 +106,99 @@ public partial class SheetView : UserControl, INotifyPropertyChanged
         FooterHost.Content = footer;
     }
 
-    /// <summary>台历形态（.sheet[data-view=calendar]）：红头白字；非日历视图恢复默认。</summary>
-    public void ApplyCalendarHead(bool on)
+    /// <summary>台历形态（.sheet[data-view=calendar]）：纸面色、装订环、红头白字、隐藏胶带。</summary>
+    public void SetCalendarMode(bool on)
     {
+        if (_calendar == on) return;
+        _calendar = on;
+        PaperTint.Opacity = on ? 1 : 0;
+        CalendarRings.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        HeaderBand.CornerRadius = on ? new CornerRadius(3, 5, 0, 0) : new CornerRadius(0);
+        HeaderRule.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        BodyHost.Background = on ? null : ArtBrushes.Ruling;
         if (on)
         {
             HeaderBand.Background = new LinearGradientBrush
             {
                 StartPoint = new Point(0, 0),
                 EndPoint = new Point(0, 1),
-                GradientStops = { new GradientStop(Color.FromRgb(0xb0, 0x3a, 0x3a), 0), new GradientStop(Color.FromRgb(0x8f, 0x27, 0x29), 1) },
+                GradientStops =
+                {
+                    new GradientStop(Color.FromRgb(0xB0, 0x3A, 0x3A), 0),
+                    new GradientStop(Color.FromRgb(0x8F, 0x27, 0x29), 1),
+                },
             };
+            NumChip.Background = new SolidColorBrush(Color.FromArgb(0x29, 0xFF, 0xFF, 0xFF));
+            NumChip.BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
+            NumChip.BorderThickness = new Thickness(1);
+            NumChip.CornerRadius = new CornerRadius(6);
+            NumChip.Padding = new Thickness(8, 0, 8, 0);
             HeadNum.Foreground = Brushes.White;
             HeadTitle.Foreground = Brushes.White;
             HeadSub.Foreground = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
             HeadCount.Foreground = Brushes.White;
-            HeadNum.Margin = new Thickness(0, 0, 0, 0);
         }
         else
         {
             HeaderBand.Background = null;
-            HeadNum.Foreground = (Brush)Application.Current.Resources["RedBrush"];
+            NumChip.Background = null;
+            NumChip.BorderThickness = new Thickness(0);
+            NumChip.Padding = new Thickness(0);
             HeadTitle.Foreground = (Brush)Application.Current.Resources["InkBrush"];
             HeadSub.Foreground = (Brush)Application.Current.Resources["Ink2Brush"];
             HeadCount.Foreground = (Brush)Application.Current.Resources["Ink3Brush"];
         }
+        Tape.Visibility = IsCenter && !on ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>纸面气质：默认 / 已完成（绿灰纸 + 印章）/ 已删除（灰纸）。</summary>
+    public void ApplyTone(string viewKey)
+    {
+        PaperBorder.Background = viewKey switch
+        {
+            "done" => (Brush)Application.Current.Resources["DonePaperGradient"],
+            "trash" => (Brush)Application.Current.Resources["TrashPaperGradient"],
+            _ => (Brush)Application.Current.Resources["PaperGradient"],
+        };
+        Stamp.Visibility = viewKey == "done" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>窄窗口排版（设计文档 §10：mob 断点 W&lt;760）。</summary>
+    public void ApplyMob(bool mob)
+    {
+        if (_mobSet && _mob == mob) return;
+        _mobSet = true;
+        _mob = mob;
+        PreviewTitle.FontSize = mob ? 30 : 44;
+        PreviewScribble.FontSize = mob ? 12 : 15;
+        HeadNum.FontSize = mob ? 34 : 46;
+    }
+
+    private void UpdatePreviewLines()
+    {
+        var w = ActualWidth * 0.78;
+        if (w <= 0) w = 440;
+        PreviewLines.Width = w;
+        if (PreviewLines.Children.Count == 4)
+        {
+            ((FrameworkElement)PreviewLines.Children[0]).Width = w;
+            ((FrameworkElement)PreviewLines.Children[1]).Width = w * 0.82;
+            ((FrameworkElement)PreviewLines.Children[2]).Width = w * 0.64;
+            ((FrameworkElement)PreviewLines.Children[3]).Width = w * 0.73;
+        }
+    }
+
+    private void OnHoverEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (IsCenter) return;
+        HoverRing.Visibility = Visibility.Visible;
+        PaperBorder.Effect = (System.Windows.Media.Effects.Effect)Application.Current.Resources["PileHoverShadow"];
+    }
+
+    private void OnHoverLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        HoverRing.Visibility = Visibility.Collapsed;
+        if (!IsCenter)
+            PaperBorder.Effect = (System.Windows.Media.Effects.Effect)Application.Current.Resources["PileShadow"];
     }
 }

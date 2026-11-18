@@ -38,7 +38,8 @@ easyTodo.App ──→ easyTodo.Client
 | `src/easyTodo.Client/` | 心跳/对账/notify 监听/防抖触发/mDNS |
 | `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形 |
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
-| `src/easyTodo.App/Services` | ReminderScheduler / Toast / AiTaskGenerator / Update / ForegroundWatcher |
+| `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes） |
+| `src/easyTodo.App/Services` | ReminderScheduler / Toast / TrayIcon / Sound / CanvasLayoutStore / Settings / Update / ForegroundWatcher |
 | `src/easyTodo.App/Ai` | providers.json 收敛 / 请求体合并 / 凭据 / 提示词 |
 | `tests/` | xunit + Shouldly，全部纯函数单测 |
 
@@ -48,6 +49,9 @@ easyTodo.App ──→ easyTodo.Client
 - 写路径统一走 `TodoService`：改字段 → 校验 → 重算 ReminderAt → 刷 UpdatedAt/DeviceId → Save → TasksChangedMessage
 - 存储与配置加载一律"收敛式"：只丢弃、不抛错、逐条 warning，坏文件永不崩溃
 - 主资源色板/字体复刻交互模型：木纹 `#6b4a2f` 系、纸 `#f7f1e1`、墨 `#33291f`、红 `#b03a3a`、绿 `#3e7a5e`、蓝 `#2f5d8a`、黄铜 `#c9a227`；标题手写体（楷体系）、正文宋体系
+- 纸面装饰全部程序化生成（`ArtBrushes`：噪点/桌纹/横线纸/装订环），不依赖图片资源
+- 布局动画统一走 `Choreograph`（MainWindow）：纸张 600ms、详情纸 550/400ms、纸条 300ms；首次布局前 NaN 起点直接落位
+- 音效统一走 `SoundService`：启动时合成 WAV，调用点只传语义（PlayPaper/PlayTick/PlayDone），静音为会话级
 
 ## 配置项
 

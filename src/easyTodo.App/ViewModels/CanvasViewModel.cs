@@ -114,11 +114,17 @@ public partial class CanvasViewModel : ObservableObject
     {
         _ = width;
         _ = height;
-        // 仅从画布移除，不删任务（9.2：右键"删除任务"才走墓碑）
+        // 仅从画布移除，不删任务（§6.3：移除只离开画布）；同时清理它在画布上的连线
+        var onCanvas = _layout.Cards.Select(c => c.TaskId).ToHashSet();
+        var task = _service.All().FirstOrDefault(t => t.Id == taskId);
+        if (task?.ParentTaskId is { } parentId && onCanvas.Contains(parentId))
+            await _service.SetParentAsync(taskId, null);
+        foreach (var child in _service.All().Where(t => t.ParentTaskId == taskId && onCanvas.Contains(t.Id)).ToList())
+            await _service.SetParentAsync(child.Id, null);
+
         var cards = _layout.Cards.Where(c => c.TaskId != taskId).ToList();
         _layout.Save(cards);
         Refresh();
-        await Task.CompletedTask;
     }
 
     public void ResetLayout(double boardWidth, double boardHeight)
@@ -177,13 +183,6 @@ public partial class CanvasViewModel : ObservableObject
         await _service.SetParentAsync(childId, null);
         Refresh();
         _snack.ShowSnackManual("已断开连线（任务不受影响）");
-    }
-
-    /// <summary>画布上的"删除任务"右键项才走墓碑删除。</summary>
-    public async Task DeleteTaskAsync(Guid taskId)
-    {
-        await _service.DeleteAsync(taskId);
-        _snack.ShowSnackManual("已删除任务");
     }
 
     public Task<TodoTask?> GetTaskAsync(Guid id) => Task.FromResult(_service.All().FirstOrDefault(t => t.Id == id));

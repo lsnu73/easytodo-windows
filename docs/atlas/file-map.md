@@ -2,76 +2,165 @@
 
 最后校验：2026-11-18
 
-| 文件 | 功能 | 说明 |
-|---|---|---|
-| src/easyTodo.Core/Models/TodoTask.cs | 任务模型与存储 | 权威模型（第 4 章） |
-| src/easyTodo.Core/Abstractions/ITodoStore.cs | 任务模型与存储 | 存储接口 |
-| src/easyTodo.Core/Abstractions/ITodoService.cs | 任务服务与视图 | 服务接口（第 5 章） |
-| src/easyTodo.Core/Abstractions/IConflictResolver.cs | 局域网同步 | 裁决抽象（云端替换点） |
-| src/easyTodo.Core/Storage/JsonFileStore.cs | 任务模型与存储 | 原子写 + 收敛 + 迁移 |
-| src/easyTodo.Core/Storage/LoadConvergence.cs | 任务模型与存储 | 收敛加载纯函数 |
-| src/easyTodo.Core/TimeParsing/NaturalTimeParser.cs | 中文时间解析 | 入口纯函数（第 6 章） |
-| src/easyTodo.Core/TimeParsing/TimeRules.cs | 中文时间解析 | 规则表 |
-| src/easyTodo.Core/Scheduling/ReminderCalculator.cs | 提醒与重复 | 提醒策略推导 |
-| src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs | 提醒与重复 | 重复 NextOccurrence |
-| src/easyTodo.Core/Scheduling/HolidayCalendar.cs | 提醒与重复 | 法定节假日/调休 |
-| src/easyTodo.Core/Relations/TaskRelationValidator.cs | 分步任务与父子关系 | 单父/禁环/级联 |
-| src/easyTodo.Core/Sync/SyncContracts.cs | 局域网同步 | 协议契约 + SyncOptions |
-| src/easyTodo.Core/Sync/LastWriteWinsResolver.cs | 局域网同步 | LWW 裁决 |
-| src/easyTodo.SyncServer/SyncEndpoints.cs | 局域网同步 | Minimal API 端点 |
-| src/easyTodo.SyncServer/SyncServerHostedService.cs | 局域网同步 | Kestrel 托管 |
-| src/easyTodo.SyncServer/ServiceCollectionExtensions.cs | 局域网同步 | AddTodoSyncServer |
-| src/easyTodo.Client/SyncClientHostedService.cs | 局域网同步 | 心跳/对账 |
-| src/easyTodo.Client/SyncTrigger.cs | 局域网同步 | 防抖即时同步 |
-| src/easyTodo.Client/Discovery/MdnsAdvertiser.cs | 局域网同步 | 主机注册 |
-| src/easyTodo.Client/Discovery/MdnsDiscovery.cs | 局域网同步 | 客户端发现 |
-| src/easyTodo.Client/Pairing/PairingService.cs | 局域网同步 | 配对换 token |
-| src/easyTodo.Client/ServiceCollectionExtensions.cs | 局域网同步 | AddTodoSyncClient |
-| src/easyTodo.App/App.xaml.cs | 纸堆主界面 | Host 组装（3.3） |
-| src/easyTodo.App/MainWindow.xaml(.cs) | 纸堆主界面 | 主窗 |
-| src/easyTodo.App/Views/*.xaml | 各视图 | TaskList/Calendar/Canvas/Settings/DesktopWidget |
-| src/easyTodo.App/Views/StepViews/*.xaml | 分步任务与父子关系 | 时间线/图形展示 |
-| src/easyTodo.App/ViewModels/*.cs | 各视图 | MVVM |
-| src/easyTodo.App/Services/ReminderScheduler.cs | 提醒与重复 | 到期扫描 |
-| src/easyTodo.App/Services/ToastService.cs | 提醒与重复 | 系统通知 |
-| src/easyTodo.App/Services/AiTaskGenerator.cs | AI任务生成 | 生成管线 |
-| src/easyTodo.App/Ai/ProviderCatalog.cs | AI任务生成 | providers.json 收敛 |
-| src/easyTodo.App/Ai/RequestBodyComposer.cs | AI任务生成 | 请求体合并纯函数 |
-| src/easyTodo.App/Ai/CredentialStore.cs | AI任务生成 | 凭据管理器主密钥 |
-| src/easyTodo.App/Ai/PromptBuilder.cs | AI任务生成 | 提示词 |
-| src/easyTodo.App/Services/ForegroundWatcher.cs | 桌面组件 | 前台监听 |
-| src/easyTodo.App/Services/WidgetVisibilityService.cs | 桌面组件 | 可见性策略 |
-| src/easyTodo.App/Update/VelopackWiring.cs | 自动更新 | Velopack 接线 |
+> 只收录有业务含义的源文件。表格是唯一数据源；目录树由 project-atlas-write 的 render-file-map-tree.sh 生成，不要手改。
 
-| src/easyTodo.Core/TodoService.cs | 任务服务与视图 | 服务实现（串行写+缓存） |
-| src/easyTodo.Core/Sync/TasksChangedMessage.cs | 任务服务与视图 | 变更广播 |
-| src/easyTodo.Core/TimeParsing/NaturalTimeResult.cs | 中文时间解析 | 结果记录 + Hint |
-| src/easyTodo.App/Views/SheetView.xaml(.cs) | 纸堆主界面 | 单张纸控件 |
-| src/easyTodo.App/Views/DetailSheet.xaml(.cs) | 纸堆主界面 | 详情纸控件 |
-| src/easyTodo.App/Views/ReminderPopupWindow.xaml(.cs) | 提醒调度与托盘常驻 | 应用内提醒弹窗 |
-| src/easyTodo.App/Services/TrayIconService.cs | 提醒调度与托盘常驻 | 托盘图标 |
-| src/easyTodo.App/Services/SettingsStore.cs | 桌面组件 | settings.json |
-| src/easyTodo.App/Services/CanvasLayoutStore.cs | 画布视图 | 布局持久化 |
-| src/easyTodo.App/ViewModels/TaskItemViewModel.cs | 纸堆主界面 | 条目 VM |
-| src/easyTodo.App/ViewModels/DetailViewModel.cs | 纸堆主界面 | 详情 VM（500ms 防抖） |
-| src/easyTodo.App/ViewModels/CanvasViewModel.cs | 画布视图 | 画布 VM |
-| src/easyTodo.App/Ai/ApiKeyCipher.cs | AI任务生成 | AES-256-GCM |
-| src/easyTodo.App/Ai/AiConfigFileService.cs | AI任务生成 | 文件服务 + 明文迁移 |
-| src/easyTodo.App/Ai/ProviderModels.cs | AI任务生成 | providers.json 模型 |
-| src/easyTodo.App/Ai/ProviderCatalog.cs | AI任务生成 | 收敛器 |
-| src/easyTodo.App/Ai/AiTaskGenerator.cs | AI任务生成 | 生成管线（Ai/） |
-| src/easyTodo.App/Services/ReminderScheduler.cs | 提醒调度与托盘常驻 | 到期扫描（实装） |
-| src/easyTodo.App/Services/ForegroundWatcher.cs | 桌面组件 | 前台监听（实装） |
-| src/easyTodo.App/Services/WidgetVisibilityService.cs | 桌面组件 | 可见性策略（实装） |
-| src/easyTodo.App/Services/ToastService.cs | 提醒调度与托盘常驻 | Toast（? 降级 stub） |
-| src/easyTodo.Client/SyncTrigger.cs | 局域网同步 | 500ms 防抖触发器（实装） |
-| tests/easyTodo.Core.Tests/TodoServiceTests.cs | 任务服务与视图 | 15 用例 |
-| tests/easyTodo.Core.Tests/NaturalTimeParserTests.cs | 中文时间解析 | 40 用例 |
-| tests/easyTodo.Core.Tests/LastWriteWinsResolverTests.cs | 局域网同步 | 7 用例 |
-| tests/easyTodo.Core.Tests/Storage/JsonFileStoreTests.cs | 任务模型与存储 | 8 用例 |
-| tests/easyTodo.Ai.Tests/RequestBodyComposerTests.cs | AI任务生成 | 12 用例 |
-| tests/easyTodo.Ai.Tests/ProviderCatalogTests.cs | AI任务生成 | 13 用例 |
-| tests/easyTodo.Ai.Tests/ApiKeyCipherTests.cs | AI任务生成 | 5 用例 |
+## 按目录浏览
 
 <!-- file-tree:start -->
+```text
+src/
+├── easyTodo.App/
+│   ├── Ai/
+│   │   ├── AiConfigFileService.cs — [AI任务生成] 文件服务 + 明文迁移
+│   │   ├── AiTaskGenerator.cs — [AI任务生成] 生成管线 + 降级链
+│   │   ├── ApiKeyCipher.cs — [AI任务生成] AES-256-GCM
+│   │   ├── CredentialStore.cs — [AI任务生成] 凭据管理器主密钥
+│   │   ├── PromptBuilder.cs — [AI任务生成] 系统提示词
+│   │   ├── ProviderCatalog.cs — [AI任务生成] 收敛器
+│   │   ├── ProviderModels.cs — [AI任务生成] providers.json 模型
+│   │   └── RequestBodyComposer.cs — [AI任务生成] 请求体合并纯函数
+│   ├── App.xaml.cs — [纸堆主界面] 色板/字体资源（App.xaml）+ Host 组装
+│   ├── Infrastructure/
+│   │   ├── ArtBrushes.cs — [纸堆主界面] 噪点 / 桌纹 / 横线纸 / 装订环等程序化纹理
+│   │   └── CubicBezierEase.cs — [纸堆主界面] 纸张 / 纸条缓动曲线
+│   ├── MainWindow.xaml.cs — [纸堆主界面] 主窗 xaml + 布局引擎 / 页身 / 详情操作（次：日历视图、画布视图）
+│   ├── Services/
+│   │   ├── CanvasLayoutStore.cs — [画布视图] canvas-layout.json 持久化
+│   │   ├── ForegroundWatcher.cs — [桌面组件] 前台监听
+│   │   ├── ReminderScheduler.cs — [提醒调度与托盘常驻] 到期扫描
+│   │   ├── SettingsStore.cs — [桌面组件] settings.json
+│   │   ├── SoundService.cs — [纸堆主界面] 合成纸声 / tick / 完成音，会话级静音
+│   │   ├── ToastService.cs — [提醒调度与托盘常驻] Toast（? 降级 stub）
+│   │   ├── TrayIconService.cs — [提醒调度与托盘常驻] 托盘图标
+│   │   ├── UpdateService.cs — [自动更新] 更新服务占位
+│   │   └── WidgetVisibilityService.cs — [桌面组件] 可见性策略
+│   ├── Update/
+│   │   └── VelopackWiring.cs — [自动更新] Velopack 接线
+│   ├── ViewModels/
+│   │   ├── CalendarViewModel.cs — [日历视图] 骨架占位 VM
+│   │   ├── CanvasViewModel.cs — [画布视图] 画布投影 / 连线校验 / 放置 / 重置（次：分步任务与父子关系）
+│   │   ├── DetailViewModel.cs — [纸堆主界面] 详情 VM（500ms 防抖 + 时间线）（次：分步任务与父子关系）
+│   │   ├── SettingsViewModel.cs — [桌面组件] 骨架占位 VM
+│   │   ├── TaskItemViewModel.cs — [纸堆主界面] 条目 VM + 芯片（次：分步任务与父子关系）
+│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 / 前置过滤 / 撤销（次：分步任务与父子关系）
+│   └── Views/
+│       ├── CalendarView.xaml.cs — [日历视图] 独立日历视图壳（占位，主窗当前代码构建）
+│       ├── CanvasView.xaml.cs — [画布视图] 独立画布视图壳（占位，主窗当前代码构建）
+│       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口
+│       ├── DetailSheet.xaml.cs — [纸堆主界面] 详情纸控件 xaml + 四形态（次：分步任务与父子关系）
+│       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 应用内提醒弹窗
+│       ├── SettingsView.xaml.cs — [桌面组件] 设置页壳（占位）
+│       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 台历形态 / 窄屏字号
+│       ├── StepViews/
+│       │   ├── StepGraphView.xaml.cs — [分步任务与父子关系] 图形视图占位（由画布承载能力）
+│       │   └── StepTimelineView.xaml.cs — [分步任务与父子关系] 时间线视图占位（未接线）
+│       └── TaskListView.xaml.cs — [纸堆主界面] 独立列表视图壳（占位，主窗当前代码构建）
+├── easyTodo.Client/
+│   ├── Discovery/
+│   │   ├── MdnsAdvertiser.cs — [局域网同步] 主机注册
+│   │   └── MdnsDiscovery.cs — [局域网同步] 客户端发现
+│   ├── Pairing/
+│   │   └── PairingService.cs — [局域网同步] 配对换 token
+│   ├── ServiceCollectionExtensions.cs — [局域网同步] AddTodoSyncClient
+│   ├── SyncClientHostedService.cs — [局域网同步] 心跳 / 对账
+│   └── SyncTrigger.cs — [局域网同步] 500ms 防抖触发器
+├── easyTodo.Core/
+│   ├── Abstractions/
+│   │   ├── IConflictResolver.cs — [局域网同步] 裁决抽象（云端替换点）
+│   │   ├── ITodoService.cs — [任务服务与视图] 服务接口（第 5 章）
+│   │   └── ITodoStore.cs — [任务模型与存储] 存储接口
+│   ├── Models/
+│   │   └── TodoTask.cs — [任务模型与存储] 权威模型（第 4 章）
+│   ├── Relations/
+│   │   └── TaskRelationValidator.cs — [分步任务与父子关系] 单父 / 禁环 / 级联
+│   ├── Scheduling/
+│   │   ├── HolidayCalendar.cs — [提醒调度与托盘常驻] 法定节假日 / 调休
+│   │   ├── RecurrenceCalculator.cs — [提醒调度与托盘常驻] 重复 NextOccurrence
+│   │   └── ReminderCalculator.cs — [提醒调度与托盘常驻] 提醒策略推导
+│   ├── Storage/
+│   │   ├── JsonFileStore.cs — [任务模型与存储] 原子写 + 收敛 + 迁移
+│   │   └── LoadConvergence.cs — [任务模型与存储] 收敛加载纯函数
+│   ├── Sync/
+│   │   ├── LastWriteWinsResolver.cs — [局域网同步] LWW 裁决
+│   │   ├── SyncContracts.cs — [局域网同步] 协议契约 + SyncOptions
+│   │   └── TasksChangedMessage.cs — [任务服务与视图] 变更广播
+│   ├── TimeParsing/
+│   │   ├── NaturalTimeParser.cs — [中文时间解析] 入口纯函数（第 6 章）
+│   │   ├── NaturalTimeResult.cs — [中文时间解析] 结果记录 + Hint
+│   │   └── TimeRules.cs — [中文时间解析] 规则表
+│   └── TodoService.cs — [任务服务与视图] 服务实现（串行写 + 缓存）（次：分步任务与父子关系）
+└── easyTodo.SyncServer/
+    ├── ServiceCollectionExtensions.cs — [局域网同步] AddTodoSyncServer
+    ├── SyncEndpoints.cs — [局域网同步] Minimal API 端点
+    └── SyncServerHostedService.cs — [局域网同步] Kestrel 托管
+```
 <!-- file-tree:end -->
+
+## 文件 → 功能反查表（唯一数据源）
+
+| 文件 | 主归属功能 | 次要归属 | 说明 |
+|---|---|---|---|
+| `src/easyTodo.Core/Models/TodoTask.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 权威模型（第 4 章） |
+| `src/easyTodo.Core/Abstractions/ITodoStore.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 存储接口 |
+| `src/easyTodo.Core/Storage/JsonFileStore.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 原子写 + 收敛 + 迁移 |
+| `src/easyTodo.Core/Storage/LoadConvergence.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 收敛加载纯函数 |
+| `src/easyTodo.Core/Abstractions/ITodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | — | 服务接口（第 5 章） |
+| `src/easyTodo.Core/TodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 服务实现（串行写 + 缓存） |
+| `src/easyTodo.Core/Sync/TasksChangedMessage.cs` | [任务服务与视图](features/任务服务与视图.md) | — | 变更广播 |
+| `src/easyTodo.Core/Scheduling/ReminderCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 提醒策略推导 |
+| `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 重复 NextOccurrence |
+| `src/easyTodo.Core/Scheduling/HolidayCalendar.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 法定节假日 / 调休 |
+| `src/easyTodo.Core/Relations/TaskRelationValidator.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 单父 / 禁环 / 级联 |
+| `src/easyTodo.Core/TimeParsing/NaturalTimeParser.cs` | [中文时间解析](features/中文时间解析.md) | — | 入口纯函数（第 6 章） |
+| `src/easyTodo.Core/TimeParsing/NaturalTimeResult.cs` | [中文时间解析](features/中文时间解析.md) | — | 结果记录 + Hint |
+| `src/easyTodo.Core/TimeParsing/TimeRules.cs` | [中文时间解析](features/中文时间解析.md) | — | 规则表 |
+| `src/easyTodo.Core/Sync/SyncContracts.cs` | [局域网同步](features/局域网同步.md) | — | 协议契约 + SyncOptions |
+| `src/easyTodo.Core/Sync/LastWriteWinsResolver.cs` | [局域网同步](features/局域网同步.md) | — | LWW 裁决 |
+| `src/easyTodo.Core/Abstractions/IConflictResolver.cs` | [局域网同步](features/局域网同步.md) | — | 裁决抽象（云端替换点） |
+| `src/easyTodo.SyncServer/SyncEndpoints.cs` | [局域网同步](features/局域网同步.md) | — | Minimal API 端点 |
+| `src/easyTodo.SyncServer/SyncServerHostedService.cs` | [局域网同步](features/局域网同步.md) | — | Kestrel 托管 |
+| `src/easyTodo.SyncServer/ServiceCollectionExtensions.cs` | [局域网同步](features/局域网同步.md) | — | AddTodoSyncServer |
+| `src/easyTodo.Client/SyncClientHostedService.cs` | [局域网同步](features/局域网同步.md) | — | 心跳 / 对账 |
+| `src/easyTodo.Client/SyncTrigger.cs` | [局域网同步](features/局域网同步.md) | — | 500ms 防抖触发器 |
+| `src/easyTodo.Client/Discovery/MdnsAdvertiser.cs` | [局域网同步](features/局域网同步.md) | — | 主机注册 |
+| `src/easyTodo.Client/Discovery/MdnsDiscovery.cs` | [局域网同步](features/局域网同步.md) | — | 客户端发现 |
+| `src/easyTodo.Client/Pairing/PairingService.cs` | [局域网同步](features/局域网同步.md) | — | 配对换 token |
+| `src/easyTodo.Client/ServiceCollectionExtensions.cs` | [局域网同步](features/局域网同步.md) | — | AddTodoSyncClient |
+| `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 色板/字体资源（App.xaml）+ Host 组装 |
+| `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md)、[画布视图](features/画布视图.md) | 主窗 xaml + 布局引擎 / 页身 / 详情操作 |
+| `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 单张纸控件 xaml + 台历形态 / 窄屏字号 |
+| `src/easyTodo.App/Views/DetailSheet.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 详情纸控件 xaml + 四形态 |
+| `src/easyTodo.App/Views/TaskListView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 独立列表视图壳（占位，主窗当前代码构建） |
+| `src/easyTodo.App/Infrastructure/CubicBezierEase.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 纸张 / 纸条缓动曲线 |
+| `src/easyTodo.App/Infrastructure/ArtBrushes.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 噪点 / 桌纹 / 横线纸 / 装订环等程序化纹理 |
+| `src/easyTodo.App/Services/SoundService.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 合成纸声 / tick / 完成音，会话级静音 |
+| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 视图切换 / 五视图数据 / 前置过滤 / 撤销 |
+| `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 条目 VM + 芯片 |
+| `src/easyTodo.App/ViewModels/DetailViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 详情 VM（500ms 防抖 + 时间线） |
+| `src/easyTodo.App/Views/CalendarView.xaml.cs` | [日历视图](features/日历视图.md) | — | 独立日历视图壳（占位，主窗当前代码构建） |
+| `src/easyTodo.App/ViewModels/CalendarViewModel.cs` | [日历视图](features/日历视图.md) | — | 骨架占位 VM |
+| `src/easyTodo.App/Views/CanvasView.xaml.cs` | [画布视图](features/画布视图.md) | — | 独立画布视图壳（占位，主窗当前代码构建） |
+| `src/easyTodo.App/ViewModels/CanvasViewModel.cs` | [画布视图](features/画布视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 画布投影 / 连线校验 / 放置 / 重置 |
+| `src/easyTodo.App/Services/CanvasLayoutStore.cs` | [画布视图](features/画布视图.md) | — | canvas-layout.json 持久化 |
+| `src/easyTodo.App/Views/StepViews/StepTimelineView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 时间线视图占位（未接线） |
+| `src/easyTodo.App/Views/StepViews/StepGraphView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 图形视图占位（由画布承载能力） |
+| `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 应用内提醒弹窗 |
+| `src/easyTodo.App/Services/ReminderScheduler.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 到期扫描 |
+| `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 托盘图标 |
+| `src/easyTodo.App/Services/ToastService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | Toast（? 降级 stub） |
+| `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口 |
+| `src/easyTodo.App/Services/ForegroundWatcher.cs` | [桌面组件](features/桌面组件.md) | — | 前台监听 |
+| `src/easyTodo.App/Services/WidgetVisibilityService.cs` | [桌面组件](features/桌面组件.md) | — | 可见性策略 |
+| `src/easyTodo.App/Services/SettingsStore.cs` | [桌面组件](features/桌面组件.md) | — | settings.json |
+| `src/easyTodo.App/Views/SettingsView.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 设置页壳（占位） |
+| `src/easyTodo.App/ViewModels/SettingsViewModel.cs` | [桌面组件](features/桌面组件.md) | — | 骨架占位 VM |
+| `src/easyTodo.App/Ai/ProviderModels.cs` | [AI任务生成](features/AI任务生成.md) | — | providers.json 模型 |
+| `src/easyTodo.App/Ai/ProviderCatalog.cs` | [AI任务生成](features/AI任务生成.md) | — | 收敛器 |
+| `src/easyTodo.App/Ai/RequestBodyComposer.cs` | [AI任务生成](features/AI任务生成.md) | — | 请求体合并纯函数 |
+| `src/easyTodo.App/Ai/ApiKeyCipher.cs` | [AI任务生成](features/AI任务生成.md) | — | AES-256-GCM |
+| `src/easyTodo.App/Ai/AiConfigFileService.cs` | [AI任务生成](features/AI任务生成.md) | — | 文件服务 + 明文迁移 |
+| `src/easyTodo.App/Ai/CredentialStore.cs` | [AI任务生成](features/AI任务生成.md) | — | 凭据管理器主密钥 |
+| `src/easyTodo.App/Ai/PromptBuilder.cs` | [AI任务生成](features/AI任务生成.md) | — | 系统提示词 |
+| `src/easyTodo.App/Ai/AiTaskGenerator.cs` | [AI任务生成](features/AI任务生成.md) | — | 生成管线 + 降级链 |
+| `src/easyTodo.App/Services/UpdateService.cs` | [自动更新](features/_index.md) | — | 更新服务占位 |
+| `src/easyTodo.App/Update/VelopackWiring.cs` | [自动更新](features/_index.md) | — | Velopack 接线 |
