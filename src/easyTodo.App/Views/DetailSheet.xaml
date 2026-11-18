@@ -1,7 +1,7 @@
 <UserControl x:Class="easyTodo.App.Views.DetailSheet"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Width="392" Height="600">
+             Width="560" Height="660">
     <UserControl.Resources>
         <TextDecorationCollection x:Key="StrikeLine">
             <TextDecoration Location="Strikethrough">
@@ -16,52 +16,6 @@
             <Setter Property="FontSize" Value="10" />
             <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
             <Setter Property="Margin" Value="0,0,0,4" />
-        </Style>
-
-        <Style x:Key="FieldBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#99FFFFFF" />
-            <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="9,7" />
-            <Setter Property="FontSize" Value="13" />
-            <Style.Triggers>
-                <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                    <Setter Property="BorderBrush" Value="{StaticResource BrassBrush}" />
-                    <Setter Property="Background" Value="{StaticResource WhiteBrush}" />
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.18" Color="#C9A227" />
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="FieldCombo" TargetType="ComboBox">
-            <Setter Property="Margin" Value="0,0,0,11" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Padding" Value="7,5" />
-            <Setter Property="Background" Value="#99FFFFFF" />
-            <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
-        </Style>
-
-        <Style x:Key="DetailBtn" TargetType="Button">
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Padding" Value="8,8" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border CornerRadius="6" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
 
         <Style x:Key="RoundIconBtn" TargetType="Button">
@@ -84,22 +38,139 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <!-- ===== 作文式（任务详情-设计文档） ===== -->
+        <Style x:Key="MetaLabel" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource SerifFont}" />
+            <Setter Property="FontSize" Value="9" />
+            <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
+        </Style>
+
+        <Style x:Key="MetaValue" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource HandFont}" />
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        </Style>
+
+        <Style x:Key="ComposeInput" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CaretBrush" Value="{StaticResource RedBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource HandFont}" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+
+        <Style x:Key="PopOption" TargetType="Button">
+            <Setter Property="FontFamily" Value="{StaticResource HandFont}" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="5" Background="Transparent" Padding="8,6">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#29C9A227" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PopSmallBtn" TargetType="Button">
+            <Setter Property="FontFamily" Value="{StaticResource SerifFont}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="5" Background="Transparent"
+                                BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" Padding="10,4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BlueBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="BackPill" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontFamily" Value="{StaticResource SerifFont}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="12" Padding="10,3"
+                                BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BlueBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ActBtn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" Padding="6,8,6,10">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid>
         <Image x:Name="ShadowImage" Stretch="Fill" IsHitTestVisible="False" />
         <Border CornerRadius="4,6,3,5" Background="{StaticResource PaperGradient}"
                 BorderBrush="#d8ccb0" BorderThickness="0.5" />
-        <Border Height="22" Width="88" VerticalAlignment="Top" Margin="0,-11,0,0" HorizontalAlignment="Center"
+        <!-- 胶带 -->
+        <Border Height="24" Width="96" VerticalAlignment="Top" Margin="0,-11,0,0" HorizontalAlignment="Center"
                 Background="#8CDEC48A" BorderBrush="#578A6D19" BorderThickness="1" IsHitTestVisible="False">
             <Border.LayoutTransform>
-                <RotateTransform Angle="2" />
+                <RotateTransform Angle="-2" />
             </Border.LayoutTransform>
         </Border>
+        <!-- 回形针（top -16 right 52 rot 12） -->
+        <Path Stroke="#9aa0a6" StrokeThickness="3" StrokeLineJoin="Round" IsHitTestVisible="False"
+              Data="M2,42 L2,12 A9,9 0 0 1 12,12 L12,42"
+              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-16,52,0">
+            <Path.RenderTransform>
+                <RotateTransform Angle="12" />
+            </Path.RenderTransform>
+            <Path.Effect>
+                <DropShadowEffect BlurRadius="4" ShadowDepth="2" Direction="270" Opacity="0.3" />
+            </Path.Effect>
+        </Path>
 
         <DockPanel Margin="0,10,0,0" LastChildFill="True">
-            <!-- 头部（dhead） -->
-            <Border DockPanel.Dock="Top" BorderBrush="#662F5D8A" BorderThickness="0,0,0,2" Margin="18,0,18,0">
+            <!-- ===== 经典页头（时间线 / 链形态保留） ===== -->
+            <Border x:Name="HeadClassic" DockPanel.Dock="Top" BorderBrush="#662F5D8A" BorderThickness="0,0,0,2" Margin="18,0,18,0">
                 <Grid Margin="0,14,0,9">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -109,29 +180,7 @@
                     <TextBlock x:Name="HeaderText" Grid.Column="0" FontFamily="{StaticResource SerifFont}" FontWeight="Black"
                                FontSize="15" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" />
                     <Button x:Name="BackButton" Grid.Column="1" HorizontalAlignment="Left" Margin="12,0,0,0"
-                            Click="OnBackClick" Cursor="Hand" Background="Transparent" BorderThickness="0"
-                            Visibility="Collapsed" FontFamily="{StaticResource SerifFont}" FontSize="11">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="12" Padding="10,3"
-                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
-                                        Background="{TemplateBinding Background}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
-                                        <Setter Property="BorderBrush" Value="{StaticResource BlueBrush}" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
+                            Click="OnBackClick" Style="{StaticResource BackPill}" Visibility="Collapsed">
                         <TextBlock Text="← 时间线" />
                     </Button>
                     <Button x:Name="CloseButton" Grid.Column="2" Width="26" Height="26" Content="✕" Click="OnCloseClick"
@@ -139,157 +188,118 @@
                 </Grid>
             </Border>
 
-            <!-- 内容（dbody） -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18,14,18,18">
-                <StackPanel>
-                    <!-- ===== 字段表单（TaskFields / Step） ===== -->
-                    <StackPanel x:Name="FieldsPanel">
-                        <TextBlock Text="标题" Style="{StaticResource FieldLabel}" />
-                        <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
-                                 FontFamily="{StaticResource HandFont}" FontSize="16" Margin="0,0,0,11"
-                                 MaxLength="60" Style="{StaticResource FieldBox}" />
-
-                        <Grid Margin="0,0,0,11">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="9" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="开始日期" Style="{StaticResource FieldLabel}" />
-                                <DatePicker SelectedDate="{Binding DatePart}" FontSize="13" Background="#99FFFFFF"
-                                            BorderBrush="{StaticResource Ink3Brush}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="时间" Style="{StaticResource FieldLabel}" />
-                                <TextBox Text="{Binding TimePartText, UpdateSourceTrigger=PropertyChanged}"
-                                         Style="{StaticResource FieldBox}" />
-                            </StackPanel>
-                        </Grid>
-
-                        <TextBlock Text="提醒（模型）" Style="{StaticResource FieldLabel}" />
-                        <ComboBox x:Name="ReminderBox" SelectedValue="{Binding ReminderKey}" SelectedValuePath="Key"
-                                  DisplayMemberPath="Label" Style="{StaticResource FieldCombo}" />
-                        <StackPanel x:Name="CustomReminderRow" Orientation="Horizontal" Margin="0,-4,0,11" Visibility="Collapsed">
-                            <TextBox Width="84" Text="{Binding CustomReminderAmount, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource FieldBox}" Padding="7,5" />
-                            <ComboBox x:Name="CustomUnitBox" Width="110" Margin="7,0,0,0"
-                                      SelectedValue="{Binding CustomReminderUnit}" SelectedValuePath="Key"
-                                      DisplayMemberPath="Label" FontSize="13" Padding="7,5"
-                                      BorderBrush="{StaticResource Ink3Brush}" />
-                        </StackPanel>
-
-                        <TextBlock Text="重复（模型）" Style="{StaticResource FieldLabel}" />
-                        <ComboBox x:Name="RecurrenceBox" SelectedValue="{Binding RecurrenceKey}" SelectedValuePath="Key"
-                                  DisplayMemberPath="Label" Style="{StaticResource FieldCombo}" />
-
-                        <TextBlock Text="正文" Style="{StaticResource FieldLabel}" />
-                        <Grid>
-                            <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"
-                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="104" VerticalScrollBarVisibility="Auto"
-                                     FontFamily="{StaticResource HandFont}" FontSize="13" TextBlock.LineHeight="23"
-                                     Style="{StaticResource FieldBox}" Padding="9,7" />
-                            <TextBlock Text="这件事的具体细节、清单、链接…"
-                                       FontFamily="{StaticResource HandFont}" FontSize="13"
-                                       Foreground="{StaticResource Ink3Brush}" Opacity="0.85"
-                                       Margin="11,9,9,0" VerticalAlignment="Top"
-                                       IsHitTestVisible="False">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Note}" Value="">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Grid>
-
-                        <!-- 分步 mini 列表（TaskFields 且有子任务） -->
-                        <StackPanel x:Name="StepsListPanel" Visibility="Collapsed" Margin="0,12,0,0">
-                            <TextBlock Text="分步" Style="{StaticResource FieldLabel}" />
-                            <ItemsControl x:Name="StepsList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Padding="6,4" CornerRadius="5" Cursor="Hand" Margin="0,0,0,1"
-                                                MouseLeftButtonDown="OnStepClick">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Style.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter Property="Background" Value="#1FC9A227" />
-                                                        </Trigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <StackPanel Orientation="Horizontal">
-                                                <Grid Width="15" Height="15" VerticalAlignment="Center">
-                                                    <Ellipse>
-                                                        <Ellipse.Style>
-                                                            <Style TargetType="Ellipse">
-                                                                <Setter Property="Stroke" Value="{StaticResource Ink2Brush}" />
-                                                                <Setter Property="StrokeThickness" Value="1.5" />
-                                                                <Setter Property="Fill" Value="Transparent" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                                        <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
-                                                                        <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Ellipse.Style>
-                                                    </Ellipse>
-                                                    <TextBlock Text="✓" FontSize="9" Foreground="White" FontWeight="Bold"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                                        <Setter Property="Visibility" Value="Visible" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                </Grid>
-                                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource HandFont}"
-                                                           FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
-                                                                    <Setter Property="TextDecorations" Value="{StaticResource StrikeLine}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-
-                        <!-- 操作按钮（dbtns） -->
-                        <Grid Margin="0,14,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Button x:Name="DoneButton" Grid.Column="0" Click="OnToggleDone" Style="{StaticResource DetailBtn}" />
-                            <Button x:Name="DeleteButton" Grid.Column="2" Click="OnDelete" Style="{StaticResource DetailBtn}" />
-                        </Grid>
+            <!-- ===== 作文式页头 ===== -->
+            <Border x:Name="HeadCompose" DockPanel.Dock="Top" Margin="26,14,26,0"
+                    BorderBrush="#73B03A3A" BorderThickness="0,0,0,2" Visibility="Collapsed">
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="详" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="40"
+                               Foreground="{StaticResource RedBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="ComposeTitle" Text="任务详情" FontFamily="{StaticResource SerifFont}"
+                                   FontWeight="Black" FontSize="18" Foreground="{StaticResource InkBrush}" />
+                        <TextBlock Text="DETAIL SHEET · 输入即存" FontFamily="{StaticResource SerifFont}" FontSize="9"
+                                   Foreground="{StaticResource Ink3Brush}" Margin="0,3,0,0" />
                     </StackPanel>
+                    <Button x:Name="ComposeBack" Grid.Column="2" Click="OnBackClick" Style="{StaticResource BackPill}"
+                            Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <TextBlock Text="← 时间线" />
+                    </Button>
+                    <Button x:Name="ComposeClose" Grid.Column="3" Width="26" Height="26" Content="✕" Click="OnCloseClick"
+                            Foreground="{StaticResource Ink2Brush}" Style="{StaticResource RoundIconBtn}" VerticalAlignment="Top" />
+                </Grid>
+            </Border>
 
-                    <!-- ===== 时间线（Timeline / Chain） ===== -->
-                    <StackPanel x:Name="TimelinePanel" Visibility="Collapsed">
+            <!-- ===== 落款区（撕纸孔线 + 批注式按钮） ===== -->
+            <StackPanel x:Name="FootCompose" DockPanel.Dock="Bottom" Visibility="Collapsed">
+                <Grid Height="18" Margin="0,2,0,12">
+                    <Rectangle x:Name="PerfLine" Height="12" Opacity="0.75" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    <TextBlock Text="✂ 沿线撕下" FontFamily="{StaticResource SerifFont}" FontSize="11"
+                               Foreground="{StaticResource Ink3Brush}" HorizontalAlignment="Left" Margin="20,0,0,0"
+                               VerticalAlignment="Center" Background="{StaticResource PaperBrush}" Padding="4,1"
+                               IsHitTestVisible="False">
+                        <TextBlock.RenderTransform>
+                            <RotateTransform Angle="-8" />
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
+                    <TextBlock Text="END OF SHEET" FontFamily="{StaticResource SerifFont}" FontSize="9"
+                               Foreground="{StaticResource Ink3Brush}" HorizontalAlignment="Right" Margin="0,0,24,0"
+                               VerticalAlignment="Center" Background="{StaticResource PaperBrush}" Padding="4,1"
+                               IsHitTestVisible="False" />
+                </Grid>
+                <Grid x:Name="ActRow" Margin="68,0,38,10">
+                    <Button x:Name="DoneAct" HorizontalAlignment="Left" Style="{StaticResource ActBtn}"
+                            Click="OnToggleDone" MouseEnter="OnDoneEnter" MouseLeave="OnDoneLeave">
+                        <Button.RenderTransform>
+                            <TransformGroup>
+                                <TranslateTransform x:Name="DoneMove" />
+                                <RotateTransform x:Name="DoneRotT" />
+                            </TransformGroup>
+                        </Button.RenderTransform>
+                        <StackPanel Orientation="Horizontal">
+                            <Grid Width="32" Height="32" Margin="0,0,9,0" VerticalAlignment="Center">
+                                <Path x:Name="DoneCheck" Data="M4 15 Q8 19 11.5 23.5 Q18 11 26 4.5"
+                                      Stroke="{StaticResource GreenBrush}" StrokeThickness="2.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                <Path x:Name="DoneCircle"
+                                      Data="M16 2.5 C25 2 30 8 29.5 16 C29 24.5 23.5 30 15.5 29.5 C7.5 29 2 23.5 2.5 15.5 C3 7.5 8.5 3 16 2.5"
+                                      Stroke="#BF3E7A5E" StrokeThickness="2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Grid>
+                            <Grid VerticalAlignment="Center">
+                                <TextBlock x:Name="DoneLabel" Text="完成" FontFamily="{StaticResource HandFont}" FontSize="21"
+                                           Foreground="{StaticResource GreenBrush}" Padding="0,0,0,4" />
+                                <Rectangle x:Name="DoneUnderline" Height="2" Fill="{StaticResource GreenBrush}" Opacity="0.35"
+                                           VerticalAlignment="Bottom" RenderTransformOrigin="0,0.5">
+                                    <Rectangle.RenderTransform>
+                                        <ScaleTransform x:Name="DoneUnderScale" ScaleX="0" />
+                                    </Rectangle.RenderTransform>
+                                </Rectangle>
+                            </Grid>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="DeleteAct" HorizontalAlignment="Right" Style="{StaticResource ActBtn}"
+                            Click="OnDelete" MouseEnter="OnDelEnter" MouseLeave="OnDelLeave">
+                        <Button.RenderTransform>
+                            <TransformGroup>
+                                <TranslateTransform x:Name="DelMove" />
+                                <RotateTransform x:Name="DelRotT" />
+                            </TransformGroup>
+                        </Button.RenderTransform>
+                        <StackPanel Orientation="Horizontal">
+                            <Grid Width="26" Height="26" Margin="0,0,9,0" VerticalAlignment="Center">
+                                <Path x:Name="DelCross1" Data="M4 5 Q13 12 22 21" Stroke="{StaticResource Ink3Brush}"
+                                      StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                <Path x:Name="DelCross2" Data="M21 4 Q13 13 5 22" Stroke="{StaticResource Ink3Brush}"
+                                      StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Grid>
+                            <Grid VerticalAlignment="Center">
+                                <TextBlock x:Name="DelLabel" Text="删除" FontFamily="{StaticResource HandFont}" FontSize="21"
+                                           Foreground="{StaticResource Ink2Brush}" Padding="0,0,0,4" />
+                                <Path x:Name="DelStrike" Data="M0 2 Q30 0.5 60 2.5" Stroke="{StaticResource RedBrush}"
+                                      StrokeThickness="2" Stretch="Fill" Height="3" VerticalAlignment="Bottom"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Grid>
+                            <Path x:Name="DelFold" Data="M0 10 L10 10 L10 0 Z" Fill="#59B03A3A" Width="10" Height="10"
+                                  VerticalAlignment="Bottom" Margin="6,0,0,8" RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <RotateTransform Angle="-18" />
+                                </Path.RenderTransform>
+                            </Path>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </StackPanel>
+
+            <Grid>
+                <!-- ===== 经典页身（时间线 / 链） ===== -->
+                <ScrollViewer x:Name="ClassicBody" VerticalScrollBarVisibility="Auto" Padding="18,14,18,18">
+                    <StackPanel x:Name="TimelinePanel">
                         <TextBlock x:Name="TimelineNoteText" FontFamily="{StaticResource SerifFont}"
                                    FontSize="10" Foreground="{StaticResource Ink3Brush}" Margin="2,0,0,8" />
 
@@ -325,12 +335,6 @@
                                                                 <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
                                                                 <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
                                                                 <Setter Property="StrokeDashArray" Value="{x:Null}" />
-                                                                <Setter Property="Effect">
-                                                                    <Setter.Value>
-                                                                        <DropShadowEffect BlurRadius="6" ShadowDepth="0" Opacity="0.35"
-                                                                                          Color="#3E7A5E" />
-                                                                    </Setter.Value>
-                                                                </Setter>
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding StatusTone}" Value="free">
                                                                 <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
@@ -430,9 +434,270 @@
                                    Foreground="{StaticResource Ink3Brush}" Margin="2,10,0,0"
                                    Visibility="Collapsed" />
                     </StackPanel>
-                </StackPanel>
-            </ScrollViewer>
+                </ScrollViewer>
+
+                <!-- ===== 作文式稿纸区 ===== -->
+                <Grid x:Name="ComposeBody" Visibility="Collapsed">
+                    <Rectangle x:Name="BindLine" Width="1" HorizontalAlignment="Left" Margin="56,8,0,10"
+                               Fill="#52B03A3A" IsHitTestVisible="False" />
+                    <Rectangle x:Name="RulingRect" Margin="0,153,0,6" IsHitTestVisible="False" />
+
+                    <DockPanel x:Name="ComposeContent" Margin="0,0,26,6" LastChildFill="True">
+                        <!-- 第 1 行 · 标题 -->
+                        <Grid x:Name="TitleRow" DockPanel.Dock="Top" Height="50" Margin="74,24,14,0">
+                            <Grid VerticalAlignment="Top">
+                                <TextBox x:Name="TitleInput" Style="{StaticResource ComposeInput}"
+                                         Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
+                                         MaxLength="60" FontSize="29" TextBlock.LineHeight="39" />
+                                <TextBlock x:Name="TitlePlaceholder" Text="给这件事起个名字…" IsHitTestVisible="False"
+                                           FontFamily="{StaticResource HandFont}" FontSize="29"
+                                           Foreground="{StaticResource Ink3Brush}" Opacity="0.85">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Title}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                            <Rectangle x:Name="TitleLine" Height="2" VerticalAlignment="Bottom"
+                                       RenderTransformOrigin="0,0.5" IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#8CB03A3A" Offset="0" />
+                                        <GradientStop Color="#1FB03A3A" Offset="0.7" />
+                                        <GradientStop Color="#00B03A3A" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                                <Rectangle.RenderTransform>
+                                    <ScaleTransform x:Name="TitleLineScale" ScaleX="0" />
+                                </Rectangle.RenderTransform>
+                            </Rectangle>
+                        </Grid>
+
+                        <!-- 第 2 行 · 时间 / 提醒 / 重复 -->
+                        <Grid x:Name="MetaRow" DockPanel.Dock="Top" Height="62" Margin="74,14,14,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
+                                <StackPanel x:Name="TimeField" Cursor="Hand" Background="Transparent"
+                                            MouseLeftButtonUp="OnTimeFieldClick" MouseEnter="OnFieldEnter" MouseLeave="OnFieldLeave">
+                                    <TextBlock x:Name="TimeLabel" Text="时 间" Style="{StaticResource MetaLabel}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <TextBlock x:Name="TimeIcon" Text="⏱" FontSize="12" Foreground="{StaticResource BlueBrush}"
+                                                   VerticalAlignment="Center" Margin="0,1,5,0" />
+                                        <StackPanel>
+                                            <TextBlock x:Name="TimeValue" Text="{Binding TimeDisplay}" Style="{StaticResource MetaValue}" />
+                                            <Rectangle x:Name="TimeDash" Height="1" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Rectangle Width="1" Fill="#59A5947C" Margin="26,2,26,2" />
+                                <StackPanel x:Name="RemField" Cursor="Hand" Background="Transparent"
+                                            MouseLeftButtonUp="OnRemFieldClick" MouseEnter="OnFieldEnter" MouseLeave="OnFieldLeave">
+                                    <TextBlock x:Name="RemLabel" Text="提 醒" Style="{StaticResource MetaLabel}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <TextBlock x:Name="RemIcon" Text="⏰" FontSize="12" Foreground="{StaticResource BlueBrush}"
+                                                   VerticalAlignment="Center" Margin="0,1,5,0" />
+                                        <StackPanel>
+                                            <TextBlock x:Name="RemValue" Text="{Binding ReminderDisplay}" Style="{StaticResource MetaValue}" />
+                                            <Rectangle x:Name="RemDash" Height="1" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Rectangle Width="1" Fill="#59A5947C" Margin="26,2,26,2" />
+                                <StackPanel x:Name="RepField" Cursor="Hand" Background="Transparent"
+                                            MouseLeftButtonUp="OnRepFieldClick" MouseEnter="OnFieldEnter" MouseLeave="OnFieldLeave">
+                                    <TextBlock x:Name="RepLabel" Text="重 复" Style="{StaticResource MetaLabel}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <TextBlock x:Name="RepIcon" Text="↻" FontSize="12" Foreground="{StaticResource BlueBrush}"
+                                                   VerticalAlignment="Center" Margin="0,1,5,0" />
+                                        <StackPanel>
+                                            <TextBlock x:Name="RepValue" Text="{Binding RecurrenceDisplay}" Style="{StaticResource MetaValue}" />
+                                            <Rectangle x:Name="RepDash" Height="1" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 分步 mini 列表（TaskFields 且有子任务，自时间线返回时） -->
+                        <StackPanel x:Name="StepsListPanel" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="74,8,14,8">
+                            <TextBlock Text="分步" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl x:Name="StepsList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="6,4" CornerRadius="5" Cursor="Hand" Margin="0,0,0,1"
+                                                MouseLeftButtonDown="OnStepClick">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Background" Value="#1FC9A227" />
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Grid Width="15" Height="15" VerticalAlignment="Center">
+                                                    <Ellipse>
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Stroke" Value="{StaticResource Ink2Brush}" />
+                                                                <Setter Property="StrokeThickness" Value="1.5" />
+                                                                <Setter Property="Fill" Value="Transparent" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                        <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
+                                                                        <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <TextBlock Text="✓" FontSize="9" Foreground="White" FontWeight="Bold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource HandFont}"
+                                                           FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
+                                                                    <Setter Property="TextDecorations" Value="{StaticResource StrikeLine}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- 第 3 行起 · 正文（落在横格上） -->
+                        <Grid x:Name="BodyBox" Margin="74,0,14,0">
+                            <TextBox x:Name="NoteInput" Style="{StaticResource ComposeInput}"
+                                     Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"
+                                     AcceptsReturn="True" TextWrapping="Wrap" FontSize="17"
+                                     TextBlock.LineHeight="30" TextBlock.LineStackingStrategy="BlockLineHeight"
+                                     Padding="0,5,0,0" VerticalScrollBarVisibility="Auto" />
+                            <TextBlock Text="这件事的具体细节、清单、链接…" IsHitTestVisible="False"
+                                       FontFamily="{StaticResource HandFont}" FontSize="17"
+                                       Foreground="{StaticResource Ink3Brush}" Opacity="0.85"
+                                       Margin="0,5,0,0" VerticalAlignment="Top">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Note}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock x:Name="CountText" Text="{Binding NoteCount, StringFormat=共 {0} 字}"
+                                       FontFamily="{StaticResource SerifFont}" FontSize="10"
+                                       Foreground="{StaticResource Ink3Brush}"
+                                       HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                       Background="{StaticResource PaperBrush}" Padding="6,2" Margin="0,0,0,2"
+                                       IsHitTestVisible="False" />
+                        </Grid>
+                    </DockPanel>
+
+                    <!-- 评分（完成态：100 + 双横线） -->
+                    <Grid x:Name="GradeLayer" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,168,30,0"
+                          IsHitTestVisible="False" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <RotateTransform Angle="-8" />
+                        </Grid.RenderTransform>
+                        <StackPanel HorizontalAlignment="Right">
+                            <TextBlock x:Name="GradeText" Text="100" FontFamily="{StaticResource HandFont}" FontSize="52"
+                                       Foreground="{StaticResource RedBrush}" HorizontalAlignment="Right"
+                                       RenderTransformOrigin="0.5,0.5">
+                                <TextBlock.RenderTransform>
+                                    <TransformGroup>
+                                        <ScaleTransform x:Name="GradeScale" />
+                                        <RotateTransform x:Name="GradeRot" />
+                                    </TransformGroup>
+                                </TextBlock.RenderTransform>
+                                <TextBlock.Effect>
+                                    <BlurEffect x:Name="GradeBlur" Radius="0" />
+                                </TextBlock.Effect>
+                            </TextBlock>
+                            <Canvas Width="96" Height="18" HorizontalAlignment="Right" Margin="0,-2,0,0">
+                                <Path x:Name="GradeLine1" Data="M6 6 Q48 2.8 90 6.4" Stroke="#D9B03A3A" StrokeThickness="2.4"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                <Path x:Name="GradeLine2" Data="M9 13.5 Q48 10.6 87 13.8" Stroke="#D9B03A3A" StrokeThickness="2.4"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Canvas>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 删除红线层 -->
+                    <Canvas x:Name="StrikeCanvas" IsHitTestVisible="False" Opacity="0" />
+                </Grid>
+            </Grid>
         </DockPanel>
+
+        <!-- ===== 字段就地弹层 ===== -->
+        <Popup x:Name="TimePop" PlacementTarget="{Binding ElementName=TimeValue}" Placement="Bottom"
+               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
+            <Border Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="8" MinWidth="172">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="26" ShadowDepth="12" Direction="270" Opacity="0.3" />
+                </Border.Effect>
+                <StackPanel>
+                    <DatePicker x:Name="PopDate" FontFamily="{StaticResource SerifFont}" FontSize="12"
+                                BorderBrush="{StaticResource Ink3Brush}" />
+                    <TextBox x:Name="PopTime" FontFamily="{StaticResource SerifFont}" FontSize="12" Margin="0,6,0,0"
+                             Padding="6,4" BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="应用" Style="{StaticResource PopSmallBtn}" Click="OnApplyTime" />
+                        <Button Content="未定时" Style="{StaticResource PopSmallBtn}" Margin="6,0,0,0" Click="OnClearTime" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Popup>
+        <Popup x:Name="ReminderPop" PlacementTarget="{Binding ElementName=RemValue}" Placement="Bottom"
+               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
+            <Border Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="8" MinWidth="172">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="26" ShadowDepth="12" Direction="270" Opacity="0.3" />
+                </Border.Effect>
+                <StackPanel x:Name="ReminderOptions" />
+            </Border>
+        </Popup>
+        <Popup x:Name="RecurrencePop" PlacementTarget="{Binding ElementName=RepValue}" Placement="Bottom"
+               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
+            <Border Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="8" MinWidth="172">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="26" ShadowDepth="12" Direction="270" Opacity="0.3" />
+                </Border.Effect>
+                <StackPanel x:Name="RecurrenceOptions" />
+            </Border>
+        </Popup>
 
         <!-- 噪点（.09） -->
         <Rectangle x:Name="NoiseLayer" RadiusX="4" RadiusY="6" IsHitTestVisible="False" />

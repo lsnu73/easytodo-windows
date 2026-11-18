@@ -10,3 +10,4 @@
 | 2026-11-18 | UI 一比一复刻更新：动画/音效/纸面纹理/四形态详情/链式时间线/窄屏断点；新增「分步任务与父子关系」功能文档；重写 file-map 并生成目录树；修正 README task-router / _index / glossary 锚点 |
 | 2026-11-18 | 切纸卡顿修复：纸张/详情纸阴影改烘焙位图（ArtBrushes.PaperShadow），移除动画元素上的实时 DropShadowEffect，Choreograph 目标值去重；更新架构约定与两功能文档已知限制 |
 | 2026-11-18 | 纸张切换动效用户调优：600ms→400ms、曲线改 cubic-bezier(0.65,0,0.35,1)；设计文档 §9.2 与 atlas 同步 |
+| 2026-11-18 | 任务详情重设计为作文纸风格（三格弹层/完成打分/删除划线/撤销联动）：新增 features/任务详情.md，修订 纸堆主界面 / file-map（DetailSheet、DetailViewModel 主归属改 任务详情）/ README router / _index（?18–20）/ glossary（作文纸/打分/划掉态） |

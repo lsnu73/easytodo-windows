@@ -114,6 +114,34 @@ public partial class DetailViewModel : ObservableObject
 
     public Guid TargetId => Mode == DetailMode.Step ? StepId ?? TaskId : TaskId;
 
+    // ===== 作文式字段回显（任务详情-设计文档 §4.2） =====
+    public string TimeDisplay => DatePart is { } d
+        ? $"{d.Month}月{d.Day}日 · {TimePart:hh\\:mm}"
+        : "未定时";
+
+    public string ReminderDisplay => ReminderKey switch
+    {
+        "ontime" => "准时提醒",
+        "5m" => "提前 5 分钟",
+        "1h" => "提前 1 小时",
+        "1d" => "提前 1 天",
+        "custom" => $"提前{CustomReminderAmount}{CustomReminderUnit}",
+        _ => "不提醒",
+    };
+
+    public string RecurrenceDisplay => RecurrenceKey switch
+    {
+        "daily" => "每天",
+        "weekly" => "每周",
+        "monthly" => "每月",
+        "yearly" => "每年",
+        "workdays" => "只工作日",
+        "holidays" => "只节假日",
+        _ => "不重复",
+    };
+
+    public int NoteCount => Note.Count(c => !char.IsWhiteSpace(c));
+
     private TodoTask? Target => _service.All().FirstOrDefault(t => t.Id == TargetId);
 
     public void LoadFromTask()
@@ -139,6 +167,7 @@ public partial class DetailViewModel : ObservableObject
             ReminderMode.OnTime => "ontime",
             ReminderMode.Before5Minutes => "5m",
             ReminderMode.Before1Hour => "1h",
+            ReminderMode.Custom when target.Reminder.CustomOffset == TimeSpan.FromDays(1) => "1d",
             ReminderMode.Custom => "custom",
             _ => "none",
         };
@@ -178,19 +207,47 @@ public partial class DetailViewModel : ObservableObject
 
     partial void OnTitleChanged(string value) { if (!_loading) ScheduleSave(); }
 
-    partial void OnDatePartChanged(DateTime? value) { if (!_loading) ScheduleSave(); }
+    partial void OnDatePartChanged(DateTime? value)
+    {
+        OnPropertyChanged(nameof(TimeDisplay));
+        if (!_loading) ScheduleSave();
+    }
 
-    partial void OnTimePartChanged(TimeSpan value) { if (!_loading) ScheduleSave(); }
+    partial void OnTimePartChanged(TimeSpan value)
+    {
+        OnPropertyChanged(nameof(TimeDisplay));
+        if (!_loading) ScheduleSave();
+    }
 
-    partial void OnReminderKeyChanged(string value) { if (!_loading) ScheduleSave(); }
+    partial void OnReminderKeyChanged(string value)
+    {
+        OnPropertyChanged(nameof(ReminderDisplay));
+        if (!_loading) ScheduleSave();
+    }
 
-    partial void OnCustomReminderAmountChanged(int value) { if (!_loading) ScheduleSave(); }
+    partial void OnCustomReminderAmountChanged(int value)
+    {
+        OnPropertyChanged(nameof(ReminderDisplay));
+        if (!_loading) ScheduleSave();
+    }
 
-    partial void OnCustomReminderUnitChanged(string value) { if (!_loading) ScheduleSave(); }
+    partial void OnCustomReminderUnitChanged(string value)
+    {
+        OnPropertyChanged(nameof(ReminderDisplay));
+        if (!_loading) ScheduleSave();
+    }
 
-    partial void OnRecurrenceKeyChanged(string value) { if (!_loading) ScheduleSave(); }
+    partial void OnRecurrenceKeyChanged(string value)
+    {
+        OnPropertyChanged(nameof(RecurrenceDisplay));
+        if (!_loading) ScheduleSave();
+    }
 
-    partial void OnNoteChanged(string value) { if (!_loading) ScheduleSave(); }
+    partial void OnNoteChanged(string value)
+    {
+        OnPropertyChanged(nameof(NoteCount));
+        if (!_loading) ScheduleSave();
+    }
 
     partial void OnModeChanged(DetailMode value)
     {
@@ -224,6 +281,7 @@ public partial class DetailViewModel : ObservableObject
                     "ontime" => new ReminderRule(ReminderMode.OnTime),
                     "5m" => new ReminderRule(ReminderMode.Before5Minutes),
                     "1h" => new ReminderRule(ReminderMode.Before1Hour),
+                    "1d" => new ReminderRule(ReminderMode.Custom, TimeSpan.FromDays(1)),
                     "custom" => new ReminderRule(ReminderMode.Custom, TimeSpan.FromMinutes(Math.Max(1, amount))),
                     _ => (ReminderRule?)null,
                 };

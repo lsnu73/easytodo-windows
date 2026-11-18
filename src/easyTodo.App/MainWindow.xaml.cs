@@ -231,12 +231,13 @@ public partial class MainWindow : Window
             PlaceSheet(sheet, w / 2 + x - sheetW / 2, h / 2 + y - sheetH / 2, r, s, animate);
         }
 
-        // 详情纸
-        var dw = mob ? w * .88 : Math.Min(392, w * .88);
-        var dh = mob ? h * .74 : Math.Min(600, h * .8);
+        // 详情纸（作文式 560×660 基准，任务详情-设计文档 §3）
+        var dw = mob ? w * .93 : Math.Min(560, w * .93);
+        var dh = mob ? h * .78 : Math.Min(660, h * .84);
         DetailPaper.Width = dw;
         DetailPaper.Height = dh;
-        var dx = detailOpen ? (mob ? .03 * w : .235 * w) : .75 * w;
+        DetailPaper.ApplyMob(mob);
+        var dx = detailOpen ? (mob ? .03 * w : Math.Min(.235 * w, w / 2 - dw / 2 - 8)) : .75 * w;
         var dy = detailOpen ? .02 * h : .1 * h;
         var dr = detailOpen ? 1.1 : 10;
         PlaceDetail(w / 2 + dx - dw / 2, h / 2 + dy - dh / 2, dr, detailOpen, animate);
@@ -261,8 +262,8 @@ public partial class MainWindow : Window
         var h = ActualHeight;
         if (w <= 10 || h <= 10) return;
         var mob = w < 760;
-        var dw = mob ? w * .88 : Math.Min(392, w * .88);
-        var dh = mob ? h * .74 : Math.Min(600, h * .8);
+        var dw = mob ? w * .93 : Math.Min(560, w * .93);
+        var dh = mob ? h * .78 : Math.Min(660, h * .84);
         DetailPaper.Width = dw;
         DetailPaper.Height = dh;
         PlaceDetail(w / 2 + .75 * w - dw / 2, h / 2 + .1 * h - dh / 2, 10, open: false, animate: false);
@@ -282,6 +283,7 @@ public partial class MainWindow : Window
 
         DetailPaper.IsHitTestVisible = open;
         Panel.SetZIndex(DetailPaper, open ? 40 : 5);
+        if (!open) DetailPaper.TryClosePopups();
     }
 
     private void Choreograph(DependencyObject target, DependencyProperty prop, double to, bool animate, TimeSpan dur)
@@ -1839,6 +1841,13 @@ public partial class MainWindow : Window
             SoundService.PlayPaper();
             await _vm.RestoreAsync(id);
             _lastDeletedId = null;
+            if (_vm.Detail is { } d && d.TargetId == id)
+            {
+                // 作文式撤销：红线淡出、文字复原，保留「已恢复」纸条
+                DetailPaper.ClearStrike();
+                d.RefreshCollections();
+                return;
+            }
         }
         SnackBar.Visibility = Visibility.Collapsed;
         _snackShown = false;
@@ -2077,7 +2086,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            _vm.CloseDetail();
+            // 作文式删除：纸留在中央呈划掉态（DetailSheet.EnterStruck 已在点击时进入），撤销纸条可恢复
             _vm.ShowSnackManual($"已删除「{title}」");
             _lastDeletedId = id;
         }
@@ -2101,9 +2110,16 @@ public partial class MainWindow : Window
             }
             else if (_vm.DetailOpen)
             {
-                SoundService.PlayPaper();
-                _vm.CloseDetail();
-                e.Handled = true;
+                if (DetailPaper.TryClosePopups())
+                {
+                    e.Handled = true;
+                }
+                else
+                {
+                    SoundService.PlayPaper();
+                    _vm.CloseDetail();
+                    e.Handled = true;
+                }
             }
         }
         else if (e.Key is Key.Left or Key.Right)

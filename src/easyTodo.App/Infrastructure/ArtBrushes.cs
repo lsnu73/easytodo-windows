@@ -153,6 +153,52 @@ public static class ArtBrushes
         },
     });
 
+    /// <summary>作文纸横格：每 30px 一条 1px 蓝线（rgba(47,93,138,.13)），线在格底。</summary>
+    public static Brush ComposeRuling => Freeze(new DrawingBrush
+    {
+        TileMode = TileMode.Tile,
+        Viewport = new Rect(0, 0, 1, 30),
+        ViewportUnits = BrushMappingMode.Absolute,
+        Stretch = Stretch.Fill,
+        Drawing = new DrawingGroup
+        {
+            Children =
+            {
+                new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 1, 30))),
+                new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0x21, 0x2F, 0x5D, 0x8A)), null, new RectangleGeometry(new Rect(0, 29, 1, 1))),
+            },
+        },
+    });
+
+    /// <summary>字段值底部虚线：rgba(165,148,124,.75) 2px / 4px 周期。</summary>
+    public static Brush DashUnderline => Freeze(new DrawingBrush
+    {
+        TileMode = TileMode.Tile,
+        Viewport = new Rect(0, 0, 4, 1),
+        ViewportUnits = BrushMappingMode.Absolute,
+        Stretch = Stretch.Fill,
+        Drawing = new DrawingGroup
+        {
+            Children =
+            {
+                new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 4, 1))),
+                new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0xBF, 0xA5, 0x94, 0x7C)), null, new RectangleGeometry(new Rect(0, 0, 2, 1))),
+            },
+        },
+    });
+
+    /// <summary>撕纸孔线：11×12 周期圆点 r1.6 rgba(165,148,124,.55)。</summary>
+    public static Brush Perforation => Freeze(new DrawingBrush
+    {
+        TileMode = TileMode.Tile,
+        Viewport = new Rect(0, 0, 11, 12),
+        ViewportUnits = BrushMappingMode.Absolute,
+        Stretch = Stretch.Fill,
+        Drawing = new GeometryDrawing(
+            new SolidColorBrush(Color.FromArgb(0x8C, 0xA5, 0x94, 0x7C)), null,
+            new EllipseGeometry(new Point(5.5, 6), 1.6, 1.6)),
+    });
+
     public sealed record BakedShadow(ImageSource Source, double Pad, double ExtraBottom);
 
     private static readonly Dictionary<(double W, double H, string Variant), BakedShadow> _paperShadows = new();

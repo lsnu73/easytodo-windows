@@ -1,27 +1,34 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
 using easyTodo.App.Infrastructure;
 using easyTodo.App.ViewModels;
+using Path = System.Windows.Shapes.Path;
 
 namespace easyTodo.App.Views;
 
-/// <summary>详情纸交互（交互模型 renderDetail + fieldsHTML + change/input 事件）。</summary>
+/// <summary>详情纸：作文式任务详情（任务详情-设计文档）+ 时间线 / 链 / 步骤形态。</summary>
 public partial class DetailSheet : UserControl
 {
     private sealed record Option(string Key, string Label);
 
-    private readonly Option[] _reminderOptions =
+    private static readonly Option[] ReminderOptionList =
     [
         new("none", "不提醒"),
         new("ontime", "准时提醒"),
         new("5m", "提前 5 分钟"),
         new("1h", "提前 1 小时"),
-        new("custom", "自定义"),
+        new("1d", "提前 1 天"),
     ];
 
-    private readonly Option[] _recurrenceOptions =
+    private static readonly Option[] RecurrenceOptionList =
     [
         new("none", "不重复"),
         new("daily", "每天"),
@@ -32,16 +39,27 @@ public partial class DetailSheet : UserControl
         new("holidays", "只节假日"),
     ];
 
-    private readonly Option[] _customUnits =
-    [
-        new("分钟", "分钟"), new("小时", "小时"), new("天", "天"),
-    ];
+    private bool _struck;
+    private bool _gradeShown;
+    private Popup? _openPop;
+    private TextBlock? _openValue;
 
     public DetailSheet()
     {
         InitializeComponent();
         NoiseLayer.Fill = ArtBrushes.Noise(0.09);
-        SizeChanged += (_, _) => UpdateShadow();
+        PerfLine.Fill = ArtBrushes.Perforation;
+        RulingRect.Fill = ArtBrushes.ComposeRuling;
+        TimeDash.Fill = RemDash.Fill = RepDash.Fill = ArtBrushes.DashUnderline;
+        InitDash(DoneCircle, 100);
+        InitDash(DelStrike, 130);
+        InitDash(GradeLine1, 95);
+        InitDash(GradeLine2, 95);
+        SizeChanged += (_, _) =>
+        {
+            UpdateShadow();
+            if (_struck) BuildStrikePaths(animate: false);
+        };
         DataContextChanged += OnDataContextChanged;
     }
 
@@ -61,23 +79,27 @@ public partial class DetailSheet : UserControl
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.OldValue is DetailViewModel old) old.PropertyChanged -= OnVmPropertyChanged;
+        ClosePopups();
+        ResetStruck();
+        _gradeShown = false;
+        GradeLayer.BeginAnimation(OpacityProperty, null);
+        GradeLayer.Opacity = 0;
         if (Vm is null) return;
 
-        ReminderBox.ItemsSource = _reminderOptions;
-        RecurrenceBox.ItemsSource = _recurrenceOptions;
-        CustomUnitBox.ItemsSource = _customUnits;
-
-        Vm.PropertyChanged -= OnVmPropertyChanged;
         Vm.PropertyChanged += OnVmPropertyChanged;
         ApplyMode();
-        ApplyButtons();
+        ApplyGrade(animate: false);
+        PlayTitleLine();
     }
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(DetailViewModel.Mode)) ApplyMode();
-        if (e.PropertyName == nameof(DetailViewModel.ReminderKey)) ApplyCustomReminderRow();
-        if (e.PropertyName == nameof(DetailViewModel.IsDone)) ApplyButtons();
+        if (e.PropertyName == nameof(DetailViewModel.IsDone))
+        {
+            ApplyButtons();
+            ApplyGrade(animate: true);
+        }
         if (e.PropertyName is nameof(DetailViewModel.TimelineNodes) or nameof(DetailViewModel.Steps))
             ApplyButtons();
     }
@@ -85,48 +107,429 @@ public partial class DetailSheet : UserControl
     private void ApplyMode()
     {
         if (Vm is null) return;
-        HeaderText.Text = Vm.HeaderTitle;
-        BackButton.Visibility = Vm.Back is not null ? Visibility.Visible : Visibility.Collapsed;
-
         var timeline = Vm.ShowTimeline;
-        FieldsPanel.Visibility = timeline ? Visibility.Collapsed : Visibility.Visible;
-        TimelinePanel.Visibility = timeline ? Visibility.Visible : Visibility.Collapsed;
+        HeadClassic.Visibility = timeline ? Visibility.Visible : Visibility.Collapsed;
+        HeadCompose.Visibility = timeline ? Visibility.Collapsed : Visibility.Visible;
+        ClassicBody.Visibility = timeline ? Visibility.Visible : Visibility.Collapsed;
+        ComposeBody.Visibility = timeline ? Visibility.Collapsed : Visibility.Visible;
+        FootCompose.Visibility = timeline ? Visibility.Collapsed : Visibility.Visible;
+
+        HeaderText.Text = Vm.HeaderTitle;
+        ComposeTitle.Text = Vm.HeaderTitle;
+        BackButton.Visibility = Vm.Back is not null ? Visibility.Visible : Visibility.Collapsed;
+        ComposeBack.Visibility = Vm.Back is not null ? Visibility.Visible : Visibility.Collapsed;
+
         TimelineNoteText.Text = Vm.TimelineNote;
         AddStepPanel.Visibility = Vm.ShowAddStep ? Visibility.Visible : Visibility.Collapsed;
         ChainTailText.Visibility = Vm.ShowChainTail ? Visibility.Visible : Visibility.Collapsed;
-
         StepsList.ItemsSource = Vm.Steps;
         StepsListPanel.Visibility = Vm.ShowStepsList ? Visibility.Visible : Visibility.Collapsed;
         TimelineList.ItemsSource = Vm.TimelineNodes;
-        ApplyCustomReminderRow();
         ApplyButtons();
     }
-
-    private void ApplyCustomReminderRow() =>
-        CustomReminderRow.Visibility = Vm?.ReminderKey == "custom" ? Visibility.Visible : Visibility.Collapsed;
 
     private void ApplyButtons()
     {
         if (Vm is null) return;
         var done = Vm.IsDone;
-
-        DoneButton.Content = Vm.Mode == DetailViewModel.DetailMode.Step
-            ? (done ? "↩ 标为未完成" : "✓ 完成此步")
-            : (done ? "↩ 标为未完成" : "✓ 完成");
-        DoneButton.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3e, 0x7a, 0x5e));
-        DoneButton.Foreground = System.Windows.Media.Brushes.White;
-        DoneButton.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2c, 0x5a, 0x45));
-
-        DeleteButton.Content = Vm.Mode == DetailViewModel.DetailMode.Step ? "✕ 删除步骤" : "✕ 删除";
-        DeleteButton.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x14, 0xB0, 0x3A, 0x3A));
-        DeleteButton.Foreground = (System.Windows.Media.Brush)FindResource("RedBrush");
-        DeleteButton.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x80, 0xB0, 0x3A, 0x3A));
+        DoneLabel.Text = Vm.Mode == DetailViewModel.DetailMode.Step
+            ? (done ? "标为未完成" : "完成此步")
+            : (done ? "标为未完成" : "完成");
+        var brush = done ? (Brush)FindResource("Ink2Brush") : (Brush)FindResource("GreenBrush");
+        DoneLabel.Foreground = brush;
+        DoneCheck.Stroke = brush;
+        DoneUnderline.Fill = brush;
+        DoneCircle.Stroke = done
+            ? new SolidColorBrush(Color.FromArgb(0xBF, 0x6B, 0x5B, 0x48))
+            : new SolidColorBrush(Color.FromArgb(0xBF, 0x3E, 0x7A, 0x5E));
     }
 
+    private void PlayTitleLine()
+    {
+        TitleLineScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        TitleLineScale.ScaleX = 0;
+        TitleLineScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(800))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(250),
+            EasingFunction = CubicBezierEase.Paper,
+            FillBehavior = FillBehavior.HoldEnd,
+        });
+    }
+
+    // ===== 评分（完成 = 老师打分，设计文档 §5） =====
+    private void ApplyGrade(bool animate)
+    {
+        if (Vm is null) return;
+        if (Vm.IsDone)
+        {
+            if (_gradeShown) return;
+            _gradeShown = true;
+            GradeLayer.BeginAnimation(OpacityProperty, null);
+            GradeLayer.Opacity = 1;
+            if (animate)
+            {
+                var ease = new CubicBezierEase { X1 = .2, Y1 = 1.45, X2 = .4, Y2 = 1 };
+                var dur = TimeSpan.FromMilliseconds(550);
+                foreach (var prop in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+                {
+                    GradeScale.BeginAnimation(prop, null);
+                    GradeScale.SetValue(prop, 2.5);
+                    GradeScale.BeginAnimation(prop, new DoubleAnimation(1, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
+                }
+                GradeRot.BeginAnimation(RotateTransform.AngleProperty, null);
+                GradeRot.Angle = -18;
+                GradeRot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
+                GradeBlur.BeginAnimation(BlurEffect.RadiusProperty, null);
+                GradeBlur.Radius = 1.5;
+                GradeBlur.BeginAnimation(BlurEffect.RadiusProperty, new DoubleAnimation(0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
+                DashOn(GradeLine1, 380, 0, CubicBezierEase.Paper);
+                DashOn(GradeLine2, 380, 180, CubicBezierEase.Paper);
+            }
+            else
+            {
+                ClearGradeTransforms();
+                DashSet(GradeLine1, 0);
+                DashSet(GradeLine2, 0);
+            }
+        }
+        else if (_gradeShown)
+        {
+            _gradeShown = false;
+            GradeLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(300))
+            {
+                FillBehavior = FillBehavior.HoldEnd,
+            });
+        }
+    }
+
+    private void ClearGradeTransforms()
+    {
+        GradeScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        GradeScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        GradeScale.ScaleX = GradeScale.ScaleY = 1;
+        GradeRot.BeginAnimation(RotateTransform.AngleProperty, null);
+        GradeRot.Angle = 0;
+        GradeBlur.BeginAnimation(BlurEffect.RadiusProperty, null);
+        GradeBlur.Radius = 0;
+    }
+
+    // ===== 删除划线（红笔划掉全文，设计文档 §6） =====
+
+    /// <summary>进入划掉态：4 条红线逐笔划出 + 文字褪灰。由删除点击或主窗删除联动调用。</summary>
+    public void EnterStruck()
+    {
+        if (_struck || Vm is null) return;
+        _struck = true;
+        ClosePopups();
+        SetStruckText(true);
+        ComposeContent.IsHitTestVisible = false;
+        DoneAct.IsEnabled = false;
+        BuildStrikePaths(animate: true);
+        StrikeCanvas.BeginAnimation(OpacityProperty, null);
+        StrikeCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(320)) { FillBehavior = FillBehavior.HoldEnd });
+    }
+
+    /// <summary>撤销恢复：红线淡出、文字复原（done 态保留）。</summary>
+    public void ClearStrike()
+    {
+        if (!_struck) return;
+        ResetStruck();
+    }
+
+    private void ResetStruck()
+    {
+        _struck = false;
+        SetStruckText(false);
+        ComposeContent.IsHitTestVisible = true;
+        DoneAct.IsEnabled = true;
+        var anim = new DoubleAnimation(0, TimeSpan.FromMilliseconds(320)) { FillBehavior = FillBehavior.HoldEnd };
+        anim.Completed += (_, _) =>
+        {
+            if (!_struck) StrikeCanvas.Children.Clear();
+        };
+        StrikeCanvas.BeginAnimation(OpacityProperty, anim);
+    }
+
+    private void SetStruckText(bool struck)
+    {
+        var ink = (Brush)FindResource(struck ? "Ink3Brush" : "InkBrush");
+        TitleInput.Foreground = ink;
+        NoteInput.Foreground = ink;
+        TimeValue.Foreground = RemValue.Foreground = RepValue.Foreground = ink;
+        var icon = (Brush)FindResource(struck ? "Ink3Brush" : "BlueBrush");
+        TimeIcon.Foreground = RemIcon.Foreground = RepIcon.Foreground = icon;
+        TimeLabel.Opacity = RemLabel.Opacity = RepLabel.Opacity = struck ? 0.6 : 1;
+        TimeDash.Visibility = RemDash.Visibility = RepDash.Visibility = struck ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void BuildStrikePaths(bool animate)
+    {
+        StrikeCanvas.Children.Clear();
+        var w = StrikeCanvas.ActualWidth;
+        if (w <= 0 || ComposeBody.Visibility != Visibility.Visible) return;
+
+        var title = BoundsOf(TitleRow);
+        var meta = BoundsOf(MetaRow);
+        var body = BoundsOf(BodyBox);
+        (double X1, double X2, double Y, double Amp, double Tilt)[] lines =
+        [
+            (4, w - 12, title.Top + title.Height * .52, 3.2, 2.5),
+            (4, w - 12, meta.Top + meta.Height * .56, 2.4, 2.0),
+            (6, w - 34, body.Top + body.Height * .30, 3.8, 3.0),
+            (16, w - 62, body.Top + body.Height * .66, 3.4, 2.6),
+        ];
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var (x1, x2, y, amp, tilt) = lines[i];
+            var span = x2 - x1;
+            var ci = CultureInfo.InvariantCulture;
+            var data = string.Format(ci, "M {0},{1} Q {2},{3} {4},{5} T {6},{7}",
+                x1, y, x1 + span * .25, y - amp, x1 + span * .5, y + tilt / 2, x2, y + tilt);
+            var path = new Path
+            {
+                Data = Geometry.Parse(data),
+                Stroke = new SolidColorBrush(Color.FromArgb(0xD1, 0xB0, 0x3A, 0x3A)),
+                StrokeThickness = 2.6,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+            };
+            var dash = (span + 40) / path.StrokeThickness;
+            path.StrokeDashArray = [dash, dash];
+            if (animate)
+            {
+                path.StrokeDashOffset = dash;
+                path.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(550))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(i * 140),
+                    EasingFunction = CubicBezierEase.Paper,
+                    FillBehavior = FillBehavior.HoldEnd,
+                });
+            }
+            else
+            {
+                path.StrokeDashOffset = 0;
+            }
+            StrikeCanvas.Children.Add(path);
+        }
+    }
+
+    private Rect BoundsOf(FrameworkElement el)
+    {
+        if (el.ActualWidth <= 0 || el.ActualHeight <= 0) return Rect.Empty;
+        return el.TransformToVisual(StrikeCanvas).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+    }
+
+    // ===== 笔画 dash 动画工具 =====
+    private static void InitDash(Path p, double approxLength)
+    {
+        var dash = approxLength / p.StrokeThickness;
+        p.StrokeDashArray = [dash, dash];
+        p.StrokeDashOffset = dash;
+    }
+
+    private static void DashOn(Path p, double ms, double delayMs, EasingFunctionBase ease)
+    {
+        p.BeginAnimation(Shape.StrokeDashOffsetProperty, null);
+        p.StrokeDashOffset = p.StrokeDashArray[0];
+        p.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(ms))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(delayMs),
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.HoldEnd,
+        });
+    }
+
+    private static void DashSet(Path p, double offset)
+    {
+        p.BeginAnimation(Shape.StrokeDashOffsetProperty, null);
+        p.StrokeDashOffset = offset;
+    }
+
+    private static void DashReset(Path p) => DashSet(p, p.StrokeDashArray[0]);
+
+    // ===== 批注式按钮 hover =====
+    private void OnDoneEnter(object sender, MouseEventArgs e)
+    {
+        AnimateAct(DoneMove, DoneRotT, -2, -.6);
+        DashOn(DoneCircle, 550, 0, CubicBezierEase.Paper);
+        DoneUnderScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(350)) { FillBehavior = FillBehavior.HoldEnd });
+    }
+
+    private void OnDoneLeave(object sender, MouseEventArgs e)
+    {
+        AnimateAct(DoneMove, DoneRotT, 0, 0);
+        DashReset(DoneCircle);
+        DoneUnderScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(200)) { FillBehavior = FillBehavior.HoldEnd });
+    }
+
+    private void OnDelEnter(object sender, MouseEventArgs e)
+    {
+        AnimateAct(DelMove, DelRotT, -2, -.6);
+        var red = (Brush)FindResource("RedBrush");
+        DelCross1.Stroke = DelCross2.Stroke = red;
+        DelLabel.Foreground = red;
+        DelFold.Fill = new SolidColorBrush(Color.FromArgb(0x8C, 0xB0, 0x3A, 0x3A));
+        DashOn(DelStrike, 350, 0, CubicBezierEase.Paper);
+    }
+
+    private void OnDelLeave(object sender, MouseEventArgs e)
+    {
+        AnimateAct(DelMove, DelRotT, 0, 0);
+        var ink3 = (Brush)FindResource("Ink3Brush");
+        DelCross1.Stroke = DelCross2.Stroke = ink3;
+        DelLabel.Foreground = (Brush)FindResource("Ink2Brush");
+        DelFold.Fill = new SolidColorBrush(Color.FromArgb(0x59, 0xB0, 0x3A, 0x3A));
+        DashReset(DelStrike);
+    }
+
+    private static void AnimateAct(TranslateTransform move, RotateTransform rot, double y, double angle)
+    {
+        var dur = TimeSpan.FromMilliseconds(180);
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(y, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
+        rot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(angle, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
+    }
+
+    // ===== 字段就地弹层（互斥，外部点击关闭） =====
+    private void OnTimeFieldClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_struck || Vm is null) return;
+        PopDate.SelectedDate = Vm.DatePart;
+        PopTime.Text = Vm.TimePartText;
+        OpenPop(TimePop, TimeValue);
+    }
+
+    private void OnRemFieldClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_struck || Vm is null) return;
+        BuildOptions(ReminderOptions, ReminderOptionList, Vm.ReminderKey, key => Vm.ReminderKey = key);
+        OpenPop(ReminderPop, RemValue);
+    }
+
+    private void OnRepFieldClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_struck || Vm is null) return;
+        BuildOptions(RecurrenceOptions, RecurrenceOptionList, Vm.RecurrenceKey, key => Vm.RecurrenceKey = key);
+        OpenPop(RecurrencePop, RepValue);
+    }
+
+    private void BuildOptions(StackPanel panel, Option[] options, string selected, Action<string> pick)
+    {
+        panel.Children.Clear();
+        foreach (var o in options)
+        {
+            var btn = new Button
+            {
+                Content = o.Label,
+                Style = (Style)FindResource("PopOption"),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Foreground = o.Key == selected ? (Brush)FindResource("RedBrush") : (Brush)FindResource("InkBrush"),
+            };
+            btn.Click += (_, _) =>
+            {
+                pick(o.Key);
+                ClosePopups();
+            };
+            panel.Children.Add(btn);
+        }
+    }
+
+    private void OpenPop(Popup pop, TextBlock value)
+    {
+        ClosePopups();
+        _openPop = pop;
+        _openValue = value;
+        value.Foreground = (Brush)FindResource("RedBrush");
+        pop.IsOpen = true;
+    }
+
+    private void OnPopClosed(object? sender, EventArgs e)
+    {
+        if (!ReferenceEquals(sender, _openPop)) return;
+        if (_openValue is { } v)
+            v.Foreground = (Brush)FindResource(_struck ? "Ink3Brush" : "InkBrush");
+        _openPop = null;
+        _openValue = null;
+    }
+
+    private void ClosePopups()
+    {
+        TimePop.IsOpen = false;
+        ReminderPop.IsOpen = false;
+        RecurrencePop.IsOpen = false;
+    }
+
+    /// <summary>Esc 先收弹层；有弹层被收起时返回 true。</summary>
+    public bool TryClosePopups()
+    {
+        if (_openPop is null) return false;
+        ClosePopups();
+        return true;
+    }
+
+    private void OnApplyTime(object sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        if (PopDate.SelectedDate is { } d)
+        {
+            Vm.DatePart = d;
+            if (TimeSpan.TryParse(PopTime.Text, out var t)) Vm.TimePart = t;
+        }
+        ClosePopups();
+    }
+
+    private void OnClearTime(object sender, RoutedEventArgs e)
+    {
+        if (Vm is not null) Vm.DatePart = null;
+        ClosePopups();
+    }
+
+    private void OnFieldEnter(object sender, MouseEventArgs e)
+    {
+        if (_struck) return;
+        var value = ValueOf(sender);
+        if (value is null || ReferenceEquals(value, _openValue)) return;
+        value.Foreground = (Brush)FindResource("BlueBrush");
+    }
+
+    private void OnFieldLeave(object sender, MouseEventArgs e)
+    {
+        var value = ValueOf(sender);
+        if (value is null || ReferenceEquals(value, _openValue)) return;
+        value.Foreground = (Brush)FindResource(_struck ? "Ink3Brush" : "InkBrush");
+    }
+
+    private TextBlock? ValueOf(object sender) => (sender as FrameworkElement)?.Name switch
+    {
+        nameof(TimeField) => TimeValue,
+        nameof(RemField) => RemValue,
+        nameof(RepField) => RepValue,
+        _ => null,
+    };
+
+    // ===== 操作路由 =====
     private void OnBackClick(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.Back);
     private void OnCloseClick(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.Close);
-    private void OnToggleDone(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.ToggleDone);
-    private void OnDelete(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.Delete);
+
+    private void OnToggleDone(object sender, RoutedEventArgs e)
+    {
+        if (_struck) return;
+        DetailRequested?.Invoke(this, DetailAction.ToggleDone);
+    }
+
+    private void OnDelete(object sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        if (Vm.Mode == DetailViewModel.DetailMode.Step)
+        {
+            DetailRequested?.Invoke(this, DetailAction.Delete);
+            return;
+        }
+        if (_struck) return;
+        EnterStruck();
+        DetailRequested?.Invoke(this, DetailAction.Delete);
+    }
 
     private void OnStepClick(object sender, MouseButtonEventArgs e) =>
         DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.OpenStep, (sender as Border)?.DataContext as TaskItemViewModel));
@@ -147,6 +550,26 @@ public partial class DetailSheet : UserControl
         if (text.Length == 0) return;
         StepInput.Clear();
         DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.AddStep, text));
+    }
+
+    // ===== 窄屏断点（任务详情-设计文档 §10） =====
+    public void ApplyMob(bool mob)
+    {
+        TitleInput.FontSize = mob ? 25 : 29;
+        TitlePlaceholder.FontSize = mob ? 25 : 29;
+        TextBlock.SetLineHeight(TitleInput, mob ? 34 : 39);
+        foreach (var v in new[] { TimeValue, RemValue, RepValue }) v.FontSize = mob ? 16 : 18;
+        DoneLabel.FontSize = DelLabel.FontSize = mob ? 19 : 21;
+        var indent = mob ? 44 : 74;
+        TitleRow.Margin = new Thickness(indent, 24, mob ? 6 : 14, 0);
+        MetaRow.Margin = new Thickness(indent, 14, mob ? 6 : 14, 0);
+        BodyBox.Margin = new Thickness(indent, 0, mob ? 6 : 14, 0);
+        StepsListPanel.Margin = new Thickness(indent, 8, mob ? 6 : 14, 8);
+        BindLine.Margin = new Thickness(mob ? 28 : 56, 8, 0, 10);
+        GradeLayer.Margin = new Thickness(0, mob ? 196 : 168, mob ? 16 : 30, 0);
+        GradeText.FontSize = mob ? 42 : 52;
+        HeadCompose.Margin = new Thickness(mob ? 16 : 26, 14, mob ? 16 : 26, 0);
+        ActRow.Margin = new Thickness(mob ? 38 : 68, 0, mob ? 16 : 38, 10);
     }
 }
 
