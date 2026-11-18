@@ -114,6 +114,17 @@ public partial class MainWindow : Window
             RefreshAllSheets();
             e.Handled = false; // 不吞事件，保持纸面默认行为
         };
+        // R4：中央纸空白点击 = 焦点在中央纸，其右侧（时间线背纸/任务详情/当日纸按层级）全部收回；
+        // 子元素 handled 的交互（日历格/任务行/画布）不冒泡到这里，各自路由
+        foreach (var view in ViewOrder)
+        {
+            if (SheetFor(view) is not { } sv) continue;
+            sv.MouseLeftButtonDown += (sender, _) =>
+            {
+                if (sender is not SheetView sheet || !sheet.IsCenter || !_vm.DetailOpen) return;
+                _vm.CloseDetail();
+            };
+        }
         DetailPaper.DetailRequested += OnDetailAction;
         NodePaper.DetailRequested += OnDetailAction;
         DetailPaper.MouseLeftButtonDown += OnBackPaperEdgeClick;
@@ -2581,6 +2592,14 @@ public partial class MainWindow : Window
     {
         if (sender is Border { Tag: TaskItemViewModel item })
         {
+            // R4 级联：点详情已开且正显示的同一任务行 = 焦点回到所在纸，收回右侧详情（toggle）
+            if (_vm.Detail?.TargetId == item.Id)
+            {
+                SoundService.PlayPaper();
+                _vm.CloseDetail();
+                e.Handled = true;
+                return;
+            }
             SoundService.PlayPaper();
             _vm.OpenDetail(item.Id);
         }
