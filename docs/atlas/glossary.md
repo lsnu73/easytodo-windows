@@ -9,12 +9,13 @@
 | 中央态（center） | 「换到中央」「当前纸」 | `src/easyTodo.App/Views/SheetView.xaml.cs` 的 `IsCenter` | 当前激活视图的纸张，居中放大 | 纸堆态 |
 | 详情纸（detail） | 「右侧那张纸」「任务详情」「时间线这张纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | 点任务后右侧抽出的编辑纸（字段/时间线/步骤四形态）；主窗实例 DetailPaper | 弹窗、节点详情纸 |
 | 节点详情纸（NodePaper） | 「三纸时右边那张任务详情」「第三张纸」 | `src/easyTodo.App/MainWindow.xaml` 的 `NodePaper` | 点时间线节点后抽出的第二张 DetailSheet，不覆盖时间线纸 | 详情纸（DetailPaper） |
-| 画布背纸（ChainCanvasSheet） | 「时间线背面的画布纸」「画布这张纸」 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs:80` 的 `SetData` | 垫在时间线纸背后的子树画布，露边点击/切换钮与时间线交换前后 | 全局画布页（SheetCanvas） |
-| 三纸态（triple） | 「三张纸」「列表+时间线+任务详情」 | `src/easyTodo.App/MainWindow.xaml.cs:246` 的 `triple` | 桌面宽屏下列表纸左移、时间线纸居中、节点详情纸右缘的布局 | 窄屏降级（节点纸独占详情槽位） |
-| 画布展开态（expanded） | 「放大画布」「展开画布」「画布铺满窗口」 | `src/easyTodo.App/MainWindow.xaml.cs:518` 的 `ToggleCanvasExpand` | 画布页/画布背纸改窗口尺寸 + 纸张展开/折叠动画（背纸入口 :543） | 画布缩放/平移（未做）、浏览器 zoom |
+| 画布背纸（ChainCanvasSheet） | 「时间线背面的画布纸」「画布这张纸」 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs:81` 的 `SetData` | 垫在时间线纸背后的子树画布，露边点击/切换钮与时间线交换前后 | 全局画布页（SheetCanvas） |
+| 当日纸（DaySheet） | 「日历点日期右边那张纸」「显示当日代办的纸」「日期纸」 | `src/easyTodo.App/Views/DaySheet.xaml.cs` 的 `DaySheet`；填充 `src/easyTodo.App/MainWindow.xaml.cs:554` 的 `FillDayPaper` | 日历选中日右侧抽出的任务列表纸，行点击与列表纸同路由 | 详情纸、日历页身 |
+| 纸级联（cascade） | 「三纸态」「三张纸」「每多一张纸原先的往左移」 | `src/easyTodo.App/MainWindow.xaml.cs:261` 的 `paperCount` / `:379` 的 `cascade` | 右侧当日/详情/节点详情纸按数量排槽、整体左移让位的布局（k=1/2/3 三档） | 窄屏降级（最右纸独占详情槽位） |
+| 画布展开态（expanded） | 「放大画布」「展开画布」「画布铺满窗口」 | `src/easyTodo.App/MainWindow.xaml.cs:618` 的 `ToggleCanvasExpand` | 画布页/画布背纸改窗口尺寸 + 纸张展开/折叠动画（背纸入口 :643） | 画布缩放/平移（未做）、浏览器 zoom |
 | 作文纸（compose） | 「图2风格」「作文式详情」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:107` 的 `ApplyMode` | 详情纸的作文纸形态：红题线 + 三格字段弹层 + 横格正文 + 撕纸孔落款 | 经典蓝头时间线形态 |
-| 打分（grade） | 「图3」「100分」「完成打分」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:160` 的 `ApplyGrade` | 完成时红笔「100」+ 双波浪线过冲弹入，可撤销 | 列表完成印章 |
-| 划掉态（struck） | 「图4」「删除划线」「划掉的纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:219` 的 `EnterStruck` | 删除后的会话级状态：4 红线划全文 + 文字褪灰，撤销复原 | 墓碑（数据层软删除） |
+| 打分（grade） | 「图3」「100分」「完成打分」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:161` 的 `ApplyGrade` | 完成时红笔「100」+ 双波浪线过冲弹入，可撤销 | 列表完成印章 |
+| 划掉态（struck） | 「图4」「删除划线」「划掉的纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:220` 的 `EnterStruck` | 删除后的会话级状态：4 红线划全文 + 文字褪灰，撤销复原 | 墓碑（数据层软删除） |
 | 撤销纸条（snack） | 「底部提示条」 | `src/easyTodo.App/ViewModels/TaskListViewModel.cs` 的 `ShowSnack` | 操作后底部弹出 4.2s 的提示与撤销入口 | Toast |
 | 连线（link） | 「画布上的线」「父子线」 | `src/easyTodo.App/ViewModels/CanvasViewModel.cs` 的 `ConnectAsync` | 画布上用铜点拖出的父子关系，落到 ParentTaskId | 分步时间线 |
 | 墓碑（tombstone） | 「已删除」「回收站里的」 | `src/easyTodo.Core/Models/TodoTask.cs` | DeletedAt 非 null 的软删除标记，参与同步，30 天后物理清理 | 物理删除 |

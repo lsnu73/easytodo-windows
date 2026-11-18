@@ -112,7 +112,8 @@
             <views:SheetView x:Name="SheetDone" ViewKey="done" ViewIndex="6" MouseLeftButtonDown="OnPileSheetClick" />
             <views:SheetView x:Name="SheetTrash" ViewKey="trash" ViewIndex="7" MouseLeftButtonDown="OnPileSheetClick" />
 
-            <!-- 时间线背面的画布纸 / 详情纸 / 节点详情纸 -->
+            <!-- 日历当日纸 / 时间线背面的画布纸 / 详情纸 / 节点详情纸 -->
+            <views:DaySheet x:Name="DayPaper" Opacity="0" IsHitTestVisible="False" />
             <views:ChainCanvasSheet x:Name="ChainCanvasPaper" Opacity="0" IsHitTestVisible="False" />
             <views:DetailSheet x:Name="DetailPaper" Opacity="0" IsHitTestVisible="False" />
             <views:DetailSheet x:Name="NodePaper" Opacity="0" IsHitTestVisible="False" />

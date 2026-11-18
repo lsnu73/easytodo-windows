@@ -19,11 +19,11 @@
 | 改任务增删改查/视图过滤 | [features/任务服务与视图.md](features/任务服务与视图.md) |
 | 改主窗纸堆 UI / 列表交互 | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改任务详情纸（字段弹层/完成打分/删除划线） | [features/任务详情.md](features/任务详情.md) |
-| 改三纸布局 / 时间线⇄画布背纸切换 | [features/任务详情.md](features/任务详情.md)、[features/纸堆主界面.md](features/纸堆主界面.md) |
+| 改多纸级联布局 / 时间线⇄画布背纸切换 | [features/任务详情.md](features/任务详情.md)、[features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改中文时间解析 | [features/中文时间解析.md](features/中文时间解析.md) |
 | 改提醒/重复规则 | [features/提醒调度与托盘常驻.md](features/提醒调度与托盘常驻.md) |
 | 改分步任务/父子关系/链式顺序 | [features/分步任务与父子关系.md](features/分步任务与父子关系.md) |
-| 改日历视图 | [features/日历视图.md](features/日历视图.md) |
+| 改日历视图 / 当日纸 | [features/日历视图.md](features/日历视图.md) |
 | 改画布视图/连线/展开态 | [features/画布视图.md](features/画布视图.md) |
 | 改 AI 生成任务 | [features/AI任务生成.md](features/AI任务生成.md) |
 | 改局域网同步 | [features/局域网同步.md](features/局域网同步.md) |

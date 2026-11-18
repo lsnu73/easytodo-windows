@@ -35,10 +35,10 @@ public partial class MainWindow : Window
 
     private static readonly (double X, double Y, double Rot, double Scale)[] Slots =
     [
-        (-.36, -.20, -14, .60),
+        (.40, .06, 13, .60),
         (.34, -.30, 10, .57),
         (-.40, .10, -7, .62),
-        (.40, .06, 13, .60),
+        (-.36, -.20, -14, .60),
         (-.34, .68, 7, .58),
         (.34, .68, -11, .59),
         (0, -.27, 4, .52),
@@ -47,10 +47,10 @@ public partial class MainWindow : Window
     // mob（W < 760）槽位
     private static readonly (double X, double Y, double Rot, double Scale)[] MSlots =
     [
-        (-.32, -.32, -12, .34),
+        (-.40, .52, -8, .34),
         (0, -.34, 5, .34),
         (.32, -.32, 10, .34),
-        (-.40, .52, -8, .34),
+        (-.32, -.32, -12, .34),
         (-.13, .53, 6, .34),
         (.14, .52, -6, .34),
         (.40, .53, 9, .34),
@@ -60,6 +60,7 @@ public partial class MainWindow : Window
     private (RotateTransform Rot, ScaleTransform Scale) _detailTransform;
     private (RotateTransform Rot, ScaleTransform Scale) _nodeTransform;
     private (RotateTransform Rot, ScaleTransform Scale) _chainTransform;
+    private (RotateTransform Rot, ScaleTransform Scale) _dayTransform;
     private bool _chainCanvasFront;
     private Guid? _chainRootId;
     private bool _canvasExpanded;
@@ -89,6 +90,13 @@ public partial class MainWindow : Window
                 ApplySyncState();
             else if (e.PropertyName is nameof(TaskListViewModel.Detail))
                 SyncDetailSheets();
+            else if (e.PropertyName is nameof(TaskListViewModel.DayDate))
+                SyncDaySheet();
+        };
+        DayPaper.CloseRequested += () =>
+        {
+            SoundService.PlayPaper();
+            _vm.CloseDay();
         };
         DetailPaper.DetailRequested += OnDetailAction;
         NodePaper.DetailRequested += OnDetailAction;
@@ -199,6 +207,12 @@ public partial class MainWindow : Window
         ChainCanvasPaper.RenderTransform = new TransformGroup { Children = { crot, cscale } };
         ChainCanvasPaper.RenderTransformOrigin = new Point(.5, .5);
         _chainTransform = (crot, cscale);
+
+        var yrot = new RotateTransform();
+        var yscale = new ScaleTransform(1, 1);
+        DayPaper.RenderTransform = new TransformGroup { Children = { yrot, yscale } };
+        DayPaper.RenderTransformOrigin = new Point(.5, .5);
+        _dayTransform = (yrot, yscale);
     }
 
     private SheetView? SheetFor(SheetViewId id) => id switch
@@ -241,9 +255,10 @@ public partial class MainWindow : Window
         if (_canvasHint is not null)
             _canvasHint.Visibility = mob ? Visibility.Collapsed : Visibility.Visible;
         var detailOpen = _vm.DetailOpen;
+        var dayOpen = _vm.DayOpen;
         var root = RootDetail(_vm.Detail);
         var dual = detailOpen && root is not null && !ReferenceEquals(_vm.Detail, root) && root.ShowTimeline;
-        var triple = dual && !mob;
+        var paperCount = (dayOpen ? 1 : 0) + (detailOpen ? 1 : 0) + (dual ? 1 : 0);
         PositionDecorations(w, h, mob);
 
         var sheetW = mob ? w * .94 : Math.Min(620, w * .92);
@@ -251,7 +266,7 @@ public partial class MainWindow : Window
         var sc = mob ? 1 : Math.Min(1, Math.Min((h - 190) / 521.0, (w - 320) / 620.0));
         if (sc < .1) sc = .1;
 
-        var cScale = detailOpen ? (triple ? .90 : mob ? .86 : .95) : sc;
+        var cScale = paperCount == 0 ? sc : mob ? .86 : paperCount >= 3 ? .80 : paperCount == 2 ? .90 : .95;
         var cw = sheetW * cScale;
         var ch = sheetH * cScale;
         var slots = mob ? MSlots : Slots;
@@ -284,12 +299,16 @@ public partial class MainWindow : Window
             double x, y, r, s;
             if (isCenter)
             {
-                if (!detailOpen)
+                if (paperCount == 0)
                     (x, y, r, s) = (0, 0, 0, sc);
-                else if (triple)
+                else if (mob)
+                    (x, y, r, s) = (-w * .36, h * .01, -1.6, .86);
+                else if (paperCount >= 3)
+                    (x, y, r, s) = (Math.Max(-w * .40, -(w / 2 - sheetW * .80 / 2 - 4)), h * .01, -2.6, .80);
+                else if (paperCount == 2)
                     (x, y, r, s) = (Math.Max(-w * .30, -(w / 2 - sheetW * .90 / 2 - 4)), h * .01, -2.2, .90);
                 else
-                    (x, y, r, s) = (mob ? -w * .36 : -w * .17, h * .01, -1.6, mob ? .86 : .95);
+                    (x, y, r, s) = (-w * .17, h * .01, -1.6, .95);
             }
             else
             {
@@ -309,11 +328,11 @@ public partial class MainWindow : Window
             PlaceSheet(sheet, w / 2 + x - sheetW / 2, h / 2 + y - sheetH / 2, r, s, animate);
         }
 
-        // 详情纸 / 节点详情纸 / 画布背纸（作文式 560×660 基准，任务详情-设计文档 §3）
+        // 当日纸 / 详情纸 / 节点详情纸 / 画布背纸（作文式 560×660 基准，任务详情-设计文档 §3）
         var dw = mob ? w * .93 : Math.Min(560, w * .93);
         var dh = mob ? h * .78 : Math.Min(660, h * .84);
-        DetailPaper.Width = NodePaper.Width = dw;
-        DetailPaper.Height = NodePaper.Height = dh;
+        DetailPaper.Width = NodePaper.Width = DayPaper.Width = dw;
+        DetailPaper.Height = NodePaper.Height = DayPaper.Height = dh;
         if (_chainExpanded)
         {
             ChainCanvasPaper.Width = w;
@@ -329,21 +348,26 @@ public partial class MainWindow : Window
 
         var closedLeft = w / 2 + .75 * w - dw / 2;
         var closedTop = h / 2 + .1 * h - dh / 2;
-        if (!detailOpen)
+        if (paperCount == 0)
         {
+            PlaceDetail(DayPaper, _dayTransform, closedLeft, closedTop, 10, 1, false, animate, 36);
             PlaceDetail(DetailPaper, _detailTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
             PlaceDetail(NodePaper, _nodeTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
             PlaceDetail(ChainCanvasPaper, _chainTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
             return;
         }
 
+        var frontTop = h / 2 + .02 * h - dh / 2;
         if (mob)
         {
-            // 窄屏放不下三纸：节点详情纸独占详情槽位
+            // 窄屏放不下级联：最右一张纸独占详情槽位，其余收回
             var mx = w / 2 + .03 * w - dw / 2;
             var my = h / 2 + .02 * h - dh / 2;
-            PlaceDetail(DetailPaper, _detailTransform, dual ? closedLeft : mx, dual ? closedTop : my, dual ? 10 : 1.1, 1, !dual, animate, 40);
-            PlaceDetail(NodePaper, _nodeTransform, mx, my, 1.1, 1, dual, animate, 45);
+            var dayVis = dayOpen && !detailOpen;
+            var detailVis = detailOpen && !dual;
+            PlaceDetail(DayPaper, _dayTransform, dayVis ? mx : closedLeft, dayVis ? my : closedTop, dayVis ? 1.1 : 10, 1, dayVis, animate, 36);
+            PlaceDetail(DetailPaper, _detailTransform, detailVis ? mx : closedLeft, detailVis ? my : closedTop, detailVis ? 1.1 : 10, 1, detailVis, animate, 40);
+            PlaceDetail(NodePaper, _nodeTransform, dual ? mx : closedLeft, dual ? my : closedTop, dual ? 1.1 : 10, 1, dual, animate, 45);
             if (_chainExpanded)
                 PlaceDetail(ChainCanvasPaper, _chainTransform, 0, 0, 0, 1, true, animate, 60);
             else if (!_chainFolding)
@@ -351,51 +375,91 @@ public partial class MainWindow : Window
             return;
         }
 
-        var chainMode = root!.ShowTimeline;
-        var frontDx = triple ? -.02 * w : Math.Min(.235 * w, w / 2 - dw / 2 - 8);
-        var frontScale = triple ? .95 : 1;
-        var frontRot = triple ? -1.2 : 1.1;
-        var frontLeft = w / 2 + frontDx - dw / 2;
-        var frontTop = h / 2 + .02 * h - dh / 2;
-
-        if (chainMode)
+        // 桌面级联：右锚定排槽，每多一张纸整体左移；空间不够时槽距压缩允许部分重叠
+        var cascade = paperCount switch
         {
-            if (_chainExpanded)
+            1 => new[] { (Dx: Math.Min(.235 * w, w / 2 - dw / 2 - 8), Scale: 1d, Rot: 1.1) },
+            2 => new[]
             {
-                // 画布背纸展开占满窗口，时间线纸留在前纸槽位（被盖住）
-                PlaceDetail(DetailPaper, _detailTransform, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
-                PlaceDetail(ChainCanvasPaper, _chainTransform, 0, 0, 0, 1, true, animate, 60);
-            }
-            else if (_chainFolding)
+                (Dx: -.02 * w, Scale: .95, Rot: -1.2),
+                (Dx: Math.Min(.27 * w, w / 2 - dw * .95 / 2 - 8), Scale: .95, Rot: 1.1),
+            },
+            _ => CascadeThree(w, dw),
+        };
+        var slot = 0;
+        if (dayOpen)
+        {
+            var (dx, ds, dr) = cascade[slot++];
+            PlaceDetail(DayPaper, _dayTransform, w / 2 + dx - dw / 2, frontTop, dr, ds, true, animate, 36);
+        }
+        else
+        {
+            PlaceDetail(DayPaper, _dayTransform, closedLeft, closedTop, 10, 1, false, animate, 36);
+        }
+
+        if (detailOpen)
+        {
+            var (dx, frontScale, frontRot) = cascade[slot++];
+            var frontLeft = w / 2 + dx - dw / 2;
+            var chainMode = root!.ShowTimeline;
+            if (chainMode)
             {
-                PlaceDetail(DetailPaper, _detailTransform, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+                if (_chainExpanded)
+                {
+                    // 画布背纸展开占满窗口，时间线纸留在详情槽位（被盖住）
+                    PlaceDetail(DetailPaper, _detailTransform, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+                    PlaceDetail(ChainCanvasPaper, _chainTransform, 0, 0, 0, 1, true, animate, 60);
+                }
+                else if (_chainFolding)
+                {
+                    PlaceDetail(DetailPaper, _detailTransform, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+                }
+                else
+                {
+                    // 时间线 ⇄ 画布：前纸占详情槽位，背纸偏移露边（点露边 = 切换）
+                    UserControl frontPaper = _chainCanvasFront ? ChainCanvasPaper : DetailPaper;
+                    UserControl backPaper = _chainCanvasFront ? DetailPaper : ChainCanvasPaper;
+                    var frontT = _chainCanvasFront ? _chainTransform : _detailTransform;
+                    var backT = _chainCanvasFront ? _detailTransform : _chainTransform;
+                    PlaceDetail(backPaper, backT, frontLeft + 34, frontTop + 26, 3.4, frontScale, true, animate, 38);
+                    PlaceDetail(frontPaper, frontT, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+                }
             }
             else
             {
-                // 时间线 ⇄ 画布：前纸占详情槽位，背纸偏移露边（点露边 = 切换）
-                UserControl frontPaper = _chainCanvasFront ? ChainCanvasPaper : DetailPaper;
-                UserControl backPaper = _chainCanvasFront ? DetailPaper : ChainCanvasPaper;
-                var frontT = _chainCanvasFront ? _chainTransform : _detailTransform;
-                var backT = _chainCanvasFront ? _detailTransform : _chainTransform;
-                PlaceDetail(backPaper, backT, frontLeft + 34, frontTop + 26, 3.4, frontScale, true, animate, 38);
-                PlaceDetail(frontPaper, frontT, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+                PlaceDetail(DetailPaper, _detailTransform, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+                PlaceDetail(ChainCanvasPaper, _chainTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
             }
         }
         else
         {
-            PlaceDetail(DetailPaper, _detailTransform, frontLeft, frontTop, 1.1, 1, true, animate, 40);
+            PlaceDetail(DetailPaper, _detailTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
             PlaceDetail(ChainCanvasPaper, _chainTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
         }
 
-        if (triple)
+        if (dual)
         {
-            var ndx = Math.Min(.27 * w, w / 2 - dw * .95 / 2 - 8);
-            PlaceDetail(NodePaper, _nodeTransform, w / 2 + ndx - dw / 2, frontTop, 1.1, .95, true, animate, 45);
+            var (dx, ns, nr) = cascade[slot++];
+            PlaceDetail(NodePaper, _nodeTransform, w / 2 + dx - dw / 2, frontTop, nr, ns, true, animate, 45);
         }
         else
         {
             PlaceDetail(NodePaper, _nodeTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
         }
+    }
+
+    /// <summary>四纸态（当日+详情+节点）槽位：窄窗再压一档缩放与槽距。</summary>
+    private static (double Dx, double Scale, double Rot)[] CascadeThree(double w, double dw)
+    {
+        var s = w < 1500 ? .78 : .85;
+        var step = w < 1500 ? .21 * w : .24 * w;
+        var right = Math.Min(.30 * w, w / 2 - dw * s / 2 - 8);
+        return
+        [
+            (right - 2 * step, s, -1.8),
+            (right - step, s, -1.2),
+            (right, s, 1.1),
+        ];
     }
 
     private void PlaceSheet(SheetView sheet, double left, double top, double rot, double scale, bool animate)
@@ -419,10 +483,11 @@ public partial class MainWindow : Window
         var mob = w < 760;
         var dw = mob ? w * .93 : Math.Min(560, w * .93);
         var dh = mob ? h * .78 : Math.Min(660, h * .84);
-        DetailPaper.Width = NodePaper.Width = ChainCanvasPaper.Width = dw;
-        DetailPaper.Height = NodePaper.Height = ChainCanvasPaper.Height = dh;
+        DetailPaper.Width = NodePaper.Width = ChainCanvasPaper.Width = DayPaper.Width = dw;
+        DetailPaper.Height = NodePaper.Height = ChainCanvasPaper.Height = DayPaper.Height = dh;
         var left = w / 2 + .75 * w - dw / 2;
         var top = h / 2 + .1 * h - dh / 2;
+        PlaceDetail(DayPaper, _dayTransform, left, top, 10, 1, open: false, animate: false, 36);
         PlaceDetail(DetailPaper, _detailTransform, left, top, 10, 1, open: false, animate: false, 5);
         PlaceDetail(NodePaper, _nodeTransform, left, top, 10, 1, open: false, animate: false, 5);
         PlaceDetail(ChainCanvasPaper, _chainTransform, left, top, 10, 1, open: false, animate: false, 5);
@@ -476,6 +541,41 @@ public partial class MainWindow : Window
         if (root is not null && root.ShowTimeline)
             ChainCanvasPaper.SetData(root.TaskId, _vm.AllTasks());
         ApplyLayout();
+    }
+
+    /// <summary>DayDate 变化 → 填充/清空当日纸并重排级联。</summary>
+    private void SyncDaySheet()
+    {
+        if (_vm.DayDate is { } day) FillDayPaper(day);
+        else DayPaper.Body.Children.Clear();
+        ApplyLayout();
+    }
+
+    private void FillDayPaper(DateTime day)
+    {
+        var tasks = _vm.TasksDueOn(day);
+        DayPaper.SetHeader(day.Month + " 月 " + day.Day + " 日 · 周" + Wd(new DateTimeOffset(day)),
+            tasks.Count + " 项 · 点任务抽详情纸");
+        DayPaper.Body.Children.Clear();
+        if (tasks.Count == 0)
+        {
+            DayPaper.Body.Children.Add(new TextBlock
+            {
+                Text = "这一天没有安排",
+                FontFamily = (FontFamily)FindResource("SerifFont"),
+                FontSize = 12,
+                Foreground = (Brush)FindResource("Ink3Brush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 16, 0, 0),
+            });
+            return;
+        }
+        foreach (var t in tasks)
+        {
+            var itemVm = new TaskItemViewModel(t);
+            itemVm.RefreshChips(new DateTimeOffset(day), "local");
+            DayPaper.Body.Children.Add(BuildItemRow(itemVm, trash: false));
+        }
     }
 
     /// <summary>时间线 ⇄ 画布交换：列表纸不动，节点详情纸收回，前后纸互换槽位。</summary>
@@ -746,6 +846,7 @@ public partial class MainWindow : Window
         _canvas.Refresh();
         if (RootDetail(_vm.Detail) is { ShowTimeline: true } root)
             ChainCanvasPaper.SetData(root.TaskId, _vm.AllTasks());
+        if (_vm.DayDate is { } day) FillDayPaper(day);
         UpdateHeaders();
         BuildBodies();
         ApplyLayout();
@@ -1436,41 +1537,7 @@ public partial class MainWindow : Window
         grid.SizeChanged += (_, _) => AdjustCalendarCells(grid, firstOffset);
         grid.Loaded += (_, _) => AdjustCalendarCells(grid, firstOffset);
 
-        // 选中日任务（不做顺序过滤）
-        var selHeader = new TextBlock
-        {
-            Text = _calSelected.Month + " 月 " + _calSelected.Day + " 日 · 周" + Wd(new DateTimeOffset(_calSelected)),
-            FontFamily = (FontFamily)FindResource("SerifFont"),
-            FontSize = 11,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("Ink2Brush"),
-            Margin = new Thickness(4, 12, 4, 2),
-        };
-        root.Children.Add(selHeader);
-
-        var selTasks = _vm.TasksDueOn(_calSelected);
-        if (selTasks.Count == 0)
-        {
-            root.Children.Add(new TextBlock
-            {
-                Text = "这一天没有安排",
-                FontFamily = (FontFamily)FindResource("SerifFont"),
-                FontSize = 12,
-                Foreground = (Brush)FindResource("Ink3Brush"),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 16, 0, 0),
-            });
-        }
-        else
-        {
-            foreach (var t in selTasks)
-            {
-                var itemVm = new TaskItemViewModel(t);
-                itemVm.RefreshChips(new DateTimeOffset(_calSelected), "local");
-                root.Children.Add(BuildItemRow(itemVm, trash: false));
-            }
-        }
-
+        // 选中日任务不在日历下方展示：点日期抽右侧「当日纸」（OnCalDayClick → OpenDay）
         return new ScrollViewer
         {
             Content = root,
@@ -1533,6 +1600,7 @@ public partial class MainWindow : Window
         {
             _calSelected = date;
             SoundService.PlayTick();
+            _vm.OpenDay(date);
             RefreshAllSheets();
         }
     }
@@ -2555,6 +2623,12 @@ public partial class MainWindow : Window
                     _vm.CloseDetail();
                     e.Handled = true;
                 }
+            }
+            else if (_vm.DayOpen)
+            {
+                SoundService.PlayPaper();
+                _vm.CloseDay();
+                e.Handled = true;
             }
         }
         else if (e.Key is Key.Left or Key.Right)

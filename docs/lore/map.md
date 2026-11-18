@@ -40,6 +40,13 @@
 - 决策依据：见 [decisions/2026-11-18-画布展开用改尺寸而非缩放.md](decisions/2026-11-18-画布展开用改尺寸而非缩放.md)
 - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
 
+### 当日纸与级联布局的复位点
+- 职责：`TaskListViewModel.DayDate` 是当日纸唯一开关；右侧纸总数 `paperCount`（当日+详情+节点）驱动级联槽位与中央纸左移档位
+- 关键依赖：`SwitchView` 清 DayDate（切页唯一清空点）→ `SyncDaySheet` 填/清行 → `ApplyLayout`；`HideDetailSilently` 必须把 DayPaper 一并放关闭位；`RefreshAllSheets` 必须 FillDayPaper（任务变更广播后当日行否则静默过期）；当日行复用 `BuildItemRow`——改行构建器会同时影响列表纸与当日纸
+- 易错点：新增右侧纸种类要同步五处：paperCount、cascade 槽位表、mob 降级优先级、Esc 收回顺序、HideDetailSilently；漏一处会留下幽灵纸或收不回的纸；当日纸不做前置过滤（含被挡子任务），别"顺手"加 IsFront 过滤改变语义
+- 决策依据：见 [decisions/2026-11-18-多纸级联槽位与当日纸.md](decisions/2026-11-18-多纸级联槽位与当日纸.md)
+- 代码索引：见 [atlas/features/日历视图.md](../atlas/features/日历视图.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）
 - 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）

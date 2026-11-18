@@ -55,6 +55,17 @@ public partial class TaskListViewModel : ObservableObject
 
     public bool DetailOpen => Detail is not null;
 
+    // ===== 当日纸（日历选中日） =====
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DayOpen))]
+    private DateTime? _dayDate;
+
+    public bool DayOpen => DayDate is not null;
+
+    public void OpenDay(DateTime date) => DayDate = date;
+
+    public void CloseDay() => DayDate = null;
+
     // ===== 撤销纸条 =====
     [ObservableProperty] private string? _snackText;
 
@@ -203,6 +214,7 @@ public partial class TaskListViewModel : ObservableObject
         if (CurrentView == id) return;
         CurrentView = id;
         Detail = null;
+        DayDate = null;
         ViewSwitched?.Invoke(this, EventArgs.Empty);
         Refresh();
         LayoutInvalidated?.Invoke();

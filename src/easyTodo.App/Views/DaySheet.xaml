@@ -1,0 +1,56 @@
+<UserControl x:Class="easyTodo.App.Views.DaySheet"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="560" Height="660">
+    <Grid>
+        <Image x:Name="ShadowImage" Stretch="Fill" IsHitTestVisible="False" />
+        <Border CornerRadius="4,6,3,5" Background="{StaticResource PaperGradient}"
+                BorderBrush="#d8ccb0" BorderThickness="0.5" />
+        <Border Height="24" Width="96" VerticalAlignment="Top" Margin="0,-11,0,0" HorizontalAlignment="Center"
+                Background="#8CDEC48A" BorderBrush="#578A6D19" BorderThickness="1" IsHitTestVisible="False">
+            <Border.LayoutTransform>
+                <RotateTransform Angle="-2" />
+            </Border.LayoutTransform>
+        </Border>
+
+        <DockPanel Margin="0,10,0,0" LastChildFill="True">
+            <Border DockPanel.Dock="Top" BorderBrush="#66B03A3A" BorderThickness="0,0,0,2" Margin="18,0,18,0">
+                <Grid Margin="0,14,0,9">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="DayTitle" FontFamily="{StaticResource SerifFont}" FontWeight="Black"
+                                   FontSize="17" Foreground="{StaticResource RedBrush}" />
+                        <TextBlock x:Name="DaySub" FontFamily="{StaticResource SerifFont}" FontSize="10"
+                                   Foreground="{StaticResource Ink3Brush}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <Button x:Name="CloseBtn" Grid.Column="1" Width="26" Height="26" Content="✕" Click="OnCloseClick"
+                            Foreground="{StaticResource Ink2Brush}" Cursor="Hand" Background="Transparent" BorderThickness="0"
+                            ToolTip="收回当日纸">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" CornerRadius="13" Background="{TemplateBinding Background}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#1FB03A3A" />
+                                        <Setter Property="Foreground" Value="{StaticResource RedBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Margin="18,10,18,18" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="BodyHost" />
+            </ScrollViewer>
+        </DockPanel>
+
+        <Rectangle x:Name="NoiseLayer" RadiusX="4" RadiusY="6" IsHitTestVisible="False" />
+    </Grid>
+</UserControl>
