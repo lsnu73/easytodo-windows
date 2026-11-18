@@ -4,14 +4,9 @@
              Width="560" Height="660">
     <Grid>
         <Image x:Name="ShadowImage" Stretch="Fill" IsHitTestVisible="False" />
-        <Border CornerRadius="4,6,3,5" Background="{StaticResource PaperGradient}"
-                BorderBrush="#d8ccb0" BorderThickness="0.5" />
-        <Border Height="24" Width="96" VerticalAlignment="Top" Margin="0,-11,0,0" HorizontalAlignment="Center"
-                Background="#8CDEC48A" BorderBrush="#578A6D19" BorderThickness="1" IsHitTestVisible="False">
-            <Border.LayoutTransform>
-                <RotateTransform Angle="2" />
-            </Border.LayoutTransform>
-        </Border>
+        <!-- 白板：铝框带 + 白色板面 -->
+        <Border CornerRadius="6" Background="{StaticResource AluminumFrame}" BorderBrush="#6f777f" BorderThickness="1" />
+        <Border CornerRadius="2" Margin="6" Background="{StaticResource WhiteboardSurface}" />
 
         <DockPanel Margin="0,10,0,0" LastChildFill="True">
             <Border DockPanel.Dock="Top" BorderBrush="#662F5D8A" BorderThickness="0,0,0,2" Margin="18,0,18,0">
@@ -23,8 +18,8 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="画布 · 分步" FontFamily="{StaticResource SerifFont}" FontWeight="Black"
-                               FontSize="15" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="画布 · 分步" FontFamily="{StaticResource HandFont}" FontWeight="Bold"
+                               FontSize="17" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="拖卡片摆位 · 拖铜点连线 · 点连线断开 · 点卡片看详情"
                                FontFamily="{StaticResource SerifFont}" FontSize="9" Foreground="{StaticResource Ink3Brush}"
                                VerticalAlignment="Center" Margin="12,2,8,0" TextTrimming="CharacterEllipsis" />
@@ -85,9 +80,8 @@
                 </Grid>
             </Border>
 
-            <Grid Margin="18,12,18,18">
-                <Border x:Name="BoardHost" CornerRadius="6" BorderThickness="1"
-                        BorderBrush="{StaticResource Paper3Brush}" ClipToBounds="True">
+            <Grid Margin="18,12,18,26">
+                <Border x:Name="BoardHost" CornerRadius="2" ClipToBounds="True">
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                         <Canvas x:Name="Board" ClipToBounds="False">
                             <Canvas x:Name="LinkLayer" />
@@ -102,6 +96,7 @@
             </Grid>
         </DockPanel>
 
-        <Rectangle x:Name="NoiseLayer" RadiusX="4" RadiusY="6" IsHitTestVisible="False" />
+        <!-- 白板笔槽 -->
+        <Grid x:Name="BoardTray" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,7" IsHitTestVisible="False" />
     </Grid>
 </UserControl>

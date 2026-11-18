@@ -897,6 +897,7 @@ public partial class MainWindow : Window
             }
 
             sheet.SetCalendarMode(v == SheetViewId.Calendar);
+            sheet.SetWhiteboardMode(v == SheetViewId.Canvas);
             sheet.ApplyTone(KeyOf(v));
             sheet.ApplyTexts(counts.GetValueOrDefault(v), suffix, head, greenNum);
         }
@@ -1669,13 +1670,11 @@ public partial class MainWindow : Window
         Grid.SetRow(bar, 0);
         root.Children.Add(bar);
 
-        // 画板（board：点状网格背景）
+        // 画板（白板板面：外壳已是铝框白板，这里只铺淡点阵）
         var board = new Border
         {
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1),
-            BorderBrush = (Brush)FindResource("Paper3Brush"),
-            Background = DotGridBrush(),
+            CornerRadius = new CornerRadius(2),
+            Background = ArtBrushes.WhiteboardDots,
             ClipToBounds = true,
             MinHeight = 260,
         };
@@ -1694,7 +1693,7 @@ public partial class MainWindow : Window
 
         _canvasEmptyHint = new TextBlock
         {
-            Text = "按 空格 或「＋ 放置任务」\n把待办放到这张纸上",
+            Text = "按 空格 或「＋ 放置任务」\n把待办贴上白板",
             FontFamily = (FontFamily)FindResource("SerifFont"),
             FontSize = 12,
             Foreground = (Brush)FindResource("Ink3Brush"),
@@ -1708,28 +1707,6 @@ public partial class MainWindow : Window
 
         RebuildCanvas();
         return root;
-    }
-
-    private Brush DotGridBrush()
-    {
-        var group = new DrawingGroup();
-        group.Children.Add(new GeometryDrawing
-        {
-            Brush = (Brush)FindResource("WhiteBrush"),
-            Geometry = Geometry.Parse("M0,0 H20 V20 H0 Z"),
-        });
-        group.Children.Add(new GeometryDrawing
-        {
-            Brush = new SolidColorBrush(Color.FromArgb(0x40, 0x2F, 0x5D, 0x8A)),
-            Geometry = new EllipseGeometry(new Point(1, 1), 1, 1),
-        });
-        return new DrawingBrush
-        {
-            Drawing = group,
-            TileMode = TileMode.Tile,
-            Viewport = new Rect(0, 0, 20, 20),
-            ViewportUnits = BrushMappingMode.Absolute,
-        };
     }
 
     private void RebuildCanvas()
@@ -1792,7 +1769,7 @@ public partial class MainWindow : Window
     {
         if (_canvasLinkLayer is null) return;
         _canvasLinkLayer.Children.Clear();
-        var stroke = new SolidColorBrush(Color.FromRgb(0x8A, 0x7A, 0x66));
+        var stroke = ArtBrushes.MarkerStroke;
         foreach (var link in _canvas.Links)
         {
             if (!_cardPositions.TryGetValue(link.FromId, out var from) || !_cardPositions.TryGetValue(link.ToId, out var to)) continue;
@@ -1820,7 +1797,9 @@ public partial class MainWindow : Window
             {
                 Data = pathData,
                 Stroke = stroke,
-                StrokeThickness = 2,
+                StrokeThickness = 2.6,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
                 IsHitTestVisible = false,
             });
 
@@ -1893,39 +1872,22 @@ public partial class MainWindow : Window
         stack.Children.Add(status);
         grid.Children.Add(stack);
         grid.Children.Add(close);
+        grid.Children.Add(ArtBrushes.StickyMagnet(card.TaskId));
 
         var border = new Border
         {
             Width = 158,
             MinHeight = 62,
             Padding = new Thickness(11, 8, 11, 8),
-            CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(1.5),
-            BorderBrush = card.IsFree ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink3Brush"),
-            Background = card.IsFree
-                ? new LinearGradientBrush
-                {
-                    StartPoint = new Point(0, 0),
-                    EndPoint = new Point(0, 1),
-                    GradientStops =
-                    {
-                        new GradientStop(Color.FromRgb(0xEA, 0xF5, 0xEE), 0),
-                        new GradientStop(Color.FromRgb(0xD8, 0xEC, 0xDF), 1),
-                    },
-                }
-                : new LinearGradientBrush
-                {
-                    StartPoint = new Point(0, 0),
-                    EndPoint = new Point(0, 1),
-                    GradientStops =
-                    {
-                        new GradientStop(Color.FromRgb(0xFF, 0xFD, 0xF6), 0),
-                        new GradientStop(Color.FromRgb(0xF7, 0xF1, 0xE1), 1),
-                    },
-                },
+            CornerRadius = new CornerRadius(3),
+            BorderThickness = new Thickness(1),
+            BorderBrush = card.IsFree ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder,
+            Background = (Brush)FindResource(card.IsFree ? "StickyNoteFree" : "StickyNote"),
             Cursor = Cursors.Hand,
             Tag = card,
             Child = grid,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new RotateTransform(ArtBrushes.StickyTilt(card.TaskId)),
         };
 
         Canvas.SetLeft(border, card.X);
@@ -1976,7 +1938,7 @@ public partial class MainWindow : Window
         if (_cardDrag is not { } drag) return;
         drag.Element.ReleaseMouseCapture();
         Panel.SetZIndex(drag.Element, 0);
-        drag.Element.BorderBrush = drag.Card.IsFree ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink3Brush");
+        drag.Element.BorderBrush = drag.Card.IsFree ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder;
         _cardDrag = null;
 
         if (_cardDragMoved)

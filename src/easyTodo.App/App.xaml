@@ -118,5 +118,38 @@
             <GradientStop Color="#f4efe2" Offset="1" />
         </LinearGradientBrush>
 
+        <!-- 台历底板 / 底座（红卡纸） -->
+        <LinearGradientBrush x:Key="CalendarBoard" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#a03a38" Offset="0" />
+            <GradientStop Color="#7c2426" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="CalendarBase" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#b04a44" Offset="0" />
+            <GradientStop Color="#8f2f2e" Offset="1" />
+        </LinearGradientBrush>
+
+        <!-- 白板（板面 / 铝框） -->
+        <LinearGradientBrush x:Key="WhiteboardSurface" StartPoint="0,0" EndPoint="0.85,1">
+            <GradientStop Color="#ffffff" Offset="0" />
+            <GradientStop Color="#f6f8f9" Offset="0.5" />
+            <GradientStop Color="#eceff1" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="AluminumFrame" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#e8ecee" Offset="0" />
+            <GradientStop Color="#b6bdc4" Offset="0.45" />
+            <GradientStop Color="#848d95" Offset="0.8" />
+            <GradientStop Color="#c6ccd2" Offset="1" />
+        </LinearGradientBrush>
+
+        <!-- 白板磁贴便签（普通 / 可执行） -->
+        <LinearGradientBrush x:Key="StickyNote" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#fdf7cf" Offset="0" />
+            <GradientStop Color="#f3e8a9" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="StickyNoteFree" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#e7f3e9" Offset="0" />
+            <GradientStop Color="#d2e7d7" Offset="1" />
+        </LinearGradientBrush>
+
     </Application.Resources>
 </Application>

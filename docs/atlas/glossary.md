@@ -4,12 +4,12 @@
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
-| 纸张（sheet） | 「纸堆中的纸」「页面」「视图」 | `src/easyTodo.App/Views/SheetView.xaml.cs` | 七选一的分类视图纸页（今天/明天/近7天/日历/画布/已完成/已删除） | 主窗、Tab |
+| 纸张（sheet） | 「纸堆中的纸」「页面」「视图」 | `src/easyTodo.App/Views/SheetView.xaml.cs` | 七选一的分类视图纸页（今天/明天/近7天/日历/画布/未定时/已删除） | 主窗、Tab |
 | 纸堆态（pile） | 「只露预览」「散着的纸」 | `src/easyTodo.App/MainWindow.xaml.cs` 的 `ApplyLayout` | 非当前视图的纸张，缩放旋转堆在桌边 | 中央态 |
 | 中央态（center） | 「换到中央」「当前纸」 | `src/easyTodo.App/Views/SheetView.xaml.cs` 的 `IsCenter` | 当前激活视图的纸张，居中放大 | 纸堆态 |
 | 详情纸（detail） | 「右侧那张纸」「任务详情」「时间线这张纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | 点任务后右侧抽出的编辑纸（字段/时间线/步骤四形态）；主窗实例 DetailPaper | 弹窗、节点详情纸 |
 | 节点详情纸（NodePaper） | 「三纸时右边那张任务详情」「第三张纸」 | `src/easyTodo.App/MainWindow.xaml` 的 `NodePaper` | 点时间线节点后抽出的第二张 DetailSheet，不覆盖时间线纸 | 详情纸（DetailPaper） |
-| 画布背纸（ChainCanvasSheet） | 「时间线背面的画布纸」「画布这张纸」 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs:81` 的 `SetData` | 垫在时间线纸背后的子树画布，露边点击/切换钮与时间线交换前后 | 全局画布页（SheetCanvas） |
+| 画布背纸（ChainCanvasSheet） | 「时间线背面的画布纸」「画布这张纸」 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs:59` 的 `SetData` | 垫在时间线纸背后的子树画布（白板外壳），露边点击/切换钮与时间线交换前后 | 全局画布页（SheetCanvas） |
 | 当日纸（DaySheet） | 「日历点日期右边那张纸」「显示当日代办的纸」「日期纸」 | `src/easyTodo.App/Views/DaySheet.xaml.cs` 的 `DaySheet`；填充 `src/easyTodo.App/MainWindow.xaml.cs:554` 的 `FillDayPaper` | 日历选中日右侧抽出的任务列表纸，行点击与列表纸同路由 | 详情纸、日历页身 |
 | 纸级联（cascade） | 「三纸态」「三张纸」「每多一张纸原先的往左移」 | `src/easyTodo.App/MainWindow.xaml.cs:261` 的 `paperCount` / `:379` 的 `cascade` | 右侧当日/详情/节点详情纸按数量排槽、整体左移让位的布局（k=1/2/3 三档） | 窄屏降级（最右纸独占详情槽位） |
 | 画布展开态（expanded） | 「放大画布」「展开画布」「画布铺满窗口」「平滑展开/平滑缩小」 | `src/easyTodo.App/MainWindow.xaml.cs:618` 的 `ToggleCanvasExpand` | 画布页/画布背纸改窗口尺寸 + 单段平滑缩放展开/折叠（背纸入口 :643） | 画布缩放/平移（未做）、浏览器 zoom |
@@ -23,6 +23,10 @@
 | revision 游标 | 「同步进度」「增量位置」 | `src/easyTodo.Core/Sync/SyncContracts.cs` | 主机单调递增版本号，客户端据此拉增量 | 时间戳 |
 | 思考阶梯（ladder） | 「AI 强度」「推理档位」 | `src/easyTodo.App/Ai/RequestBodyComposer.cs` | 同一参数名按档位取值（关闭=整键不发） | 静态参数 |
 | 收敛加载 | 「坏文件不崩」「容错加载」 | `src/easyTodo.Core/Storage/LoadConvergence.cs` | 只丢弃、不抛错、逐条 warning 的加载策略 | 严格解析 |
+| 台历（desk calendar） | 「台式日历」「日历那张板」「红底板」 | `src/easyTodo.App/Views/SheetView.xaml.cs:115` 的 `SetCalendarMode` | 日历视图外壳：红底板+底座+叠页+双线圈，纸面圆角矩形 | 日历页身（月格 calBody） |
+| 白板（whiteboard） | 「画布改白板」「白板那张纸」「铝框」 | `src/easyTodo.App/Views/SheetView.xaml.cs:165` 的 `SetWhiteboardMode` | 画布视图/画布背纸外壳：铝框+点阵板面+笔槽，无噪点无横线 | 全局画布页身（board） |
+| 手裁轮廓（paper outline） | 「纸太端正」「波浪纸边」「纸感」「折角」 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs:125` 的 `PaperOutline` | 列表纸/当日纸的手裁波浪四边形+右下折角切口（seed 逐纸确定） | 圆角矩形（台历/白板态） |
+| 便利贴（sticky note） | 「贴纸」「便签」「磁贴」 | `src/easyTodo.App/MainWindow.xaml.cs:1821` 的 `BuildCanvasCard` | 画布卡片外观：黄/绿贴+逐贴倾角+顶部磁贴；倾角不影响坐标 | 详情纸、旧白底卡片 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
 > 复核于 2026-11-18：RestoreFolded 同帧修复（其后行号 +3）后逐条核对本表 MainWindow 锚点（:261/:379/:554/:618/:643），均位于修复点之前，无偏移。

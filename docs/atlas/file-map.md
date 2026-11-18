@@ -21,7 +21,7 @@ src/
 │   │   └── RequestBodyComposer.cs — [AI任务生成] 请求体合并纯函数
 │   ├── App.xaml.cs — [纸堆主界面] 色板/字体资源（App.xaml）+ Host 组装
 │   ├── Infrastructure/
-│   │   ├── ArtBrushes.cs — [纸堆主界面] 噪点 / 桌纹 / 横线纸 / 装订环 / 作文横格 / 撕纸孔 + 阴影烘焙（次：任务详情）
+│   │   ├── ArtBrushes.cs — [纸堆主界面] 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 笔槽 / 便利贴助手 + 阴影同形烘焙（次：任务详情）
 │   │   └── CubicBezierEase.cs — [纸堆主界面] 纸张 / 纸条缓动曲线
 │   ├── MainWindow.xaml.cs — [纸堆主界面] 主窗 xaml + 布局引擎（多纸级联/画布展开折叠）/ 页身 / 详情操作 / 双详情纸路由 / 当日纸填充（次：日历视图、画布视图、任务详情）
 │   ├── Services/
@@ -52,7 +52,7 @@ src/
 │       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / ⇄画布切换钮（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
 │       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 应用内提醒弹窗
 │       ├── SettingsView.xaml.cs — [桌面组件] 设置页壳（占位）
-│       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 台历形态 / 窄屏字号
+│       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 三态纸壳（手裁/台历/白板）/ 窄屏字号
 │       ├── StepViews/
 │       │   ├── StepGraphView.xaml.cs — [分步任务与父子关系] 图形视图占位（由画布承载能力）
 │       │   └── StepTimelineView.xaml.cs — [分步任务与父子关系] 时间线视图占位（未接线）
@@ -130,13 +130,13 @@ src/
 | `src/easyTodo.Client/ServiceCollectionExtensions.cs` | [局域网同步](features/局域网同步.md) | — | AddTodoSyncClient |
 | `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 色板/字体资源（App.xaml）+ Host 组装 |
 | `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md) | 主窗 xaml + 布局引擎（多纸级联/画布展开折叠）/ 页身 / 详情操作 / 双详情纸路由 / 当日纸填充 |
-| `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 单张纸控件 xaml + 台历形态 / 窄屏字号 |
+| `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 单张纸控件 xaml + 三态纸壳（手裁/台历/白板）/ 窄屏字号 |
 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | [任务详情](features/任务详情.md) | [纸堆主界面](features/纸堆主界面.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / ⇄画布切换钮（主窗实例化两张） |
 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs` | [画布视图](features/画布视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[任务详情](features/任务详情.md) | 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮 |
 | `src/easyTodo.App/Views/DaySheet.xaml.cs` | [日历视图](features/日历视图.md) | [纸堆主界面](features/纸堆主界面.md) | 当日纸控件 xaml + 纸面外观 / 收回事件（任务行由主窗 BuildItemRow 注入） |
 | `src/easyTodo.App/Views/TaskListView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 独立列表视图壳（占位，主窗当前代码构建） |
 | `src/easyTodo.App/Infrastructure/CubicBezierEase.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 纸张 / 纸条缓动曲线 |
-| `src/easyTodo.App/Infrastructure/ArtBrushes.cs` | [纸堆主界面](features/纸堆主界面.md) | [任务详情](features/任务详情.md) | 噪点 / 桌纹 / 横线纸 / 装订环 / 作文横格 / 撕纸孔 + 阴影烘焙 |
+| `src/easyTodo.App/Infrastructure/ArtBrushes.cs` | [纸堆主界面](features/纸堆主界面.md) | [任务详情](features/任务详情.md) | 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 笔槽 / 便利贴助手 + 阴影同形烘焙 |
 | `src/easyTodo.App/Services/SoundService.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 合成纸声 / tick / 完成音，会话级静音 |
 | `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md) | 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate |
 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 条目 VM + 芯片 |

@@ -16,13 +16,27 @@ public partial class DaySheet : UserControl
     {
         InitializeComponent();
         NoiseLayer.Fill = ArtBrushes.Noise(0.09);
-        SizeChanged += (_, _) => UpdateShadow();
+        Tape.Data = ArtBrushes.TornTape();
+        PaperShade.Fill = ArtBrushes.PaperVignette;
+        SizeChanged += (_, _) => RebuildPaperShape();
     }
 
-    private void UpdateShadow()
+    private void RebuildPaperShape()
     {
-        if (ActualWidth <= 0 || ActualHeight <= 0) return;
-        var s = ArtBrushes.PaperShadow(ActualWidth, ActualHeight, "detail");
+        var w = ActualWidth;
+        var h = ActualHeight;
+        if (w <= 4 || h <= 4) return;
+        const int index = 4; // 手裁参数沿用列表纸公式（seed/cut 由 ViewIndex 决定）
+        var cut = 16 + index % 3 * 5;
+        var geo = ArtBrushes.PaperOutline(w, h, index * 97 + 13, cut);
+        geo.Freeze();
+        PaperBorder.Data = geo;
+        ContentPanel.Clip = geo;
+        NoiseLayer.Clip = geo;
+        PaperShade.Clip = geo;
+        DogEar.Data = ArtBrushes.DogEarFold(w, h, cut);
+        DogEarShadow.Data = DogEar.Data;
+        var s = ArtBrushes.PaperShadow(w, h, "detail", geo);
         ShadowImage.Source = s.Source;
         ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
     }

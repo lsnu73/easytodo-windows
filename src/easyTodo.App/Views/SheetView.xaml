@@ -6,25 +6,41 @@
     <Grid x:Name="Root">
         <!-- 纸面（设计文档 §5.1）；阴影为烘焙位图，见 ArtBrushes.PaperShadow -->
         <Image x:Name="ShadowImage" Stretch="Fill" IsHitTestVisible="False" />
-        <Border x:Name="PaperBorder" CornerRadius="3,5,4,6" Background="{StaticResource PaperGradient}"
-                BorderBrush="#d8ccb0" BorderThickness="0.5" />
+
+        <!-- 台历底板 / 底座 / 叠页（日历视图启用） -->
+        <Border x:Name="CalendarBack" Visibility="Collapsed" Margin="-8,-4,-8,-18" CornerRadius="6"
+                Background="{StaticResource CalendarBoard}" BorderBrush="#5e1b1d" BorderThickness="1" />
+        <Border x:Name="CalendarBase" Visibility="Collapsed" Height="14" VerticalAlignment="Bottom" Margin="0,0,0,-16"
+                CornerRadius="0,0,6,6" Background="{StaticResource CalendarBase}" BorderBrush="#c96a5e" BorderThickness="0,1,0,0" />
+        <Border x:Name="CalendarPages" Visibility="Collapsed" Height="6" VerticalAlignment="Bottom" Margin="3,0,3,-6"
+                CornerRadius="0,0,3,3" Background="#efe6cf" BorderBrush="#d8ccb0" BorderThickness="0.5" />
+
+        <!-- 白板铝框（白板视图启用；独立边框带，避免大板面上渐变拉伸发白） -->
+        <Border x:Name="BoardFrame" Visibility="Collapsed" Margin="-7" CornerRadius="6"
+                Background="{StaticResource AluminumFrame}" BorderBrush="#6f777f" BorderThickness="1" />
+
+        <!-- 纸面：手裁波浪轮廓（代码注入 Data）；日历/白板态为圆角矩形 -->
+        <Path x:Name="PaperBorder" Fill="{StaticResource PaperGradient}" Stroke="#d8ccb0" StrokeThickness="0.5" />
 
         <!-- 台历纸面（日历视图启用） -->
         <Rectangle x:Name="PaperTint" RadiusX="3" RadiusY="5" Opacity="0"
                    Fill="{StaticResource CalendarPaperGradient}" />
 
-        <!-- 台历装订环 -->
-        <Border x:Name="CalendarRings" Height="9" VerticalAlignment="Top" Margin="0,5,0,0"
+        <!-- 纸缘老化暗角 -->
+        <Rectangle x:Name="PaperShade" IsHitTestVisible="False" />
+
+        <!-- 台历双线圈（突出纸面顶部） -->
+        <Border x:Name="CalendarRings" Height="26" VerticalAlignment="Top" Margin="16,-13,16,0"
                 HorizontalAlignment="Stretch" IsHitTestVisible="False" Visibility="Collapsed" />
 
-        <!-- 胶带（中央态、非日历） -->
-        <Border x:Name="Tape" Height="24" Width="96" VerticalAlignment="Top" Margin="0,-11,0,0"
-                HorizontalAlignment="Center" Background="#8CDEC48A" BorderBrush="#578A6D19" BorderThickness="1"
-                IsHitTestVisible="False" Visibility="Collapsed">
-            <Border.LayoutTransform>
+        <!-- 撕边胶带（中央态、非日历/白板） -->
+        <Path x:Name="Tape" Height="24" Width="96" VerticalAlignment="Top" Margin="0,-11,0,0"
+              HorizontalAlignment="Center" Fill="#8CDEC48A" Stroke="#578A6D19" StrokeThickness="1"
+              IsHitTestVisible="False" Visibility="Collapsed">
+            <Path.LayoutTransform>
                 <RotateTransform Angle="-2" />
-            </Border.LayoutTransform>
-        </Border>
+            </Path.LayoutTransform>
+        </Path>
 
         <!-- ===== 纸堆态预览（.preview） ===== -->
         <Grid x:Name="PreviewPanel" Visibility="Collapsed">
@@ -92,6 +108,26 @@
             <!-- 页身（视图内容由外部注入；横线纸底纹；填充剩余高度） -->
             <ContentControl x:Name="BodyHost" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" />
         </DockPanel>
+
+        <!-- 折角 flap（右下角，代码注入 Data） -->
+        <Path x:Name="DogEarShadow" IsHitTestVisible="False" Visibility="Collapsed" Fill="#2E140A04">
+            <Path.RenderTransform>
+                <TranslateTransform X="1.5" Y="2" />
+            </Path.RenderTransform>
+        </Path>
+        <Path x:Name="DogEar" IsHitTestVisible="False" Visibility="Collapsed" Stroke="#b3a17c" StrokeThickness="0.6">
+            <Path.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#f5eeda" Offset="0" />
+                    <GradientStop Color="#e2d5b6" Offset="0.5" />
+                    <GradientStop Color="#b7a47c" Offset="1" />
+                </LinearGradientBrush>
+            </Path.Fill>
+        </Path>
+
+        <!-- 白板笔槽（白板视图启用，代码注入内容） -->
+        <Grid x:Name="BoardTray" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+              Margin="0,0,0,7" IsHitTestVisible="False" />
 
         <!-- 纸面噪点（内容之上，命中关闭） -->
         <Rectangle x:Name="NoiseLayer" RadiusX="3" RadiusY="5" IsHitTestVisible="False" />

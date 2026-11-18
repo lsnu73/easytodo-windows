@@ -34,18 +34,23 @@ public partial class SheetView : UserControl
     };
 
     private bool _calendar;
+    private bool _whiteboard;
+    private bool _trashTone;
     private bool _mob;
     private bool _mobSet;
     private string _shadowVariant = "pile";
+    private Geometry? _paperGeo;
 
     public SheetView()
     {
         InitializeComponent();
         DataContext = this;
-        NoiseLayer.Fill = ArtBrushes.Noise(0.09);
-        CalendarRings.Background = ArtBrushes.BindingRings;
+        NoiseLayer.Fill = ArtBrushes.Noise(0.10);
+        CalendarRings.Background = ArtBrushes.SpiralCoil;
         BodyHost.Background = ArtBrushes.Ruling;
-        SizeChanged += (_, _) => { UpdatePreviewLines(); UpdateShadow(); };
+        Tape.Data = ArtBrushes.TornTape();
+        PaperShade.Fill = ArtBrushes.PaperVignette;
+        SizeChanged += (_, _) => { UpdatePreviewLines(); RebuildPaperShape(); };
         MouseEnter += OnHoverEnter;
         MouseLeave += OnHoverLeave;
     }
@@ -71,7 +76,7 @@ public partial class SheetView : UserControl
         var center = IsCenter;
         FullPanel.Visibility = center ? Visibility.Visible : Visibility.Collapsed;
         PreviewPanel.Visibility = center ? Visibility.Collapsed : Visibility.Visible;
-        Tape.Visibility = center && !_calendar ? Visibility.Visible : Visibility.Collapsed;
+        Tape.Visibility = center && !_calendar && !_whiteboard ? Visibility.Visible : Visibility.Collapsed;
         _shadowVariant = center ? "sheet" : "pile";
         UpdateShadow();
         if (center) HoverRing.Visibility = Visibility.Collapsed;
@@ -93,7 +98,7 @@ public partial class SheetView : UserControl
             HeadTitle.Text = h.Title;
             HeadSub.Text = h.Sub;
             HeadCount.Text = h.Count;
-            if (!_calendar)
+            if (!_calendar && !_whiteboard)
                 HeadNum.Foreground = greenNum
                     ? (Brush)Application.Current.Resources["GreenBrush"]
                     : (Brush)Application.Current.Resources["RedBrush"];
@@ -106,13 +111,16 @@ public partial class SheetView : UserControl
         FooterHost.Content = footer;
     }
 
-    /// <summary>台历形态（.sheet[data-view=calendar]）：纸面色、装订环、红头白字、隐藏胶带。</summary>
+    /// <summary>台历形态：红头白字、双线圈、卡纸底板 + 底座 + 叠页，隐藏胶带。</summary>
     public void SetCalendarMode(bool on)
     {
         if (_calendar == on) return;
         _calendar = on;
         PaperTint.Opacity = on ? 1 : 0;
         CalendarRings.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        CalendarBack.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        CalendarBase.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        CalendarPages.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         HeaderBand.CornerRadius = on ? new CornerRadius(3, 5, 0, 0) : new CornerRadius(0);
         HeaderRule.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         BodyHost.Background = on ? null : ArtBrushes.Ruling;
@@ -148,17 +156,99 @@ public partial class SheetView : UserControl
             HeadSub.Foreground = (Brush)Application.Current.Resources["Ink2Brush"];
             HeadCount.Foreground = (Brush)Application.Current.Resources["Ink3Brush"];
         }
-        Tape.Visibility = IsCenter && !on ? Visibility.Visible : Visibility.Collapsed;
+        Tape.Visibility = IsCenter && !on && !_whiteboard ? Visibility.Visible : Visibility.Collapsed;
+        ApplySurface();
+        RebuildPaperShape();
+    }
+
+    /// <summary>白板形态：铝框白面、无胶带无横线、底部笔槽，页头马克笔蓝字。</summary>
+    public void SetWhiteboardMode(bool on)
+    {
+        if (_whiteboard == on) return;
+        _whiteboard = on;
+        NoiseLayer.Fill = on ? null : ArtBrushes.Noise(0.10);
+        BodyHost.Background = on ? null : ArtBrushes.Ruling;
+        HeadTitle.FontFamily = (FontFamily)Application.Current.Resources[on ? "HandFont" : "SerifFont"];
+        HeadTitle.Foreground = on
+            ? (Brush)Application.Current.Resources["BlueBrush"]
+            : (Brush)Application.Current.Resources["InkBrush"];
+        if (on) HeadNum.Foreground = (Brush)Application.Current.Resources["BlueBrush"];
+        BoardFrame.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        HeaderBand.BorderBrush = new SolidColorBrush(on ? Color.FromArgb(0x66, 0x2F, 0x5D, 0x8A) : Color.FromArgb(0x73, 0xB0, 0x3A, 0x3A));
+        HeaderRule.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        Tape.Visibility = IsCenter && !on && !_calendar ? Visibility.Visible : Visibility.Collapsed;
+        if (on && BoardTray.Children.Count == 0)
+            BoardTray.Children.Add(ArtBrushes.MarkerTray());
+        BoardTray.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        ApplySurface();
+        RebuildPaperShape();
     }
 
     /// <summary>纸面气质：默认 / 已删除（灰纸）。</summary>
     public void ApplyTone(string viewKey)
     {
-        PaperBorder.Background = viewKey switch
+        _trashTone = viewKey == "trash";
+        ApplySurface();
+        RebuildPaperShape();
+    }
+
+    private void ApplySurface()
+    {
+        if (_whiteboard)
         {
-            "trash" => (Brush)Application.Current.Resources["TrashPaperGradient"],
-            _ => (Brush)Application.Current.Resources["PaperGradient"],
-        };
+            PaperBorder.Fill = (Brush)Application.Current.Resources["WhiteboardSurface"];
+            PaperBorder.Stroke = new SolidColorBrush(Color.FromRgb(0xB9, 0xC0, 0xC7));
+            PaperBorder.StrokeThickness = 0.5;
+        }
+        else
+        {
+            PaperBorder.Fill = (Brush)Application.Current.Resources[_trashTone ? "TrashPaperGradient" : "PaperGradient"];
+            PaperBorder.Stroke = new SolidColorBrush(Color.FromRgb(0xD8, 0xCC, 0xB0));
+            PaperBorder.StrokeThickness = 0.5;
+        }
+    }
+
+    /// <summary>按当前尺寸重建纸轮廓：纸态手裁波浪 + 折角；日历/白板态圆角矩形。内容/噪点同形裁剪。</summary>
+    private void RebuildPaperShape()
+    {
+        var w = ActualWidth;
+        var h = ActualHeight;
+        if (w <= 4 || h <= 4) return;
+
+        Geometry geo;
+        if (_calendar || _whiteboard)
+        {
+            geo = new RectangleGeometry(new Rect(0, 0, w, h), 4, 4);
+            DogEar.Visibility = Visibility.Collapsed;
+            DogEarShadow.Visibility = Visibility.Collapsed;
+            PaperShade.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            var cut = _trashTone ? 0 : 16 + ViewIndex % 3 * 5;
+            geo = ArtBrushes.PaperOutline(w, h, ViewIndex * 97 + 13, cut);
+            if (cut > 0)
+            {
+                DogEar.Data = ArtBrushes.DogEarFold(w, h, cut);
+                DogEarShadow.Data = DogEar.Data;
+                DogEar.Visibility = Visibility.Visible;
+                DogEarShadow.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                DogEar.Visibility = Visibility.Collapsed;
+                DogEarShadow.Visibility = Visibility.Collapsed;
+            }
+            PaperShade.Visibility = Visibility.Visible;
+        }
+        geo.Freeze();
+        PaperBorder.Data = geo;
+        FullPanel.Clip = geo;
+        PreviewPanel.Clip = geo;
+        NoiseLayer.Clip = geo;
+        PaperShade.Clip = geo;
+        _paperGeo = geo;
+        UpdateShadow();
     }
 
     /// <summary>窄窗口排版（设计文档 §10：mob 断点 W&lt;760）。</summary>
@@ -209,7 +299,7 @@ public partial class SheetView : UserControl
         var w = ActualWidth;
         var h = ActualHeight;
         if (w <= 0 || h <= 0) return;
-        var s = ArtBrushes.PaperShadow(w, h, _shadowVariant);
+        var s = ArtBrushes.PaperShadow(w, h, _shadowVariant, _paperGeo);
         ShadowImage.Source = s.Source;
         ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
     }

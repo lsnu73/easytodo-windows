@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>easyTodo · 纸堆原型 v0.3</title>
+<title>easyTodo · 纸堆原型 v0.4</title>
+<!-- v0.4：台式日历 / 白板 / 手裁纸感（与设计文档 v1.3 同步）；事实源 = WPF 实现 -->
 <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600;900&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -62,18 +63,26 @@ input,select{font-family:inherit;color:inherit}
 #hint{position:fixed;left:0;right:0;bottom:8px;z-index:70;text-align:center;font-size:11px;letter-spacing:1px;color:rgba(255,236,200,.8);font-family:var(--serif);text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none;padding:0 12px}
 #hint b{color:#e8c95a}
 
-/* ===== 纸张 ===== */
+/* ===== 纸张（v0.4 手裁纸感：波浪轮廓 clip-path 由 JS 注入 --cut；阴影仍矩形，blur≥18 掩盖 ±3px 偏差） ===== */
 .sheet{position:absolute;left:50%;top:50%;width:min(620px,92vw);height:min(640px,84vh);
-  display:flex;flex-direction:column;border-radius:3px 5px 4px 6px;
-  background:linear-gradient(178deg,var(--white),var(--paper) 14%,var(--paper) 86%,var(--paper2));
-  box-shadow:0 16px 34px rgba(20,10,4,.45),inset 0 0 46px rgba(138,109,26,.10);
+  display:flex;flex-direction:column;
+  box-shadow:0 16px 34px rgba(20,10,4,.45);
   transition:transform .4s cubic-bezier(.65,0,.35,1),box-shadow .6s;will-change:transform;cursor:pointer}
-.sheet::after{content:"";position:absolute;inset:0;background-image:var(--noise);opacity:.09;pointer-events:none;border-radius:inherit}
-.sheet.center{cursor:default;box-shadow:0 24px 50px rgba(20,10,4,.55),inset 0 0 46px rgba(138,109,26,.08)}
+.sheet::before{content:"";position:absolute;inset:0;pointer-events:none;clip-path:var(--cut);
+  background:linear-gradient(178deg,var(--white),var(--paper) 14%,var(--paper) 86%,var(--paper2))}
+.sheet::after{content:"";position:absolute;inset:0;background-image:var(--noise);opacity:.10;pointer-events:none;clip-path:var(--cut)}
+.sheet.center{cursor:default;box-shadow:0 24px 50px rgba(20,10,4,.55)}
+.sheet .shade{position:absolute;inset:0;pointer-events:none;clip-path:var(--cut);
+  background:radial-gradient(72% 72% at 50% 42%,rgba(94,58,26,0) 0 62%,rgba(94,58,26,.07) 85%,rgba(94,58,26,.15) 100%)}
+.sheet .ear{position:absolute;right:0;bottom:0;width:var(--ear);height:var(--ear);pointer-events:none;
+  clip-path:polygon(0 0,100% 0,0 100%);background:linear-gradient(135deg,#f5eeda,#e2d5b6 50%,#b7a47c);
+  filter:drop-shadow(1.5px 2px 1px rgba(20,10,4,.18))}
 .sheet .tape{position:absolute;top:-11px;left:50%;width:96px;height:24px;transform:translateX(-50%) rotate(-2deg);
-  background:rgba(222,196,138,.55);border:1px solid rgba(138,109,26,.25);box-shadow:0 2px 4px rgba(0,0,0,.12);pointer-events:none}
+  background:rgba(222,196,138,.55);pointer-events:none;
+  clip-path:polygon(4.2% 4.2%,95.8% 0,100% 16.7%,95.8% 33.3%,100% 50%,95.8% 66.7%,100% 83.3%,96.9% 100%,4.2% 95.8%,0 79.2%,4.2% 62.5%,0 45.8%,4.2% 29.2%,0 12.5%)}
+.sheet.pile .tape{display:none}
 /* 纸堆态：只露预览 */
-.sheet .preview{display:none;flex-direction:column;align-items:center;text-align:center;padding:24px 22px 18px;height:100%;overflow:hidden}
+.sheet .preview{display:none;flex-direction:column;align-items:center;text-align:center;padding:24px 22px 18px;height:100%;overflow:hidden;clip-path:var(--cut)}
 .sheet.pile .preview{display:flex}
 .sheet.pile .full{display:none}
 .sheet.pile{box-shadow:0 8px 18px rgba(20,10,4,.4)}
@@ -94,7 +103,7 @@ input,select{font-family:inherit;color:inherit}
 .preview .pv-lines i:nth-child(4){width:73%;align-self:center}
 .preview .pv-scribble{margin-top:auto;font-family:var(--hand);font-size:15px;color:var(--ink2);transform:rotate(-1.5deg);line-height:1.7}
 /* 中央态 */
-.sheet .full{display:flex;flex-direction:column;height:100%;min-height:0}
+.sheet .full{display:flex;flex-direction:column;height:100%;min-height:0;clip-path:var(--cut)}
 .sheet.pile .full{display:none}
 .fhead{padding:16px 22px 10px;display:flex;align-items:flex-end;gap:12px;border-bottom:2px solid rgba(176,58,58,.45);position:relative}
 .fhead .num{font-family:var(--serif);font-weight:900;font-size:46px;line-height:.9;color:var(--red)}
@@ -145,11 +154,24 @@ input,select{font-family:inherit;color:inherit}
   box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 3px rgba(0,0,0,.2)}
 .btn:active{transform:translateY(1px)}
 .btn.ghost{background:rgba(255,255,255,.5);color:var(--ink2);border-color:var(--ink3);box-shadow:none}
-/* 日历 · 台历样式 */
-.sheet[data-view="calendar"]{background:linear-gradient(180deg,#fffdf8,#faf6ec 10%,#f4efe2)}
-.sheet[data-view="calendar"] .tape{display:none}
-.sheet[data-view="calendar"]::before{content:"";position:absolute;top:5px;left:8%;right:8%;height:9px;z-index:2;pointer-events:none;
-  background:repeating-linear-gradient(90deg,transparent 0 30px,rgba(52,36,20,.75) 30px 36px,rgba(255,255,255,.5) 36px 38px,transparent 38px 68px)}
+/* 日历 · 台式日历（v0.4：红底板+底座+叠页+双线圈） */
+.sheet .calboard,.sheet .calbase,.sheet .calpages,.sheet .calcoil,.sheet .wbframe,.sheet .wbtray{display:none}
+.sheet[data-view="calendar"]{--cut:none;--ear:0px}
+.sheet[data-view="calendar"]::before{clip-path:none;border-radius:4px;background:linear-gradient(180deg,#fffdf8,#faf6ec 10%,#f4efe2)}
+.sheet[data-view="calendar"]::after{clip-path:none;border-radius:4px}
+.sheet[data-view="calendar"] .preview,.sheet[data-view="calendar"] .full{clip-path:none;border-radius:4px}
+.sheet[data-view="calendar"] .shade,.sheet[data-view="calendar"] .ear,.sheet[data-view="calendar"] .tape{display:none}
+.sheet[data-view="calendar"] .calboard{display:block;position:absolute;inset:-4px -8px -18px -8px;border-radius:6px;z-index:-1;
+  background:linear-gradient(180deg,#a03a38,#7c2426);border:1px solid #5e1b1d}
+.sheet[data-view="calendar"] .calbase{display:block;position:absolute;left:0;right:0;bottom:-16px;height:14px;z-index:-1;
+  border-radius:0 0 6px 6px;background:linear-gradient(180deg,#b04a44,#8f2f2e);border-top:1px solid #c96a5e}
+.sheet[data-view="calendar"] .calpages{display:block;position:absolute;left:3px;right:3px;bottom:-6px;height:6px;z-index:-1;
+  border-radius:0 0 3px 3px;background:#efe6cf;border:1px solid #d8ccb0}
+.sheet[data-view="calendar"] .calcoil{display:block;position:absolute;top:-13px;left:16px;right:16px;height:26px;z-index:3;pointer-events:none;
+  background:
+    radial-gradient(circle 3px at 11px 20.5px,rgba(36,20,16,.6) 98%,transparent) 0 0/34px 26px repeat-x,
+    radial-gradient(circle 3px at 21px 20.5px,rgba(36,20,16,.6) 98%,transparent) 0 0/34px 26px repeat-x,
+    linear-gradient(90deg,transparent 0 8.2px,#f2f3f4 8.2px,#b9bfc6 10.7px,#7e868e 12.7px,#d8dbde 13.8px,transparent 13.8px 18.2px,#f2f3f4 18.2px,#b9bfc6 20.7px,#7e868e 22.7px,#d8dbde 23.8px,transparent 23.8px) 0 1px/34px 20px repeat-x}
 .sheet[data-view="calendar"] .fhead{background:linear-gradient(180deg,#b03a3a,#8f2729);color:#fff;padding-top:16px}
 .sheet[data-view="calendar"] .fhead .num{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.4)}
 .sheet[data-view="calendar"] .fhead .ht,.sheet[data-view="calendar"] .fhead .hs,.sheet[data-view="calendar"] .fhead .hc{color:#fff}
@@ -172,19 +194,40 @@ input,select{font-family:inherit;color:inherit}
 .cc .dots{display:flex;gap:2px;height:4px}
 .cc .dots i{width:4px;height:4px;border-radius:50%;background:var(--blue)}
 .cc .dots i.dn{background:var(--green)}
-/* 画布 */
+/* 画布 · 白板（v0.4：铝框+点阵板面+笔槽；便利贴+磁贴；马克笔连线） */
+.sheet[data-view="canvas"]{--cut:none;--ear:0px}
+.sheet[data-view="canvas"]::before{clip-path:none;border-radius:4px;background:linear-gradient(140deg,#ffffff,#f6f8f9 50%,#eceff1)}
+.sheet[data-view="canvas"]::after{display:none}
+.sheet[data-view="canvas"] .preview,.sheet[data-view="canvas"] .full{clip-path:none;border-radius:4px}
+.sheet[data-view="canvas"] .shade,.sheet[data-view="canvas"] .ear,.sheet[data-view="canvas"] .tape{display:none}
+.sheet[data-view="canvas"] .wbframe{display:block;position:absolute;inset:-7px;border-radius:6px;z-index:-1;
+  background:linear-gradient(135deg,#e8ecee,#b6bdc4 45%,#848d95 80%,#c6ccd2);border:1px solid #6f777f}
+.sheet[data-view="canvas"] .fhead{border-bottom-color:rgba(47,93,138,.4)}
+.sheet[data-view="canvas"] .fhead::before{display:none}
+.sheet[data-view="canvas"] .fhead .ht{font-family:var(--hand);color:var(--blue)}
+.sheet[data-view="canvas"] .fhead .num{color:var(--blue)}
+.sheet[data-view="canvas"] .fbody{background:none}
+.wbtray{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:236px;height:18px;border-radius:3px;
+  background:linear-gradient(180deg,#e8ecee,#b6bdc4);border:1px solid #7d858d;display:flex;align-items:center;justify-content:center;gap:5px;
+  z-index:3;pointer-events:none}
+.wbtray i{width:44px;height:7px;border-radius:3.5px;background:#b03a3a;transform:rotate(-1.2deg)}
+.wbtray i:nth-child(2){background:#2f5d8a;transform:rotate(.8deg)}
+.wbtray i:nth-child(3){width:40px;background:#3a342c;transform:rotate(-.6deg)}
+.wbtray i:nth-child(4){width:28px;height:11px;border-radius:2px;background:#d7d2c8;border:1px solid #a5947c;transform:none;margin-left:4px}
+.sheet[data-view="canvas"] .wbtray{display:flex}
 .cv{padding:10px 16px 16px 22px;display:flex;flex-direction:column;gap:8px;height:100%}
 .cvbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cvbar .hint{font-size:10px;color:var(--ink2);margin-left:auto}
-.board{position:relative;flex:1;min-height:260px;border-radius:6px;overflow:hidden;touch-action:none;
-  background:radial-gradient(circle,rgba(47,93,138,.25) 1px,transparent 1.4px) 0 0/20px 20px,var(--white);
-  border:1px solid var(--paper3);box-shadow:inset 0 2px 8px rgba(138,109,26,.15)}
+.board{position:relative;flex:1;min-height:260px;border-radius:2px;overflow:hidden;touch-action:none;
+  background:radial-gradient(circle,rgba(47,93,138,.18) 1.1px,transparent 1.6px) 0 0/22px 22px,linear-gradient(140deg,#ffffff,#f6f8f9 50%,#eceff1)}
 .board svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .board svg path.hit{pointer-events:stroke;cursor:pointer}
-.card{position:absolute;width:158px;padding:8px 11px;border-radius:8px;cursor:grab;user-select:none;touch-action:none;
-  background:linear-gradient(180deg,#fffdf6,var(--paper));border:1.5px solid var(--ink3);box-shadow:0 4px 9px rgba(51,41,31,.22)}
-.card.free{border-color:var(--green);background:linear-gradient(180deg,#eaf5ee,#d8ecdf)}
+.card{position:absolute;width:158px;padding:8px 11px;border-radius:3px;cursor:grab;user-select:none;touch-action:none;
+  background:linear-gradient(180deg,#fdf7cf,#f3e8a9);border:1px solid #c9b458;box-shadow:0 3px 7px rgba(51,41,31,.18);transform:rotate(var(--tilt,0deg))}
+.card.free{border-color:var(--green);background:linear-gradient(180deg,#e7f3e9,#d2e7d7)}
 .card.drag{box-shadow:0 12px 22px rgba(51,41,31,.4);z-index:9}
+.card .mag{position:absolute;top:-14px;left:50%;margin-left:-5.5px;width:11px;height:11px;border-radius:50%;
+  border:1px solid rgba(0,0,0,.35);pointer-events:none}
 .card .ct{font-family:var(--hand);font-size:14px;line-height:1.35;padding-right:14px;word-break:break-word}
 .card .cs{font-size:10px;color:var(--ink2);margin-top:2px}
 .card.free .cs{color:var(--green)}
@@ -205,14 +248,35 @@ input,select{font-family:inherit;color:inherit}
 .sheet[data-view="trash"]{background:linear-gradient(178deg,#ece7dc,#e2dccd 14%,#d8d2c2 86%,#cec8b8)}
 .sheet[data-view="trash"] .tt{color:var(--ink2)}
 
-/* ===== 右侧纸：详情 / 节点详情 / 当日 / 画布背纸（共用外壳） ===== */
+/* ===== 右侧纸：详情/节点=作文纸；当日=手裁纸感；画布背纸=白板（v0.4 分族） ===== */
 #detail,#node,#day,#chaincv{position:absolute;left:50%;top:50%;width:min(560px,93vw);height:min(660px,84vh);z-index:40;
-  display:flex;flex-direction:column;border-radius:4px 6px 3px 5px;
-  background:linear-gradient(176deg,#fffdf6,var(--paper) 12%,var(--paper) 88%,var(--paper2));
-  box-shadow:0 22px 44px rgba(20,10,4,.5),inset 0 0 40px rgba(138,109,26,.09);
+  display:flex;flex-direction:column;
   transition:transform .55s cubic-bezier(.22,1,.36,1),opacity .4s;will-change:transform}
-#detail::after,#node::after,#day::after,#chaincv::after{content:"";position:absolute;inset:0;background-image:var(--noise);opacity:.09;pointer-events:none;border-radius:inherit}
-#detail .tape,#node .tape,#day .tape,#chaincv .tape{position:absolute;top:-11px;left:50%;width:88px;height:22px;transform:translateX(-50%) rotate(2deg);background:rgba(222,196,138,.55);border:1px solid rgba(138,109,26,.25)}
+#detail,#node{border-radius:4px 6px 3px 5px;
+  background:linear-gradient(176deg,#fffdf6,var(--paper) 12%,var(--paper) 88%,var(--paper2));
+  box-shadow:0 22px 44px rgba(20,10,4,.5),inset 0 0 40px rgba(138,109,26,.09)}
+#detail::after,#node::after{content:"";position:absolute;inset:0;background-image:var(--noise);opacity:.09;pointer-events:none;border-radius:inherit}
+#detail .tape,#node .tape{position:absolute;top:-11px;left:50%;width:88px;height:22px;transform:translateX(-50%) rotate(2deg);background:rgba(222,196,138,.55);border:1px solid rgba(138,109,26,.25)}
+#day{box-shadow:0 22px 44px rgba(20,10,4,.5)}
+#day::before{content:"";position:absolute;inset:0;pointer-events:none;clip-path:var(--cut);
+  background:linear-gradient(176deg,#fffdf6,var(--paper) 12%,var(--paper) 88%,var(--paper2))}
+#day::after{content:"";position:absolute;inset:0;background-image:var(--noise);opacity:.09;pointer-events:none;clip-path:var(--cut)}
+#day .shade{position:absolute;inset:0;pointer-events:none;clip-path:var(--cut);
+  background:radial-gradient(72% 72% at 50% 42%,rgba(94,58,26,0) 0 62%,rgba(94,58,26,.07) 85%,rgba(94,58,26,.15) 100%)}
+#day .ear{position:absolute;right:0;bottom:0;width:var(--ear);height:var(--ear);pointer-events:none;
+  clip-path:polygon(0 0,100% 0,0 100%);background:linear-gradient(135deg,#f5eeda,#e2d5b6 50%,#b7a47c);
+  filter:drop-shadow(1.5px 2px 1px rgba(20,10,4,.18))}
+#day .tape{position:absolute;top:-11px;left:50%;width:96px;height:24px;transform:translateX(-50%) rotate(-2deg);
+  background:rgba(222,196,138,.55);pointer-events:none;
+  clip-path:polygon(4.2% 4.2%,95.8% 0,100% 16.7%,95.8% 33.3%,100% 50%,95.8% 66.7%,100% 83.3%,96.9% 100%,4.2% 95.8%,0 79.2%,4.2% 62.5%,0 45.8%,4.2% 29.2%,0 12.5%)}
+#day .dhead,#day .dbody{clip-path:var(--cut)}
+#chaincv{border-radius:6px;background:linear-gradient(135deg,#e8ecee,#b6bdc4 45%,#848d95 80%,#c6ccd2);border:1px solid #6f777f;
+  box-shadow:0 22px 44px rgba(20,10,4,.5)}
+#chaincv::before{content:"";position:absolute;inset:6px;border-radius:2px;pointer-events:none;z-index:-1;
+  background:linear-gradient(140deg,#ffffff,#f6f8f9 50%,#eceff1)}
+#chaincv .tape{display:none}
+#chaincv .dt{font-family:var(--hand);font-size:17px;color:var(--blue)}
+#chaincv .wbtray{display:flex}
 #detail.hidden,#node.hidden,#day.hidden,#chaincv.hidden{pointer-events:none;opacity:0}
 #day .dhead{border-bottom-color:rgba(176,58,58,.45)}
 #day .dt{color:var(--red);font-size:17px}
@@ -301,7 +365,7 @@ input,select{font-family:inherit;color:inherit}
   <div class="clip" style="right:20%;bottom:14%;transform:rotate(-40deg)"></div>
 </div>
 <div id="plaque">
-  <b>easyTodo</b><span class="sub">纸堆原型 v0.3</span>
+  <b>easyTodo</b><span class="sub">纸堆原型 v0.4</span>
   <span id="syncChip"><i></i><span id="syncTxt">同步模型 · 已同步</span></span>
   <button id="soundBtn" title="声音">♪</button>
 </div>
@@ -479,8 +543,8 @@ function calBody(){const b=new Date(NOW.getFullYear(),NOW.getMonth()+store.ui.ca
 function cvBody(){return `<div class="cv"><div class="cvbar">
   <button class="btn" data-cvadd>＋ 放置任务</button><button class="btn ghost" data-cvreset>重置布局</button><button class="btn ghost" data-cvexp>${cvExp?"⤡ 收起":"⤢ 展开"}</button>
   <span class="hint">拖卡片摆位 · 拖铜点连线定父子 · 点连线断开 · 空格放置</span></div>
-  <div class="board" id="board"><svg><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#8a7a66"/></marker></defs><g id="links"></g><path id="temp" fill="none" stroke="#b03a3a" stroke-width="2" stroke-dasharray="5 4" style="display:none"/></svg>
-  <div class="cvempty" id="cvempty" style="display:none">按 空格 或「＋ 放置任务」<br>把待办放到这张纸上</div></div></div>`}
+  <div class="board" id="board"><svg><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="rgba(47,93,138,.70)"/></marker></defs><g id="links"></g><path id="temp" fill="none" stroke="#b03a3a" stroke-width="2" stroke-dasharray="5 4" style="display:none"/></svg>
+  <div class="cvempty" id="cvempty" style="display:none">按 空格 或「＋ 放置任务」<br>把待办贴上白板</div></div></div>`}
 function head(v){const n=count(v);
  if(v==="today"||v==="tomorrow"){const d=addD(NOW,v==="today"?0:1),we=[0,6].includes(d.getDay());
   return `<div class="num${we?"":" g"}">${d.getDate()}</div><div><div class="ht">${v==="today"?"今天":"明天"}</div><div class="hs">${d.getMonth()+1} 月 · 星期${WD[d.getDay()]} · ${d.getFullYear()}</div></div><div class="hc">${n} 项</div>`}
@@ -490,8 +554,28 @@ function body(v){return v==="calendar"?calBody():v==="canvas"?cvBody():listBody(
 function foot(v){return ["today","tomorrow","week","undated"].includes(v)?`<div class="addbar"><span class="pchip" id="pchip"></span><input id="addIn" placeholder="写下要做的事… 试试「明天下午3点开会 提前5分钟」" maxlength="60"><button class="btn" data-add>记下</button></div>`:""}
 /* 建纸 */
 const desk=$("#desk");
+/* v0.4 手裁轮廓：参数与 WPF PaperOutline 对齐（步长26/bow2.4/jitter2.0/角1.4）；
+   原型用 mulberry32 替代 .NET Random(seed)，点序不同但幅度一致；百分比随纸尺寸缩放。 */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function paperCut(w,h,seed,cut){const rnd=mulberry32(seed),J=a=>(rnd()*2-1)*a,pts=[];
+ const edge=(ax,ay,bx,by,jit)=>{const len=Math.hypot(bx-ax,by-ay),n=Math.max(2,Math.floor(len/26)),bow=J(2.4),nx=-(by-ay)/len,ny=(bx-ax)/len;
+  for(let k=1;k<n;k++){const t=k/n,off=Math.sin(Math.PI*t)*bow+J(2.0);pts.push([ax+(bx-ax)*t+nx*off,ay+(by-ay)*t+ny*off])}
+  pts.push(jit?[bx+J(1.4),by+J(1.4)]:[bx,by])};
+ pts.push([J(1.4),J(1.4)]);
+ edge(0,0,w,0,true);edge(w,0,w,cut>0?h-cut:h,cut===0);
+ if(cut>0)pts.push([w-cut,h]);
+ edge(cut>0?w-cut:w,h,0,h,true);edge(0,h,0,0,false);
+ return "polygon("+pts.map(p=>(p[0]/w*100).toFixed(2)+"% "+(p[1]/h*100).toFixed(2)+"%").join(",")+")"}
+const TRAY=`<div class="wbtray"><i></i><i></i><i></i><i></i></div>`;
+/* 便利贴倾角/磁贴色：WPF 用 Guid 字节，原型用 id 哈希等价 */
+const hashB=s=>{let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))|0;return h};
+const tiltOf=id=>(((hashB(id)%7)+7)%7-3)*0.55;
+const magOf=id=>["#b03a3a","#2f5d8a","#3e7a5e"][(((hashB(id)>>3)%3)+3)%3];
 VIEWS.forEach((v,i)=>{const el=document.createElement("div");el.className="sheet pile";el.dataset.view=v.id;el.style.zIndex=10+i;
- el.innerHTML=`<div class="tape"></div><div class="preview"><div class="pv-tag">EASYTODO · 纸页 ${pad(i+1)}</div><div class="pv-title">${v.label}</div><div class="pv-count"></div><div class="pv-lines"><i></i><i></i><i></i><i></i></div><div class="pv-scribble">${v.scribble}</div></div><div class="full"><div class="fhead"></div><div class="fbody"></div><div class="ffoot"></div></div>`;
+ const paper=v.id!=="calendar"&&v.id!=="canvas",cut=v.id==="trash"?0:16+i%3*5;
+ el.style.setProperty("--cut",paper?paperCut(620,640,i*97+13,cut):"none");
+ el.style.setProperty("--ear",paper&&cut>0?cut+"px":"0px");
+ el.innerHTML=`<div class="calboard"></div><div class="calbase"></div><div class="calpages"></div><div class="wbframe"></div><div class="shade"></div><div class="tape"></div><div class="preview"><div class="pv-tag">EASYTODO · 纸页 ${pad(i+1)}</div><div class="pv-title">${v.label}</div><div class="pv-count"></div><div class="pv-lines"><i></i><i></i><i></i><i></i></div><div class="pv-scribble">${v.scribble}</div></div><div class="full"><div class="fhead"></div><div class="fbody"></div><div class="ffoot"></div></div><div class="ear"></div><div class="calcoil"></div>${TRAY}`;
  desk.appendChild(el)});
 const detailEl=document.createElement("div");detailEl.id="detail";detailEl.className="hidden";
 detailEl.innerHTML=`<div class="tape"></div><div class="dhead"><span class="dt" id="dTitle">详情</span><button class="back" id="dBack" style="display:none">← 时间线</button><button class="swap" data-swap style="display:none">⇄ 画布</button><button class="dx" data-dclose>✕</button></div><div class="dbody" id="dBody"></div>`;
@@ -500,10 +584,11 @@ const nodeEl=document.createElement("div");nodeEl.id="node";nodeEl.className="hi
 nodeEl.innerHTML=`<div class="tape"></div><div class="dhead"><span class="dt" id="nTitle">详情</span><button class="back" id="nBack">← 时间线</button><button class="dx" data-dclose>✕</button></div><div class="dbody" id="nBody"></div>`;
 desk.appendChild(nodeEl);
 const dayEl=document.createElement("div");dayEl.id="day";dayEl.className="hidden";
-dayEl.innerHTML=`<div class="tape"></div><div class="dhead"><div><div class="dt" id="dayTitle"></div><div class="dsub" id="daySub"></div></div><button class="dx" data-dayclose style="margin-left:auto">✕</button></div><div class="dbody" id="dayBody"></div>`;
+dayEl.innerHTML=`<div class="shade"></div><div class="tape"></div><div class="dhead"><div><div class="dt" id="dayTitle"></div><div class="dsub" id="daySub"></div></div><button class="dx" data-dayclose style="margin-left:auto">✕</button></div><div class="dbody" id="dayBody"></div><div class="ear"></div>`;
+dayEl.style.setProperty("--cut",paperCut(560,660,401,21));dayEl.style.setProperty("--ear","21px");
 desk.appendChild(dayEl);
 const chainEl=document.createElement("div");chainEl.id="chaincv";chainEl.className="hidden";
-chainEl.innerHTML=`<div class="tape"></div><div class="dhead"><span class="dt">画布 · 子树</span><button class="swap" data-swap>⇄ 时间线</button><button class="exp" data-chexp>⤢ 展开</button><button class="dx" data-dclose style="margin-left:auto">✕</button></div><div class="dbody"><div class="board" id="chBoard"><svg><defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#8a7a66"/></marker></defs><g id="chLinks"></g><path id="chTemp" fill="none" stroke="#b03a3a" stroke-width="2" stroke-dasharray="5 4" style="display:none"/></svg></div></div>`;
+chainEl.innerHTML=`<div class="dhead"><span class="dt">画布 · 子树</span><button class="swap" data-swap>⇄ 时间线</button><button class="exp" data-chexp>⤢ 展开</button><button class="dx" data-dclose style="margin-left:auto">✕</button></div><div class="dbody"><div class="board" id="chBoard"><svg><defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="rgba(47,93,138,.70)"/></marker></defs><g id="chLinks"></g><path id="chTemp" fill="none" stroke="#b03a3a" stroke-width="2" stroke-dasharray="5 4" style="display:none"/></svg></div></div><div class="wbtray"><i></i><i></i><i></i><i></i></div>`;
 desk.appendChild(chainEl);
 /* ===== 布局：纸堆槽位 / 中央 / 详情 ===== */
 const SLOTS=[[.40,.06,13,.60],[.34,-.30,10,.57],[-.40,.10,-7,.62],[-.36,-.20,-14,.60],[-.34,.68,7,.58],[.34,.68,-11,.59],[0,-.27,4,.52]];
@@ -654,8 +739,8 @@ function mountChain(){const b=$("#chBoard");if(!b||!store.detail&&!store.back)re
   const done=step?!!o.done:o.status==="completed";
   const st=step?{free:true,txt:done?"已完成":"步骤"}:cardState(id);
   const el=document.createElement("div");el.className="card"+(st.free?" free":"");el.dataset.cid=id;
-  el.style.left=p.x+"px";el.style.top=p.y+"px";
-  el.innerHTML=`<div class="ct">${esc(o.title)}</div><div class="cs">${st.txt}</div>${step?"":`<button class="cx" data-cvdel="${id}">✕</button><span class="port" data-port="${id}"></span>`}`;
+  el.style.left=p.x+"px";el.style.top=p.y+"px";el.style.setProperty("--tilt",tiltOf(id)+"deg");
+  el.innerHTML=`<span class="mag" style="background:${magOf(id)}"></span><div class="ct">${esc(o.title)}</div><div class="cs">${st.txt}</div>${step?"":`<button class="cx" data-cvdel="${id}">✕</button><span class="port" data-port="${id}"></span>`}`;
   b.appendChild(el)}
  drawChainLinks(ids)}
 function drawChainLinks(ids){const g=$("#chLinks"),b=$("#chBoard");if(!g||!b)return;let h="";
@@ -668,7 +753,7 @@ function drawChainLinks(ids){const g=$("#chLinks"),b=$("#chBoard");if(!g||!b)ret
  for(const l of pairs){const a=b.querySelector(`[data-cid="${l.from}"]`),c=b.querySelector(`[data-cid="${l.to}"]`);if(!a||!c)continue;
   const x1=a.offsetLeft+a.offsetWidth,y1=a.offsetTop+a.offsetHeight/2,x2=c.offsetLeft-3,y2=c.offsetTop+c.offsetHeight/2,dx=Math.max(30,Math.abs(x2-x1)*.45);
   const d=`M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`;
-  h+=`<path d="${d}" fill="none" stroke="#8a7a66" stroke-width="2" marker-end="url(#arr2)"/><path class="hit" data-hit="${l.from}|${l.to}" d="${d}" fill="none" stroke="transparent" stroke-width="14"/>`}
+  h+=`<path d="${d}" fill="none" stroke="rgba(47,93,138,.70)" stroke-width="2.6" stroke-linecap="round" marker-end="url(#arr2)"/><path class="hit" data-hit="${l.from}|${l.to}" d="${d}" fill="none" stroke="transparent" stroke-width="14"/>`}
  g.innerHTML=h}
 /* ===== 平滑展开 / 折叠（改尺寸 + 同帧缩放补偿） ===== */
 const EASE="transform .4s cubic-bezier(.65,0,.35,1)";
@@ -712,15 +797,15 @@ function mountCanvas(){const b=$("#board");if(!b)return;
  for(const c of store.canvas.cards){const t=byId(c.id);if(!t)continue;const st=cardState(c.id);
   c.x=Math.max(2,Math.min(c.x,bw-162));c.y=Math.max(2,Math.min(c.y,bh-64));
   const el=document.createElement("div");el.className="card"+(st.free?" free":"");el.dataset.cid=c.id;
-  el.style.left=c.x+"px";el.style.top=c.y+"px";
-  el.innerHTML=`<div class="ct">${esc(t.title)}</div><div class="cs">${st.txt}</div><button class="cx" data-cvdel="${c.id}">✕</button><span class="port" data-port="${c.id}"></span>`;
+  el.style.left=c.x+"px";el.style.top=c.y+"px";el.style.setProperty("--tilt",tiltOf(c.id)+"deg");
+  el.innerHTML=`<span class="mag" style="background:${magOf(c.id)}"></span><div class="ct">${esc(t.title)}</div><div class="cs">${st.txt}</div><button class="cx" data-cvdel="${c.id}">✕</button><span class="port" data-port="${c.id}"></span>`;
   b.appendChild(el)}
  drawLinks()}
 function drawLinks(){const g=$("#links"),b=$("#board");if(!g||!b)return;let h="";
  for(const l of store.canvas.links){const a=b.querySelector(`[data-cid="${l.from}"]`),c=b.querySelector(`[data-cid="${l.to}"]`);if(!a||!c)continue;
   const x1=a.offsetLeft+a.offsetWidth,y1=a.offsetTop+a.offsetHeight/2,x2=c.offsetLeft-3,y2=c.offsetTop+c.offsetHeight/2,dx=Math.max(30,Math.abs(x2-x1)*.45);
   const d=`M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`;
-  h+=`<path d="${d}" fill="none" stroke="#8a7a66" stroke-width="2" marker-end="url(#arr)"/><path class="hit" data-hit="${l.from}|${l.to}" d="${d}" fill="none" stroke="transparent" stroke-width="14"/>`}
+  h+=`<path d="${d}" fill="none" stroke="rgba(47,93,138,.70)" stroke-width="2.6" stroke-linecap="round" marker-end="url(#arr)"/><path class="hit" data-hit="${l.from}|${l.to}" d="${d}" fill="none" stroke="transparent" stroke-width="14"/>`}
  g.innerHTML=h}
 function picker(){const old=$("#picker");if(old)old.remove();
  const b=$("#board");if(!b)return;

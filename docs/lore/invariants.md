@@ -36,3 +36,9 @@
   - 违反代价：级联墓碑推导死循环或遗漏；画布连线语义崩坏。
   - 强制点：`TodoService.UpdateAsync/SetParentAsync/AddAsync` 调用 `EnsureParentValid`；`TaskRelationValidator.MaxDepth=64` 兜底。
   - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
+
+- **INV-008** 烘焙阴影的白底必须与纸面轮廓同形：凡纸面用非矩形 Geometry（手裁波浪/折角），调用 `ArtBrushes.PaperShadow` 必须传入同一冻结轮廓（shape 参数）。
+  - 违反代价：内凹波浪被直边白底填平、折角切口露白三角，纸感全失且症状与轮廓代码无关、极难定位（已实际发生，见 [pitfalls/2026-11-18-烘焙阴影白底填平波浪纸缘.md](pitfalls/2026-11-18-烘焙阴影白底填平波浪纸缘.md)）。
+  - 强制点：`SheetView.UpdateShadow` 传 `_paperGeo`；`DaySheet.RebuildPaperShape` 传 geo。
+  - ⚠️ shape 参数可选（默认 null 走圆角矩形，供台历/白板态使用），无编译期强制——新增手裁纸面须自觉传轮廓。
+  - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)

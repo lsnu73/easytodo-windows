@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 
 namespace easyTodo.App.Infrastructure;
 
@@ -14,7 +15,9 @@ public static class ArtBrushes
     private static Brush? _deskLines;
     private static Brush? _plankSeams;
     private static Brush? _calendarDim;
-    private static Brush? _bindingRings;
+    private static Brush? _paperVignette;
+    private static Brush? _spiralCoil;
+    private static Brush? _whiteboardDots;
 
     /// <summary>120×120 灰度噪点（确定性种子），Tile 平铺。opacity 由使用处控制（纸 .09 / 桌面 .15）。</summary>
     public static Brush Noise(double opacity)
@@ -118,23 +121,210 @@ public static class ArtBrushes
         },
     });
 
-    /// <summary>台历装订环：transparent 0–30 / 深棕 30–36 / 高光 36–38 / transparent 38–68。</summary>
-    public static Brush BindingRings => _bindingRings ??= Freeze(new DrawingBrush
+    /// <summary>手裁纸轮廓：四边微波浪 + 微弓（确定性种子）；dogEar&gt;0 时右下角切出折角。</summary>
+    public static Geometry PaperOutline(double w, double h, int seed, double dogEar)
+    {
+        var rnd = new Random(seed);
+        double J(double a) => (rnd.NextDouble() * 2 - 1) * a;
+        var cut = Math.Max(0, Math.Min(dogEar, Math.Min(w, h) / 4));
+        var pts = new List<Point>();
+
+        void Edge(Point a, Point b, bool jitterEnd)
+        {
+            var len = (b - a).Length;
+            var n = Math.Max(2, (int)(len / 26));
+            var bow = J(2.4);
+            var nx = -(b.Y - a.Y) / len;
+            var ny = (b.X - a.X) / len;
+            for (var i = 1; i < n; i++)
+            {
+                var t = (double)i / n;
+                var off = Math.Sin(Math.PI * t) * bow + J(2.0);
+                pts.Add(new Point(a.X + (b.X - a.X) * t + nx * off, a.Y + (b.Y - a.Y) * t + ny * off));
+            }
+            pts.Add(jitterEnd ? new Point(b.X + J(1.4), b.Y + J(1.4)) : b);
+        }
+
+        pts.Add(new Point(J(1.4), J(1.4)));
+        Edge(new Point(0, 0), new Point(w, 0), true);
+        Edge(new Point(w, 0), new Point(w, cut > 0 ? h - cut : h), cut == 0);
+        if (cut > 0) pts.Add(new Point(w - cut, h));
+        Edge(new Point(cut > 0 ? w - cut : w, h), new Point(0, h), true);
+        Edge(new Point(0, h), new Point(0, 0), false);
+
+        var fig = new PathFigure { StartPoint = pts[0], IsClosed = true };
+        fig.Segments.Add(new PolyLineSegment(pts.Skip(1), true));
+        var geo = new PathGeometry([fig]);
+        geo.Freeze();
+        return geo;
+    }
+
+    /// <summary>折角 flap 三角（与 PaperOutline 的切口同坐标）。</summary>
+    public static Geometry DogEarFold(double w, double h, double cut)
+    {
+        var geo = new PathGeometry(
+        [
+            new PathFigure
+            {
+                StartPoint = new Point(w - cut, h),
+                IsClosed = true,
+                Segments = { new PolyLineSegment([new Point(w, h - cut), new Point(w - cut, h - cut)], true) },
+            },
+        ]);
+        geo.Freeze();
+        return geo;
+    }
+
+    /// <summary>撕边胶带（96×24，左右锯齿 torn 边）。</summary>
+    public static Geometry TornTape()
+    {
+        var geo = Geometry.Parse("M4,1 L92,0 L96,4 L92,8 L96,12 L92,16 L96,20 L93,24 L4,23 L0,19 L4,15 L0,11 L4,7 L0,3 Z");
+        geo.Freeze();
+        return geo;
+    }
+
+    /// <summary>纸缘老化暗角（中心透明 → 边缘暖褐）。</summary>
+    public static Brush PaperVignette => _paperVignette ??= Freeze(new RadialGradientBrush
+    {
+        Center = new Point(0.5, 0.42),
+        GradientOrigin = new Point(0.5, 0.42),
+        RadiusX = 0.72,
+        RadiusY = 0.72,
+        GradientStops =
+        {
+            new GradientStop(Color.FromArgb(0x00, 0x5E, 0x3A, 0x1A), 0),
+            new GradientStop(Color.FromArgb(0x00, 0x5E, 0x3A, 0x1A), 0.62),
+            new GradientStop(Color.FromArgb(0x12, 0x5E, 0x3A, 0x1A), 0.85),
+            new GradientStop(Color.FromArgb(0x26, 0x5E, 0x3A, 0x1A), 1),
+        },
+    });
+
+    /// <summary>台历双线圈：34×26 周期，金属双线 + 纸面打孔（孔落在红头带上）。</summary>
+    public static Brush SpiralCoil => _spiralCoil ??= Freeze(new DrawingBrush
     {
         TileMode = TileMode.Tile,
-        Viewport = new Rect(0, 0, 68, 9),
+        Viewport = new Rect(0, 0, 34, 26),
         ViewportUnits = BrushMappingMode.Absolute,
         Stretch = Stretch.None,
         Drawing = new DrawingGroup
         {
             Children =
             {
-                new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 68, 9))),
-                new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0xBF, 0x34, 0x24, 0x14)), null, new RectangleGeometry(new Rect(30, 0, 6, 9))),
-                new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF)), null, new RectangleGeometry(new Rect(36, 0, 2, 9))),
+                new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 34, 26))),
+                new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0x99, 0x24, 0x14, 0x10)), null, new EllipseGeometry(new Point(11, 20.5), 3, 3)),
+                new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0x99, 0x24, 0x14, 0x10)), null, new EllipseGeometry(new Point(21, 20.5), 3, 3)),
+                new GeometryDrawing(WireBrush(8.2, 13.8), new Pen(new SolidColorBrush(Color.FromArgb(0x66, 0x30, 0x34, 0x3A)), 0.8), new RectangleGeometry(new Rect(8.2, 1, 5.6, 20), 2.8, 2.8)),
+                new GeometryDrawing(WireBrush(18.2, 23.8), new Pen(new SolidColorBrush(Color.FromArgb(0x66, 0x30, 0x34, 0x3A)), 0.8), new RectangleGeometry(new Rect(18.2, 1, 5.6, 20), 2.8, 2.8)),
             },
         },
     });
+
+    private static Brush WireBrush(double x1, double x2) => new LinearGradientBrush
+    {
+        MappingMode = BrushMappingMode.Absolute,
+        StartPoint = new Point(x1, 0),
+        EndPoint = new Point(x2, 0),
+        GradientStops =
+        {
+            new GradientStop(Color.FromRgb(0xF2, 0xF3, 0xF4), 0),
+            new GradientStop(Color.FromRgb(0xB9, 0xBF, 0xC6), 0.45),
+            new GradientStop(Color.FromRgb(0x7E, 0x86, 0x8E), 0.8),
+            new GradientStop(Color.FromRgb(0xD8, 0xDB, 0xDE), 1),
+        },
+    };
+
+    /// <summary>白板点阵：22×22 周期，透明底 + 淡蓝灰点（板面渐变由外壳提供）。</summary>
+    public static Brush WhiteboardDots => _whiteboardDots ??= Freeze(new DrawingBrush
+    {
+        TileMode = TileMode.Tile,
+        Viewport = new Rect(0, 0, 22, 22),
+        ViewportUnits = BrushMappingMode.Absolute,
+        Stretch = Stretch.None,
+        Drawing = new DrawingGroup
+        {
+            Children =
+            {
+                new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 22, 22))),
+                new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0x2E, 0x2F, 0x5D, 0x8A)), null, new EllipseGeometry(new Point(1.2, 1.2), 1.1, 1.1)),
+            },
+        },
+    });
+
+    /// <summary>白板磁贴便签：普通便签边框色。</summary>
+    public static readonly Brush StickyBorder = Freeze(new SolidColorBrush(Color.FromRgb(0xC9, 0xB4, 0x58)));
+
+    /// <summary>白板马克笔连线色（蓝，微透）。</summary>
+    public static readonly Brush MarkerStroke = Freeze(new SolidColorBrush(Color.FromArgb(0xB3, 0x2F, 0x5D, 0x8A)));
+
+    /// <summary>便签微倾角（按任务 id 确定性，±1.65°）。</summary>
+    public static double StickyTilt(Guid id) => (id.ToByteArray()[1] % 7 - 3) * 0.55;
+
+    /// <summary>便签顶部磁扣（红/蓝/绿按 id 确定性）。</summary>
+    public static Ellipse StickyMagnet(Guid id)
+    {
+        var tone = id.ToByteArray()[0] % 3;
+        var color = tone switch
+        {
+            0 => Color.FromRgb(0xB0, 0x3A, 0x3A),
+            1 => Color.FromRgb(0x2F, 0x5D, 0x8A),
+            _ => Color.FromRgb(0x3E, 0x7A, 0x5E),
+        };
+        return new Ellipse
+        {
+            Width = 11,
+            Height = 11,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -14, 0, 0),
+            Fill = new SolidColorBrush(color),
+            Stroke = new SolidColorBrush(Color.FromArgb(0x59, 0x00, 0x00, 0x00)),
+            StrokeThickness = 0.8,
+            IsHitTestVisible = false,
+        };
+    }
+
+    /// <summary>白板笔槽托盘（铝框渐变资源在 App.xaml：AluminumFrame）。</summary>
+    public static FrameworkElement MarkerTray()
+    {
+        var tray = new Grid { Width = 236, Height = 18 };
+        tray.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(3),
+            Background = (Brush)Application.Current.Resources["AluminumFrame"],
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x7D, 0x85, 0x8D)),
+            BorderThickness = new Thickness(0.5),
+        });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        void Marker(Brush body, double w, double angle)
+        {
+            var m = new Border
+            {
+                Width = w,
+                Height = 7,
+                CornerRadius = new CornerRadius(3.5),
+                Background = body,
+                Margin = new Thickness(5, 0, 0, 0),
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new RotateTransform(angle),
+            };
+            row.Children.Add(m);
+        }
+        Marker(new SolidColorBrush(Color.FromRgb(0xB0, 0x3A, 0x3A)), 44, -1.2);
+        Marker(new SolidColorBrush(Color.FromRgb(0x2F, 0x5D, 0x8A)), 44, 0.8);
+        Marker(new SolidColorBrush(Color.FromRgb(0x3A, 0x34, 0x2C)), 40, -0.6);
+        row.Children.Add(new Border
+        {
+            Width = 28,
+            Height = 11,
+            CornerRadius = new CornerRadius(2),
+            Background = new SolidColorBrush(Color.FromRgb(0xD7, 0xD2, 0xC8)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xA5, 0x94, 0x7C)),
+            BorderThickness = new Thickness(0.5),
+            Margin = new Thickness(9, 0, 0, 0),
+        });
+        tray.Children.Add(row);
+        return tray;
+    }
 
     /// <summary>旧纸 scrap 横线纹（透明 0–16 / rgba(107,91,72,.18) 16–18 周期）。</summary>
     public static Brush ScrapLines => Freeze(new DrawingBrush
@@ -201,14 +391,15 @@ public static class ArtBrushes
 
     public sealed record BakedShadow(ImageSource Source, double Pad, double ExtraBottom);
 
-    private static readonly Dictionary<(double W, double H, string Variant), BakedShadow> _paperShadows = new();
+    private static readonly Dictionary<(double W, double H, string Variant, Geometry? Shape), BakedShadow> _paperShadows = new();
 
-    /// <summary>纸张阴影一次性烘焙成冻结位图：实时 DropShadowEffect 会在纸张动画期间逐帧重算整面模糊。</summary>
-    public static BakedShadow PaperShadow(double w, double h, string variant)
+    /// <summary>纸张阴影一次性烘焙成冻结位图：实时 DropShadowEffect 会在纸张动画期间逐帧重算整面模糊。
+    /// shape 传入纸面轮廓时阴影随轮廓起伏，否则用圆角矩形；白底必须与纸面同形，否则内凹波浪会被填平。</summary>
+    public static BakedShadow PaperShadow(double w, double h, string variant, Geometry? shape = null)
     {
         w = Math.Ceiling(w);
         h = Math.Ceiling(h);
-        var key = (w, h, variant);
+        var key = (w, h, variant, shape);
         if (_paperShadows.TryGetValue(key, out var cached)) return cached;
 
         var (blur, depth, opacity) = variant switch
@@ -221,21 +412,24 @@ public static class ArtBrushes
         var pad = blur + 2;
         var bw = (int)(w + pad * 2);
         var bh = (int)(h + pad * 2 + depth);
-        var border = new Border
+        var effect = new DropShadowEffect
         {
-            Width = w,
-            Height = h,
-            CornerRadius = new CornerRadius(4),
-            Background = Brushes.White,
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = blur,
-                ShadowDepth = depth,
-                Direction = 270,
-                Opacity = opacity,
-                Color = Color.FromRgb(0x14, 0x0A, 0x04),
-            },
+            BlurRadius = blur,
+            ShadowDepth = depth,
+            Direction = 270,
+            Opacity = opacity,
+            Color = Color.FromRgb(0x14, 0x0A, 0x04),
         };
+        FrameworkElement border = shape == null
+            ? new Border
+            {
+                Width = w,
+                Height = h,
+                CornerRadius = new CornerRadius(4),
+                Background = Brushes.White,
+                Effect = effect,
+            }
+            : new System.Windows.Shapes.Path { Data = shape, Fill = Brushes.White, Effect = effect };
         border.Measure(new Size(bw, bh));
         border.Arrange(new Rect(pad, pad, w, h));
         var bmp = new RenderTargetBitmap(bw, bh, 96, 96, PixelFormats.Pbgra32);
@@ -243,7 +437,7 @@ public static class ArtBrushes
         bmp.Freeze();
 
         var result = new BakedShadow(bmp, pad, depth);
-        foreach (var old in _paperShadows.Keys.Where(k => k.Variant == variant && k != key).ToList())
+        foreach (var old in _paperShadows.Keys.Where(k => k.Variant == variant && (k.W != w || k.H != h)).ToList())
             _paperShadows.Remove(old);
         _paperShadows[key] = result;
         return result;

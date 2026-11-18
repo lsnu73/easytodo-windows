@@ -42,8 +42,8 @@ public partial class ChainCanvasSheet : UserControl
     public ChainCanvasSheet()
     {
         InitializeComponent();
-        NoiseLayer.Fill = ArtBrushes.Noise(0.09);
-        BoardHost.Background = DotGrid();
+        BoardHost.Background = ArtBrushes.WhiteboardDots;
+        BoardTray.Children.Add(ArtBrushes.MarkerTray());
         SizeChanged += (_, _) => UpdateShadow();
     }
 
@@ -53,28 +53,6 @@ public partial class ChainCanvasSheet : UserControl
         var s = ArtBrushes.PaperShadow(ActualWidth, ActualHeight, "detail");
         ShadowImage.Source = s.Source;
         ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
-    }
-
-    private static Brush DotGrid()
-    {
-        var group = new DrawingGroup();
-        group.Children.Add(new GeometryDrawing
-        {
-            Brush = new SolidColorBrush(Color.FromRgb(0xFF, 0xFD, 0xF6)),
-            Geometry = Geometry.Parse("M0,0 H20 V20 H0 Z"),
-        });
-        group.Children.Add(new GeometryDrawing
-        {
-            Brush = new SolidColorBrush(Color.FromArgb(0x40, 0x2F, 0x5D, 0x8A)),
-            Geometry = new EllipseGeometry(new Point(1, 1), 1, 1),
-        });
-        return new DrawingBrush
-        {
-            Drawing = group,
-            TileMode = TileMode.Tile,
-            Viewport = new Rect(0, 0, 20, 20),
-            ViewportUnits = BrushMappingMode.Absolute,
-        };
     }
 
     /// <summary>重建子树投影；根任务变化时清空会话级摆位。</summary>
@@ -240,39 +218,22 @@ public partial class ChainCanvasSheet : UserControl
         stack.Children.Add(title);
         stack.Children.Add(statusText);
         grid.Children.Add(stack);
+        grid.Children.Add(ArtBrushes.StickyMagnet(task.Id));
 
         var border = new Border
         {
             Width = CardW,
             MinHeight = 62,
             Padding = new Thickness(11, 8, 11, 8),
-            CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(1.5),
-            BorderBrush = free ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink3Brush"),
-            Background = free
-                ? new LinearGradientBrush
-                {
-                    StartPoint = new Point(0, 0),
-                    EndPoint = new Point(0, 1),
-                    GradientStops =
-                    {
-                        new GradientStop(Color.FromRgb(0xEA, 0xF5, 0xEE), 0),
-                        new GradientStop(Color.FromRgb(0xD8, 0xEC, 0xDF), 1),
-                    },
-                }
-                : new LinearGradientBrush
-                {
-                    StartPoint = new Point(0, 0),
-                    EndPoint = new Point(0, 1),
-                    GradientStops =
-                    {
-                        new GradientStop(Color.FromRgb(0xFF, 0xFD, 0xF6), 0),
-                        new GradientStop(Color.FromRgb(0xF7, 0xF1, 0xE1), 1),
-                    },
-                },
+            CornerRadius = new CornerRadius(3),
+            BorderThickness = new Thickness(1),
+            BorderBrush = free ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder,
+            Background = (Brush)FindResource(free ? "StickyNoteFree" : "StickyNote"),
             Cursor = Cursors.Hand,
             Tag = task.Id,
             Child = grid,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new RotateTransform(ArtBrushes.StickyTilt(task.Id)),
         };
         border.MouseLeftButtonDown += OnCardDown;
         border.MouseMove += OnCardMove;
@@ -284,7 +245,7 @@ public partial class ChainCanvasSheet : UserControl
     {
         LinkLayer.Children.Clear();
         if (_tempPath is { } temp) LinkLayer.Children.Add(temp);
-        var stroke = new SolidColorBrush(Color.FromRgb(0x8A, 0x7A, 0x66));
+        var stroke = ArtBrushes.MarkerStroke;
         foreach (var task in _subtree)
         {
             if (task.ParentTaskId is not { } pid || !_pos.ContainsKey(pid) || !_pos.ContainsKey(task.Id)) continue;
@@ -310,7 +271,15 @@ public partial class ChainCanvasSheet : UserControl
             };
             hit.MouseLeftButtonDown += OnLinkClick;
             LinkLayer.Children.Add(hit);
-            LinkLayer.Children.Add(new Path { Data = data, Stroke = stroke, StrokeThickness = 2, IsHitTestVisible = false });
+            LinkLayer.Children.Add(new Path
+            {
+                Data = data,
+                Stroke = stroke,
+                StrokeThickness = 2.6,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                IsHitTestVisible = false,
+            });
 
             var arrow = new Polygon
             {
@@ -366,7 +335,7 @@ public partial class ChainCanvasSheet : UserControl
         Panel.SetZIndex(drag.Element, 0);
         var task = _subtree.FirstOrDefault(t => t.Id == drag.Id);
         var free = task is not null && CardState(task).Free;
-        drag.Element.BorderBrush = free ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink3Brush");
+        drag.Element.BorderBrush = free ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder;
         var id = drag.Id;
         var moved = _dragMoved;
         _drag = null;

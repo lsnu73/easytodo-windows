@@ -47,6 +47,13 @@
 - 决策依据：见 [decisions/2026-11-18-多纸级联槽位与当日纸.md](decisions/2026-11-18-多纸级联槽位与当日纸.md)
 - 代码索引：见 [atlas/features/日历视图.md](../atlas/features/日历视图.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
 
+### 纸面轮廓与烘焙阴影的同形依赖
+- 职责：纸的视觉轮廓 = 纸面 Geometry 与烘焙阴影白底的并集——两者必须同一冻结 Geometry，否则阴影白底把内凹波浪填平（INV-008）
+- 关键依赖：`RebuildPaperShape`（SheetView/DaySheet 各一份）→ `PaperBorder.Data` + 内容/噪点/暗角 Clip + `_paperGeo` → `UpdateShadow` → `ArtBrushes.PaperShadow(w,h,variant,shape)`
+- 易错点：新增纸面或改轮廓生成时漏传 shape 会静默复现直边症状（见 [pitfalls/2026-11-18-烘焙阴影白底填平波浪纸缘.md](pitfalls/2026-11-18-烘焙阴影白底填平波浪纸缘.md)）；台历/白板态刻意传 null 走圆角矩形；三态切换（SetCalendarMode/SetWhiteboardMode）必须触发 RebuildPaperShape 重选几何
+- 决策依据：见 [decisions/2026-11-18-纸壳三态手裁台历白板.md](decisions/2026-11-18-纸壳三态手裁台历白板.md)
+- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）
 - 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）
