@@ -53,6 +53,8 @@ easyTodo.App ──→ easyTodo.Client
 - 纸张/详情纸阴影用 `ArtBrushes.PaperShadow` 烘焙成冻结位图（按尺寸+形态缓存）；**禁止在会动画的元素上挂实时 `DropShadowEffect`**——BitmapEffect 逐帧重算整面模糊，是切纸卡顿的根源
 - 布局动画统一走 `Choreograph`（MainWindow）：纸张 400ms、详情纸 550/400ms、纸条 300ms；首次布局前 NaN 起点直接落位；目标值未变时不重启动画时钟
 - 音效统一走 `SoundService`：启动时合成 WAV，调用点只传语义（PlayPaper/PlayTick/PlayDone）；静音落 settings.json（SoundMuted）跨会话持久化
+- 高频 UI 事件（MouseMove/Wheel/Drag/SizeChanged）处理器内**禁止同步写盘或其它重 IO**——逐帧写 JSON 会把拖动卡成幻灯片；落盘走防抖（300ms 静默后写）或交互结束时一次性写，见 [../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md](../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md)
+- 静态缓存键绝不用 WPF Freezable/Visual 实例（Geometry/Brush 等）——它们每次重建都是新引用，同参数也永远 miss；用「决定该对象的参数组合」做指纹键，见 [../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md](../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md)
 - DI 注册集中在 `App.OnStartup` 的 ConfigureServices 块：**构造函数依赖声明为接口时必须有对应注册行**（如 `ITodoService → TodoService` 映射），否则 Host.StartAsync 即崩，见 [../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md](../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md)
 - code-behind `FindResource` 与新 XAML 的 `StaticResource` 只允许引用 App.xaml 应用级键；视图私有键不出其宿主 XAML（跨作用域引用运行期才崩），见 [../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md](../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md)
 
