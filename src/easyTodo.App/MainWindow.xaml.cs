@@ -1759,6 +1759,7 @@ public partial class MainWindow : Window
     private Canvas? _canvasCardLayer;
     private Canvas? _canvasLinkLayer;
     private Canvas? _canvasBoard;
+    private Grid? _canvasBoardHost;
     private TextBlock? _canvasEmptyHint;
     private TextBlock? _canvasHint;
     private Guid? _connectingFrom;
@@ -1843,6 +1844,7 @@ public partial class MainWindow : Window
         root.Children.Add(board);
 
         var boardGrid = new Grid();
+        _canvasBoardHost = boardGrid; // 视口层：放置弹窗挂这里，不受画布缩放/平移变换拖出视野（2026-11-19）
         board.Child = boardGrid;
         _canvasBoard = new Canvas { ClipToBounds = false, Background = Brushes.Transparent }; // 透明背景让空白处可命中（框选/平移）
         boardGrid.Children.Add(_canvasBoard);
@@ -2177,10 +2179,21 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private System.Windows.Threading.DispatcherTimer? _viewSaveTimer;
+
+    /// <summary>视口变更：只更新内存；300ms 内无后续变更才落盘（PanMove/Wheel 逐帧写盘导致 Alt 拖动卡顿，2026-11-19）。</summary>
     private void PersistCanvasView()
     {
         if (_canvasScale is null || _canvasView is null) return;
         _canvas.LayoutStore.SetView(_canvasScale.ScaleX, _canvasView.X, _canvasView.Y);
+        _viewSaveTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        _viewSaveTimer.Tick += (_, _) =>
+        {
+            _viewSaveTimer.Stop();
+            _canvas.LayoutStore.PersistView();
+        };
+        _viewSaveTimer.Stop();
+        _viewSaveTimer.Start();
     }
 
     /// <summary>空白处按下：Alt+左键 → 平移；普通左键 → 框选（TD-5）。卡片自身按下走 OnCanvasCardDragStart（其 e.Handled 阻断冒泡到背景）。</summary>
@@ -2544,16 +2557,15 @@ public partial class MainWindow : Window
         stack.Children.Add(newRow);
 
         panel.Child = stack;
+        // 挂视口层（无缩放/平移变换）：此前挂世界坐标层会被画布平移/缩放拖出视野外（2026-11-19 修复）
         var wrap = new Grid
         {
-            Width = Math.Max(1, _canvasBoard.ActualWidth),
-            Height = Math.Max(1, _canvasBoard.ActualHeight),
+            Width = Math.Max(1, _canvasBoardHost?.ActualWidth ?? _canvasBoard.ActualWidth),
+            Height = Math.Max(1, _canvasBoardHost?.ActualHeight ?? _canvasBoard.ActualHeight),
             Background = Brushes.Transparent,
         };
         wrap.Children.Add(panel);
-        _canvasBoard.Children.Add(wrap);
-        Canvas.SetLeft(wrap, 0);
-        Canvas.SetTop(wrap, 0);
+        _canvasBoardHost?.Children.Add(wrap);
         _canvasPicker = wrap;
         input.Focus();
     }
@@ -2569,8 +2581,11 @@ public partial class MainWindow : Window
 
     private void CloseCanvasPicker()
     {
-        if (_canvasPicker is not null && _canvasBoard is not null && _canvasBoard.Children.Contains(_canvasPicker))
-            _canvasBoard.Children.Remove(_canvasPicker);
+        if (_canvasPicker is not null)
+        {
+            _canvasBoard?.Children.Remove(_canvasPicker);
+            _canvasBoardHost?.Children.Remove(_canvasPicker); // 视口层挂载点（2026-11-19 起弹窗挂这里）
+        }
         _canvasPicker = null;
         _canvasPickerOpen = false;
     }

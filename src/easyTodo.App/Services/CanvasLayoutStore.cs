@@ -18,13 +18,17 @@ public sealed class CanvasLayoutStore
     public double PanX { get; private set; }
     public double PanY { get; private set; }
 
+    /// <summary>更新视口（仅内存）：平移/缩放的每次鼠标移动都同步写盘会造成卡顿（2026-11-19），
+    /// 落盘由调用方防抖触发 PersistView()。</summary>
     public void SetView(double zoom, double panX, double panY)
     {
         Zoom = Math.Clamp(zoom, 0.5, 2.5);
         PanX = panX;
         PanY = panY;
-        Save(_cards);
     }
+
+    /// <summary>把当前视口（连同卡片布局）落盘。</summary>
+    public void PersistView() => Save(_cards);
 
     public CanvasLayoutStore(string? filePath = null)
     {
