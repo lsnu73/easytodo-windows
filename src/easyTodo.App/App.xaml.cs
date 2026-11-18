@@ -19,21 +19,51 @@ public partial class App : Application
 {
     private IHost? _host;
     private Views.ReminderPopupWindow? _popup;
+    private Mutex? _singleInstanceMutex;
 
     /// <summary>退出标记：托盘「退出」后允许主窗真正关闭。</summary>
     public static bool IsExiting { get; private set; }
+
+    private static IHost? _hostStatic;
+
+    /// <summary>DI 根（设置窗 / AI 入口等 UI 延迟取服务用）。</summary>
+    public static IServiceProvider Services => _hostStatic!.Services;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
+        // 单实例保护：数据目录共用同一份 json，双开会双写竞态（TD-3）
+        _singleInstanceMutex = new Mutex(true, @"Local\easyTodo-single-instance", out var isNew);
+        if (!isNew)
+        {
+            MessageBox.Show("easyTodo 已在运行（请从托盘图标找回窗口）。", "easyTodo",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+            Shutdown();
+            return;
+        }
+
         _host = Host.CreateDefaultBuilder()
             .ConfigureServices(services =>
             {
+                // 时钟注入（TD-1/?15）：UI 层统一走 TimeProvider，测试层可换 FakeTimeProvider
+                services.AddSingleton<TimeProvider>(TimeProvider.System);
+
                 // 存储 + 任务服务（开发文档 4、5）
                 services.AddSingleton<ITodoStore, JsonFileStore>();
+                // 节假日日历：用户 holidays.json 覆盖内置 2026/2027 数据（?3）
+                services.AddSingleton(sp =>
+                {
+                    var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo", "config");
+                    var file = Path.Combine(dir, "holidays.json");
+                    return File.Exists(file)
+                        ? new Core.Scheduling.HolidayCalendar(File.ReadAllText(file))
+                        : Core.Scheduling.HolidayCalendar.Builtin;
+                });
                 services.AddSingleton<TodoService>();
-
+                services.AddSingleton<ITodoService>(sp => sp.GetRequiredService<TodoService>()); // TombstonePruneService 依赖接口
                 // 同步（角色为运行时配置：Settings.Role == host / client，开发文档 12.1；默认 client + 本机地址）
                 services.AddSingleton(sp =>
                 {
@@ -41,13 +71,19 @@ public partial class App : Application
                     return new SyncOptions
                     {
                         Role = settings.Settings.Role,
-                        HostUrl = "http://127.0.0.1:58080", // ? 主机地址配置 UI 未做（手编 settings.json 后接入）
+                        HostUrl = string.IsNullOrWhiteSpace(settings.Settings.SyncHostUrl)
+                            ? "http://127.0.0.1:58080"
+                            : settings.Settings.SyncHostUrl,
+                        Token = string.IsNullOrWhiteSpace(settings.Settings.SyncToken) ? null : settings.Settings.SyncToken,
                         DeviceId = Environment.MachineName,
                         StoreFactory = () => sp.GetRequiredService<ITodoStore>(),
                     };
                 });
                 services.AddTodoSyncServer(sp => sp.GetRequiredService<SyncOptions>());
                 services.AddTodoSyncClient(sp => sp.GetRequiredService<SyncOptions>());
+
+                // 维护：启动 + 每 24h 物理清理 30 天墓碑（12.5）
+                services.AddHostedService<TombstonePruneService>();
 
                 // 提醒 / AI / 更新 / 组件可见性 / 设置
                 services.AddSingleton<ReminderScheduler>();
@@ -71,18 +107,33 @@ public partial class App : Application
             })
             .Build();
 
+        _hostStatic = _host;
         await _host.StartAsync();
 
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
 
-        // 托盘常驻（关主窗 = 隐藏，托盘「退出」才结束进程）
+        // 托盘常驻（关主窗 = 隐藏，托盘「退出」才结束进程）；主机角色附配对码菜单（12.2-3）
+        var syncServer = _host.Services.GetServices<IHostedService>().OfType<SyncServerHostedService>().FirstOrDefault();
         _host.Services.GetRequiredService<TrayIconService>().Initialize(() =>
         {
             mainWindow.Show();
             mainWindow.WindowState = WindowState.Normal;
             mainWindow.Activate();
-        });
+        }, syncServer?.PairingCode);
+
+        // mDNS（12.2-1）：主机注册广告；客户端扫描自动填默认地址（未手编 SyncHostUrl 时）
+        if (syncServer is not null)
+        {
+            var advertiser = new easyTodo.Client.Discovery.MdnsAdvertiser();
+            advertiser.Start(Environment.MachineName, 58080);
+        }
+        else
+        {
+            var discovery = new easyTodo.Client.Discovery.MdnsDiscovery();
+            discovery.HostFound += (deviceId, ip, port) => Console.WriteLine($"[easyTodo][mdns] 发现主机 {deviceId} → {ip}:{port}");
+            discovery.Start();
+        }
 
         // 到期提醒 → 应用内弹窗 + 系统 Toast（绿色版自动降级，开发文档 10.2）
         var scheduler = _host.Services.GetRequiredService<ReminderScheduler>();
@@ -113,6 +164,16 @@ public partial class App : Application
     protected override async void OnExit(ExitEventArgs e)
     {
         IsExiting = true;
+        try
+        {
+            _singleInstanceMutex?.ReleaseMutex();
+        }
+        catch (ApplicationException)
+        {
+            // 非持有线程释放（如 Shutdown 路径），忽略
+        }
+        _singleInstanceMutex?.Dispose();
+
         if (_host is not null)
         {
             await _host.StopAsync();

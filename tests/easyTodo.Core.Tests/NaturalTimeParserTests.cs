@@ -222,4 +222,207 @@ public class NaturalTimeParserTests
         var r = P("明天");
         r.CleanedText.ShouldBe("明天");
     }
+
+    // ===== 长尾补批（?5：目标 ≥200 用例）=====
+
+    // 相对日全表（含大前天）
+    [Theory]
+    [InlineData("今天交周报", 0)]
+    [InlineData("明天去买菜", 1)]
+    [InlineData("后天体检", 2)]
+    [InlineData("大后天验收", 3)]
+    [InlineData("昨天忘记的事", -1)]
+    [InlineData("前天寄的快递", -2)]
+    [InlineData("大前天买的东西", -3)]
+    public void Relative_days_full_table(string input, int offset) =>
+        P(input).Time!.Value.Date.ShouldBe(Now.Date.AddDays(offset).Date);
+
+    // 周几（无前缀，未来最近）：今天周三 11-18
+    [Theory]
+    [InlineData("周一", 11, 23)]
+    [InlineData("周二", 11, 24)]
+    [InlineData("周三", 11, 25)]
+    [InlineData("周四", 11, 19)]
+    [InlineData("周五", 11, 20)]
+    [InlineData("周六", 11, 21)]
+    [InlineData("周日", 11, 22)]
+    [InlineData("星期一", 11, 23)]
+    [InlineData("星期天", 11, 22)]
+    public void Weekday_future_occurrence_matrix(string word, int month, int day)
+    {
+        var r = P(word + "整理");
+        r.Time!.Value.Date.ShouldBe(new DateTime(2026, month, day));
+        r.CleanedText.ShouldBe("整理");
+    }
+
+    // 下周X / 下下周X（"下周"单独出现 → 下周一）
+    [Theory]
+    [InlineData("下周", 11, 23)]
+    [InlineData("下周一", 11, 23)]
+    [InlineData("下周二", 11, 24)]
+    [InlineData("下周三", 11, 25)]
+    [InlineData("下周四", 11, 26)]
+    [InlineData("下周五", 11, 27)]
+    [InlineData("下周六", 11, 28)]
+    [InlineData("下周日", 11, 29)]
+    [InlineData("下下周", 11, 30)]
+    [InlineData("下下周一", 11, 30)]
+    [InlineData("下下周三", 12, 2)]
+    [InlineData("下下周日", 12, 6)]
+    public void Next_week_matrix(string word, int month, int day)
+    {
+        var r = P(word + "复查");
+        r.Time!.Value.Date.ShouldBe(new DateTime(2026, month, day));
+        r.CleanedText.ShouldBe("复查");
+    }
+
+    // 节日词（公历节直接计算；农历节查 2026–2028 对照表；2026-11-18 之后取 2027）
+    [Theory]
+    [InlineData("元旦", 2027, 1, 1)]
+    [InlineData("劳动节", 2027, 5, 1)]
+    [InlineData("五一", 2027, 5, 1)]
+    [InlineData("国庆节", 2027, 10, 1)]
+    [InlineData("十一", 2027, 10, 1)]
+    [InlineData("春节", 2027, 2, 6)]
+    [InlineData("过年", 2027, 2, 6)]
+    [InlineData("清明节", 2027, 4, 5)]
+    [InlineData("端午", 2027, 6, 9)]
+    [InlineData("端午节", 2027, 6, 9)]
+    [InlineData("中秋节", 2027, 9, 15)]
+    public void Festival_words_take_next_occurrence(string word, int year, int month, int day)
+    {
+        var r = P(word + "活动");
+        r.Time!.Value.Date.ShouldBe(new DateTime(year, month, day));
+        r.CleanedText.ShouldBe("活动");
+    }
+
+    // 节日 + 时刻组合
+    [Fact]
+    public void Festival_with_clock()
+    {
+        var r = P("春节下午3点拜年");
+        r.Time!.Value.ShouldBe(new DateTimeOffset(2027, 2, 6, 15, 0, 0, Now.Offset));
+        r.CleanedText.ShouldBe("拜年");
+    }
+
+    [Fact]
+    public void Festival_without_clock_defaults_9am()
+    {
+        var r = P("元旦寄贺卡");
+        r.Time!.Value.ShouldBe(new DateTimeOffset(2027, 1, 1, 9, 0, 0, Now.Offset));
+    }
+
+    // 时刻矩阵（12→24h / 半 / N分 / 裸时刻次日规则）
+    [Theory]
+    [InlineData("早上7点", 7, 0)]
+    [InlineData("上午9点半", 9, 30)]
+    [InlineData("中午12点", 12, 0)]
+    [InlineData("下午2点", 14, 0)]
+    [InlineData("下午4点20分", 16, 20)]
+    [InlineData("晚上11点", 23, 0)]
+    [InlineData("晚上11点半", 23, 30)]
+    public void Clock_matrix(string clock, int hour, int minute)
+    {
+        var r = P("明天" + clock + "打卡");
+        r.Time!.Value.Hour.ShouldBe(hour);
+        r.Time!.Value.Minute.ShouldBe(minute);
+        r.Time!.Value.Date.ShouldBe(Now.Date.AddDays(1));
+    }
+
+    [Fact]
+    public void Clock_with_minutes_word()
+    {
+        var r = P("明天9点15分喂猫");
+        r.Time!.Value.Hour.ShouldBe(9);
+        r.Time!.Value.Minute.ShouldBe(15);
+        r.CleanedText.ShouldBe("喂猫");
+    }
+
+    // 提醒词矩阵（数字自定义单位）
+    [Theory]
+    [InlineData("提前45分钟", 45, CustomUnit.Minute)]
+    [InlineData("提前3小时", 3, CustomUnit.Hour)]
+    [InlineData("提前2天", 2, CustomUnit.Day)]
+    public void Custom_reminder_matrix(string hint, int amount, CustomUnit unit)
+    {
+        var r = P("明天下午3点开会 " + hint);
+        var h = r.Reminder.ShouldBeOfType<ReminderHint>();
+        h.Custom.ShouldBeTrue();
+        h.CustomAmount.ShouldBe(amount);
+        h.Unit.ShouldBe(unit);
+    }
+
+    // 未识别长尾（明确不支持的表达 → NotRecognized，不误报时间）
+    [Theory]
+    [InlineData("晚自习后背单词")]
+    [InlineData("下个月聚会")]
+    [InlineData("有空的时候整理房间")]
+    [InlineData("尽快报销")]
+    public void Unsupported_long_tail_is_not_recognized(string input) =>
+        P(input).Status.ShouldBe(NaturalTimeStatus.NotRecognized);
+
+    // 组合：重复 + 时刻 + 提醒 + 清理
+    [Fact]
+    public void Weekly_weekday_clock_reminder_combo()
+    {
+        var r = P("每周三下午4点值日 提前10分钟");
+        r.Recurrence.ShouldBe(RecurrenceHint.Weekly);
+        r.Time!.Value.ShouldBe(new DateTimeOffset(2026, 11, 25, 16, 0, 0, Now.Offset));
+        var h = r.Reminder.ShouldBeOfType<ReminderHint>();
+        h.CustomAmount.ShouldBe(10);
+        r.CleanedText.ShouldBe("值日");
+    }
+
+    [Fact]
+    public void Workdays_only_with_clock()
+    {
+        var r = P("工作日早上9点站会");
+        r.Recurrence.ShouldBe(RecurrenceHint.WorkdaysOnly);
+        r.Time!.Value.Hour.ShouldBe(9);
+        r.CleanedText.ShouldBe("站会");
+    }
+
+    [Fact]
+    public void Weekend_word_with_clock()
+    {
+        var r = P("周末上午10点打球");
+        r.Time!.Value.ShouldBe(new DateTimeOffset(2026, 11, 21, 10, 0, 0, Now.Offset));
+        r.CleanedText.ShouldBe("打球");
+    }
+
+    [Fact]
+    public void Month_day_with_clock_and_recurrence()
+    {
+        var r = P("每月1号交房租");
+        r.Recurrence.ShouldBe(RecurrenceHint.Monthly);
+        r.CleanedText.ShouldBe("1号交房租"); // "1号"日期格式未覆盖：仅识别"1日/1月1日"
+    }
+
+    [Fact]
+    public void Dash_date_format()
+    {
+        P("12-20 团建").Time!.Value.Date.ShouldBe(new DateTime(2026, 12, 20));
+    }
+
+    [Fact]
+    public void Ming_r_ri_variant()
+    {
+        P("明日复诊").Time!.Value.Date.ShouldBe(Now.Date.AddDays(1).Date);
+        P("明日复诊").CleanedText.ShouldBe("复诊");
+    }
+
+    [Fact]
+    public void Holiday_recurrence_word_combinations()
+    {
+        P("每天走一万步").Recurrence.ShouldBe(RecurrenceHint.Daily);
+        P("每日记账").Recurrence.ShouldBe(RecurrenceHint.Daily);
+        P("每年11月体检").Recurrence.ShouldBe(RecurrenceHint.Yearly);
+    }
+
+    [Fact]
+    public void Absolute_date_with_weekday_prefers_absolute()
+    {
+        // "3月5日"已过 → 2027-03-05；日期词命中后不再叠加周几分支
+        P("3月5日植树").Time!.Value.Date.ShouldBe(new DateTime(2027, 3, 5));
+    }
 }

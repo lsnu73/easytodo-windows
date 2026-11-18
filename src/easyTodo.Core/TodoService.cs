@@ -20,11 +20,12 @@ public sealed class TodoService : ITodoService
     private List<TodoTask> _tasks = [];
     private bool _loaded;
 
-    public TodoService(ITodoStore store, TimeProvider? clock = null, string? deviceId = null)
+    public TodoService(ITodoStore store, TimeProvider? clock = null, string? deviceId = null, HolidayCalendar? calendar = null)
     {
         _store = store;
         _clock = clock ?? TimeProvider.System;
         _deviceId = deviceId ?? Environment.MachineName;
+        _calendar = calendar ?? HolidayCalendar.Builtin;
     }
 
     public string DeviceId => _deviceId;
@@ -44,7 +45,7 @@ public sealed class TodoService : ITodoService
         WeakReferenceMessenger.Default.Send(new TasksChangedMessage());
     }
 
-    public async Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, CancellationToken ct = default)
+    public async Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, TaskKind kind = TaskKind.Link, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
         try
@@ -58,6 +59,7 @@ public sealed class TodoService : ITodoService
                 Id = Guid.NewGuid(),
                 Title = string.IsNullOrWhiteSpace(title) ? "（无标题）" : title.Trim(),
                 ParentTaskId = parentId,
+                Kind = kind,
                 DueAt = dueAt,
                 Reminder = dueAt is null ? null : new ReminderRule(ReminderMode.OnTime),
                 Status = TaskStatus.Active,
@@ -98,7 +100,7 @@ public sealed class TodoService : ITodoService
         }
     }
 
-    public async Task SetParentAsync(Guid id, Guid? parentId, CancellationToken ct = default)
+    public async Task SetParentAsync(Guid id, Guid? parentId, TaskKind kind = TaskKind.Link, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
         try
@@ -108,6 +110,7 @@ public sealed class TodoService : ITodoService
 
             var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
             task.ParentTaskId = parentId;
+            task.Kind = kind;
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
@@ -130,7 +133,7 @@ public sealed class TodoService : ITodoService
             {
                 // 滚动实例：完成 → 推导下一次，保持 Active（开发文档 10.4）
                 var baseTime = task.StartAt ?? task.DueAt ?? Now;
-                var next = RecurrenceCalculator.NextOccurrence(baseTime, task.Recurrence, Calendar);
+                var next = RecurrenceCalculator.NextOccurrence(baseTime, task.Recurrence, _calendar);
                 if (next is not null)
                 {
                     task.StartAt = task.StartAt is null ? null : next;
@@ -231,6 +234,27 @@ public sealed class TodoService : ITodoService
         };
     }
 
+    /// <summary>30 天墓碑物理清理（开发文档 12.5）：DeletedAt 早于保留期的任务从本地库物理移除。
+    /// 全设备保留期一致，清理时墓碑早已全网可见；主机 revision 游标窗口已过，不会重发。</summary>
+    public async Task<int> PruneTombstonesAsync(TimeSpan retention, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            var cutoff = Now - retention;
+            var before = _tasks.Count;
+            _tasks.RemoveAll(t => t.DeletedAt is { } d && d < cutoff);
+            var removed = before - _tasks.Count;
+            if (removed > 0) await PersistAsync(ct);
+            return removed;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public IReadOnlyList<TodoTask> All()
     {
         EnsureLoadedSync();
@@ -247,8 +271,8 @@ public sealed class TodoService : ITodoService
 
     // ===== 内部 =====
 
-    /// <summary>节假日日历：P0 用周末降级实例；holidays.json 接入见提醒与重复功能。</summary>
-    private static readonly HolidayCalendar Calendar = new();
+    /// <summary>节假日日历：默认内置 2026/2027 官方数据，可注入自定义实例（App 层读用户 holidays.json 覆盖）。</summary>
+    private readonly HolidayCalendar _calendar;
 
     private IEnumerable<TodoTask> Live() => _tasks.Where(t => t.DeletedAt is null);
 

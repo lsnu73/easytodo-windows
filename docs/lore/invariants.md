@@ -42,3 +42,8 @@
   - 强制点：`SheetView.UpdateShadow` 传 `_paperGeo`；`DaySheet.RebuildPaperShape` 传 geo。
   - ⚠️ shape 参数可选（默认 null 走圆角矩形，供台历/白板态使用），无编译期强制——新增手裁纸面须自觉传轮廓。
   - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+
+- **INV-009** WPF 元素在容器间搬移（如桌面组件的 HeaderBar 在内部 Grid 与外层 Border 间折叠/展开），**必须先断开旧逻辑父子**（`panel.Children.Remove(el)` 或旧 Decorator `Child = null`），再挂到新容器。
+  - 违反代价：运行时抛 `InvalidOperationException: 指定的元素已经是另一个元素的逻辑子元素`——折叠与展开任一方向漏断都崩，且崩溃点在事件路由深处、栈上只显示 `Decorator.set_Child`，极难定位（已实际发生，见 [pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md](pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md)）。
+  - 强制点：`DesktopWidgetWindow.OnToggleCollapse` / `RestoreContent`（双向都断）；新增任何「同一元素在两个容器间来回挂载」的 UI 代码照此办理。
+  - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)

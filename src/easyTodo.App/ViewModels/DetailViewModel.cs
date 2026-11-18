@@ -1,8 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Messaging;
 using System.Collections.ObjectModel;
 using System.Windows;
 using easyTodo.Core.Models;
 using easyTodo.Core;
+using easyTodo.Core.Sync;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using easyTodo.Core.TimeParsing;
 
@@ -29,18 +31,24 @@ public sealed record TimelineNodeViewModel(
 public partial class DetailViewModel : ObservableObject
 {
     private readonly TodoService _service;
+    private readonly TimeProvider _clock;
     private Guid _debounceTargetId;
     private CancellationTokenSource? _debounce;
     private bool _loading;
 
-    public DetailViewModel(TodoService service, Guid taskId, DetailMode mode, Guid? stepId = null, DetailViewModel? back = null)
+    public DetailViewModel(TodoService service, Guid taskId, DetailMode mode, Guid? stepId = null, DetailViewModel? back = null, TimeProvider? clock = null)
     {
         _service = service;
+        _clock = clock ?? TimeProvider.System;
         TaskId = taskId;
         StepId = stepId;
         Mode = mode;
         Back = back;
         LoadFromTask();
+
+        // 任务集广播 → 仅重建时间线/步骤集合（RefreshCollections 不动标题/备注 TextBox，焦点保留，?22）；
+        // 画布连线改父子、他纸删除/完成等改动由此即时反映到节点状态
+        WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) => RefreshCollections());
     }
 
     public enum DetailMode
@@ -102,6 +110,9 @@ public partial class DetailViewModel : ObservableObject
     public DateTimeOffset? DueAt { get; private set; }
 
     public bool IsDone => Target?.Status == TaskStatus.Completed;
+
+    /// <summary>当前目标是否已被删除（已删除纸重开时详情纸按划掉态还原，?19）。</summary>
+    public bool IsDeleted => Target?.DeletedAt is not null;
 
     public string TimePartText
     {
@@ -296,7 +307,7 @@ public partial class DetailViewModel : ObservableObject
                     _ => RecurrenceRule.None,
                 };
                 DateTimeOffset? due = snapshot.DatePart is { } date
-                    ? new DateTimeOffset(date.Year, date.Month, date.Day, snapshot.TimePart.Hours, snapshot.TimePart.Minutes, 0, DateTimeOffset.Now.Offset)
+                    ? new DateTimeOffset(date.Year, date.Month, date.Day, snapshot.TimePart.Hours, snapshot.TimePart.Minutes, 0, _clock.GetLocalNow().Offset)
                     : null;
 
                 await _service.UpdateAsync(_debounceTargetId, t =>
@@ -437,8 +448,8 @@ public partial class DetailViewModel : ObservableObject
     public async Task AddStepAsync(string rawTitle)
     {
         if (string.IsNullOrWhiteSpace(rawTitle)) return;
-        var parsed = NaturalTimeParser.Parse(rawTitle, DateTimeOffset.Now);
-        await _service.AddAsync(parsed.CleanedText.Length > 0 ? parsed.CleanedText : rawTitle, parsed.Time, TaskId);
+        var parsed = NaturalTimeParser.Parse(rawTitle, _clock.GetLocalNow());
+        await _service.AddAsync(parsed.CleanedText.Length > 0 ? parsed.CleanedText : rawTitle, parsed.Time, TaskId, TaskKind.Step);
     }
 
     private void CancelDebounce()

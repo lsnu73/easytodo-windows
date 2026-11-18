@@ -24,12 +24,30 @@ public sealed class SyncOptions
     /// 客户端侧存储工厂（客户端引擎取本地任务用；App 注入，Client 类库不直接依赖具体存储实现）。
     /// </summary>
     public Func<Abstractions.ITodoStore>? StoreFactory { get; set; }
+
+    /// <summary>同步状态文件目录（server revision/tokens、client cursor/snapshot）；null = 默认 %APPDATA%/easyTodo/data。测试注入临时目录。</summary>
+    public string? DataDirectory { get; set; }
+
+    private string StateDir => DataDirectory
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo", "data");
+
+    /// <summary>主机 revision/token 状态文件路径。</summary>
+    public string ServerStatePath => Path.Combine(StateDir, "sync-server-state.json");
+    public string TokensPath => Path.Combine(StateDir, "sync-tokens.json");
+
+    /// <summary>客户端游标/快照状态文件路径。</summary>
+    public string ClientStatePath => Path.Combine(StateDir, "sync-state.json");
 }
 
 // ===== 协议契约（开发文档 12.3） =====
 
 /// <summary>POST /api/v1/sync 请求。</summary>
-public sealed record SyncRequest(string DeviceId, long Cursor, IReadOnlyList<TodoTask> Changes);
+/// <param name="ClientNotifyPort">客户端本地 notify 监听端口（null = 不接收推送，靠心跳收敛）。</param>
+public sealed record SyncRequest(string DeviceId, long Cursor, IReadOnlyList<TodoTask> Changes, int? ClientNotifyPort = null);
+
+/// <summary>POST /api/v1/pair 请求/响应：配对码换长期 token（12.2-3）。</summary>
+public sealed record PairRequest(string DeviceId, string Code);
+public sealed record PairResponse(string Token);
 
 /// <summary>POST /api/v1/sync 响应。</summary>
 public sealed record SyncResponse(
@@ -52,4 +70,5 @@ public static class SyncRoutes
     public const string Health = "/api/v1/health";
     public const string Sync = "/api/v1/sync";
     public const string Notify = "/api/v1/notify";
+    public const string Pair = "/api/v1/pair";
 }

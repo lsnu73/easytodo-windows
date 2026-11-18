@@ -61,6 +61,14 @@ public partial class DetailSheet : UserControl
             if (_struck) BuildStrikePaths(animate: false);
         };
         DataContextChanged += OnDataContextChanged;
+
+        // 弹层 StaysOpen=True + 外部点击自行关闭（修复 StaysOpen=False 吞掉首次外部点击的问题，?18）：
+        // 弹层是独立 HWND，其内部点击不会路由到这里；窗外点击由宿主窗口 Deactivated 兜底收回
+        PreviewMouseDown += (_, _) => { if (_openPop is not null) ClosePopups(); };
+        Loaded += (_, _) =>
+        {
+            if (Window.GetWindow(this) is { } win) win.Deactivated += (_, _) => ClosePopups();
+        };
     }
 
     private void UpdateShadow()
@@ -90,6 +98,17 @@ public partial class DetailSheet : UserControl
         ApplyMode();
         ApplyGrade(animate: false);
         PlayTitleLine();
+        if (Vm.IsDeleted)
+        {
+            // 从已删除纸重开：划掉态属于任务本身，随重开还原（?19），无动画
+            _struck = true;
+            SetStruckText(true);
+            ComposeContent.IsHitTestVisible = false;
+            DoneAct.IsEnabled = false;
+            BuildStrikePaths(animate: false);
+            StrikeCanvas.BeginAnimation(OpacityProperty, null);
+            StrikeCanvas.Opacity = 1;
+        }
     }
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -404,7 +423,11 @@ public partial class DetailSheet : UserControl
     private void OnRemFieldClick(object sender, MouseButtonEventArgs e)
     {
         if (_struck || Vm is null) return;
-        BuildOptions(ReminderOptions, ReminderOptionList, Vm.ReminderKey, key => Vm.ReminderKey = key);
+        // 存量「自定义 N+单位」数据回显：固定 5 项之外补一条当前值选项，避免无对应可选（?20）
+        var options = ReminderOptionList;
+        if (Vm.ReminderKey == "custom")
+            options = [.. ReminderOptionList, new Option("custom", Vm.ReminderDisplay)];
+        BuildOptions(ReminderOptions, options, Vm.ReminderKey, key => Vm.ReminderKey = key);
         OpenPop(ReminderPop, RemValue);
     }
 

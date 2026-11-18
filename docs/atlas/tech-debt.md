@@ -1,17 +1,17 @@
 # 技术债与未决问题
 
-最后校验：2026-11-18
+最后校验：2026-11-19
 
 | # | 问题 | 标记 | 影响 | 状态 |
 |---|---|---|---|---|
-| TD-1 | TimeProvider 注入尚未在 UI 层强制（约定的但骨架期未接线） | ? | 单测时钟可控性 | 待接线 |
+| TD-1 | TimeProvider 注入尚未在 UI 层强制 | ? | 单测时钟可控性 | ✅ 已接线：App 注册 TimeProvider 单例，TaskListViewModel/CanvasViewModel/DetailViewModel/MainWindow/ReminderScheduler/AiTaskGenerator/DesktopWidgetWindow 全部注入（诊断日志行仍用系统时钟） |
 | TD-2 | .NET 10 `dotnet new sln` 默认 slnx，已改用经典 sln | ? | 构建工具 | 无碍 |
-| TD-3 | 单实例保护未实现：应用可双开（双窗口/双写文件竞态） | ? | 数据一致性 | 待做 |
-| TD-4 | 分步任务与画布链共用 `ParentTaskId`，步骤会被列表前置过滤隐藏 | ? | 业务流程语义 | 待拆模型 |
-| TD-5 | 画布框选 / 缩放 / 平移 / Delete 键未做；StepGraphView 未接线 | ? | 画布操作完整性 | 待排期 |
-| TD-6 | 音效为程序合成近似 WAV，静音状态仅会话级不落 settings.json | ? | 体验一致性 | 待打磨 |
-| TD-7 | 手写体使用 KaiTi 回退，未打包 Ma Shan Zheng 字体 | ? | 视觉 1:1 | 待决策 |
+| TD-3 | 单实例保护未实现：应用可双开 | ? | 数据一致性 | ✅ 已实现：`Local\easyTodo-single-instance` 命名互斥体（App.OnStartup），双开提示并退出 |
+| TD-4 | 分步任务与画布链共用 `ParentTaskId`，步骤被列表前置过滤隐藏 | ? | 业务流程语义 | ✅ 已拆分：`TaskKind`（Link/Step）字段，IsFront 只挡 Link；决策见 lore `decisions/2026-11-19-ParentTaskId拆分TaskKind.md` |
+| TD-5 | 画布框选/缩放/平移/Delete 未做 | ? | 画布操作完整性 | ✅ 已落地：框选批量移动、滚轮缩放、Alt+左键平移、Delete 键移除，视口落 canvas-layout.json |
+| TD-6 | 音效为程序合成近似 WAV，静音状态仅会话级 | ? | 体验一致性 | 部分还清：静音已持久化 settings.json；合成 WAV 保留（素材获取待打包阶段） |
+| TD-7 | 手写体使用 KaiTi 回退，未打包 Ma Shan Zheng 字体 | ? | 视觉 1:1 | ✅ 用户定案（2026-11-19）：保持 KaiTi 回退，不再打包字体；lore 决策记录 |
 | TD-8 | UI 行为回归依赖人工验证（用户测试约定），无自动化 UI 测试 | ? | 回归成本 | 接受 |
-| TD-9 | 【已踩坑，已修复】启动卡死双坑（DI 自引用注册 + UI 线程 sync-over-async 死锁）→ 根因与防护已固化至 lore：[pitfalls/2026-11-18-DI自引用注册导致启动卡死.md](../lore/pitfalls/2026-11-18-DI自引用注册导致启动卡死.md)、[pitfalls/2026-11-18-UI线程同步等待异步IO死锁.md](../lore/pitfalls/2026-11-18-UI线程同步等待异步IO死锁.md)（INV-003/INV-004） | 已修复 | — | 关闭 |
+| TD-9 | 【已踩坑，已修复】启动卡死双坑 → lore pitfalls（INV-003/INV-004） | 已修复 | — | 关闭 |
 
 （开发中遇到的一切不确定/行不通/需决策，登记于此 + 对应功能文档「已知限制」，不阻塞推进）

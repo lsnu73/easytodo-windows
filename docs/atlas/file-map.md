@@ -31,6 +31,7 @@ src/
 │   │   ├── SettingsStore.cs — [桌面组件] settings.json
 │   │   ├── SoundService.cs — [纸堆主界面] 合成纸声 / tick / 完成音，会话级静音
 │   │   ├── ToastService.cs — [提醒调度与托盘常驻] Toast（? 降级 stub）
+│   │   ├── TombstonePruneService.cs — [局域网同步] 30 天墓碑物理清理（启动+24h）（次：提醒调度与托盘常驻）
 │   │   ├── TrayIconService.cs — [提醒调度与托盘常驻] 托盘图标
 │   │   ├── UpdateService.cs — [自动更新] 更新服务占位
 │   │   └── WidgetVisibilityService.cs — [桌面组件] 可见性策略
@@ -40,7 +41,7 @@ src/
 │   │   ├── CalendarViewModel.cs — [日历视图] 骨架占位 VM
 │   │   ├── CanvasViewModel.cs — [画布视图] 画布投影 / 连线校验 / 放置 / 重置（次：分步任务与父子关系）
 │   │   ├── DetailViewModel.cs — [任务详情] 详情 VM（500ms 防抖 + 回显属性 + 时间线）（次：分步任务与父子关系）
-│   │   ├── SettingsViewModel.cs — [桌面组件] 骨架占位 VM
+│   │   ├── SettingsViewModel.cs — [AI任务生成] 设置页 VM（同步/AI/组件三节）（次：局域网同步、桌面组件）
 │   │   ├── TaskItemViewModel.cs — [纸堆主界面] 条目 VM + 芯片（次：分步任务与父子关系）
 │   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate（次：分步任务与父子关系、日历视图）
 │   └── Views/
@@ -51,7 +52,8 @@ src/
 │       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口
 │       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / ⇄画布切换钮（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
 │       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 应用内提醒弹窗
-│       ├── SettingsView.xaml.cs — [桌面组件] 设置页壳（占位）
+│       ├── SettingsView.xaml.cs — [AI任务生成] 设置页表单（次：局域网同步、桌面组件）
+│       ├── SettingsWindow.xaml.cs — [AI任务生成] 设置窗（铜牌「设置」打开）（次：局域网同步、桌面组件）
 │       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 三态纸壳（手裁/台历/白板）/ 窄屏字号
 │       ├── StepViews/
 │       │   ├── StepGraphView.xaml.cs — [分步任务与父子关系] 图形视图占位（由画布承载能力）
@@ -95,6 +97,10 @@ src/
     ├── ServiceCollectionExtensions.cs — [局域网同步] AddTodoSyncServer
     ├── SyncEndpoints.cs — [局域网同步] Minimal API 端点
     └── SyncServerHostedService.cs — [局域网同步] Kestrel 托管
+
+tests/
+└── easyTodo.Sync.Tests/
+    └── SyncServerIntegrationTests.cs — [局域网同步] 进程内 Kestrel 集成测试（5 用例）
 ```
 <!-- file-tree:end -->
 
@@ -149,6 +155,11 @@ src/
 | `src/easyTodo.App/Views/StepViews/StepTimelineView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 时间线视图占位（未接线） |
 | `src/easyTodo.App/Views/StepViews/StepGraphView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 图形视图占位（由画布承载能力） |
 | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 应用内提醒弹窗 |
+| `src/easyTodo.App/Views/SettingsWindow.xaml.cs` | [AI任务生成](features/AI任务生成.md) | [局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | 设置窗（铜牌「设置」打开） |
+| `src/easyTodo.App/Views/SettingsView.xaml.cs` | [AI任务生成](features/AI任务生成.md) | [局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | 设置页表单 |
+| `src/easyTodo.App/ViewModels/SettingsViewModel.cs` | [AI任务生成](features/AI任务生成.md) | [局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | 设置页 VM（同步/AI/组件三节） |
+| `src/easyTodo.App/Services/TombstonePruneService.cs` | [局域网同步](features/局域网同步.md) | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | 30 天墓碑物理清理（启动+24h） |
+| `tests/easyTodo.Sync.Tests/SyncServerIntegrationTests.cs` | [局域网同步](features/局域网同步.md) | — | 进程内 Kestrel 集成测试（5 用例） |
 | `src/easyTodo.App/Services/ReminderScheduler.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 到期扫描 |
 | `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 托盘图标 |
 | `src/easyTodo.App/Services/ToastService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | Toast（? 降级 stub） |
@@ -156,8 +167,6 @@ src/
 | `src/easyTodo.App/Services/ForegroundWatcher.cs` | [桌面组件](features/桌面组件.md) | — | 前台监听 |
 | `src/easyTodo.App/Services/WidgetVisibilityService.cs` | [桌面组件](features/桌面组件.md) | — | 可见性策略 |
 | `src/easyTodo.App/Services/SettingsStore.cs` | [桌面组件](features/桌面组件.md) | — | settings.json |
-| `src/easyTodo.App/Views/SettingsView.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 设置页壳（占位） |
-| `src/easyTodo.App/ViewModels/SettingsViewModel.cs` | [桌面组件](features/桌面组件.md) | — | 骨架占位 VM |
 | `src/easyTodo.App/Ai/ProviderModels.cs` | [AI任务生成](features/AI任务生成.md) | — | providers.json 模型 |
 | `src/easyTodo.App/Ai/ProviderCatalog.cs` | [AI任务生成](features/AI任务生成.md) | — | 收敛器 |
 | `src/easyTodo.App/Ai/RequestBodyComposer.cs` | [AI任务生成](features/AI任务生成.md) | — | 请求体合并纯函数 |

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -10,21 +12,28 @@ namespace easyTodo.Client;
 
 /// <summary>
 /// 同步客户端引擎（开发文档 12.6）：三条即时触发路径 + 60s 心跳保底。
-/// ① 本地变更（TasksChangedMessage → SyncTrigger 防抖）② 网络恢复对账 ③ 主机 notify（? 未监听，靠心跳收敛）。
-/// 离线静默重试：5s/15s/60s 封顶退避；游标本地保存（sync-state.json，不进同步）。
+/// ① 本地变更（TasksChangedMessage → SyncTrigger 防抖）② 网络恢复对账 ③ 主机 notify（本地 HttpListener 监听，12.6-③）。
+/// 离线静默重试：5s/15s/60s 封顶退避；游标与上传快照本地保存（sync-state.json，不进同步）。
+/// 增量上传：与快照比对 UpdatedAt 变化的任务（新建/修改/墓碑都会刷新 UpdatedAt）；快照缺失 → 全量（宁多勿漏）。
 /// </summary>
-internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit.Mvvm.Messaging.IRecipient<TasksChangedMessage>
+internal sealed class SyncClientHostedService : IHostedService
 {
     private readonly SyncOptions _options;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly string _statePath;
     private Timer? _heartbeat;
+    private HttpListener? _notifyListener;
     private long _cursor;
+    private Dictionary<string, long> _snapshot = []; // taskId → 上次成功上传时的 UpdatedAt.UtcTicks
+    private bool _snapshotLoaded;
     private bool _syncing;
     private bool _dirty;
     private int _backoffSeconds;
     private bool _wasOffline = true;
     private SyncTrigger? _trigger;
+
+    /// <summary>notify 监听端口（主机经连接来源 IP + 此端口回推，12.6-③）。</summary>
+    public const int NotifyPort = 58081;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -34,8 +43,7 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
     public SyncClientHostedService(SyncOptions options)
     {
         _options = options;
-        _statePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo", "data", "sync-state.json");
+        _statePath = options.ClientStatePath;
         LoadState();
         // 变更触发经 SyncTrigger 防抖（12.6-①）：
         var trigger = new SyncTrigger();
@@ -49,7 +57,9 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
         if (string.Equals(_options.Role, "host", StringComparison.OrdinalIgnoreCase))
             return Task.CompletedTask; // 主机自身不经客户端同步（单进程即权威）
         if (_options.StoreFactory is null)
-            return Task.CompletedTask; // ? 存储工厂未注入 → 空转（见已知限制）
+            return Task.CompletedTask; // 存储工厂未注入 → 空转
+
+        StartNotifyListener();
 
         // 启动即对账一次（补齐离线欠账），随后心跳保底
         _ = Task.Run(() => SyncOnceAsync(), cancellationToken);
@@ -57,13 +67,53 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
         return Task.CompletedTask;
     }
 
-    public Task StopAsync(CancellationToken cancellationToken)
+    public async Task StopAsync(CancellationToken cancellationToken)
     {
         _heartbeat?.Dispose();
-        return Task.CompletedTask;
+        try
+        {
+            _notifyListener?.Stop();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
-    public void Receive(TasksChangedMessage message) => TriggerSync();
+    /// <summary>主机 notify 监听（12.6-③）：收到 revision 前进通知 → 立即对账。监听失败静默 → 心跳保底收敛。</summary>
+    private void StartNotifyListener()
+    {
+        try
+        {
+            _notifyListener = new HttpListener();
+            _notifyListener.Prefixes.Add($"http://+:{NotifyPort}/api/v1/notify/");
+            _notifyListener.Start();
+            _ = Task.Run(async () =>
+            {
+                while (_notifyListener is { IsListening: true } listener)
+                {
+                    try
+                    {
+                        var ctx = await listener.GetContextAsync();
+                        using var resp = ctx.Response;
+                        await ctx.Request.InputStream.CopyToAsync(Stream.Null);
+                        TriggerSync();
+                    }
+                    catch (HttpListenerException)
+                    {
+                        break;
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        break;
+                    }
+                }
+            });
+        }
+        catch (Exception)
+        {
+            _notifyListener = null; // 端口被占/权限不足 → 只靠心跳与即时触发
+        }
+    }
 
     private void OnNetworkAvailabilityChanged(object? sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e)
     {
@@ -79,7 +129,7 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
         }
     }
 
-    /// <summary>本地变更触发入口（? UI 写防抖已在 DetailViewModel 500ms 合并；SyncTrigger 防抖待接入）。</summary>
+    /// <summary>本地变更触发入口（UI 写防抖已在 DetailViewModel 500ms 合并；SyncTrigger 防抖合并连续变更）。</summary>
     private void TriggerSync()
     {
         if (string.Equals(_options.Role, "host", StringComparison.OrdinalIgnoreCase)) return;
@@ -98,8 +148,15 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
         }
         catch (Exception)
         {
-            _wasOffline = true; // 主机不可达 → 静默转离线，状态栏提示 ?（未接 UI）
+            _wasOffline = true; // 主机不可达 → 静默转离线，状态栏提示未接 UI
         }
+    }
+
+    /// <summary>带 Bearer 配对令牌（12.2-3；骨架期 token 可空 = 不带）。</summary>
+    private void ApplyAuth(HttpRequestMessage request)
+    {
+        if (!string.IsNullOrEmpty(_options.Token))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.Token);
     }
 
     /// <summary>
@@ -123,11 +180,21 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
                 if (store is null) return;
 
                 var tasks = await store.LoadAllAsync();
-                // ? 骨架期全量上传（宁多勿漏，主机 LWW 兜底）；增量判定（Revision>cursor 过滤）待客户端写路径接入后启用
-                var changes = tasks;
+                // 增量上传（12.6-①）：与快照比对 UpdatedAt；快照未加载（首次）→ 全量，宁多勿漏
+                var changes = _snapshotLoaded
+                    ? tasks.Where(t =>
+                          !_snapshot.TryGetValue(t.Id.ToString(), out var ticks) ||
+                          ticks != t.UpdatedAt.UtcTicks).ToList()
+                    : tasks;
 
-                var request = new SyncRequest(_options.DeviceId, _cursor, changes);
-                var response = await _http.PostAsJsonAsync(_options.HostUrl!.TrimEnd('/') + SyncRoutes.Sync, request, JsonOptions);
+                var request = new HttpRequestMessage(HttpMethod.Post, _options.HostUrl!.TrimEnd('/') + SyncRoutes.Sync)
+                {
+                    // 手工序列化（JsonContent.Create 泛型重载在此 TFM 下解析歧义）
+                    Content = new StringContent(JsonSerializer.Serialize(new SyncRequest(_options.DeviceId, _cursor, changes, NotifyPort), JsonOptions),
+                        System.Text.Encoding.UTF8, "application/json"),
+                };
+                ApplyAuth(request);
+                var response = await _http.SendAsync(request);
                 response.EnsureSuccessStatusCode();
                 var result = await response.Content.ReadFromJsonAsync<SyncResponse>(JsonOptions);
                 if (result is null) return;
@@ -147,6 +214,8 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
                     await store.SaveAsync(merged);
 
                 _cursor = result.Cursor;
+                _snapshot = localTasks.ToDictionary(t => t.Id.ToString(), t => t.UpdatedAt.UtcTicks);
+                _snapshotLoaded = true;
                 SaveState();
                 _backoffSeconds = 0;
             } while (_dirty);
@@ -169,8 +238,13 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
         {
             if (!File.Exists(_statePath)) return;
             var json = File.ReadAllText(_statePath);
-            var state = JsonSerializer.Deserialize<SyncState>(json);
-            if (state is not null) _cursor = state.Cursor;
+            var state = JsonSerializer.Deserialize<SyncState>(json, JsonOptions);
+            if (state is { } s)
+            {
+                _cursor = s.Cursor;
+                _snapshot = s.Snapshot ?? [];
+                _snapshotLoaded = s.Snapshot is not null;
+            }
         }
         catch (JsonException)
         {
@@ -184,7 +258,7 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
             var tmp = _statePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(new SyncState(_cursor)));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new SyncState(_cursor, _snapshot), JsonOptions));
             File.Move(tmp, _statePath, overwrite: true);
         }
         catch (IOException)
@@ -192,5 +266,5 @@ internal sealed class SyncClientHostedService : IHostedService, CommunityToolkit
         }
     }
 
-    private sealed record SyncState(long Cursor);
+    private sealed record SyncState(long Cursor, Dictionary<string, long>? Snapshot);
 }

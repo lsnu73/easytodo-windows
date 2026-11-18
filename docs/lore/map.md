@@ -59,3 +59,9 @@
 - 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）
 - 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
+
+### 桌面组件的 HeaderBar 双宿主 `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs`
+- 职责：同一个头部条在「折叠态宿主 = RootCard Border」与「展开态宿主 = 内部 Grid」之间来回挂载，实现组件折叠成条
+- 关键依赖：`OnToggleCollapse` ↔ `RestoreContent` 双向必须先断开旧逻辑父子（`Children.Remove` / `Child = null`）再挂新容器
+- 易错点：任一方向漏断 → `InvalidOperationException: 已是另一个元素的逻辑子元素`，点击即整应用退出，栈顶只显示 `Decorator.set_Child`；见 [pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md](pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md)、约束 INV-009
+- 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)

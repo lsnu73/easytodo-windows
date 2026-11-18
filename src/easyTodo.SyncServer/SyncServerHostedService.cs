@@ -1,42 +1,57 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Net.Http.Json;
 using easyTodo.Core.Abstractions;
 using easyTodo.Core.Sync;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace easyTodo.SyncServer;
 
 /// <summary>
-/// Kestrel 托管（开发文档 12.1/12.5）：仅主机角色启动；绑任意局域网网卡（? 未做单网卡绑定）；
+/// Kestrel 托管（开发文档 12.1/12.5）：仅主机角色启动；绑任意局域网网卡（单网卡绑定/防火墙弹窗见 README）；
 /// sync 会话经 SemaphoreSlim(1,1) 串行化，后到者拿到含前者结果的权威状态。
+/// revision 持久化到独立文件（sync-server-state.json），重启不回退（修游标倒挂漏拉，?12）。
+/// 配对：6 位配对码换长期 Bearer token（12.2-3），token 落 sync-tokens.json。
 /// </summary>
-internal sealed class SyncServerHostedService : IHostedService
+public sealed class SyncServerHostedService : IHostedService
 {
     private readonly SyncOptions _options;
-    private readonly ITodoStore _store;
+    internal string DeviceId => _options.DeviceId;
+    internal readonly ITodoStore Store;
     private WebApplication? _app;
 
-    // 权威状态（进程内）：任务全量 + 单调 revision；? 未持久化 revision（重启后客户端 cursor>revision 会漏拉，见已知限制）
-    private static readonly SemaphoreSlim SyncGate = new(1, 1);
-    private long _revision;
-    private long _loadedRevision;
+    internal readonly ConcurrentDictionary<string, string> ClientNotifyUrls = new(); // deviceId → notifyUrl
+    internal readonly ConcurrentDictionary<string, string> Tokens = new();           // deviceId → token
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    /// <summary>配对码：启动时生成，6 位数字；主机侧经托盘「显示配对码」查看（12.2-3）。</summary>
+    public string PairingCode { get; } = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+
+    internal static readonly SemaphoreSlim SyncGate = new(1, 1);
+    public long Revision { get; private set; }
+
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public SyncServerHostedService(SyncOptions options, ITodoStore store, IHostApplicationLifetime lifetime)
+    private readonly string _statePath;
+    private readonly string _tokensPath;
+
+    public SyncServerHostedService(SyncOptions options, ITodoStore store)
     {
         _options = options;
-        _store = store;
+        Store = store;
+        _statePath = options.ServerStatePath;
+        _tokensPath = options.TokensPath;
+        LoadTokens();
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -49,7 +64,13 @@ internal sealed class SyncServerHostedService : IHostedService
         builder.WebHost.UseUrls($"http://0.0.0.0:{_options.Port}");
         _app = builder.Build();
 
-        _app.MapSyncEndpoints(_options, SyncGate, () => _store, () => Revision, r => _revision = r);
+        _app.MapSyncEndpoints(this);
+
+        // revision：持久化文件与任务最大 Revision 取较大者，杜绝游标倒挂（?12）
+        var tasks = Store.LoadAll();
+        var maxTaskRev = tasks.Count == 0 ? 0 : tasks.Max(t => t.Revision);
+        Revision = Math.Max(LoadPersistedRevision(), maxTaskRev);
+        Console.WriteLine($"[easyTodo][sync] 主机启动 revision={Revision} 配对码={PairingCode} 端口={_options.Port}");
 
         _ = _app.RunAsync(cancellationToken);
         await Task.CompletedTask;
@@ -61,43 +82,114 @@ internal sealed class SyncServerHostedService : IHostedService
             await _app.StopAsync(cancellationToken);
     }
 
-    private long Revision
+    internal void SetRevision(long revision)
     {
-        get
+        Revision = revision;
+        PersistRevision(revision);
+    }
+
+    private long LoadPersistedRevision()
+    {
+        try
         {
-            if (_loadedRevision == 0)
-            {
-                // 从存储推导初始 revision（所有任务 Revision 最大值）
-                var tasks = _store.LoadAll();
-                _revision = tasks.Count == 0 ? 0 : tasks.Max(t => t.Revision);
-                _loadedRevision = 1;
-            }
-            return _revision;
+            if (!File.Exists(_statePath)) return 0;
+            var json = File.ReadAllText(_statePath);
+            return JsonSerializer.Deserialize<ServerState>(json, JsonOptions)?.Revision ?? 0;
+        }
+        catch (JsonException)
+        {
+            return 0; // 收敛：坏文件按 0，再取任务最大 Revision 兜底
         }
     }
+
+    private void PersistRevision(long revision)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
+            var tmp = _statePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new ServerState(revision), JsonOptions));
+            File.Move(tmp, _statePath, overwrite: true);
+        }
+        catch (IOException)
+        {
+            // 持久化失败不影响同步正确性：下次启动仍取任务最大 Revision 兜底
+        }
+    }
+
+    internal void SaveTokens()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_tokensPath)!);
+            var tmp = _tokensPath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(Tokens, JsonOptions));
+            File.Move(tmp, _tokensPath, overwrite: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private void LoadTokens()
+    {
+        try
+        {
+            if (!File.Exists(_tokensPath)) return;
+            var json = File.ReadAllText(_tokensPath);
+            if (JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonOptions) is { } dict)
+                foreach (var (k, v) in dict) Tokens[k] = v;
+        }
+        catch (JsonException)
+        {
+        }
+    }
+
+    private sealed record ServerState(long Revision);
 }
 
 internal static class SyncEndpointMapper
 {
-    public static void MapSyncEndpoints(
-        this IEndpointRouteBuilder app,
-        SyncOptions options,
-        SemaphoreSlim gate,
-        Func<ITodoStore> store,
-        Func<long> getRevision,
-        Action<long> setRevision)
+    /// <summary>Bearer 鉴权（12.2-3）：尚无已配对设备时不鉴权（骨架兼容）；有则要求匹配任一已签发 token。</summary>
+    private static bool IsAuthorized(SyncServerHostedService server, HttpRequest request) =>
+        server.Tokens.Count == 0 ||
+        (request.Headers.Authorization is { } auth &&
+         auth.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) &&
+         server.Tokens.Values.Contains(auth.ToString()["Bearer ".Length..].Trim()));
+
+    public static void MapSyncEndpoints(this IEndpointRouteBuilder app, SyncServerHostedService server)
     {
-        var jsonOptions = new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true,
-            Converters = { new JsonStringEnumConverter() },
-        };
+        var jsonOptions = SyncServerHostedService.JsonOptions;
 
         app.MapGet(SyncRoutes.Health, () =>
-            Results.Json(new HealthResponse(getRevision(), options.DeviceId), jsonOptions));
+            Results.Json(new HealthResponse(server.Revision, server.DeviceId), jsonOptions));
+
+        // 配对：6 位码换长期 token；token 本地持久化，之后请求带 Bearer（12.2-3）
+        app.MapPost(SyncRoutes.Pair, async (HttpRequest request) =>
+        {
+            PairRequest? payload;
+            try
+            {
+                payload = await request.ReadFromJsonAsync<PairRequest>(jsonOptions);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest(new { error = "invalid json" });
+            }
+            if (payload is null || payload.Code != server.PairingCode)
+                return Results.Json(new { error = "invalid code" }, statusCode: 403);
+
+            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            server.Tokens[payload.DeviceId] = token;
+            server.SaveTokens();
+            return Results.Json(new PairResponse(token), jsonOptions);
+        });
 
         app.MapPost(SyncRoutes.Sync, async (HttpRequest request) =>
         {
+            if (!IsAuthorized(server, request))
+                return Results.Json(new { error = "unauthorized" }, statusCode: 401);
+
             SyncRequest? payload;
             try
             {
@@ -109,34 +201,59 @@ internal static class SyncEndpointMapper
             }
             if (payload is null) return Results.BadRequest(new { error = "empty body" });
 
-            await gate.WaitAsync();
+            await SyncServerHostedService.SyncGate.WaitAsync();
             try
             {
-                var authoritative = await store().LoadAllAsync();
+                var authoritative = await server.Store.LoadAllAsync();
                 var currentRevision = authoritative.Count == 0 ? 0 : authoritative.Max(t => t.Revision);
+                var startRevision = Math.Max(currentRevision, server.Revision);
                 var (applied, rejected, merged, newRevision) =
-                    LastWriteWinsResolver.ApplyChanges(authoritative, payload.Changes, currentRevision);
+                    LastWriteWinsResolver.ApplyChanges(authoritative, payload.Changes, startRevision);
 
                 if (applied.Count > 0)
-                    await store().SaveAsync(merged);
-                setRevision(newRevision);
+                    await server.Store.SaveAsync(merged);
+                server.SetRevision(newRevision);
+
+                // 记录客户端回调地址（notify 推送加速，12.6-③）：连接来源 IP + 客户端声明的监听端口
+                if (payload.ClientNotifyPort is { } port &&
+                    request.HttpContext.Connection.RemoteIpAddress is { } ip)
+                {
+                    var ipText = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4().ToString() : ip.ToString();
+                    server.ClientNotifyUrls[payload.DeviceId] = $"http://{ipText}:{port}{SyncRoutes.Notify}";
+                }
 
                 // 拉回变更：revision ∈ (cursor, new]
                 var pullBack = merged
                     .Where(t => t.Revision > payload.Cursor && t.Revision <= newRevision)
                     .ToList();
 
-                return Results.Json(
-                    new SyncResponse(newRevision, applied, rejected, pullBack),
-                    jsonOptions);
+                _ = NotifyClientsAsync(server, newRevision); // 不阻塞响应；失败靠心跳收敛（12.6）
+
+                return Results.Json(new SyncResponse(newRevision, applied, rejected, pullBack), jsonOptions);
             }
             finally
             {
-                gate.Release();
+                SyncServerHostedService.SyncGate.Release();
             }
         });
 
-        // ? /notify 推送到客户端：客户端 URL 注册/监听未实现（骨架期靠心跳收敛，见已知限制）
+        // 客户端侧 notify 监听入口（主机→客户端，仅 revision 数字）
         app.MapPost(SyncRoutes.Notify, () => Results.Ok());
+    }
+
+    private static async Task NotifyClientsAsync(SyncServerHostedService server, long revision)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        foreach (var url in server.ClientNotifyUrls.Values)
+        {
+            try
+            {
+                await http.PostAsJsonAsync(url, new NotifyRequest(revision), SyncServerHostedService.JsonOptions);
+            }
+            catch
+            {
+                // 单个客户端推送失败静默：notify 是加速器，心跳保底收敛（12.6）
+            }
+        }
     }
 }

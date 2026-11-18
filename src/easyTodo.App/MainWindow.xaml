@@ -141,6 +141,9 @@
                         <TextBlock x:Name="SyncChipText" Text="同步模型 · 已同步" FontSize="10" Foreground="#cbb684" VerticalAlignment="Center" />
                     </StackPanel>
                 </Border>
+                <Button Content="设置" Margin="10,0,0,0" Foreground="#e8c95a" FontFamily="{StaticResource SerifFont}" FontSize="12"
+                        BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnSettingsClick"
+                        ToolTip="打开设置页（同步 / AI / 桌面组件）" />
                 <Button x:Name="SoundButton" Content="♪" Width="28" Height="28" Margin="8,0,0,0" Foreground="#d8c496" FontSize="13"
                         BorderBrush="#6b5433" BorderThickness="1" Cursor="Hand" Click="OnSoundClick" ToolTip="音效开">
                     <Button.Template>
@@ -156,7 +159,7 @@
         </Border>
 
         <!-- ===== 底部提示（hint） ===== -->
-        <TextBlock Panel.ZIndex="70" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,8" FontSize="11"
+        <TextBlock x:Name="HintBar" Panel.ZIndex="70" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,8" FontSize="11"
                    FontFamily="{StaticResource SerifFont}" Foreground="#CCECC8" TextWrapping="Wrap">
             <TextBlock.Effect>
                 <DropShadowEffect BlurRadius="3" ShadowDepth="1" Direction="270" Opacity="0.7" Color="#000000" />

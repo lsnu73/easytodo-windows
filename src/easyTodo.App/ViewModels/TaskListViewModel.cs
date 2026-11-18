@@ -18,10 +18,12 @@ namespace easyTodo.App.ViewModels;
 public partial class TaskListViewModel : ObservableObject
 {
     private readonly TodoService _service;
+    private readonly TimeProvider _clock;
 
-    public TaskListViewModel(TodoService service)
+    public TaskListViewModel(TodoService service, TimeProvider? clock = null)
     {
         _service = service;
+        _clock = clock ?? TimeProvider.System;
         WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) =>
         {
             Refresh();
@@ -111,7 +113,7 @@ public partial class TaskListViewModel : ObservableObject
     // ===== 视图数据 =====
     public void Refresh()
     {
-        var now = DateTimeOffset.Now;
+        var now = _clock.GetLocalNow();
         var all = _service.All().Where(t => t.DeletedAt is null).ToList();
         var byId = all.ToDictionary(t => t.Id);
 
@@ -197,6 +199,7 @@ public partial class TaskListViewModel : ObservableObject
     private static bool IsFront(TodoTask t, Dictionary<Guid, TodoTask> byId)
     {
         if (t.ParentTaskId is not { } pid) return true;
+        if (t.Kind == TaskKind.Step) return true; // 分步步骤正常出现在列表（TD-4 拆分）
         if (!byId.TryGetValue(pid, out var parent) || parent.DeletedAt is not null) return true;
         return parent.Status == TaskStatus.Completed;
     }
@@ -239,7 +242,7 @@ public partial class TaskListViewModel : ObservableObject
     public async Task AddFromInputAsync()
     {
         if (string.IsNullOrWhiteSpace(AddInput)) return;
-        var parsed = NaturalTimeParser.Parse(AddInput, DateTimeOffset.Now);
+        var parsed = NaturalTimeParser.Parse(AddInput, _clock.GetLocalNow());
         var title = parsed.CleanedText.Length > 0 ? parsed.CleanedText : AddInput.Trim();
 
         var task = await _service.AddAsync(title, parsed.Time);
@@ -307,7 +310,7 @@ public partial class TaskListViewModel : ObservableObject
     /// 未来日不含已完成（提前完成的归属今天）；今天另含归属今天的已完成（未定时/未来到期）。</summary>
     public IReadOnlyList<TodoTask> TasksDueOn(DateTime date)
     {
-        var today = DateTime.Now.Date;
+        var today = _clock.GetLocalNow().LocalDateTime.Date;
         return _service.All()
             .Where(t => t.DeletedAt is null && (
                 (t.DueAt is { } d && d.LocalDateTime.Date == date &&
@@ -353,9 +356,10 @@ public partial class TaskListViewModel : ObservableObject
 
         var all = _service.All().Where(t => t.DeletedAt is null).ToList();
         var children = all.Where(t => t.ParentTaskId == id).ToList();
+        // TD-4：画布链叶子 → 顺序视图；分步步骤叶子 → 普通详情（其顺序在父任务时间线里看）
         var mode = children.Count > 0
             ? DetailViewModel.DetailMode.Timeline
-            : task.ParentTaskId is not null || all.Any(t => t.ParentTaskId == id)
+            : task.ParentTaskId is not null && task.Kind == TaskKind.Link
                 ? DetailViewModel.DetailMode.Chain
                 : DetailViewModel.DetailMode.TaskFields;
 

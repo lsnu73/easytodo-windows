@@ -45,14 +45,16 @@ easyTodo.App ──→ easyTodo.Client
 
 ## 编码约定
 
-- 时间一律注入 `TimeProvider`（.NET 10 内置），禁用 `DateTime.Now` 直取（单测可控时钟）`?`（骨架期尚未强制，接入时统一改造）
+- 时间一律注入 `TimeProvider`（.NET 10 内置），禁用 `DateTime.Now` 直取（单测可控时钟）——App 注册 `TimeProvider` 单例，VM/服务/窗口全量注入（诊断日志行除外，2026-11-19 起已强制）
 - 写路径统一走 `TodoService`：改字段 → 校验 → 重算 ReminderAt → 刷 UpdatedAt/DeviceId → Save → TasksChangedMessage
 - 存储与配置加载一律"收敛式"：只丢弃、不抛错、逐条 warning，坏文件永不崩溃
 - 主资源色板/字体复刻交互模型：木纹 `#6b4a2f` 系、纸 `#f7f1e1`、墨 `#33291f`、红 `#b03a3a`、绿 `#3e7a5e`、蓝 `#2f5d8a`、黄铜 `#c9a227`；标题手写体（楷体系）、正文宋体系
 - 纸面装饰全部程序化生成（`ArtBrushes`：噪点/桌纹/横线纸/装订环），不依赖图片资源
 - 纸张/详情纸阴影用 `ArtBrushes.PaperShadow` 烘焙成冻结位图（按尺寸+形态缓存）；**禁止在会动画的元素上挂实时 `DropShadowEffect`**——BitmapEffect 逐帧重算整面模糊，是切纸卡顿的根源
 - 布局动画统一走 `Choreograph`（MainWindow）：纸张 400ms、详情纸 550/400ms、纸条 300ms；首次布局前 NaN 起点直接落位；目标值未变时不重启动画时钟
-- 音效统一走 `SoundService`：启动时合成 WAV，调用点只传语义（PlayPaper/PlayTick/PlayDone），静音为会话级
+- 音效统一走 `SoundService`：启动时合成 WAV，调用点只传语义（PlayPaper/PlayTick/PlayDone）；静音落 settings.json（SoundMuted）跨会话持久化
+- DI 注册集中在 `App.OnStartup` 的 ConfigureServices 块：**构造函数依赖声明为接口时必须有对应注册行**（如 `ITodoService → TodoService` 映射），否则 Host.StartAsync 即崩，见 [../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md](../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md)
+- code-behind `FindResource` 与新 XAML 的 `StaticResource` 只允许引用 App.xaml 应用级键；视图私有键不出其宿主 XAML（跨作用域引用运行期才崩），见 [../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md](../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md)
 
 ## 配置项
 

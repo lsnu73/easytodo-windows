@@ -14,6 +14,7 @@ public static class LoadConvergence
     {
         PropertyNameCaseInsensitive = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        WriteIndented = true, // tasks.json 本地可读可手编（与 settings.json 风格一致）
         Converters = { new JsonStringEnumConverter() },
     };
 

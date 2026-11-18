@@ -665,7 +665,7 @@
 
         <!-- ===== 字段就地弹层 ===== -->
         <Popup x:Name="TimePop" PlacementTarget="{Binding ElementName=TimeValue}" Placement="Bottom"
-               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
+               StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
             <Border Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
                     CornerRadius="8" Padding="8" MinWidth="172">
                 <Border.Effect>
@@ -684,7 +684,7 @@
             </Border>
         </Popup>
         <Popup x:Name="ReminderPop" PlacementTarget="{Binding ElementName=RemValue}" Placement="Bottom"
-               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
+               StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
             <Border Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
                     CornerRadius="8" Padding="8" MinWidth="172">
                 <Border.Effect>
@@ -694,7 +694,7 @@
             </Border>
         </Popup>
         <Popup x:Name="RecurrencePop" PlacementTarget="{Binding ElementName=RepValue}" Placement="Bottom"
-               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
+               StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
             <Border Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
                     CornerRadius="8" Padding="8" MinWidth="172">
                 <Border.Effect>

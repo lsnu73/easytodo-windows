@@ -15,8 +15,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddHostedService(sp => new SyncServerHostedService(
             optionsFactory(sp),
-            sp.GetRequiredService<ITodoStore>(),
-            sp.GetRequiredService<IHostApplicationLifetime>()));
+            sp.GetRequiredService<ITodoStore>()));
         return services;
     }
 }

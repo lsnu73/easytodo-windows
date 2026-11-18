@@ -26,12 +26,14 @@ public partial class CanvasViewModel : ObservableObject
     private readonly TodoService _service;
     private readonly CanvasLayoutStore _layout;
     private readonly TaskListViewModel _snack; // 复用撤销纸条提示（? 复用主 VM 弹纸条，待解耦）
+    private readonly TimeProvider _clock;
 
-    public CanvasViewModel(TodoService service, CanvasLayoutStore layout, TaskListViewModel snack)
+    public CanvasViewModel(TodoService service, CanvasLayoutStore layout, TaskListViewModel snack, TimeProvider? clock = null)
     {
         _service = service;
         _layout = layout;
         _snack = snack;
+        _clock = clock ?? TimeProvider.System;
         WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) => Refresh());
         Refresh();
     }
@@ -105,7 +107,7 @@ public partial class CanvasViewModel : ObservableObject
     public async Task CreateAndPlaceAsync(string rawTitle, double x, double y)
     {
         if (string.IsNullOrWhiteSpace(rawTitle)) return;
-        var parsed = NaturalTimeParser.Parse(rawTitle, DateTimeOffset.Now);
+        var parsed = NaturalTimeParser.Parse(rawTitle, _clock.GetLocalNow());
         var task = await _service.AddAsync(parsed.CleanedText.Length > 0 ? parsed.CleanedText : rawTitle, parsed.Time);
         Place(task.Id, x, y);
     }
@@ -165,7 +167,7 @@ public partial class CanvasViewModel : ObservableObject
         // 一个任务已有父任务 → 替换现有父任务（9.2，仍是一棵树）
         try
         {
-            await _service.SetParentAsync(toId, fromId);
+            await _service.SetParentAsync(toId, fromId, TaskKind.Link); // 画布连线 = 前置顺序（TD-4）
             LastError = null;
             Refresh();
             return true;

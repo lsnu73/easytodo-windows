@@ -13,6 +13,19 @@ public sealed class CanvasLayoutStore
     private readonly string _filePath;
     private List<CardLayout> _cards = [];
 
+    /// <summary>视口缩放/平移（TD-5：与卡片摆位一同落 canvas-layout.json）。</summary>
+    public double Zoom { get; private set; } = 1;
+    public double PanX { get; private set; }
+    public double PanY { get; private set; }
+
+    public void SetView(double zoom, double panX, double panY)
+    {
+        Zoom = Math.Clamp(zoom, 0.5, 2.5);
+        PanX = panX;
+        PanY = panY;
+        Save(_cards);
+    }
+
     public CanvasLayoutStore(string? filePath = null)
     {
         _filePath = filePath
@@ -31,6 +44,9 @@ public sealed class CanvasLayoutStore
             var doc = JsonSerializer.Deserialize<LayoutFile>(json);
             if (doc?.Cards is { } cards)
                 _cards = cards.Where(c => c.TaskId != Guid.Empty).ToList();
+            Zoom = Math.Clamp(doc?.Zoom ?? 1, 0.5, 2.5);
+            PanX = doc?.PanX ?? 0;
+            PanY = doc?.PanY ?? 0;
         }
         catch (JsonException ex)
         {
@@ -44,7 +60,7 @@ public sealed class CanvasLayoutStore
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
             var tmp = _filePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(new LayoutFile(cards.ToList())));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new LayoutFile(cards.ToList(), Zoom, PanX, PanY)));
             File.Move(tmp, _filePath, overwrite: true);
         }
         catch (IOException ex)
@@ -70,5 +86,5 @@ public sealed class CanvasLayoutStore
 
     public bool IsPlaced(Guid taskId) => _cards.Any(c => c.TaskId == taskId);
 
-    private sealed record LayoutFile(List<CardLayout> Cards);
+    private sealed record LayoutFile(List<CardLayout> Cards, double Zoom = 1, double PanX = 0, double PanY = 0);
 }

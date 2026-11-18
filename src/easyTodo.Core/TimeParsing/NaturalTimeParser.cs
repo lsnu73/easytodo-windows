@@ -25,14 +25,22 @@ public static class NaturalTimeParser
         ReminderHint? reminder = null;
         var recurrence = RecurrenceHint.None;
 
-        // 1. 重复词（每天 / 只工作日 …）
+        // 1. 重复词（每天 / 只工作日 …）；"每周三"复合形态 → "每周"记为 Weekly，保留"周三"给周几分支
         foreach (var (pattern, rule) in TimeRules.RecurrenceWords)
         {
             var m = Regex.Match(remainder, pattern);
             if (m.Success)
             {
                 recurrence = rule;
-                remainder = remainder.Remove(m.Index, m.Length);
+                if (m.Value == "每周" && m.Index + m.Length < remainder.Length &&
+                    TimeRules.WeekdayIndex.ContainsKey(remainder[m.Index + m.Length]))
+                {
+                    remainder = remainder.Remove(m.Index, m.Length).Insert(m.Index, "周");
+                }
+                else
+                {
+                    remainder = remainder.Remove(m.Index, m.Length);
+                }
                 matched.Add(m.Value);
                 break;
             }
@@ -66,18 +74,38 @@ public static class NaturalTimeParser
             break;
         }
 
-        // 4. 下周X / 周末 / 周X（相对日未命中时；默认取未来最近，开发文档 6.2）
+        // 4. 节日词 / 下（下）周X / 周末 / 周X（相对日未命中时；默认取未来最近，开发文档 6.2）
         if (!hasRelativeDay)
         {
+            var festival = TimeRules.FestivalWords
+                .Select(f => (f.Resolver, Match: f.Pattern.Match(remainder)))
+                .FirstOrDefault(f => f.Match.Success);
             var nextWeek = TimeRules.NextWeekRegex.Match(remainder);
             var weekend = TimeRules.WeekendRegex.Match(remainder);
             var weekday = TimeRules.WeekdayRegex.Match(remainder);
 
-            if (nextWeek.Success)
+            if (festival.Match is { } fm && fm.Success && festival.Resolver(now) is { } fDate)
             {
-                var w = TimeRules.WeekdayIndex[nextWeek.Groups[1].Value[0]];
+                // 节日按绝对日期处理：后续时刻命中时并入该日期，未命中默认 09:00
+                time = fDate;
+                remainder = remainder.Remove(fm.Index, fm.Length);
+                matched.Add(fm.Value);
+                sawExplicitDate = true;
+            }
+            else if (nextWeek.Success)
+            {
+                var weeks = nextWeek.Groups[1].Value == "下下" ? 2 : 1;
                 var mondayOfThisWeek = now.Date.AddDays(-(((int)now.DayOfWeek + 6) % 7));
-                dayOffset = (mondayOfThisWeek.AddDays(7 + w) - now.Date).Days;
+                if (nextWeek.Groups[2].Success)
+                {
+                    var w = TimeRules.WeekdayIndex[nextWeek.Groups[2].Value[0]];
+                    dayOffset = (mondayOfThisWeek.AddDays(7 * weeks + w) - now.Date).Days;
+                }
+                else
+                {
+                    // "下周"单独出现 → 下周一
+                    dayOffset = (mondayOfThisWeek.AddDays(7 * weeks) - now.Date).Days;
+                }
                 remainder = remainder.Remove(nextWeek.Index, nextWeek.Length);
                 matched.Add(nextWeek.Value);
                 sawExplicitDate = true;
@@ -128,9 +156,9 @@ public static class NaturalTimeParser
             int minute;
             if (clock.Groups[2].Success)
             {
-                hour = int.Parse(clock.Groups[2].Value);
+                hour = TimeRules.ParseNum(clock.Groups[2].Value);
                 minute = clock.Groups[3].Success
-                    ? (clock.Groups[3].Value == "半" ? 30 : int.Parse(clock.Groups[4].Value))
+                    ? (clock.Groups[3].Value == "半" ? 30 : TimeRules.ParseNum(clock.Groups[4].Value))
                     : 0;
                 hour = TimeRules.To24Hour(clock.Groups[1].Value, hour);
                 if (hour is < 0 or > 23 || minute is < 0 or > 59)

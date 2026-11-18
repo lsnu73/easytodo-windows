@@ -21,14 +21,16 @@ public sealed class AiTaskGenerator
 {
     private readonly AiConfigFileService _config;
     private readonly TodoService _service;
+    private readonly TimeProvider _clock;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     public event Action<string>? Notify; // UI 轻提示（降级链第 2 级）
 
-    public AiTaskGenerator(AiConfigFileService config, TodoService service)
+    public AiTaskGenerator(AiConfigFileService config, TodoService service, TimeProvider? clock = null)
     {
         _config = config;
         _service = service;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>生成入口：返回使用的降级级别（ai / local / bare）。</summary>
@@ -45,7 +47,7 @@ public sealed class AiTaskGenerator
         try
         {
             var model = provider.Models.FirstOrDefault(m => m.Id == provider.DefaultModelId) ?? provider.Models.FirstOrDefault();
-            var (system, user) = PromptBuilder.Build(userInput, DateTimeOffset.Now);
+            var (system, user) = PromptBuilder.Build(userInput, _clock.GetLocalNow());
             var (userLayer, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
 
             var body = new JsonObject
@@ -135,7 +137,7 @@ public sealed class AiTaskGenerator
                 {
                     var stepTitle = s?.ToString();
                     if (!string.IsNullOrWhiteSpace(stepTitle))
-                        await _service.AddAsync(stepTitle.Trim(), null, task.Id); // AI 只产一层步骤（7.1）
+                        await _service.AddAsync(stepTitle.Trim(), null, task.Id, TaskKind.Step); // AI 只产一层步骤（7.1）
                 }
             }
         }
@@ -146,7 +148,7 @@ public sealed class AiTaskGenerator
     private async Task<FallbackLevel> LocalFallbackAsync(string userInput, string message)
     {
         Notify?.Invoke(message);
-        var parsed = NaturalTimeParser.Parse(userInput, DateTimeOffset.Now);
+        var parsed = NaturalTimeParser.Parse(userInput, _clock.GetLocalNow());
         var title = parsed.CleanedText.Length > 0 ? parsed.CleanedText : userInput.Trim();
         await _service.AddAsync(title, parsed.Time);
         return parsed.Time is null ? FallbackLevel.Bare : FallbackLevel.Local;

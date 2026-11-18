@@ -33,6 +33,19 @@ public sealed class WidgetVisibilityService
         _watcher.Start();
     }
 
+    /// <summary>设置页开关变更后立即应用（钉住/常显直接显示；未钉走策略者等下次前台事件纠正）。</summary>
+    public void Refresh()
+    {
+        if (_widget is null) return;
+        var settings = _settings.Settings;
+        var show = settings.WidgetPinned || !settings.WidgetHideWhenOtherAppActive;
+        _widget.Dispatcher.Invoke(() =>
+        {
+            _widget.SetVisible(true);
+            _widget.ApplyPinned(settings.WidgetPinned);
+        });
+    }
+
     private void OnForegroundChanged(string processName, bool isDesktop)
     {
         if (_widget is null) return;

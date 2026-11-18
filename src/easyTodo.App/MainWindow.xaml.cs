@@ -1,4 +1,5 @@
 using Path = System.Windows.Shapes.Path;
+using Microsoft.Extensions.DependencyInjection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -67,14 +68,21 @@ public partial class MainWindow : Window
     private bool _canvasFolding;
     private bool _chainExpanded;
     private bool _chainFolding;
+    private bool _pendingCanvasToggle;
+    private bool _pendingChainToggle;
     private Button? _canvasExpandBtn;
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
+    private readonly Services.SettingsStore _settings;
+    private readonly TimeProvider _clock;
 
-    public MainWindow(TaskListViewModel vm, CanvasViewModel canvas)
+    public MainWindow(TaskListViewModel vm, CanvasViewModel canvas, Services.SettingsStore settings, TimeProvider? clock = null)
     {
         InitializeComponent();
         _vm = vm;
         _canvas = canvas;
+        _settings = settings;
+        _clock = clock ?? TimeProvider.System;
+        SoundService.Muted = settings.Settings.SoundMuted; // 静音跨会话持久化（?7）
         InitDesk();
         InitTransforms();
 
@@ -133,6 +141,8 @@ public partial class MainWindow : Window
         {
             _canvasExpanded = false;
             _canvasFolding = false;
+            _pendingCanvasToggle = false;
+            UpdateExpandedChrome();
             HideDetailSilently();
         };
         Loaded += (_, _) =>
@@ -164,6 +174,7 @@ public partial class MainWindow : Window
         Scrap1Lines.Fill = ArtBrushes.ScrapLines;
         if (Scrap2.Child is Rectangle r2) r2.Fill = ArtBrushes.ScrapLines;
         if (Scrap3.Child is Rectangle r3) r3.Fill = ArtBrushes.ScrapLines;
+        ApplySoundButtonVisual();
         SoundButton.Background = new RadialGradientBrush
         {
             GradientOrigin = new Point(.35, .3),
@@ -497,6 +508,8 @@ public partial class MainWindow : Window
         _chainRootId = null;
         _chainExpanded = false;
         _chainFolding = false;
+        _pendingChainToggle = false;
+        UpdateExpandedChrome();
     }
 
     private void PlaceDetail(UserControl paper, (RotateTransform Rot, ScaleTransform Scale) transform,
@@ -534,6 +547,8 @@ public partial class MainWindow : Window
             _chainCanvasFront = false;
             _chainExpanded = false;
             _chainFolding = false;
+            _pendingChainToggle = false;
+            UpdateExpandedChrome();
         }
         var dual = d is not null && root is not null && !ReferenceEquals(d, root) && root.ShowTimeline;
         DetailPaper.DataContext = dual ? root : d;
@@ -617,7 +632,14 @@ public partial class MainWindow : Window
 
     private void ToggleCanvasExpand()
     {
-        if (_canvasFolding || ActualWidth <= 10 || ActualHeight <= 10) return;
+        // 折叠动画收尾中：排队一次切换请求，动画结束自动执行（?23：430ms 内按钮不响应）
+        if (_canvasFolding)
+        {
+            _pendingCanvasToggle = true;
+            return;
+        }
+        _pendingCanvasToggle = false;
+        if (ActualWidth <= 10 || ActualHeight <= 10) return;
         SoundService.PlayPaper();
         var w = ActualWidth;
         var h = ActualHeight;
@@ -638,11 +660,18 @@ public partial class MainWindow : Window
             _ = FinishCanvasFoldAsync(sw, sh);
         }
         if (_canvasExpandBtn is not null) _canvasExpandBtn.Content = ExpandLabel(_canvasExpanded);
+        UpdateExpandedChrome();
     }
 
     private void ToggleChainExpand()
     {
-        if (_chainFolding || ActualWidth <= 10 || ActualHeight <= 10) return;
+        if (_chainFolding)
+        {
+            _pendingChainToggle = true;
+            return;
+        }
+        _pendingChainToggle = false;
+        if (ActualWidth <= 10 || ActualHeight <= 10) return;
         SoundService.PlayPaper();
         var w = ActualWidth;
         var h = ActualHeight;
@@ -662,6 +691,15 @@ public partial class MainWindow : Window
             _ = FinishChainFoldAsync(dw, dh);
         }
         ChainCanvasPaper.SetExpandState(_chainExpanded);
+        UpdateExpandedChrome();
+    }
+
+    /// <summary>画布/画布背纸展开占满窗口时，收回铜牌与底部提示，避免浮在画布上层（?23）；撤销纸条保留（撤销操作须始终可见）。</summary>
+    private void UpdateExpandedChrome()
+    {
+        var hide = _canvasExpanded || _chainExpanded;
+        Plaque.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        HintBar.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>展开：纸面立即改为窗口大小，缩放从旧视觉比例单段平滑动画到 1（横竖同步）。</summary>
@@ -700,6 +738,11 @@ public partial class MainWindow : Window
         _canvasFolding = false;
         if (_vm.CurrentView != SheetViewId.Canvas) return;
         RestoreFolded(SheetCanvas, _sheetTransforms[SheetCanvas], sw, sh);
+        if (_pendingCanvasToggle)
+        {
+            _pendingCanvasToggle = false;
+            ToggleCanvasExpand();
+        }
     }
 
     private async Task FinishChainFoldAsync(double dw, double dh)
@@ -709,6 +752,11 @@ public partial class MainWindow : Window
         _chainFolding = false;
         if (!_vm.DetailOpen) return;
         RestoreFolded(ChainCanvasPaper, _chainTransform, dw, dh);
+        if (_pendingChainToggle)
+        {
+            _pendingChainToggle = false;
+            ToggleChainExpand();
+        }
     }
 
     private void RestoreFolded(FrameworkElement paper, (RotateTransform Rot, ScaleTransform Scale) t, double rw, double rh)
@@ -851,7 +899,7 @@ public partial class MainWindow : Window
 
     private void UpdateHeaders()
     {
-        var now = DateTimeOffset.Now;
+        var now = _clock.GetLocalNow();
         var counts = new Dictionary<SheetViewId, int>(_vm.PreviewCounts)
         {
             [SheetViewId.Canvas] = _canvas.Cards.Count,
@@ -1294,6 +1342,7 @@ public partial class MainWindow : Window
         var content = new Grid { Margin = new Thickness(16, 10, 16, 10) };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // AI 拆解按钮列（8.6）
         Grid.SetRow(content, 1);
         bar.Children.Add(content);
 
@@ -1353,12 +1402,56 @@ public partial class MainWindow : Window
         Grid.SetColumn(addBtn, 1);
         content.Children.Add(addBtn);
 
+        // AI 拆解入口（8.6）：隐私确认（首次）→ AiTaskGenerator（降级链兜底本地解析）
+        var aiBtn = new Button
+        {
+            Content = "AI 拆解",
+            Style = (Style)FindResource("GhostBtn"),
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "交给 AI 拆成分步任务（需在设置页配置厂商；首次使用需确认隐私）",
+        };
+        aiBtn.Click += async (_, _) => await AddViaAiAsync();
+        Grid.SetColumn(aiBtn, 2);
+        content.Children.Add(aiBtn);
+
         return bar;
     }
 
     private async Task AddFromBarAsync()
     {
         await _vm.AddFromInputAsync();
+        SoundService.PlayPaper();
+        _ = Dispatcher.BeginInvoke(new Action(() => _addInputBox?.Focus()));
+    }
+
+    /// <summary>AI 拆解建任务（8.6）：首次使用前隐私确认（任务内容将发送至厂商）；降级链结果经撤销纸条回显。</summary>
+    private async Task AddViaAiAsync()
+    {
+        var input = _vm.AddInput.Trim();
+        if (input.Length == 0) return;
+
+        var settings = _settings.Settings;
+        if (!settings.AiPrivacyConfirmed)
+        {
+            var provider = App.Services.GetRequiredService<Ai.AiConfigFileService>().ActiveProvider();
+            var confirm = MessageBox.Show(
+                $"AI 拆解会把任务内容发送至所配置的服务商（{provider?.Label ?? "未配置"}）。{Environment.NewLine}" +
+                "继续使用即视为同意；随时可在设置页一键切换本地隐私模式。",
+                "首次使用 AI（隐私确认）", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.OK) return;
+            settings.AiPrivacyConfirmed = true;
+            _settings.Save();
+        }
+
+        var result = await App.Services.GetRequiredService<Ai.AiTaskGenerator>().GenerateAsync(input);
+        _vm.ShowSnackManual(result switch
+        {
+            Ai.FallbackLevel.Ai => "AI 已拆解为分步任务",
+            Ai.FallbackLevel.Local => "AI 未可用，已按本地时间解析创建",
+            _ => "已按纯文本创建（无可识别时间）",
+        });
+        _vm.AddInput = "";
         SoundService.PlayPaper();
         _ = Dispatcher.BeginInvoke(new Action(() => _addInputBox?.Focus()));
     }
@@ -1370,7 +1463,7 @@ public partial class MainWindow : Window
 
     // ===== 日历（台历形态，HTML calBody() 移植） =====
     private int _calMonthOffset;
-    private DateTime _calSelected = DateTime.Today;
+    private DateTime _calSelected = TimeProvider.System.GetLocalNow().LocalDateTime.Date;
     private readonly List<Border> _calCells = [];
 
     private FrameworkElement BuildCalendarBody()
@@ -1379,7 +1472,8 @@ public partial class MainWindow : Window
         var root = new StackPanel { Margin = new Thickness(26, 10, 18, 18) };
 
         // 月份导航（calnav）
-        var baseMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(_calMonthOffset);
+        var today = _clock.GetLocalNow().LocalDateTime.Date;
+        var baseMonth = new DateTime(today.Year, today.Month, 1).AddMonths(_calMonthOffset);
         var nav = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -1455,7 +1549,7 @@ public partial class MainWindow : Window
             var date = new DateTime(baseMonth.Year, baseMonth.Month, d);
             var dayTasks = _vm.TasksDueOn(date);
             var isWeekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
-            var isToday = date == DateTime.Today;
+            var isToday = date == _clock.GetLocalNow().LocalDateTime.Date;
             var isSelected = date.Date == _calSelected.Date;
 
             var cell = new Border
@@ -1597,7 +1691,9 @@ public partial class MainWindow : Window
         {
             _calSelected = date;
             SoundService.PlayTick();
-            _vm.OpenDay(date);
+            // 点已选中日期 → 收回当日纸（?25），与 ✕ / Esc / 切页等价
+            if (_vm.DayDate == date) _vm.CloseDay();
+            else _vm.OpenDay(date);
             RefreshAllSheets();
         }
     }
@@ -1617,6 +1713,14 @@ public partial class MainWindow : Window
     private readonly Dictionary<Guid, (double X, double Y)> _cardPositions = new();
     private readonly Dictionary<Guid, (double Width, double Height)> _cardSizes = new();
     private readonly Dictionary<Guid, Ellipse> _ports = new();
+    // TD-5：视口缩放/平移 + 框选批量操作
+    private ScaleTransform? _canvasScale;
+    private TranslateTransform? _canvasView;
+    private readonly HashSet<Guid> _canvasSelection = [];
+    private Rectangle? _marquee;
+    private Point _marqueeStart;
+    private bool _panning;
+    private Point _panStart;
 
     private FrameworkElement BuildCanvasBody()
     {
@@ -1654,7 +1758,7 @@ public partial class MainWindow : Window
         _canvasExpandBtn = expandBtn;
         var hint = new TextBlock
         {
-            Text = "拖卡片摆位 · 拖铜点连线定父子 · 点连线断开 · 空格放置",
+            Text = "拖卡片摆位 · 拖铜点连线定父子 · 点连线断开 · 滚轮缩放 · Alt拖平移 · 框选批量移动 · Delete移除",
             FontFamily = (FontFamily)FindResource("SerifFont"),
             FontSize = 10,
             Foreground = (Brush)FindResource("Ink2Brush"),
@@ -1683,8 +1787,21 @@ public partial class MainWindow : Window
 
         var boardGrid = new Grid();
         board.Child = boardGrid;
-        _canvasBoard = new Canvas { ClipToBounds = false };
+        _canvasBoard = new Canvas { ClipToBounds = false, Background = Brushes.Transparent }; // 透明背景让空白处可命中（框选/平移）
         boardGrid.Children.Add(_canvasBoard);
+
+        // 视口变换：screen = scale(世界坐标) + 平移；卡片拖拽用 GetPosition(_canvasBoard) 拿世界坐标，数学不变
+        _canvasScale = new ScaleTransform(_canvas.LayoutStore.Zoom, _canvas.LayoutStore.Zoom);
+        _canvasView = new TranslateTransform(_canvas.LayoutStore.PanX, _canvas.LayoutStore.PanY);
+        _canvasBoard.RenderTransform = new TransformGroup { Children = { _canvasScale, _canvasView } };
+
+        _canvasBoard.MouseWheel += OnCanvasWheel;
+        _canvasBoard.PreviewMouseLeftButtonDown += OnCanvasBoardDown;
+        _canvasBoard.MouseMove += OnCanvasBoardMove;
+        _canvasBoard.PreviewMouseLeftButtonUp += OnCanvasBoardUp;
+        _canvasBoard.MouseMove += OnCanvasPanMove;
+        _canvasBoard.PreviewMouseRightButtonUp += OnCanvasPanEnd;
+        _canvasBoard.LostMouseCapture += (_, _) => _panning = false;
 
         _canvasLinkLayer = new Canvas { IsHitTestVisible = true };
         _canvasCardLayer = new Canvas();
@@ -1920,8 +2037,31 @@ public partial class MainWindow : Window
             _cardDragMoved = true;
         var x = Math.Max(2, Math.Min(pos.X - drag.Offset.X, _canvasBoard.ActualWidth - 158));
         var y = Math.Max(2, Math.Min(pos.Y - drag.Offset.Y, _canvasBoard.ActualHeight - 60));
+        var dx = x - drag.Card.X;
+        var dy = y - drag.Card.Y;
         Canvas.SetLeft(drag.Element, x);
         Canvas.SetTop(drag.Element, y);
+        // 批量移动：拖动选中卡片时整组随动（TD-5 框选）
+        if (_canvasSelection.Contains(drag.Card.TaskId) && _canvasSelection.Count > 1)
+        {
+            foreach (var other in _canvasSelection.Where(id => id != drag.Card.TaskId))
+            {
+                if (!_cardPositions.TryGetValue(other, out var op)) continue;
+                var el = FindCanvasCardElement(other);
+                if (el is null) continue;
+                var nx = Math.Max(2, op.X + dx);
+                var ny = Math.Max(2, op.Y + dy);
+                Canvas.SetLeft(el, nx);
+                Canvas.SetTop(el, ny);
+                _cardPositions[other] = (nx, ny);
+                if (_ports.TryGetValue(other, out var oport))
+                {
+                    var oh = _cardSizes.TryGetValue(other, out var os) ? os.Height : 62;
+                    Canvas.SetLeft(oport, nx + 158 - 7);
+                    Canvas.SetTop(oport, ny + oh / 2 - 7);
+                }
+            }
+        }
         if (_ports.TryGetValue(drag.Card.TaskId, out var port))
         {
             var h = _cardSizes.TryGetValue(drag.Card.TaskId, out var size) ? size.Height : 62;
@@ -1944,6 +2084,15 @@ public partial class MainWindow : Window
         if (_cardDragMoved)
         {
             _canvas.LayoutStore.Upsert(drag.Card.TaskId, Canvas.GetLeft(drag.Element), Canvas.GetTop(drag.Element));
+            // 批量移动落盘（TD-5）
+            if (_canvasSelection.Contains(drag.Card.TaskId))
+            {
+                foreach (var other in _canvasSelection.Where(id => id != drag.Card.TaskId))
+                {
+                    if (_cardPositions.TryGetValue(other, out var op))
+                        _canvas.LayoutStore.Upsert(other, op.X, op.Y);
+                }
+            }
         }
         else
         {
@@ -1951,6 +2100,163 @@ public partial class MainWindow : Window
             _vm.OpenDetail(drag.Card.TaskId);
         }
         e.Handled = true;
+    }
+
+    // ===== 视口：滚轮缩放（以鼠标为中心）+ Alt/中键平移 + 框选批量操作（TD-5） =====
+    private void OnCanvasWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_canvasScale is null || _canvasView is null || _canvasBoard is null) return;
+        var f = e.Delta > 0 ? 1.1 : 1 / 1.1;
+        var newZoom = Math.Clamp(_canvasScale.ScaleX * f, 0.5, 2.5);
+        if (Math.Abs(newZoom - _canvasScale.ScaleX) < 1e-6) return;
+
+        // 屏幕点 q 固定：世界点 w = (q - t)/s；t' = q - w * s'
+        var q = e.GetPosition(_canvasBoard);
+        var w = new Point((q.X - _canvasView.X) / _canvasScale.ScaleX, (q.Y - _canvasView.Y) / _canvasScale.ScaleY);
+        _canvasScale.ScaleX = _canvasScale.ScaleY = newZoom;
+        _canvasView.X = q.X - w.X * newZoom;
+        _canvasView.Y = q.Y - w.Y * newZoom;
+        PersistCanvasView();
+        e.Handled = true;
+    }
+
+    private void PersistCanvasView()
+    {
+        if (_canvasScale is null || _canvasView is null) return;
+        _canvas.LayoutStore.SetView(_canvasScale.ScaleX, _canvasView.X, _canvasView.Y);
+    }
+
+    /// <summary>空白处按下：Alt+左键 → 平移；普通左键 → 框选（TD-5）。卡片自身按下走 OnCanvasCardDragStart（其 e.Handled 阻断冒泡到背景）。</summary>
+    private void OnCanvasBoardDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_canvasBoard is null || !ReferenceEquals(e.OriginalSource, _canvasBoard)) return;
+        if (e.ChangedButton == MouseButton.Left && (Keyboard.Modifiers & ModifierKeys.Alt) != 0)
+        {
+            _panning = true;
+            _panStart = e.GetPosition(_canvasBoard);
+            _canvasBoard.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
+        // 框选：清空旧选择高亮，铺半透明选择矩形（世界坐标层）
+        ClearCanvasSelectionVisual();
+        _canvasSelection.Clear();
+        _marqueeStart = e.GetPosition(_canvasBoard);
+        _marquee = new Rectangle
+        {
+            Stroke = (Brush)FindResource("BrassBrush"),
+            StrokeThickness = 1,
+            StrokeDashArray = new DoubleCollection { 4, 3 },
+            Fill = new SolidColorBrush(Color.FromArgb(0x18, 0xD9, 0xB0, 0x3A)),
+        };
+        Canvas.SetLeft(_marquee, _marqueeStart.X);
+        Canvas.SetTop(_marquee, _marqueeStart.Y);
+        _canvasCardLayer!.Children.Add(_marquee);
+        Panel.SetZIndex(_marquee, 20);
+    }
+
+    private void OnCanvasBoardMove(object sender, MouseEventArgs e)
+    {
+        if (_marquee is null || _canvasBoard is null || _canvasCardLayer is null) return;
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        var pos = e.GetPosition(_canvasBoard);
+        Canvas.SetLeft(_marquee, Math.Min(pos.X, _marqueeStart.X));
+        Canvas.SetTop(_marquee, Math.Min(pos.Y, _marqueeStart.Y));
+        _marquee.Width = Math.Abs(pos.X - _marqueeStart.X);
+        _marquee.Height = Math.Abs(pos.Y - _marqueeStart.Y);
+        e.Handled = true;
+    }
+
+    private void OnCanvasBoardUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_marquee is null || _canvasBoard is null) return;
+        var pos = e.GetPosition(_canvasBoard);
+        var rect = new Rect(
+            Math.Min(pos.X, _marqueeStart.X),
+            Math.Min(pos.Y, _marqueeStart.Y),
+            Math.Abs(pos.X - _marqueeStart.X),
+            Math.Abs(pos.Y - _marqueeStart.Y));
+        // 相交即选中（框选宽容语义）；命中卡片包围盒
+        foreach (var (id, p) in _cardPositions)
+        {
+            var h = _cardSizes.TryGetValue(id, out var size) ? size.Height : 62;
+            var cardRect = new Rect(p.X, p.Y, 158, h);
+            if (cardRect.IntersectsWith(rect)) _canvasSelection.Add(id);
+        }
+        _canvasCardLayer!.Children.Remove(_marquee);
+        _marquee = null;
+        if (_canvasSelection.Count > 0)
+        {
+            ApplyCanvasSelectionVisual();
+            ShowSnackLocal($"已选 {_canvasSelection.Count} 张卡片（Delete 移除 · 拖动批量移动）");
+            SoundService.PlayTick();
+        }
+        e.Handled = true;
+    }
+
+    private void ApplyCanvasSelectionVisual()
+    {
+        foreach (var id in _canvasSelection)
+        {
+            var el = FindCanvasCardElement(id);
+            if (el is not null) el.BorderBrush = (Brush)FindResource("RedBrush");
+        }
+    }
+
+    private void ClearCanvasSelectionVisual()
+    {
+        foreach (var id in _canvasSelection)
+        {
+            var el = FindCanvasCardElement(id);
+            if (el is not null)
+                el.BorderBrush = _canvas.Cards.FirstOrDefault(c => c.TaskId == id) is { IsFree: true }
+                    ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder;
+        }
+    }
+
+    private Border? FindCanvasCardElement(Guid taskId) =>
+        _canvasCardLayer?.Children.OfType<Border>().FirstOrDefault(b => b.Tag is CanvasCardViewModel c && c.TaskId == taskId);
+
+    /// <summary>平移拖动（Alt+左键按下后移动）。</summary>
+    private void OnCanvasPanMove(object sender, MouseEventArgs e)
+    {
+        if (!_panning || _canvasView is null || _canvasBoard is null) return;
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        var pos = e.GetPosition(_canvasBoard);
+        _canvasView.X += pos.X - _panStart.X;
+        _canvasView.Y += pos.Y - _panStart.Y;
+        _panStart = pos;
+        PersistCanvasView();
+        e.Handled = true;
+    }
+
+    private void OnCanvasPanEnd(object sender, MouseButtonEventArgs e)
+    {
+        if (!_panning) return;
+        _panning = false;
+        _canvasBoard?.ReleaseMouseCapture();
+        PersistCanvasView();
+        e.Handled = true;
+    }
+
+    /// <summary>Delete 键：移除选中卡片（批量，任务保留），仅画布在中央且无文本焦点时生效（TD-5）。</summary>
+    public void TryDeleteCanvasSelection()
+    {
+        if (_vm.CurrentView != SheetViewId.Canvas || _canvasSelection.Count == 0) return;
+        if (Keyboard.FocusedElement is System.Windows.Controls.TextBox) return;
+        _ = RemoveSelectedCardsAsync();
+    }
+
+    private async Task RemoveSelectedCardsAsync()
+    {
+        var ids = _canvasSelection.ToList();
+        foreach (var id in ids)
+            await _canvas.RemoveCardAsync(id, 0, 0);
+        _canvasSelection.Clear();
+        SoundService.PlayPaper();
+        ShowSnackLocal($"已从画布移除 {ids.Count} 张卡片（任务保留）");
+        RebuildCanvas();
     }
 
     private async void OnCanvasCardRemove(object sender, RoutedEventArgs e)
@@ -2338,13 +2644,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        var p = NaturalTimeParser.Parse(input, DateTimeOffset.Now);
+        var p = NaturalTimeParser.Parse(input, _clock.GetLocalNow());
         var bits = new List<string>();
         string text;
         if (p.Time is { } t)
         {
-            var sameDay = t.LocalDateTime.Date == DateTimeOffset.Now.LocalDateTime.Date;
-            var tomorrow = t.LocalDateTime.Date == DateTimeOffset.Now.LocalDateTime.Date.AddDays(1);
+            var localToday = _clock.GetLocalNow().LocalDateTime.Date;
+            var sameDay = t.LocalDateTime.Date == localToday;
+            var tomorrow = t.LocalDateTime.Date == localToday.AddDays(1);
             bits.Add($"{(sameDay ? "今天" : tomorrow ? "明天" : $"{t.Month}/{t.Day}")} {t:HH:mm}");
             bits.Add(p.Reminder switch
             {
@@ -2444,6 +2751,16 @@ public partial class MainWindow : Window
         SyncDot.Opacity = _syncBlinkOn ? 0.25 : 1;
     }
 
+    private void OnSettingsClick(object sender, RoutedEventArgs e)
+    {
+        SoundService.PlayTick();
+        var window = new Views.SettingsWindow(
+            App.Services.GetRequiredService<ViewModels.SettingsViewModel>(),
+            message => _vm.ShowSnackManual(message));
+        window.Owner = this;
+        window.ShowDialog();
+    }
+
     private void OnSoundClick(object sender, RoutedEventArgs e)
     {
         SoundService.Muted = !SoundService.Muted;
@@ -2457,6 +2774,22 @@ public partial class MainWindow : Window
             : new SolidColorBrush(Color.FromRgb(0xD8, 0xC4, 0x96));
         SoundButton.ToolTip = SoundService.Muted ? "音效关" : "音效开";
         if (!SoundService.Muted) SoundService.PlayTick();
+        _settings.Settings.SoundMuted = SoundService.Muted;
+        _settings.Save();
+    }
+
+    /// <summary>启动时按持久化静音态渲染 ♪ 按钮（与 OnSoundClick 的切换视觉一致）。</summary>
+    private void ApplySoundButtonVisual()
+    {
+        SoundButton.Content = new TextBlock
+        {
+            Text = SoundService.Muted ? "✕" : "♪",
+            TextDecorations = SoundService.Muted ? TextDecorations.Strikethrough : null,
+        };
+        SoundButton.Foreground = SoundService.Muted
+            ? new SolidColorBrush(Color.FromRgb(0x7A, 0x62, 0x48))
+            : new SolidColorBrush(Color.FromRgb(0xD8, 0xC4, 0x96));
+        SoundButton.ToolTip = SoundService.Muted ? "音效关" : "音效开";
     }
 
     // ===== 详情纸操作 =====
@@ -2538,9 +2871,24 @@ public partial class MainWindow : Window
     // ===== 键盘（设计文档 §8.2） =====
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Delete && _vm.CurrentView == SheetViewId.Canvas &&
+            Keyboard.FocusedElement is not System.Windows.Controls.TextBox)
+        {
+            // 画布 Delete 键批量移除卡片（TD-5；无选中时不动）
+            var before = _canvas.Cards.Count;
+            TryDeleteCanvasSelection();
+            if (_canvas.Cards.Count != before) e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape)
         {
-            if (_chainExpanded)
+            if (_vm.CurrentView == SheetViewId.Canvas && _canvasSelection.Count > 0 && !_canvasExpanded)
+            {
+                ClearCanvasSelectionVisual();
+                _canvasSelection.Clear();
+                e.Handled = true;
+            }
+            else if (_chainExpanded)
             {
                 ToggleChainExpand();
                 e.Handled = true;

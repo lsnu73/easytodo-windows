@@ -19,12 +19,12 @@ public enum TaskViewFilter
 /// </summary>
 public interface ITodoService
 {
-    Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, CancellationToken ct = default);
+    Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, TaskKind kind = TaskKind.Link, CancellationToken ct = default);
 
     Task UpdateAsync(Guid id, Action<TodoTask> mutate, CancellationToken ct = default);
 
     /// <summary>画布/图形视图连线：经 TaskRelationValidator 校验（7.1），非法抛 InvalidOperationException。</summary>
-    Task SetParentAsync(Guid id, Guid? parentId, CancellationToken ct = default);
+    Task SetParentAsync(Guid id, Guid? parentId, TaskKind kind = TaskKind.Link, CancellationToken ct = default);
 
     /// <summary>完成：重复任务推导下一实例并回到 Active，否则 Status=Completed。</summary>
     Task CompleteAsync(Guid id, CancellationToken ct = default);
@@ -39,4 +39,7 @@ public interface ITodoService
 
     /// <summary>全部任务快照（含墓碑），供画布布局清理等场景。</summary>
     IReadOnlyList<TodoTask> All();
+
+    /// <summary>30 天墓碑物理清理（12.5）；返回移除数。</summary>
+    Task<int> PruneTombstonesAsync(TimeSpan retention, CancellationToken ct = default);
 }

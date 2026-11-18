@@ -19,6 +19,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "easyTodo.Core.Tests", "test
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "easyTodo.Ai.Tests", "tests\easyTodo.Ai.Tests\easyTodo.Ai.Tests.csproj", "{B1948F85-6DC8-4353-B272-D0780CC48504}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "easyTodo.Sync.Tests", "tests\easyTodo.Sync.Tests\easyTodo.Sync.Tests.csproj", "{022E8BC1-D426-4609-A540-F6304AF21F4C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -101,6 +103,18 @@ Global
 		{B1948F85-6DC8-4353-B272-D0780CC48504}.Release|x64.Build.0 = Release|Any CPU
 		{B1948F85-6DC8-4353-B272-D0780CC48504}.Release|x86.ActiveCfg = Release|Any CPU
 		{B1948F85-6DC8-4353-B272-D0780CC48504}.Release|x86.Build.0 = Release|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Debug|x64.Build.0 = Debug|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Debug|x86.Build.0 = Debug|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Release|x64.ActiveCfg = Release|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Release|x64.Build.0 = Release|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Release|x86.ActiveCfg = Release|Any CPU
+		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -112,5 +126,6 @@ Global
 		{E7474279-1AF7-4CC2-8E0C-A7AD0D2E5344} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{EA890974-18BA-4BAF-BFB4-D67B444219B8} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{B1948F85-6DC8-4353-B272-D0780CC48504} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{022E8BC1-D426-4609-A540-F6304AF21F4C} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

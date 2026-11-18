@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using Timer = System.Threading.Timer;
@@ -15,6 +16,7 @@ public sealed class ReminderScheduler : IHostedService
 {
     private readonly TodoService _service;
     private readonly string _statePath;
+    private readonly TimeProvider _clock;
     private Timer? _timer;
     private readonly object _gate = new();
     private HashSet<string> _fired = [];
@@ -22,11 +24,12 @@ public sealed class ReminderScheduler : IHostedService
     /// <summary>到期提醒事件（UI 层订阅并弹窗；回调在工作线程，需自行切 UI 线程）。</summary>
     public event Action<TodoTask>? ReminderDue;
 
-    public ReminderScheduler(TodoService service, string? statePath = null)
+    public ReminderScheduler(TodoService service, string? statePath = null, TimeProvider? clock = null)
     {
         _service = service;
         _statePath = statePath
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo", "data", "reminder-state.json");
+        _clock = clock ?? TimeProvider.System;
         LoadState();
     }
 
@@ -49,7 +52,8 @@ public sealed class ReminderScheduler : IHostedService
     {
         try
         {
-            var now = DateTimeOffset.Now;
+            var now = _clock.GetLocalNow();
+            PruneState(now);
             var due = new List<TodoTask>();
 
             lock (_gate)
@@ -101,6 +105,17 @@ public sealed class ReminderScheduler : IHostedService
         });
 
     private static string FireKey(Guid id, DateTimeOffset at) => $"{id:N}@{at:O}";
+
+    /// <summary>reminder-state 30 天物理清理（开发文档 12.5，?8）：去重键里的提醒时刻早于 30 天前 → 丢弃；
+    /// 陈旧提醒超过 24h 本就只记日志不弹，30 天前的键已无去重价值。解析失败的键保留（宁多勿漏）。</summary>
+    private void PruneState(DateTimeOffset now)
+    {
+        var cutoff = now - TimeSpan.FromDays(30);
+        _fired = _fired
+            .Where(k => DateTimeOffset.TryParse(k[(k.IndexOf('@') + 1)..], CultureInfo.InvariantCulture,
+                        DateTimeStyles.RoundtripKind, out var at) ? at > cutoff : true)
+            .ToHashSet();
+    }
 
     private void LoadState()
     {

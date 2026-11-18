@@ -14,7 +14,7 @@ public sealed class TrayIconService : IDisposable
 {
     private NotifyIcon? _icon;
 
-    public void Initialize(Action showMainWindow)
+    public void Initialize(Action showMainWindow, string? pairingCode = null)
     {
         if (_icon is not null) return;
 
@@ -26,6 +26,10 @@ public sealed class TrayIconService : IDisposable
         };
 
         var menu = new ContextMenuStrip();
+        if (pairingCode is { } code)
+            menu.Items.Add($"配对码 {code}（局域网客户端配对用）", null, (_, _) =>
+                System.Windows.MessageBox.Show($"局域网配对码：{code}{Environment.NewLine}客户端输入此码完成配对。",
+                    "easyTodo 同步配对", MessageBoxButton.OK, MessageBoxImage.Information));
         menu.Items.Add("显示主窗", null, (_, _) => showMainWindow());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出", null, (_, _) =>

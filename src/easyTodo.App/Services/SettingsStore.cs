@@ -11,6 +11,12 @@ public sealed class AppSettings
     /// <summary>同步角色：host / client（第 12 章接入）。</summary>
     public string Role { get; set; } = "client";
 
+    /// <summary>主机地址（client 用；空 = 默认本机 127.0.0.1:58080）。</summary>
+    public string SyncHostUrl { get; set; } = "http://127.0.0.1:58080";
+
+    /// <summary>配对签发的长期 Bearer token（12.2-3；空 = 未配对不鉴权）。</summary>
+    public string SyncToken { get; set; } = "";
+
     /// <summary>桌面组件可见性策略（11.2）：true=其他应用前台时隐藏（默认）。</summary>
     public bool WidgetHideWhenOtherAppActive { get; set; } = true;
 
@@ -20,6 +26,12 @@ public sealed class AppSettings
     /// <summary>桌面组件位置（多显示器物理坐标；显示器拔除回落主屏 ?）。</summary>
     public double WidgetX { get; set; } = double.NaN;
     public double WidgetY { get; set; } = double.NaN;
+
+    /// <summary>交互音效静音（?7：跨会话持久化，铜牌 ♪ 按钮切换时落盘）。</summary>
+    public bool SoundMuted { get; set; }
+
+    /// <summary>AI 建任务首次使用隐私确认（8.6：任务内容将发送至所选厂商）。</summary>
+    public bool AiPrivacyConfirmed { get; set; }
 }
 
 public sealed class SettingsStore

@@ -69,8 +69,9 @@ public class LastWriteWinsResolverTests
     [Fact]
     public void Apply_changes_rejects_older_incoming()
     {
+        // "older" 拒绝仅针对同 Id 冲突；不同 Id 的旧任务是新任务，按设计直接应用
         var authoritative = new List<TodoTask> { Task("A", T2) };
-        var older = Task("B", T1);
+        var older = authoritative[0] with { UpdatedAt = T1, DeviceId = "A" };
 
         var (applied, rejected, _, _) = LastWriteWinsResolver.ApplyChanges(authoritative, [older], 1);
 

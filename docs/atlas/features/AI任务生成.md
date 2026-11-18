@@ -1,6 +1,6 @@
 # AI 任务生成
 
-最后校验：2026-11-18
+最后校验：2026-11-19
 状态：⚠️ 核心纯函数已落地，设置页 UI 与真实请求联调未做（开发文档 §8）
 
 ## 业务需求
@@ -40,8 +40,8 @@
 ## 已知限制
 
 - ? 传输层用 HttpClient 直连 OpenAI 兼容端点，未引入 Microsoft.Extensions.AI 的 IChatClient 抽象——为了完整控制"受保护键 + 用户参数层"的组装顺序；后续若引入需保证两者等价（待用户决策回写文档）
-- ? 设置页 UI（参数预览 / 录入 Key / 阶梯开关 / 主密钥轮换按钮）未做——核心纯函数已就绪，预览页可直接调 ComposeUserLayer
-- ? AiTaskGenerator 未接入纸堆 UI 建任务入口（当前建任务只走本地解析）；接入后需加"首次使用 AI 前隐私确认"（8.6 隐私规则）
+- ✅ 已解决（?13）：设置窗（铜牌「设置」按钮 → Views/SettingsWindow）承载 SettingsView：Key 录入（即时加密不回显）/ 参数预览 / 阶梯档位下拉 / 主密钥轮换（确认后 RegenerateMasterKey + 全部 KeyUnavailable）
+- ✅ 已解决（?13）：建任务栏新增「AI 拆解」按钮（MainWindow.AddViaAiAsync）→ 首次使用隐私确认（AppSettings.AiPrivacyConfirmed）→ GenerateAsync → 降级级别经撤销纸条回显；配置厂商后走 8.6 降级链
 - ? 凭据管理器读写（CredWrite/CredRead）无单测（需要真实凭据库环境）；密文部分已单测
 - ? providers.json 的 auth type "x-api-key:<头名>" 解析已支持，无实际厂商联调
 - ? 降级链 UI 提示经 Notify 事件，当前无订阅方（静默降级）
