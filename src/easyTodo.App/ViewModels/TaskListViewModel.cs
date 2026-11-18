@@ -26,7 +26,7 @@ public partial class TaskListViewModel : ObservableObject
         _clock = clock ?? TimeProvider.System;
         WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) =>
         {
-            Refresh();
+            Refresh(dataChanged: true);
             PulseSync();
         });
         Refresh();
@@ -87,6 +87,10 @@ public partial class TaskListViewModel : ObservableObject
 
     public event Action? ListRefreshed;
 
+    /// <summary>数据版本号：真正有数据变化（TasksChangedMessage）时递增；仅切视图（SwitchView）不递增。
+    /// MainWindow 的纸面控件树按 (视图, 版本) 缓存复用——切纸零重建（2026-11-19 内存优化）。</summary>
+    public int DataVersion { get; private set; }
+
     private void PulseSync()
     {
         var dispatcher = Application.Current?.Dispatcher;
@@ -111,7 +115,7 @@ public partial class TaskListViewModel : ObservableObject
     }
 
     // ===== 视图数据 =====
-    public void Refresh()
+    public void Refresh(bool dataChanged = true)
     {
         var now = _clock.GetLocalNow();
         var all = _service.All().Where(t => t.DeletedAt is null).ToList();
@@ -199,6 +203,7 @@ public partial class TaskListViewModel : ObservableObject
             [SheetViewId.Trash] = _service.Query(TaskViewFilter.Deleted).Count,
         };
         OnPropertyChanged(nameof(PreviewCounts));
+        if (dataChanged) DataVersion++;
         ListRefreshed?.Invoke();
     }
 
@@ -227,7 +232,7 @@ public partial class TaskListViewModel : ObservableObject
         Detail = null;
         DayDate = null;
         ViewSwitched?.Invoke(this, EventArgs.Empty);
-        Refresh();
+        Refresh(dataChanged: false); // 切视图：数据没变，UI 控件树可复用缓存（DataVersion 不动）
         LayoutInvalidated?.Invoke();
     }
 

@@ -65,3 +65,9 @@
 - 关键依赖：`OnToggleCollapse` ↔ `RestoreContent` 双向必须先断开旧逻辑父子（`Children.Remove` / `Child = null`）再挂新容器
 - 易错点：任一方向漏断 → `InvalidOperationException: 已是另一个元素的逻辑子元素`，点击即整应用退出，栈顶只显示 `Decorator.set_Child`；见 [pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md](pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md)、约束 INV-009
 - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)
+
+### 纸面控件树缓存与数据版本 `MainWindow.BuildBodies`
+- 职责：切纸零重建——body 控件树按 (SheetViewId, TaskListViewModel.DataVersion) 缓存复用
+- 关键依赖：DataVersion 只在真正数据变化（TasksChangedMessage → Refresh(dataChanged:true)）时递增；SwitchView 走 Refresh(dataChanged:false) 不动版本
+- 易错点：**依赖 RefreshAllSheets 重建 body 的内部状态变化必须显式失效缓存**（如日历翻月 `_sheetBodyCache.Remove(Calendar)`），否则缓存命中翻月不动；新增「改 body 内部状态 + RefreshAllSheets」式交互时检查这一点
+- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)

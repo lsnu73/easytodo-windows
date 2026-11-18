@@ -980,30 +980,45 @@ public partial class MainWindow : Window
         _ => "六",
     };
 
+    // 纸面控件树缓存：按 (视图, 数据版本) 复用——切纸只是把已构建的树挂回中央位，零重建（2026-11-19 内存优化）。
+    // 数据变化（TasksChangedMessage → DataVersion++）使缓存失效，仅当前视图重建；其它视图切到时按各自版本重建一次。
+    private readonly Dictionary<SheetViewId, (object Body, object? Footer, int Version)> _sheetBodyCache = new();
+
     private void BuildBodies()
     {
-        foreach (var v in ViewOrder)
-        {
-            var sheet = SheetFor(v);
-            if (sheet is null || v != _vm.CurrentView) continue;
+        var v = _vm.CurrentView;
+        var sheet = SheetFor(v);
+        if (sheet is null) return;
 
-            switch (v)
-            {
-                case SheetViewId.Today:
-                case SheetViewId.Tomorrow:
-                case SheetViewId.Week:
-                case SheetViewId.Undated:
-                case SheetViewId.Trash:
-                    sheet.SetBody(BuildListBody(v), BuildAddBar(v));
-                    break;
-                case SheetViewId.Calendar:
-                    sheet.SetBody(BuildCalendarBody());
-                    break;
-                case SheetViewId.Canvas:
-                    sheet.SetBody(BuildCanvasBody());
-                    break;
-            }
+        if (_sheetBodyCache.TryGetValue(v, out var cached) && cached.Version == _vm.DataVersion)
+        {
+            sheet.SetBody(cached.Body, cached.Footer);
+            return;
         }
+
+        object body;
+        object? footer = null;
+        switch (v)
+        {
+            case SheetViewId.Today:
+            case SheetViewId.Tomorrow:
+            case SheetViewId.Week:
+            case SheetViewId.Undated:
+            case SheetViewId.Trash:
+                body = BuildListBody(v);
+                footer = BuildAddBar(v);
+                break;
+            case SheetViewId.Calendar:
+                body = BuildCalendarBody();
+                break;
+            case SheetViewId.Canvas:
+                body = BuildCanvasBody();
+                break;
+            default:
+                return;
+        }
+        _sheetBodyCache[v] = (body, footer, _vm.DataVersion);
+        sheet.SetBody(body, footer);
     }
 
     private FrameworkElement BuildListBody(SheetViewId view)
@@ -1522,8 +1537,9 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 4, 0, 8),
         };
-        var prevBtn = RoundNavButton("‹", () => { _calMonthOffset--; SoundService.PlayTick(); RefreshAllSheets(); });
-        var nextBtn = RoundNavButton("›", () => { _calMonthOffset++; SoundService.PlayTick(); RefreshAllSheets(); });
+        // 翻月改变 _calMonthOffset（body 内部状态），须显式失效日历缓存再刷新（缓存按 (视图,数据版本) 复用，否则翻月不动）
+        var prevBtn = RoundNavButton("‹", () => { _calMonthOffset--; SoundService.PlayTick(); _sheetBodyCache.Remove(SheetViewId.Calendar); RefreshAllSheets(); });
+        var nextBtn = RoundNavButton("›", () => { _calMonthOffset++; SoundService.PlayTick(); _sheetBodyCache.Remove(SheetViewId.Calendar); RefreshAllSheets(); });
         var monthLabel = new TextBlock
         {
             Text = baseMonth.Year + " 年 " + baseMonth.Month + " 月",
