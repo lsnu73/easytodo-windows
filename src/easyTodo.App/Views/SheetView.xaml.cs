@@ -40,6 +40,7 @@ public partial class SheetView : UserControl
     private bool _mobSet;
     private string _shadowVariant = "pile";
     private Geometry? _paperGeo;
+    private string _shadowShapeKey = ""; // 轮廓身份指纹（形态/种子/裁角，不含尺寸）——缓存键不能用 Geometry 实例（泄漏）
 
     public SheetView()
     {
@@ -251,6 +252,7 @@ public partial class SheetView : UserControl
         NoiseLayer.Clip = geo;
         PaperShade.Clip = geo;
         _paperGeo = geo;
+        _shadowShapeKey = _calendar || _whiteboard ? "#rect" : $"#out-{ViewIndex * 97 + 13}-{_trashTone}";
         UpdateShadow();
     }
 
@@ -302,7 +304,7 @@ public partial class SheetView : UserControl
         var w = ActualWidth;
         var h = ActualHeight;
         if (w <= 0 || h <= 0) return;
-        var s = ArtBrushes.PaperShadow(w, h, _shadowVariant, _paperGeo);
+        var s = ArtBrushes.PaperShadow(w, h, _shadowVariant, _paperGeo, _shadowShapeKey);
         ShadowImage.Source = s.Source;
         ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
     }

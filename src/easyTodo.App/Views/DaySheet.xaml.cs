@@ -36,7 +36,7 @@ public partial class DaySheet : UserControl
         PaperShade.Clip = geo;
         DogEar.Data = ArtBrushes.DogEarFold(w, h, cut);
         DogEarShadow.Data = DogEar.Data;
-        var s = ArtBrushes.PaperShadow(w, h, "detail", geo);
+        var s = ArtBrushes.PaperShadow(w, h, "detail", geo, "#day-outline-4");
         ShadowImage.Source = s.Source;
         ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
     }

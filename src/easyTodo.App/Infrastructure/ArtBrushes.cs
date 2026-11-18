@@ -391,16 +391,22 @@ public static class ArtBrushes
 
     public sealed record BakedShadow(ImageSource Source, double Pad, double ExtraBottom);
 
-    private static readonly Dictionary<(double W, double H, string Variant, Geometry? Shape), BakedShadow> _paperShadows = new();
+    private static readonly Dictionary<(double W, double H, string Variant), BakedShadow> _paperShadows = new();
 
     /// <summary>纸张阴影一次性烘焙成冻结位图：实时 DropShadowEffect 会在纸张动画期间逐帧重算整面模糊。
-    /// shape 传入纸面轮廓时阴影随轮廓起伏，否则用圆角矩形；白底必须与纸面同形，否则内凹波浪会被填平。</summary>
-    public static BakedShadow PaperShadow(double w, double h, string variant, Geometry? shape = null)
+    /// shape 传入纸面轮廓时阴影随轮廓起伏，否则用圆角矩形；白底必须与纸面同形，否则内凹波浪会被填平。
+    /// shapeKey 由调用方提供（轮廓参数指纹，如种子/裁角/形态），**不能把 Geometry 实例当键**——
+    /// 每次 SizeChanged 重建 Geometry 都是新实例，同尺寸也永远 miss，位图（数 MB/张）永不驱逐 → 内存泄漏（2026-11-19 修复）。
+    /// 缓存上限 40 张：超限时清掉本次命中之外的旧条目（位图可随时重烘，宁可重算不可积压）。</summary>
+    public static BakedShadow PaperShadow(double w, double h, string variant, Geometry? shape = null, string? shapeKey = null)
     {
         w = Math.Ceiling(w);
         h = Math.Ceiling(h);
-        var key = (w, h, variant, shape);
+        var key = (W: w, H: h, Variant: variant + (shapeKey ?? ""));
         if (_paperShadows.TryGetValue(key, out var cached)) return cached;
+        if (_paperShadows.Count >= 40)
+            foreach (var old in _paperShadows.Keys.Where(k => k != key).ToList())
+                _paperShadows.Remove(old);
 
         var (blur, depth, opacity) = variant switch
         {
@@ -437,7 +443,8 @@ public static class ArtBrushes
         bmp.Freeze();
 
         var result = new BakedShadow(bmp, pad, depth);
-        foreach (var old in _paperShadows.Keys.Where(k => k.Variant == variant && (k.W != w || k.H != h)).ToList())
+        // 驱逐同 variant（含 shapeKey）的其它尺寸条目：每张纸/每种形态只保留当前尺寸
+        foreach (var old in _paperShadows.Keys.Where(k => k.Variant == key.Variant && (k.W != w || k.H != h)).ToList())
             _paperShadows.Remove(old);
         _paperShadows[key] = result;
         return result;
