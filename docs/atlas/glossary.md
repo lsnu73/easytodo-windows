@@ -7,7 +7,10 @@
 | 纸张（sheet） | 「纸堆中的纸」「页面」「视图」 | `src/easyTodo.App/Views/SheetView.xaml.cs` | 七选一的分类视图纸页（今天/明天/近7天/日历/画布/已完成/已删除） | 主窗、Tab |
 | 纸堆态（pile） | 「只露预览」「散着的纸」 | `src/easyTodo.App/MainWindow.xaml.cs` 的 `ApplyLayout` | 非当前视图的纸张，缩放旋转堆在桌边 | 中央态 |
 | 中央态（center） | 「换到中央」「当前纸」 | `src/easyTodo.App/Views/SheetView.xaml.cs` 的 `IsCenter` | 当前激活视图的纸张，居中放大 | 纸堆态 |
-| 详情纸（detail） | 「右侧那张纸」「任务详情」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | 点任务后右侧抽出的编辑纸（字段/时间线/步骤四形态） | 弹窗 |
+| 详情纸（detail） | 「右侧那张纸」「任务详情」「时间线这张纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | 点任务后右侧抽出的编辑纸（字段/时间线/步骤四形态）；主窗实例 DetailPaper | 弹窗、节点详情纸 |
+| 节点详情纸（NodePaper） | 「三纸时右边那张任务详情」「第三张纸」 | `src/easyTodo.App/MainWindow.xaml` 的 `NodePaper` | 点时间线节点后抽出的第二张 DetailSheet，不覆盖时间线纸 | 详情纸（DetailPaper） |
+| 画布背纸（ChainCanvasSheet） | 「时间线背面的画布纸」「画布这张纸」 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs:80` 的 `SetData` | 垫在时间线纸背后的子树画布，露边点击/切换钮与时间线交换前后 | 全局画布页（SheetCanvas） |
+| 三纸态（triple） | 「三张纸」「列表+时间线+任务详情」 | `src/easyTodo.App/MainWindow.xaml.cs:234` 的 `triple` | 桌面宽屏下列表纸左移、时间线纸居中、节点详情纸右缘的布局 | 窄屏降级（节点纸独占详情槽位） |
 | 作文纸（compose） | 「图2风格」「作文式详情」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:107` 的 `ApplyMode` | 详情纸的作文纸形态：红题线 + 三格字段弹层 + 横格正文 + 撕纸孔落款 | 经典蓝头时间线形态 |
 | 打分（grade） | 「图3」「100分」「完成打分」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:160` 的 `ApplyGrade` | 完成时红笔「100」+ 双波浪线过冲弹入，可撤销 | 列表完成印章 |
 | 划掉态（struck） | 「图4」「删除划线」「划掉的纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:219` 的 `EnterStruck` | 删除后的会话级状态：4 红线划全文 + 文字褪灰，撤销复原 | 墓碑（数据层软删除） |

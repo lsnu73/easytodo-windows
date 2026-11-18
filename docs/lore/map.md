@@ -20,11 +20,18 @@
 - 易错点：App 层新增文件若缺 `System.IO`/`System.Net.Http` 是因为这条 csproj 补丁；去掉 UseWindowsForms 前必须先替换 TrayIconService 实现
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
-### 分步任务的两种表达
+### 分步任务的三种表达
 - 职责：「步骤」= 带 `ParentTaskId` 的普通任务（树），而非内嵌列表
-- 关键依赖：详情纸时间线（`DetailViewModel.RefreshCollections` 按父查子）↔ 画布连线（`CanvasViewModel.ConnectAsync` 写 `SetParentAsync`）——两者是同一数据的两种视图，改关系校验必须两边同时验证
+- 关键依赖：详情纸时间线（`DetailViewModel.RefreshCollections` 按父查子，递归整棵子树）↔ 画布连线（`CanvasViewModel.ConnectAsync` 写 `SetParentAsync`）↔ 画布背纸（`ChainCanvasSheet` 子树投影，连线经 MainWindow 路由回同一 CanvasViewModel）——三者是同一数据的三种视图，改关系校验必须三边同时验证
 - 易错点：AI 管线产出的 steps 也走 `AddAsync(parentId)`，保持一层；禁止引入嵌套 steps 模型
 - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
+
+### 详情纸 DataContext 统一路由
+- 职责：主窗有两张 DetailSheet（DetailPaper/NodePaper），谁显示哪个 DetailViewModel 只由 `MainWindow.SyncDetailSheets` 决定
+- 关键依赖：`TaskListViewModel.Detail` PropertyChanged → `SyncDetailSheets`（Back 栈根 ShowTimeline 且当前≠根 → 双纸）→ `ApplyLayout`；`ChainCanvasPaper.SetData` 必须在 `SyncDetailSheets` 与 `RefreshAllSheets` 两处都刷新
+- 易错点：在别处手工给 `DetailPaper.DataContext` 赋值会静默破坏双纸路由（本次已清除全部散落赋值）；Esc/撤销要同时处理两张纸的弹层与划掉态；`DetailViewModel` 不订阅 TasksChangedMessage，连线改父子后时间线节点状态需重开详情才刷新
+- 决策依据：见 [decisions/2026-11-18-双详情纸与画布背纸.md](decisions/2026-11-18-双详情纸与画布背纸.md)
+- 代码索引：见 [atlas/features/任务详情.md](../atlas/features/任务详情.md)
 
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）

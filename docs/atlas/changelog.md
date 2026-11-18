@@ -11,3 +11,4 @@
 | 2026-11-18 | 切纸卡顿修复：纸张/详情纸阴影改烘焙位图（ArtBrushes.PaperShadow），移除动画元素上的实时 DropShadowEffect，Choreograph 目标值去重；更新架构约定与两功能文档已知限制 |
 | 2026-11-18 | 纸张切换动效用户调优：600ms→400ms、曲线改 cubic-bezier(0.65,0,0.35,1)；设计文档 §9.2 与 atlas 同步 |
 | 2026-11-18 | 任务详情重设计为作文纸风格（三格弹层/完成打分/删除划线/撤销联动）：新增 features/任务详情.md，修订 纸堆主界面 / file-map（DetailSheet、DetailViewModel 主归属改 任务详情）/ README router / _index（?18–20）/ glossary（作文纸/打分/划掉态） |
+| 2026-11-18 | 时间线整树展开 + 三纸态布局 + 时间线⇄画布背纸切换：修订 纸堆主界面/任务详情/分步任务与父子关系/画布视图 四份功能文档（调用链行号校准）；file-map 新增 ChainCanvasSheet 并重绘树；glossary 新增 节点详情纸/画布背纸/三纸态；README router +1 行；_index ?21–22；lore 新增双详情纸决策 |

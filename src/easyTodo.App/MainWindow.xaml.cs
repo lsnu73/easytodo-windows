@@ -58,6 +58,10 @@ public partial class MainWindow : Window
 
     private readonly Dictionary<SheetView, (RotateTransform Rot, ScaleTransform Scale)> _sheetTransforms = new();
     private (RotateTransform Rot, ScaleTransform Scale) _detailTransform;
+    private (RotateTransform Rot, ScaleTransform Scale) _nodeTransform;
+    private (RotateTransform Rot, ScaleTransform Scale) _chainTransform;
+    private bool _chainCanvasFront;
+    private Guid? _chainRootId;
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
 
     public MainWindow(TaskListViewModel vm, CanvasViewModel canvas)
@@ -78,8 +82,38 @@ public partial class MainWindow : Window
                 UpdateAddPreview();
             else if (e.PropertyName is nameof(TaskListViewModel.SyncBusy) or nameof(TaskListViewModel.SyncText))
                 ApplySyncState();
+            else if (e.PropertyName is nameof(TaskListViewModel.Detail))
+                SyncDetailSheets();
         };
         DetailPaper.DetailRequested += OnDetailAction;
+        NodePaper.DetailRequested += OnDetailAction;
+        DetailPaper.MouseLeftButtonDown += OnBackPaperEdgeClick;
+        ChainCanvasPaper.MouseLeftButtonDown += OnBackPaperEdgeClick;
+        ChainCanvasPaper.SwitchRequested += SwapChainSheets;
+        ChainCanvasPaper.CloseRequested += () =>
+        {
+            SoundService.PlayPaper();
+            _vm.CloseDetail();
+        };
+        ChainCanvasPaper.NodeClicked += id =>
+        {
+            if (RootDetail(_vm.Detail) is { } root && root.ShowTimeline)
+            {
+                SoundService.PlayPaper();
+                _vm.OpenNodeDetail(root, id);
+            }
+        };
+        ChainCanvasPaper.ConnectRequested += async (from, to) =>
+        {
+            var ok = await _canvas.ConnectAsync(from, to);
+            if (!ok) ShowSnackLocal("连线无效：" + (_canvas.LastError ?? ""));
+            else SoundService.PlayPaper();
+        };
+        ChainCanvasPaper.DisconnectRequested += async (from, to) =>
+        {
+            await _canvas.DisconnectAsync(from, to);
+            SoundService.PlayPaper();
+        };
         _vm.ViewSwitched += (_, _) => HideDetailSilently();
         Loaded += (_, _) =>
         {
@@ -141,6 +175,18 @@ public partial class MainWindow : Window
         DetailPaper.RenderTransform = new TransformGroup { Children = { drot, dscale } };
         DetailPaper.RenderTransformOrigin = new Point(.5, .5);
         _detailTransform = (drot, dscale);
+
+        var nrot = new RotateTransform();
+        var nscale = new ScaleTransform(1, 1);
+        NodePaper.RenderTransform = new TransformGroup { Children = { nrot, nscale } };
+        NodePaper.RenderTransformOrigin = new Point(.5, .5);
+        _nodeTransform = (nrot, nscale);
+
+        var crot = new RotateTransform();
+        var cscale = new ScaleTransform(1, 1);
+        ChainCanvasPaper.RenderTransform = new TransformGroup { Children = { crot, cscale } };
+        ChainCanvasPaper.RenderTransformOrigin = new Point(.5, .5);
+        _chainTransform = (crot, cscale);
     }
 
     private SheetView? SheetFor(SheetViewId id) => id switch
@@ -183,6 +229,9 @@ public partial class MainWindow : Window
         if (_canvasHint is not null)
             _canvasHint.Visibility = mob ? Visibility.Collapsed : Visibility.Visible;
         var detailOpen = _vm.DetailOpen;
+        var root = RootDetail(_vm.Detail);
+        var dual = detailOpen && root is not null && !ReferenceEquals(_vm.Detail, root) && root.ShowTimeline;
+        var triple = dual && !mob;
         PositionDecorations(w, h, mob);
 
         var sheetW = mob ? w * .94 : Math.Min(620, w * .92);
@@ -190,7 +239,7 @@ public partial class MainWindow : Window
         var sc = mob ? 1 : Math.Min(1, Math.Min((h - 190) / 521.0, (w - 320) / 620.0));
         if (sc < .1) sc = .1;
 
-        var cScale = detailOpen ? (mob ? .86 : .95) : sc;
+        var cScale = detailOpen ? (triple ? .90 : mob ? .86 : .95) : sc;
         var cw = sheetW * cScale;
         var ch = sheetH * cScale;
         var slots = mob ? MSlots : Slots;
@@ -209,9 +258,12 @@ public partial class MainWindow : Window
             double x, y, r, s;
             if (isCenter)
             {
-                (x, y, r, s) = detailOpen
-                    ? (mob ? -w * .36 : -w * .17, h * .01, -1.6, mob ? .86 : .95)
-                    : (0, 0, 0, sc);
+                if (!detailOpen)
+                    (x, y, r, s) = (0, 0, 0, sc);
+                else if (triple)
+                    (x, y, r, s) = (Math.Max(-w * .30, -(w / 2 - sheetW * .90 / 2 - 4)), h * .01, -2.2, .90);
+                else
+                    (x, y, r, s) = (mob ? -w * .36 : -w * .17, h * .01, -1.6, mob ? .86 : .95);
             }
             else
             {
@@ -231,16 +283,67 @@ public partial class MainWindow : Window
             PlaceSheet(sheet, w / 2 + x - sheetW / 2, h / 2 + y - sheetH / 2, r, s, animate);
         }
 
-        // 详情纸（作文式 560×660 基准，任务详情-设计文档 §3）
+        // 详情纸 / 节点详情纸 / 画布背纸（作文式 560×660 基准，任务详情-设计文档 §3）
         var dw = mob ? w * .93 : Math.Min(560, w * .93);
         var dh = mob ? h * .78 : Math.Min(660, h * .84);
-        DetailPaper.Width = dw;
-        DetailPaper.Height = dh;
+        DetailPaper.Width = NodePaper.Width = ChainCanvasPaper.Width = dw;
+        DetailPaper.Height = NodePaper.Height = ChainCanvasPaper.Height = dh;
         DetailPaper.ApplyMob(mob);
-        var dx = detailOpen ? (mob ? .03 * w : Math.Min(.235 * w, w / 2 - dw / 2 - 8)) : .75 * w;
-        var dy = detailOpen ? .02 * h : .1 * h;
-        var dr = detailOpen ? 1.1 : 10;
-        PlaceDetail(w / 2 + dx - dw / 2, h / 2 + dy - dh / 2, dr, detailOpen, animate);
+        NodePaper.ApplyMob(mob);
+
+        var closedLeft = w / 2 + .75 * w - dw / 2;
+        var closedTop = h / 2 + .1 * h - dh / 2;
+        if (!detailOpen)
+        {
+            PlaceDetail(DetailPaper, _detailTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
+            PlaceDetail(NodePaper, _nodeTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
+            PlaceDetail(ChainCanvasPaper, _chainTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
+            return;
+        }
+
+        if (mob)
+        {
+            // 窄屏放不下三纸：节点详情纸独占详情槽位
+            var mx = w / 2 + .03 * w - dw / 2;
+            var my = h / 2 + .02 * h - dh / 2;
+            PlaceDetail(DetailPaper, _detailTransform, dual ? closedLeft : mx, dual ? closedTop : my, dual ? 10 : 1.1, 1, !dual, animate, 40);
+            PlaceDetail(NodePaper, _nodeTransform, mx, my, 1.1, 1, dual, animate, 45);
+            PlaceDetail(ChainCanvasPaper, _chainTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
+            return;
+        }
+
+        var chainMode = root!.ShowTimeline;
+        var frontDx = triple ? -.02 * w : Math.Min(.235 * w, w / 2 - dw / 2 - 8);
+        var frontScale = triple ? .95 : 1;
+        var frontRot = triple ? -1.2 : 1.1;
+        var frontLeft = w / 2 + frontDx - dw / 2;
+        var frontTop = h / 2 + .02 * h - dh / 2;
+
+        if (chainMode)
+        {
+            // 时间线 ⇄ 画布：前纸占详情槽位，背纸偏移露边（点露边 = 切换）
+            UserControl frontPaper = _chainCanvasFront ? ChainCanvasPaper : DetailPaper;
+            UserControl backPaper = _chainCanvasFront ? DetailPaper : ChainCanvasPaper;
+            var frontT = _chainCanvasFront ? _chainTransform : _detailTransform;
+            var backT = _chainCanvasFront ? _detailTransform : _chainTransform;
+            PlaceDetail(backPaper, backT, frontLeft + 34, frontTop + 26, 3.4, frontScale, true, animate, 38);
+            PlaceDetail(frontPaper, frontT, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
+        }
+        else
+        {
+            PlaceDetail(DetailPaper, _detailTransform, frontLeft, frontTop, 1.1, 1, true, animate, 40);
+            PlaceDetail(ChainCanvasPaper, _chainTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
+        }
+
+        if (triple)
+        {
+            var ndx = Math.Min(.27 * w, w / 2 - dw * .95 / 2 - 8);
+            PlaceDetail(NodePaper, _nodeTransform, w / 2 + ndx - dw / 2, frontTop, 1.1, .95, true, animate, 45);
+        }
+        else
+        {
+            PlaceDetail(NodePaper, _nodeTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
+        }
     }
 
     private void PlaceSheet(SheetView sheet, double left, double top, double rot, double scale, bool animate)
@@ -264,26 +367,81 @@ public partial class MainWindow : Window
         var mob = w < 760;
         var dw = mob ? w * .93 : Math.Min(560, w * .93);
         var dh = mob ? h * .78 : Math.Min(660, h * .84);
-        DetailPaper.Width = dw;
-        DetailPaper.Height = dh;
-        PlaceDetail(w / 2 + .75 * w - dw / 2, h / 2 + .1 * h - dh / 2, 10, open: false, animate: false);
+        DetailPaper.Width = NodePaper.Width = ChainCanvasPaper.Width = dw;
+        DetailPaper.Height = NodePaper.Height = ChainCanvasPaper.Height = dh;
+        var left = w / 2 + .75 * w - dw / 2;
+        var top = h / 2 + .1 * h - dh / 2;
+        PlaceDetail(DetailPaper, _detailTransform, left, top, 10, 1, open: false, animate: false, 5);
+        PlaceDetail(NodePaper, _nodeTransform, left, top, 10, 1, open: false, animate: false, 5);
+        PlaceDetail(ChainCanvasPaper, _chainTransform, left, top, 10, 1, open: false, animate: false, 5);
         DetailPaper.DataContext = null;
+        NodePaper.DataContext = null;
+        _chainCanvasFront = false;
+        _chainRootId = null;
     }
 
-    private void PlaceDetail(double left, double top, double rot, bool open, bool animate)
+    private void PlaceDetail(UserControl paper, (RotateTransform Rot, ScaleTransform Scale) transform,
+        double left, double top, double rot, double scale, bool open, bool animate, int zOpen)
     {
-        var (r, s) = _detailTransform;
+        var (r, s) = transform;
         var dur = TimeSpan.FromMilliseconds(550);
-        Choreograph(DetailPaper, Canvas.LeftProperty, left, animate, dur);
-        Choreograph(DetailPaper, Canvas.TopProperty, top, animate, dur);
+        Choreograph(paper, Canvas.LeftProperty, left, animate, dur);
+        Choreograph(paper, Canvas.TopProperty, top, animate, dur);
         Choreograph(r, RotateTransform.AngleProperty, rot, animate, dur);
-        Choreograph(s, ScaleTransform.ScaleXProperty, 1, animate, dur);
-        Choreograph(s, ScaleTransform.ScaleYProperty, 1, animate, dur);
-        Choreograph(DetailPaper, UIElement.OpacityProperty, open ? 1 : 0, animate, TimeSpan.FromMilliseconds(400));
+        Choreograph(s, ScaleTransform.ScaleXProperty, scale, animate, dur);
+        Choreograph(s, ScaleTransform.ScaleYProperty, scale, animate, dur);
+        Choreograph(paper, UIElement.OpacityProperty, open ? 1 : 0, animate, TimeSpan.FromMilliseconds(400));
 
-        DetailPaper.IsHitTestVisible = open;
-        Panel.SetZIndex(DetailPaper, open ? 40 : 5);
-        if (!open) DetailPaper.TryClosePopups();
+        paper.IsHitTestVisible = open;
+        Panel.SetZIndex(paper, open ? zOpen : 5);
+        if (!open && paper is DetailSheet ds) ds.TryClosePopups();
+    }
+
+    private static DetailViewModel? RootDetail(DetailViewModel? detail)
+    {
+        var root = detail;
+        while (root?.Back is { } back) root = back;
+        return root;
+    }
+
+    /// <summary>Detail 变化 → 分配两张详情纸：根时间线留在主详情纸，节点详情抽到右侧 NodePaper。</summary>
+    private void SyncDetailSheets()
+    {
+        var d = _vm.Detail;
+        var root = RootDetail(d);
+        if (root?.TaskId != _chainRootId)
+        {
+            _chainRootId = root?.TaskId;
+            _chainCanvasFront = false;
+        }
+        var dual = d is not null && root is not null && !ReferenceEquals(d, root) && root.ShowTimeline;
+        DetailPaper.DataContext = dual ? root : d;
+        NodePaper.DataContext = dual ? d : null;
+        if (root is not null && root.ShowTimeline)
+            ChainCanvasPaper.SetData(root.TaskId, _vm.AllTasks());
+        ApplyLayout();
+    }
+
+    /// <summary>时间线 ⇄ 画布交换：列表纸不动，节点详情纸收回，前后纸互换槽位。</summary>
+    private void SwapChainSheets()
+    {
+        if (_vm.Detail is null) return;
+        _vm.CloseNodeDetail();
+        _chainCanvasFront = !_chainCanvasFront;
+        SoundService.PlayPaper();
+        ApplyLayout();
+    }
+
+    /// <summary>点击背纸露出的边 = 与切换按钮同效。</summary>
+    private void OnBackPaperEdgeClick(object sender, MouseButtonEventArgs e)
+    {
+        if (RootDetail(_vm.Detail) is not { ShowTimeline: true }) return;
+        var isBack = _chainCanvasFront
+            ? ReferenceEquals(sender, DetailPaper)
+            : ReferenceEquals(sender, ChainCanvasPaper);
+        if (!isBack) return;
+        SwapChainSheets();
+        e.Handled = true;
     }
 
     private void Choreograph(DependencyObject target, DependencyProperty prop, double to, bool animate, TimeSpan dur)
@@ -345,6 +503,8 @@ public partial class MainWindow : Window
     private void RefreshAllSheets()
     {
         _canvas.Refresh();
+        if (RootDetail(_vm.Detail) is { ShowTimeline: true } root)
+            ChainCanvasPaper.SetData(root.TaskId, _vm.AllTasks());
         UpdateHeaders();
         BuildBodies();
         ApplyLayout();
@@ -1511,7 +1671,6 @@ public partial class MainWindow : Window
         {
             SoundService.PlayPaper();
             _vm.OpenDetail(drag.Card.TaskId);
-            DetailPaper.DataContext = _vm.Detail;
         }
         e.Handled = true;
     }
@@ -1794,7 +1953,6 @@ public partial class MainWindow : Window
         {
             SoundService.PlayPaper();
             _vm.OpenDetail(item.Id);
-            DetailPaper.DataContext = _vm.Detail;
         }
     }
 
@@ -1845,6 +2003,7 @@ public partial class MainWindow : Window
             {
                 // 作文式撤销：红线淡出、文字复原，保留「已恢复」纸条
                 DetailPaper.ClearStrike();
+                NodePaper.ClearStrike();
                 d.RefreshCollections();
                 return;
             }
@@ -2025,18 +2184,21 @@ public partial class MainWindow : Window
     // ===== 详情纸操作 =====
     private void OnDetailAction(object? sender, DetailAction action)
     {
-        var detail = _vm.Detail;
+        // 双纸时主详情纸显示返回栈根（时间线），NodePaper 显示当前节点详情
+        var detail = ReferenceEquals(sender, NodePaper) ? _vm.Detail : RootDetail(_vm.Detail);
         if (detail is null) return;
         switch (action.Kind)
         {
             case DetailActionKind.Back:
                 SoundService.PlayPaper();
                 _vm.DetailBack();
-                DetailPaper.DataContext = _vm.Detail;
                 break;
             case DetailActionKind.Close:
                 SoundService.PlayPaper();
                 _vm.CloseDetail();
+                break;
+            case DetailActionKind.SwitchToCanvas:
+                SwapChainSheets();
                 break;
             case DetailActionKind.ToggleDone:
                 if (detail.Mode == DetailViewModel.DetailMode.Step) SoundService.PlayTick();
@@ -2052,12 +2214,10 @@ public partial class MainWindow : Window
             case DetailActionKind.OpenStep when action.Payload is TaskItemViewModel step:
                 SoundService.PlayPaper();
                 _vm.OpenStepDetail(detail, detail.TaskId, step.Id);
-                DetailPaper.DataContext = _vm.Detail;
                 break;
             case DetailActionKind.OpenNode when action.Payload is TimelineNodeViewModel node:
                 SoundService.PlayPaper();
                 _vm.OpenNodeDetail(detail, node.TargetId);
-                DetailPaper.DataContext = _vm.Detail;
                 break;
             case DetailActionKind.AddStep when action.Payload is string title:
                 SoundService.PlayTick();
@@ -2082,7 +2242,6 @@ public partial class MainWindow : Window
         {
             back.RefreshCollections();
             _vm.Detail = back;
-            DetailPaper.DataContext = _vm.Detail;
         }
         else
         {
@@ -2110,7 +2269,21 @@ public partial class MainWindow : Window
             }
             else if (_vm.DetailOpen)
             {
-                if (DetailPaper.TryClosePopups())
+                if (NodePaper.DataContext is not null)
+                {
+                    // 三纸态：Esc 先收右侧节点详情纸，回到时间线
+                    if (NodePaper.TryClosePopups())
+                    {
+                        e.Handled = true;
+                    }
+                    else
+                    {
+                        SoundService.PlayPaper();
+                        _vm.DetailBack();
+                        e.Handled = true;
+                    }
+                }
+                else if (DetailPaper.TryClosePopups())
                 {
                     e.Handled = true;
                 }

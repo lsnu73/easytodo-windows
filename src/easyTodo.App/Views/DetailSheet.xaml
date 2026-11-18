@@ -176,6 +176,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="HeaderText" Grid.Column="0" FontFamily="{StaticResource SerifFont}" FontWeight="Black"
                                FontSize="15" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" />
@@ -183,7 +184,11 @@
                             Click="OnBackClick" Style="{StaticResource BackPill}" Visibility="Collapsed">
                         <TextBlock Text="← 时间线" />
                     </Button>
-                    <Button x:Name="CloseButton" Grid.Column="2" Width="26" Height="26" Content="✕" Click="OnCloseClick"
+                    <Button x:Name="CanvasSwitchBtn" Grid.Column="2" Click="OnSwitchToCanvas" Style="{StaticResource BackPill}"
+                            Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="切到画布形式">
+                        <TextBlock Text="⇄ 画布" />
+                    </Button>
+                    <Button x:Name="CloseButton" Grid.Column="3" Width="26" Height="26" Content="✕" Click="OnCloseClick"
                             Foreground="{StaticResource Ink2Brush}" Style="{StaticResource RoundIconBtn}" />
                 </Grid>
             </Border>

@@ -330,29 +330,40 @@ public partial class DetailViewModel : ObservableObject
         if (Mode == DetailMode.Chain)
             TimelineNodes = [.. BuildChainNodes(all)];
         else
-            TimelineNodes = [.. BuildStepTimeline(task, children)];
+            TimelineNodes = [.. BuildStepTimeline(task, all)];
 
         OnPropertyChanged(nameof(IsDone));
     }
 
-    /// <summary>分步时间线：父在前，步骤依次解锁（图1）。</summary>
-    private IEnumerable<TimelineNodeViewModel> BuildStepTimeline(TodoTask task, List<TodoTask> children)
+    /// <summary>分步时间线：父在前，整棵子树 DFS 先序展开；同级依次解锁，深度缩进 14px。</summary>
+    private IEnumerable<TimelineNodeViewModel> BuildStepTimeline(TodoTask task, List<TodoTask> all)
     {
+        var children = all.Where(t => t.ParentTaskId == task.Id).OrderBy(t => t.UpdatedAt).ToList();
         yield return new TimelineNodeViewModel(task.Id, task.Title,
             task.Status == TaskStatus.Completed ? "已完成" : $"解锁 {children.Count} 项",
             task.Status == TaskStatus.Completed ? "done" : "free",
             task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false);
 
-        for (var i = 0; i < children.Count; i++)
+        var visited = new HashSet<Guid> { task.Id };
+        foreach (var node in Walk(children, task, 1)) yield return node;
+
+        IEnumerable<TimelineNodeViewModel> Walk(List<TodoTask> siblings, TodoTask parent, int depth)
         {
-            var c = children[i];
-            var prevDone = i == 0 ? task.Status == TaskStatus.Completed : children[i - 1].Status == TaskStatus.Completed;
-            var free = prevDone && c.Status != TaskStatus.Completed;
-            var done = c.Status == TaskStatus.Completed;
-            yield return new TimelineNodeViewModel(c.Id, c.Title,
-                done ? "✓ 已完成" : free ? "↳ 可执行" : "↩ 等 1 项",
-                done ? "done" : free ? "free" : "wait",
-                done, free, 0, false);
+            for (var i = 0; i < siblings.Count; i++)
+            {
+                var c = siblings[i];
+                if (!visited.Add(c.Id)) continue;
+                var prevDone = i == 0 ? parent.Status == TaskStatus.Completed : siblings[i - 1].Status == TaskStatus.Completed;
+                var free = prevDone && c.Status != TaskStatus.Completed;
+                var done = c.Status == TaskStatus.Completed;
+                yield return new TimelineNodeViewModel(c.Id, c.Title,
+                    done ? "✓ 已完成" : free ? "↳ 可执行" : "↩ 等 1 项",
+                    done ? "done" : free ? "free" : "wait",
+                    done, free, depth * 14, false);
+
+                var sub = all.Where(t => t.ParentTaskId == c.Id).OrderBy(t => t.UpdatedAt).ToList();
+                foreach (var node in Walk(sub, c, depth + 1)) yield return node;
+            }
         }
     }
 

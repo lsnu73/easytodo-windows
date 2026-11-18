@@ -368,6 +368,21 @@ public partial class TaskListViewModel : ObservableObject
         LayoutInvalidated?.Invoke();
     }
 
+    /// <summary>收回节点详情纸，回到返回栈根（时间线/链）。</summary>
+    public void CloseNodeDetail()
+    {
+        if (Detail is null || Detail.Back is null) return;
+        var root = Detail;
+        while (root.Back is { } back) root = back;
+        Detail = root;
+        root.RefreshCollections();
+        Refresh();
+        LayoutInvalidated?.Invoke();
+    }
+
+    public IReadOnlyList<TodoTask> AllTasks() =>
+        _service.All().Where(t => t.DeletedAt is null).ToList();
+
     public void CloseDetail()
     {
         Detail = null;

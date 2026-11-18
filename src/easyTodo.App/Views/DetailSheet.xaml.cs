@@ -120,6 +120,7 @@ public partial class DetailSheet : UserControl
         ComposeBack.Visibility = Vm.Back is not null ? Visibility.Visible : Visibility.Collapsed;
 
         TimelineNoteText.Text = Vm.TimelineNote;
+        CanvasSwitchBtn.Visibility = timeline ? Visibility.Visible : Visibility.Collapsed;
         AddStepPanel.Visibility = Vm.ShowAddStep ? Visibility.Visible : Visibility.Collapsed;
         ChainTailText.Visibility = Vm.ShowChainTail ? Visibility.Visible : Visibility.Collapsed;
         StepsList.ItemsSource = Vm.Steps;
@@ -511,6 +512,7 @@ public partial class DetailSheet : UserControl
     // ===== 操作路由 =====
     private void OnBackClick(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.Back);
     private void OnCloseClick(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.Close);
+    private void OnSwitchToCanvas(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.SwitchToCanvas);
 
     private void OnToggleDone(object sender, RoutedEventArgs e)
     {
@@ -582,6 +584,7 @@ public enum DetailActionKind
     OpenStep,
     OpenNode,
     AddStep,
+    SwitchToCanvas,
 }
 
 /// <summary>详情纸 → 主窗的操作请求（避免 DetailSheet 直接持有服务）。</summary>
@@ -591,4 +594,5 @@ public sealed record DetailAction(DetailActionKind Kind, object? Payload = null)
     public static DetailAction Close { get; } = new(DetailActionKind.Close);
     public static DetailAction ToggleDone { get; } = new(DetailActionKind.ToggleDone);
     public static DetailAction Delete { get; } = new(DetailActionKind.Delete);
+    public static DetailAction SwitchToCanvas { get; } = new(DetailActionKind.SwitchToCanvas);
 }
