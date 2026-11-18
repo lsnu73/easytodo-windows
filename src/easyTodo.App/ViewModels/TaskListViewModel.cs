@@ -42,8 +42,8 @@ public partial class TaskListViewModel : ObservableObject
     /// <summary>近 7 天视图按日期分组键（任务 Id → 组标题）。</summary>
     public IReadOnlyDictionary<Guid, string> WeekGroups { get; private set; } = new Dictionary<Guid, string>();
 
-    /// <summary>今天视图中未定时的条目（「随时 · 未定时」分组）。</summary>
-    public ObservableCollection<TaskItemViewModel> UndatedItems { get; } = [];
+    /// <summary>今天视图中归属今天的已完成条目（「已完成」分组：未定时/今天到期/未来提前完成）。</summary>
+    public ObservableCollection<TaskItemViewModel> CompletedItems { get; } = [];
 
     /// <summary>被前置挡住的隐藏任务数（列表尾部 chainhide 用）。</summary>
     [ObservableProperty] private int _hiddenChainedCount;
@@ -120,24 +120,25 @@ public partial class TaskListViewModel : ObservableObject
             SheetViewId.Today => (TaskViewFilter.Today, false),
             SheetViewId.Tomorrow => (TaskViewFilter.Tomorrow, false),
             SheetViewId.Week => (TaskViewFilter.Next7Days, false),
-            SheetViewId.Done => (TaskViewFilter.Completed, false),
+            SheetViewId.Undated => (TaskViewFilter.Undated, false),
             SheetViewId.Trash => (TaskViewFilter.Deleted, true),
             _ => ((TaskViewFilter?)null, false),
         };
 
         Items.Clear();
-        UndatedItems.Clear();
+        CompletedItems.Clear();
         var weekGroups = new Dictionary<Guid, string>();
         var hidden = 0;
 
         if (filter is { } f)
         {
             var tasks = _service.Query(f).ToList();
-            var ordered = CurrentView is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week
-                ? tasks.Where(t => IsFront(t, byId)).ToList()
+            var frontView = CurrentView is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week or SheetViewId.Undated;
+            var ordered = frontView
+                ? tasks.Where(t => t.Status == TaskStatus.Completed || IsFront(t, byId)).ToList()
                 : tasks;
 
-            if (CurrentView is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week)
+            if (frontView)
                 hidden = tasks.Count - ordered.Count;
 
             if (CurrentView == SheetViewId.Week)
@@ -164,9 +165,9 @@ public partial class TaskListViewModel : ObservableObject
         {
             for (var i = Items.Count - 1; i >= 0; i--)
             {
-                if (Items[i].Task.DueAt is null)
+                if (Items[i].Task.Status == TaskStatus.Completed)
                 {
-                    UndatedItems.Insert(0, Items[i]);
+                    CompletedItems.Insert(0, Items[i]);
                     Items.RemoveAt(i);
                 }
             }
@@ -180,12 +181,13 @@ public partial class TaskListViewModel : ObservableObject
         var front = all.Where(t => IsFront(t, byId)).ToList();
         PreviewCounts = new Dictionary<SheetViewId, int>
         {
-            [SheetViewId.Today] = front.Count(t => t.Status == TaskStatus.Active && (t.DueAt is null || SameDay(t.DueAt.Value, now))),
+            [SheetViewId.Today] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is { } td && SameDay(td, now))
+                + all.Count(t => t.Status == TaskStatus.Completed && (t.DueAt is null || t.DueAt.Value.LocalDateTime.Date >= now.LocalDateTime.Date)),
             [SheetViewId.Tomorrow] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is { } d && SameDay(d, now.AddDays(1))),
             [SheetViewId.Week] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is { } d && InRange(d, now, now.AddDays(7))),
             [SheetViewId.Calendar] = all.Count(t => t.DueAt is not null),
             [SheetViewId.Canvas] = 0,
-            [SheetViewId.Done] = all.Count(t => t.Status == TaskStatus.Completed),
+            [SheetViewId.Undated] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is null),
             [SheetViewId.Trash] = _service.Query(TaskViewFilter.Deleted).Count,
         };
         OnPropertyChanged(nameof(PreviewCounts));
@@ -301,9 +303,20 @@ public partial class TaskListViewModel : ObservableObject
         ShowSnack("已恢复");
     }
 
-    /// <summary>某日（自然日）有截止时间的未删除任务（日历落格用，不做顺序过滤）。</summary>
-    public IReadOnlyList<TodoTask> TasksDueOn(DateTime date) =>
-        _service.All().Where(t => t.DeletedAt is null && t.DueAt is { } d && d.LocalDateTime.Date == date).ToList();
+    /// <summary>某日（自然日）当日纸/日历落格的任务（不做顺序过滤）：该日到期的任务；
+    /// 未来日不含已完成（提前完成的归属今天）；今天另含归属今天的已完成（未定时/未来到期）。</summary>
+    public IReadOnlyList<TodoTask> TasksDueOn(DateTime date)
+    {
+        var today = DateTime.Now.Date;
+        return _service.All()
+            .Where(t => t.DeletedAt is null && (
+                (t.DueAt is { } d && d.LocalDateTime.Date == date &&
+                 !(t.Status == TaskStatus.Completed && date > today)) ||
+                (date == today && t.Status == TaskStatus.Completed &&
+                 (t.DueAt is null || t.DueAt.Value.LocalDateTime.Date > today))))
+            .OrderBy(t => t.Status)
+            .ToList();
+    }
 
     public void ShowSnackManual(string text) => ShowSnack(text);
 

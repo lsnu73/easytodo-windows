@@ -8,7 +8,7 @@ public enum TaskViewFilter
     Today,
     Tomorrow,
     Next7Days,
-    Completed,
+    Undated,
     Deleted,
     All,
 }

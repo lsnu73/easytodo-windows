@@ -13,7 +13,7 @@ public enum SheetViewId
     Week,
     Calendar,
     Canvas,
-    Done,
+    Undated,
     Trash,
 }
 

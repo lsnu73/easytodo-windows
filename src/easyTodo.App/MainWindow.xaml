@@ -109,7 +109,7 @@
             <views:SheetView x:Name="SheetWeek" ViewKey="week" ViewIndex="3" MouseLeftButtonDown="OnPileSheetClick" />
             <views:SheetView x:Name="SheetCalendar" ViewKey="calendar" ViewIndex="4" MouseLeftButtonDown="OnPileSheetClick" />
             <views:SheetView x:Name="SheetCanvas" ViewKey="canvas" ViewIndex="5" MouseLeftButtonDown="OnPileSheetClick" />
-            <views:SheetView x:Name="SheetDone" ViewKey="done" ViewIndex="6" MouseLeftButtonDown="OnPileSheetClick" />
+            <views:SheetView x:Name="SheetUndated" ViewKey="undated" ViewIndex="6" MouseLeftButtonDown="OnPileSheetClick" />
             <views:SheetView x:Name="SheetTrash" ViewKey="trash" ViewIndex="7" MouseLeftButtonDown="OnPileSheetClick" />
 
             <!-- 日历当日纸 / 时间线背面的画布纸 / 详情纸 / 节点详情纸 -->

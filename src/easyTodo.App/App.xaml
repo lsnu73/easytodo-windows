@@ -105,13 +105,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
         </Style>
 
-        <!-- 完成/删除纸面色（设计文档 §2.1） -->
-        <LinearGradientBrush x:Key="DonePaperGradient" StartPoint="0,0" EndPoint="0.03,1">
-            <GradientStop Color="#f4f1e4" Offset="0" />
-            <GradientStop Color="#eceada" Offset="0.14" />
-            <GradientStop Color="#e6e4d2" Offset="0.86" />
-            <GradientStop Color="#dedcc8" Offset="1" />
-        </LinearGradientBrush>
+        <!-- 删除纸面色（设计文档 §2.1） -->
         <LinearGradientBrush x:Key="TrashPaperGradient" StartPoint="0,0" EndPoint="0.03,1">
             <GradientStop Color="#ece7dc" Offset="0" />
             <GradientStop Color="#e2dccd" Offset="0.14" />

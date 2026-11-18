@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>easyTodo · 纸堆原型 v0.2</title>
+<title>easyTodo · 纸堆原型 v0.3</title>
 <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600;900&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -201,9 +201,7 @@ input,select{font-family:inherit;color:inherit}
 .picker .nr{display:flex;gap:6px}
 .picker .nr input{flex:1;min-width:0;border:1px solid var(--ink3);border-radius:5px;padding:5px 8px;font-size:13px;outline:none;background:#fff}
 .cvempty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--ink3);font-family:var(--serif);font-size:12px;letter-spacing:2px;line-height:2;pointer-events:none}
-/* 已完成 / 回收站 纸面气质 */
-.sheet[data-view="done"]{background:linear-gradient(178deg,#f4f1e4,#eceada 14%,#e6e4d2 86%,#dedcc8)}
-.sheet[data-view="done"] .stamp{position:absolute;right:20px;top:70px;transform:rotate(-14deg);border:3px double rgba(62,122,94,.65);color:rgba(62,122,94,.8);font-family:var(--serif);font-weight:900;font-size:20px;letter-spacing:6px;padding:4px 12px;border-radius:6px;pointer-events:none}
+/* 回收站 纸面气质 */
 .sheet[data-view="trash"]{background:linear-gradient(178deg,#ece7dc,#e2dccd 14%,#d8d2c2 86%,#cec8b8)}
 .sheet[data-view="trash"] .tt{color:var(--ink2)}
 
@@ -303,7 +301,7 @@ input,select{font-family:inherit;color:inherit}
   <div class="clip" style="right:20%;bottom:14%;transform:rotate(-40deg)"></div>
 </div>
 <div id="plaque">
-  <b>easyTodo</b><span class="sub">纸堆原型 v0.2</span>
+  <b>easyTodo</b><span class="sub">纸堆原型 v0.3</span>
   <span id="syncChip"><i></i><span id="syncTxt">同步模型 · 已同步</span></span>
   <button id="soundBtn" title="声音">♪</button>
 </div>
@@ -342,7 +340,7 @@ const VIEWS=[
  {id:"week",label:"近7天",scribble:"一周摊开，心里有数。"},
  {id:"calendar",label:"日历",scribble:"格子是时间的抽屉。"},
  {id:"canvas",label:"画布",scribble:"连线即父子，落笔即关系。"},
- {id:"done",label:"已完成",scribble:"走过的路都算数。"},
+ {id:"undated",label:"未定时",scribble:"没想好什么时候，先记下来。"},
  {id:"trash",label:"已删除",scribble:"揉掉的纸，也留三十天。"}];
 const REM={none:"不提醒",ontime:"准时提醒","5m":"提前 5 分钟","1h":"提前 1 小时",custom:"自定义"};
 const REP={none:"不重复",daily:"每天",weekly:"每周",monthly:"每月",yearly:"每年",workdays:"只工作日",holidays:"只节假日"};
@@ -424,11 +422,19 @@ function deleteTask(id){const t=byId(id);if(!t)return;t.deleted=true;
  snack(`已删除「${t.title}」`,()=>{t.deleted=false;pulseSync();renderAll()})}
 function viewTasks(v,all){const live=store.tasks.filter(t=>!t.deleted);
  const front=t=>all||!blockedBy(t.id);
- if(v==="today")return live.filter(t=>t.status==="active"&&front(t)&&(sameDay(t.due,NOW)||!t.due));
+ /* 已完成归属（v0.3）：未定时/今天到期/未来提前完成 → 今天；历史截止日 → 该日当日纸 */
+ const doneToday=t=>t.status==="completed"&&(!t.due||sod(t.due)>=sod(NOW));
+ if(v==="today")return live.filter(t=>(t.status==="active"&&front(t)&&sameDay(t.due,NOW))||doneToday(t));
  if(v==="tomorrow")return live.filter(t=>t.status==="active"&&front(t)&&sameDay(t.due,addD(NOW,1)));
  if(v==="week")return live.filter(t=>t.status==="active"&&front(t)&&t.due&&sod(t.due)>=sod(NOW)&&sod(t.due)<addD(NOW,7)).sort((a,b)=>a.due-b.due);
- if(v==="done")return live.filter(t=>t.status==="completed");
+ if(v==="undated")return live.filter(t=>t.status==="active"&&!t.due&&front(t));
  if(v==="trash")return store.tasks.filter(t=>t.deleted);return[]}
+/* 当日纸/日历日格任务集：该日到期；未来日不含已完成；今天另含归属今天的已完成；活动在前 */
+function dayTasks(dt){const day=sod(dt).getTime(),today=sod(NOW).getTime();
+ return store.tasks.filter(t=>!t.deleted&&(
+  (t.due&&sod(t.due).getTime()===day&&!(t.status==="completed"&&day>today))||
+  (day===today&&t.status==="completed"&&(!t.due||sod(t.due).getTime()>today))))
+ .sort((a,b)=>(a.status==="completed"?1:0)-(b.status==="completed"?1:0))}
 function count(v){if(v==="calendar")return store.tasks.filter(t=>!t.deleted&&t.due).length;
  if(v==="canvas")return store.canvas.cards.length;return viewTasks(v).length}
 /* ===== 纸张渲染 ===== */
@@ -447,24 +453,25 @@ function item(t,trash){const done=t.status==="completed";
   <div class="tb"><div class="tt">${esc(t.title)}</div><div class="chips">${chips(t)}</div></div>
   ${trash?`<button class="tx rs" data-restore="${t.id}" title="恢复">↩</button>`:`<button class="tx" data-del="${t.id}" title="删除">✕</button>`}</div>`}
 function listBody(v){const ts=viewTasks(v);
- const hid=(v==="today"||v==="tomorrow"||v==="week")?viewTasks(v,true).length-ts.length:0;
+ const hid=(v==="today"||v==="tomorrow"||v==="week"||v==="undated")?viewTasks(v,true).length-ts.length:0;
  const hideNote=hid?`<div class="chainhide">⛓ 另有 ${hid} 项排在后续顺序里 · 完成前置任务后自动出现</div>`:"";
- if(!ts.length){const e={today:["☕","今天暂无安排，写下第一件事"],tomorrow:["🌙","明天还没有安排"],week:["🍃","近 7 天清清静静"],done:["🏅","还没有完成的任务"],trash:["🧺","回收站是空的"]}[v];
+ if(!ts.length){const e={today:["☕","今天暂无安排，写下第一件事"],tomorrow:["🌙","明天还没有安排"],week:["🍃","近 7 天清清静静"],undated:["📥","没有未定时的代办"],trash:["🧺","回收站是空的"]}[v];
   return `<div class="empty"><div class="ei">${e[0]}</div><p>${e[1]}</p></div>`+hideNote}
  let h=`<div class="tlist">`;
  if(v==="week"){let last="";for(const t of ts){const k=sod(t.due).getTime();
    if(k!==last){last=k;h+=`<div class="dgroup">${sameDay(t.due,NOW)?"今天":sameDay(t.due,addD(NOW,1))?"明天":(t.due.getMonth()+1)+"/"+t.due.getDate()+" 周"+WD[t.due.getDay()]}</div>`}
    h+=item(t)}return h+hideNote+"</div>"}
- const und=ts.filter(t=>!t.due);
- h+=ts.filter(t=>t.due).map(t=>item(t,v==="trash")).join("");
- if(v==="today"&&und.length)h+=`<div class="dgroup">随时 · 未定时</div>`+und.map(t=>item(t)).join("");
+ if(v==="today"){const act=ts.filter(t=>t.status!=="completed"),dn=ts.filter(t=>t.status==="completed");
+  h+=act.map(t=>item(t)).join("");
+  if(dn.length)h+=`<div class="dgroup">已完成</div>`+dn.map(t=>item(t)).join("")}
+ else h+=ts.map(t=>item(t,v==="trash")).join("");
  return h+hideNote+"</div>"}
 function calBody(){const b=new Date(NOW.getFullYear(),NOW.getMonth()+store.ui.calM,1),y=b.getFullYear(),mo=b.getMonth();
  const first=(b.getDay()+6)%7,days=new Date(y,mo+1,0).getDate();
  let h=`<div class="cal"><div class="calnav"><button data-calm="-1">‹</button><span class="cm">${y} 年 ${mo+1} 月</span><button data-calm="1">›</button></div><div class="cgrid">`;
  ["一","二","三","四","五","六","日"].forEach((w,i)=>h+=`<div class="wd${i>=5?" we":""}">${w}</div>`);
  for(let i=0;i<first;i++)h+=`<div class="cc dim"></div>`;
- for(let d=1;d<=days;d++){const dt=new Date(y,mo,d),ts=store.tasks.filter(t=>!t.deleted&&sameDay(t.due,dt));
+ for(let d=1;d<=days;d++){const dt=new Date(y,mo,d),ts=dayTasks(dt);
   const we=(first+d-1)%7>=5;
   h+=`<div class="cc${we?" we":""}${sameDay(dt,NOW)?" today":""}${store.ui.calSel===dt.getTime()?" sel":""}" data-calsel="${dt.getTime()}"><span class="dn">${d}</span><div class="dots">${ts.slice(0,4).map(t=>`<i class="${t.status==="completed"?"dn":""}"></i>`).join("")}</div></div>`}
  h+=`</div></div>`;
@@ -477,14 +484,14 @@ function cvBody(){return `<div class="cv"><div class="cvbar">
 function head(v){const n=count(v);
  if(v==="today"||v==="tomorrow"){const d=addD(NOW,v==="today"?0:1),we=[0,6].includes(d.getDay());
   return `<div class="num${we?"":" g"}">${d.getDate()}</div><div><div class="ht">${v==="today"?"今天":"明天"}</div><div class="hs">${d.getMonth()+1} 月 · 星期${WD[d.getDay()]} · ${d.getFullYear()}</div></div><div class="hc">${n} 项</div>`}
- const m={week:["7","近 7 天","今天起一周"],calendar:["历","日历","按月翻阅"],canvas:["布","画布","连线定父子"],done:["✓","已完成","走过的路都算数"],trash:["篓","已删除","30 天内可恢复"]}[v];
- return `<div class="num${v==="done"?" g":""}">${m[0]}</div><div><div class="ht">${m[1]}</div><div class="hs">${m[2]}</div></div><div class="hc">${n} ${v==="canvas"?"张":"项"}</div>`}
+ const m={week:["7","近 7 天","今天起一周"],calendar:["历","日历","按月翻阅"],canvas:["布","画布","连线定父子"],undated:["随","未定时","没有指定时间的代办"],trash:["篓","已删除","30 天内可恢复"]}[v];
+ return `<div class="num">${m[0]}</div><div><div class="ht">${m[1]}</div><div class="hs">${m[2]}</div></div><div class="hc">${n} ${v==="canvas"?"张":"项"}</div>`}
 function body(v){return v==="calendar"?calBody():v==="canvas"?cvBody():listBody(v)}
-function foot(v){return ["today","tomorrow","week"].includes(v)?`<div class="addbar"><span class="pchip" id="pchip"></span><input id="addIn" placeholder="写下要做的事… 试试「明天下午3点开会 提前5分钟」" maxlength="60"><button class="btn" data-add>记下</button></div>`:""}
+function foot(v){return ["today","tomorrow","week","undated"].includes(v)?`<div class="addbar"><span class="pchip" id="pchip"></span><input id="addIn" placeholder="写下要做的事… 试试「明天下午3点开会 提前5分钟」" maxlength="60"><button class="btn" data-add>记下</button></div>`:""}
 /* 建纸 */
 const desk=$("#desk");
 VIEWS.forEach((v,i)=>{const el=document.createElement("div");el.className="sheet pile";el.dataset.view=v.id;el.style.zIndex=10+i;
- el.innerHTML=`<div class="tape"></div><div class="preview"><div class="pv-tag">EASYTODO · 纸页 ${pad(i+1)}</div><div class="pv-title">${v.label}</div><div class="pv-count"></div><div class="pv-lines"><i></i><i></i><i></i><i></i></div><div class="pv-scribble">${v.scribble}</div></div><div class="full"><div class="fhead"></div><div class="fbody"></div><div class="ffoot"></div></div>${v.id==="done"?'<div class="stamp">已完成</div>':""}`;
+ el.innerHTML=`<div class="tape"></div><div class="preview"><div class="pv-tag">EASYTODO · 纸页 ${pad(i+1)}</div><div class="pv-title">${v.label}</div><div class="pv-count"></div><div class="pv-lines"><i></i><i></i><i></i><i></i></div><div class="pv-scribble">${v.scribble}</div></div><div class="full"><div class="fhead"></div><div class="fbody"></div><div class="ffoot"></div></div>`;
  desk.appendChild(el)});
 const detailEl=document.createElement("div");detailEl.id="detail";detailEl.className="hidden";
 detailEl.innerHTML=`<div class="tape"></div><div class="dhead"><span class="dt" id="dTitle">详情</span><button class="back" id="dBack" style="display:none">← 时间线</button><button class="swap" data-swap style="display:none">⇄ 画布</button><button class="dx" data-dclose>✕</button></div><div class="dbody" id="dBody"></div>`;
@@ -772,7 +779,7 @@ function renderAll(){layout();
    el.querySelector(".ffoot").innerHTML=foot(v);
    if(v==="canvas")mountCanvas()}});
  if(store.ui.daySel!=null){const d=new Date(store.ui.daySel);
-  const ts=store.tasks.filter(t=>!t.deleted&&t.due&&sod(t.due).getTime()===store.ui.daySel);
+  const ts=dayTasks(d);
   $("#dayTitle").textContent=`${d.getMonth()+1} 月 ${d.getDate()} 日 · 周${WD[d.getDay()]}`;
   $("#daySub").textContent=`${ts.length} 项 · 点任务抽详情纸`;
   $("#dayBody").innerHTML=ts.length?`<div class="tlist">`+ts.map(t=>item(t)).join("")+"</div>":`<div class="empty" style="padding:16px"><p>这一天没有安排</p></div>`}

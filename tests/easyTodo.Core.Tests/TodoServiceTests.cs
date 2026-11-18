@@ -183,29 +183,49 @@ public class TodoServiceTests : IDisposable
     }
 
     [Fact]
-    public void Query_today_includes_undated_active_tasks()
+    public void Query_undated_collects_active_without_due()
     {
-        // 交互模型：今天视图含「随时 · 未定时」分组
+        // 「未定时」纸收集没有指定时间的活动代办；今天纸不再含未定时活动任务
         var undated = _service.AddAsync("随时做", null).GetAwaiter().GetResult();
         var tomorrow = _service.AddAsync("明天的", _clock.GetLocalNow().AddDays(1)).GetAwaiter().GetResult();
+        var doneUndated = _service.AddAsync("完成的随时", null).GetAwaiter().GetResult();
+        _service.CompleteAsync(doneUndated.Id).Wait();
+
+        var undatedView = _service.Query(TaskViewFilter.Undated);
+        undatedView.ShouldContain(undated);
+        undatedView.ShouldNotContain(tomorrow);
+        undatedView.ShouldNotContain(doneUndated);
 
         var today = _service.Query(TaskViewFilter.Today);
-        today.ShouldContain(undated);
+        today.ShouldNotContain(undated);
         today.ShouldNotContain(tomorrow);
     }
 
     [Fact]
-    public void Query_excludes_deleted_and_completed()
+    public void Query_today_completed_attribution()
     {
-        var done = _service.AddAsync("已完成", _clock.GetLocalNow()).GetAwaiter().GetResult();
-        _service.CompleteAsync(done.Id).Wait();
+        // 已完成归属：今天到期/未定时/未来提前完成 → 今天；截止日在过去 → 该历史日（不进今天）
+        var doneToday = _service.AddAsync("今天完成", _clock.GetLocalNow()).GetAwaiter().GetResult();
+        var doneFuture = _service.AddAsync("未来提前完成", _clock.GetLocalNow().AddDays(3)).GetAwaiter().GetResult();
+        var donePast = _service.AddAsync("历史完成", _clock.GetLocalNow().AddDays(-2)).GetAwaiter().GetResult();
+        var doneUndated = _service.AddAsync("随时完成", null).GetAwaiter().GetResult();
+        foreach (var t in new[] { doneToday, doneFuture, donePast, doneUndated })
+            _service.CompleteAsync(t.Id).Wait();
+
+        var today = _service.Query(TaskViewFilter.Today);
+        today.ShouldContain(doneToday);
+        today.ShouldContain(doneFuture);
+        today.ShouldContain(doneUndated);
+        today.ShouldNotContain(donePast);
+    }
+
+    [Fact]
+    public void Query_excludes_deleted()
+    {
         var gone = _service.AddAsync("已删除", _clock.GetLocalNow()).GetAwaiter().GetResult();
         _service.DeleteAsync(gone.Id).Wait();
 
-        var today = _service.Query(TaskViewFilter.Today);
-        today.ShouldNotContain(done);
-        today.ShouldNotContain(t => t.Id == gone.Id);
-        _service.Query(TaskViewFilter.Completed).ShouldContain(done);
+        _service.Query(TaskViewFilter.Today).ShouldNotContain(t => t.Id == gone.Id);
         _service.Query(TaskViewFilter.Deleted).ShouldContain(t => t.Id == gone.Id);
     }
 

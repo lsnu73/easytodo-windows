@@ -222,13 +222,13 @@ public partial class MainWindow : Window
         SheetViewId.Week => SheetWeek,
         SheetViewId.Calendar => SheetCalendar,
         SheetViewId.Canvas => SheetCanvas,
-        SheetViewId.Done => SheetDone,
+        SheetViewId.Undated => SheetUndated,
         SheetViewId.Trash => SheetTrash,
         _ => null,
     };
 
     private static readonly SheetViewId[] ViewOrder =
-        [SheetViewId.Today, SheetViewId.Tomorrow, SheetViewId.Week, SheetViewId.Calendar, SheetViewId.Canvas, SheetViewId.Done, SheetViewId.Trash];
+        [SheetViewId.Today, SheetViewId.Tomorrow, SheetViewId.Week, SheetViewId.Calendar, SheetViewId.Canvas, SheetViewId.Undated, SheetViewId.Trash];
 
     private static string KeyOf(SheetViewId id) => id switch
     {
@@ -237,7 +237,7 @@ public partial class MainWindow : Window
         SheetViewId.Week => "week",
         SheetViewId.Calendar => "calendar",
         SheetViewId.Canvas => "canvas",
-        SheetViewId.Done => "done",
+        SheetViewId.Undated => "undated",
         SheetViewId.Trash => "trash",
         _ => "",
     };
@@ -888,9 +888,8 @@ public partial class MainWindow : Window
                     suffix = "张卡片";
                     head = ("布", "画布", "连线定父子", $"{counts.GetValueOrDefault(v)} 张");
                     break;
-                case SheetViewId.Done:
-                    greenNum = true;
-                    head = ("✓", "已完成", "走过的路都算数", $"{counts.GetValueOrDefault(v)} 项");
+                case SheetViewId.Undated:
+                    head = ("随", "未定时", "没有指定时间的代办", $"{counts.GetValueOrDefault(v)} 项");
                     break;
                 case SheetViewId.Trash:
                     head = ("篓", "已删除", "30 天内可恢复", $"{counts.GetValueOrDefault(v)} 项");
@@ -922,7 +921,7 @@ public partial class MainWindow : Window
                 case SheetViewId.Today:
                 case SheetViewId.Tomorrow:
                 case SheetViewId.Week:
-                case SheetViewId.Done:
+                case SheetViewId.Undated:
                 case SheetViewId.Trash:
                     sheet.SetBody(BuildListBody(v), BuildAddBar(v));
                     break;
@@ -968,15 +967,15 @@ public partial class MainWindow : Window
             foreach (var item in items)
                 panel.Children.Add(BuildItemRow(item, trash));
 
-            if (view == SheetViewId.Today && _vm.UndatedItems.Count > 0)
+            if (view == SheetViewId.Today && _vm.CompletedItems.Count > 0)
             {
-                panel.Children.Add(BuildGroupHeader("随时 · 未定时"));
-                foreach (var item in _vm.UndatedItems)
+                panel.Children.Add(BuildGroupHeader("已完成"));
+                foreach (var item in _vm.CompletedItems)
                     panel.Children.Add(BuildItemRow(item, trash: false));
             }
         }
 
-        var chainNote = (view is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week)
+        var chainNote = (view is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week or SheetViewId.Undated)
                         && _vm.HiddenChainedCount > 0;
         if (chainNote)
         {
@@ -1007,14 +1006,14 @@ public partial class MainWindow : Window
             panel.Children.Add(box);
         }
 
-        if (items.Count == 0 && (view != SheetViewId.Today || _vm.UndatedItems.Count == 0) && !chainNote)
+        if (items.Count == 0 && (view != SheetViewId.Today || _vm.CompletedItems.Count == 0) && !chainNote)
         {
             var (icon, text) = view switch
             {
                 SheetViewId.Today => ("☕", "今天暂无安排，写下第一件事"),
                 SheetViewId.Tomorrow => ("🌙", "明天还没有安排"),
                 SheetViewId.Week => ("🍃", "近 7 天清清静静"),
-                SheetViewId.Done => ("🏅", "还没有完成的任务"),
+                SheetViewId.Undated => ("📥", "没有未定时的代办"),
                 SheetViewId.Trash => ("🧺", "回收站是空的"),
                 _ => ("☕", "暂无内容"),
             };
@@ -1243,7 +1242,7 @@ public partial class MainWindow : Window
 
     private FrameworkElement BuildAddBar(SheetViewId view)
     {
-        if (view is not (SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week))
+        if (view is not (SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week or SheetViewId.Undated))
             return new Border { Height = 0 };
 
         var bar = new Grid

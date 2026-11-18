@@ -23,14 +23,14 @@ public partial class SheetView : UserControl
         ["week"] = "一周摊开，心里有数。",
         ["calendar"] = "格子是时间的抽屉。",
         ["canvas"] = "连线即父子，落笔即关系。",
-        ["done"] = "走过的路都算数。",
+        ["undated"] = "没想好什么时候，先记下来。",
         ["trash"] = "揉掉的纸，也留三十天。",
     };
 
     private static readonly Dictionary<string, string> Labels = new()
     {
         ["today"] = "今天", ["tomorrow"] = "明天", ["week"] = "近7天", ["calendar"] = "日历",
-        ["canvas"] = "画布", ["done"] = "已完成", ["trash"] = "已删除",
+        ["canvas"] = "画布", ["undated"] = "未定时", ["trash"] = "已删除",
     };
 
     private bool _calendar;
@@ -151,16 +151,14 @@ public partial class SheetView : UserControl
         Tape.Visibility = IsCenter && !on ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>纸面气质：默认 / 已完成（绿灰纸 + 印章）/ 已删除（灰纸）。</summary>
+    /// <summary>纸面气质：默认 / 已删除（灰纸）。</summary>
     public void ApplyTone(string viewKey)
     {
         PaperBorder.Background = viewKey switch
         {
-            "done" => (Brush)Application.Current.Resources["DonePaperGradient"],
             "trash" => (Brush)Application.Current.Resources["TrashPaperGradient"],
             _ => (Brush)Application.Current.Resources["PaperGradient"],
         };
-        Stamp.Visibility = viewKey == "done" ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>窄窗口排版（设计文档 §10：mob 断点 W&lt;760）。</summary>

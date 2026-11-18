@@ -213,15 +213,18 @@ public sealed class TodoService : ITodoService
 
         return filter switch
         {
-            // 今天视图含"未定时"任务（交互模型行为：今天 + 无时间分组）；见功能文档已知限制 ?
-            TaskViewFilter.Today => Live().Where(t => t.Status == TaskStatus.Active &&
-                (t.DueAt is null || InDay(t.DueAt.Value, today))).ToList(),
+            // 今天 = 当日到期的活动任务 + 归属今天的已完成任务（未定时/今天到期/未来到期提前完成）；
+            // 截止日在过去的已完成任务归属该历史日（当日纸），不进今天
+            TaskViewFilter.Today => Live().Where(t =>
+                (t.Status == TaskStatus.Active && t.DueAt is { } d && InDay(d, today)) ||
+                (t.Status == TaskStatus.Completed &&
+                 (t.DueAt is null || DateOnly.FromDateTime(t.DueAt.Value.LocalDateTime) >= today))).ToList(),
             TaskViewFilter.Tomorrow => Live().Where(t => t.Status == TaskStatus.Active && t.DueAt is not null && InDay(t.DueAt.Value, tomorrow)).ToList(),
             TaskViewFilter.Next7Days => Live()
                 .Where(t => t.Status == TaskStatus.Active && t.DueAt is not null &&
                             InRange(t.DueAt.Value, today, today.AddDays(7)))
                 .OrderBy(t => t.DueAt).ToList(),
-            TaskViewFilter.Completed => Live().Where(t => t.Status == TaskStatus.Completed).ToList(),
+            TaskViewFilter.Undated => Live().Where(t => t.Status == TaskStatus.Active && t.DueAt is null).ToList(),
             TaskViewFilter.Deleted => _tasks.Where(t => t.DeletedAt is not null).ToList(),
             TaskViewFilter.All => Live().ToList(),
             _ => [],

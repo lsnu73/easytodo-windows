@@ -26,17 +26,6 @@
             </Border.LayoutTransform>
         </Border>
 
-        <!-- 已完成印章 -->
-        <Border x:Name="Stamp" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,70,20,0"
-                Padding="12,4" CornerRadius="6" BorderThickness="3" Visibility="Collapsed"
-                BorderBrush="#A63E7A5E" IsHitTestVisible="False">
-            <Border.LayoutTransform>
-                <RotateTransform Angle="-14" />
-            </Border.LayoutTransform>
-            <TextBlock Text="已完成" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="20"
-                       Foreground="#CC3E7A5E" />
-        </Border>
-
         <!-- ===== 纸堆态预览（.preview） ===== -->
         <Grid x:Name="PreviewPanel" Visibility="Collapsed">
             <Grid.RowDefinitions>
