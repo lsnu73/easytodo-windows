@@ -12,3 +12,4 @@
 | 2026-11-18 | 补 bdb2cf3 欠账：新增决策 1 条（未定时纸与已完成按截止日归属：Today 查询/TasksDueOn/预览计数三处同规则，Completed 过滤器移除）。新增约束 0 / 坑点 0，无 ? 条目 |
 | 2026-11-19 | ？项批量清账：新增决策 3 条（ParentTaskId 拆分 TaskKind=Link/Step——存量为 Link 保行为、IsFront/OpenDetail 双分流；手写体保持 KaiTi 回退不打包字体；画布展开收铜牌/底部提示、撤销纸条保留常显）。新增约束 0 / 坑点 0，无 ? 条目 |
 | 2026-11-19 | 新增坑点 3 条（组件折叠/展开逻辑子元素崩溃、StaticResource 跨 XAML 作用域启动崩溃、DI 只注册具体类不满足接口参数）+ 约束 1 条（INV-009 跨容器搬移先断逻辑父子）；architecture 编码约定反向链接。新增约束 1 / 坑点 3，无 ? 条目 |
+| 2026-11-19 | 新增坑点 1 条（DP 同值赋值不触发 PropertyChanged → 启动纸堆封面空白，SheetView ctor 显式 UpdateMode）。新增约束 0 / 坑点 1，无 ? 条目 |

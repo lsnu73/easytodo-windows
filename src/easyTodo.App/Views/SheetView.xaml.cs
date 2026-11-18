@@ -53,6 +53,9 @@ public partial class SheetView : UserControl
         SizeChanged += (_, _) => { UpdatePreviewLines(); RebuildPaperShape(); };
         MouseEnter += OnHoverEnter;
         MouseLeave += OnHoverLeave;
+        // 显式初始化纸面模式：IsCenter 默认值 false 与 ApplyLayout 赋值相同，DP 变化回调不触发，
+        // 否则启动时非中央纸 PreviewPanel/FullPanel 双双保持 Collapsed → 空白纸壳（2026-11-19 修复）
+        UpdateMode();
     }
 
     public bool IsCenter
