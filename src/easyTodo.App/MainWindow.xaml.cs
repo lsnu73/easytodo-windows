@@ -664,7 +664,7 @@ public partial class MainWindow : Window
         ChainCanvasPaper.SetExpandState(_chainExpanded);
     }
 
-    /// <summary>展开：纸面立即改为窗口大小，缩放从旧视觉比例错峰动画到 1（竖开→横开）。</summary>
+    /// <summary>展开：纸面立即改为窗口大小，缩放从旧视觉比例单段平滑动画到 1（横竖同步）。</summary>
     private void StartUnfold(FrameworkElement paper, (RotateTransform Rot, ScaleTransform Scale) t, double w, double h)
     {
         var (r, s) = t;
@@ -682,14 +682,14 @@ public partial class MainWindow : Window
         s.ScaleX = rx;
         s.ScaleY = ry;
         Panel.SetZIndex(paper, 60);
-        PlayPaperFold(paper, r, s, rx, ry, 1, 1, 0, 0, 0, unfold: true);
+        PlayPaperFold(paper, r, s, 1, 1, 0, 0, 0, unfold: true);
     }
 
-    /// <summary>折叠：先横折后竖折回基础纸比例，动画结束后恢复纸张尺寸并归位。</summary>
+    /// <summary>折叠：单段平滑缩回基础纸比例，动画结束后恢复纸张尺寸并归位。</summary>
     private void StartFold(FrameworkElement paper, (RotateTransform Rot, ScaleTransform Scale) t, double restoreW, double restoreH)
     {
         var (r, s) = t;
-        PlayPaperFold(paper, r, s, s.ScaleX, s.ScaleY, restoreW / paper.Width, restoreH / paper.Height,
+        PlayPaperFold(paper, r, s, restoreW / paper.Width, restoreH / paper.Height,
             0, Canvas.GetLeft(paper), Canvas.GetTop(paper), unfold: false);
     }
 
@@ -719,6 +719,9 @@ public partial class MainWindow : Window
         var cy = Canvas.GetTop(paper) + paper.Height / 2;
         paper.Width = rw;
         paper.Height = rh;
+        // 改尺寸与缩放归 1 必须同帧：否则视觉尺寸 = 新尺寸 × 折叠末缩放比，出现一次凹陷再弹回
+        s.ScaleX = 1;
+        s.ScaleY = 1;
         Canvas.SetLeft(paper, cx - rw / 2);
         Canvas.SetTop(paper, cy - rh / 2);
         ApplyLayout(true);
@@ -749,37 +752,31 @@ public partial class MainWindow : Window
         _animTargets.Remove((s, ScaleTransform.ScaleYProperty));
     }
 
+    /// <summary>展开/折叠共用的单段平滑动画：横竖缩放同步 400ms，旋转归正；展开时位移同步归零。</summary>
     private void PlayPaperFold(FrameworkElement paper, RotateTransform r, ScaleTransform s,
-        double fromSX, double fromSY, double toSX, double toSY, double toRot, double toLeft, double toTop, bool unfold)
+        double toSX, double toSY, double toRot, double toLeft, double toTop, bool unfold)
     {
-        void Anim(DependencyObject target, DependencyProperty prop, double to, int delayMs, int durMs)
+        void Anim(DependencyObject target, DependencyProperty prop, double to, int durMs)
         {
             _animTargets[(target, prop)] = to;
             (target as IAnimatable)?.BeginAnimation(prop, new DoubleAnimation(to, TimeSpan.FromMilliseconds(durMs))
             {
-                BeginTime = TimeSpan.FromMilliseconds(delayMs),
                 EasingFunction = CubicBezierEase.Paper,
                 FillBehavior = FillBehavior.HoldEnd,
             });
         }
 
+        Anim(s, ScaleTransform.ScaleXProperty, toSX, 400);
+        Anim(s, ScaleTransform.ScaleYProperty, toSY, 400);
+        Anim(r, RotateTransform.AngleProperty, toRot, 400);
         if (unfold)
         {
-            s.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            s.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            s.ScaleX = fromSX;
-            s.ScaleY = fromSY;
-            Anim(s, ScaleTransform.ScaleYProperty, toSY, 0, 300);
-            Anim(s, ScaleTransform.ScaleXProperty, toSX, 170, 300);
-            Anim(r, RotateTransform.AngleProperty, toRot, 0, 440);
-            Anim(paper, Canvas.LeftProperty, toLeft, 0, 440);
-            Anim(paper, Canvas.TopProperty, toTop, 0, 440);
+            Anim(paper, Canvas.LeftProperty, toLeft, 400);
+            Anim(paper, Canvas.TopProperty, toTop, 400);
         }
         else
         {
-            Anim(s, ScaleTransform.ScaleXProperty, toSX, 0, 260);
-            Anim(s, ScaleTransform.ScaleYProperty, toSY, 140, 260);
-            Anim(r, RotateTransform.AngleProperty, toRot, 0, 400);
+            // 折叠期间纸面仍占窗口位（left/top 不动），缩放围绕纸心收缩，结束后 RestoreFolded 归位
             _animTargets[(paper, Canvas.LeftProperty)] = toLeft;
             _animTargets[(paper, Canvas.TopProperty)] = toTop;
         }

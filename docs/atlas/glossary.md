@@ -12,7 +12,7 @@
 | 画布背纸（ChainCanvasSheet） | 「时间线背面的画布纸」「画布这张纸」 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs:81` 的 `SetData` | 垫在时间线纸背后的子树画布，露边点击/切换钮与时间线交换前后 | 全局画布页（SheetCanvas） |
 | 当日纸（DaySheet） | 「日历点日期右边那张纸」「显示当日代办的纸」「日期纸」 | `src/easyTodo.App/Views/DaySheet.xaml.cs` 的 `DaySheet`；填充 `src/easyTodo.App/MainWindow.xaml.cs:554` 的 `FillDayPaper` | 日历选中日右侧抽出的任务列表纸，行点击与列表纸同路由 | 详情纸、日历页身 |
 | 纸级联（cascade） | 「三纸态」「三张纸」「每多一张纸原先的往左移」 | `src/easyTodo.App/MainWindow.xaml.cs:261` 的 `paperCount` / `:379` 的 `cascade` | 右侧当日/详情/节点详情纸按数量排槽、整体左移让位的布局（k=1/2/3 三档） | 窄屏降级（最右纸独占详情槽位） |
-| 画布展开态（expanded） | 「放大画布」「展开画布」「画布铺满窗口」 | `src/easyTodo.App/MainWindow.xaml.cs:618` 的 `ToggleCanvasExpand` | 画布页/画布背纸改窗口尺寸 + 纸张展开/折叠动画（背纸入口 :643） | 画布缩放/平移（未做）、浏览器 zoom |
+| 画布展开态（expanded） | 「放大画布」「展开画布」「画布铺满窗口」「平滑展开/平滑缩小」 | `src/easyTodo.App/MainWindow.xaml.cs:618` 的 `ToggleCanvasExpand` | 画布页/画布背纸改窗口尺寸 + 单段平滑缩放展开/折叠（背纸入口 :643） | 画布缩放/平移（未做）、浏览器 zoom |
 | 作文纸（compose） | 「图2风格」「作文式详情」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:107` 的 `ApplyMode` | 详情纸的作文纸形态：红题线 + 三格字段弹层 + 横格正文 + 撕纸孔落款 | 经典蓝头时间线形态 |
 | 打分（grade） | 「图3」「100分」「完成打分」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:161` 的 `ApplyGrade` | 完成时红笔「100」+ 双波浪线过冲弹入，可撤销 | 列表完成印章 |
 | 划掉态（struck） | 「图4」「删除划线」「划掉的纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:220` 的 `EnterStruck` | 删除后的会话级状态：4 红线划全文 + 文字褪灰，撤销复原 | 墓碑（数据层软删除） |
@@ -25,3 +25,4 @@
 | 收敛加载 | 「坏文件不崩」「容错加载」 | `src/easyTodo.Core/Storage/LoadConvergence.cs` | 只丢弃、不抛错、逐条 warning 的加载策略 | 严格解析 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
+> 复核于 2026-11-18：RestoreFolded 同帧修复（其后行号 +3）后逐条核对本表 MainWindow 锚点（:261/:379/:554/:618/:643），均位于修复点之前，无偏移。
