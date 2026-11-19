@@ -60,11 +60,14 @@ public sealed class CanvasLayoutStore
 
     public void Save(IEnumerable<CardLayout> cards)
     {
+        // 内存与磁盘必须同一步更新：只写盘不改内存会让 Refresh 继续投影旧卡片
+        // （✕ 移除/重置布局后卡片残留的根因，2026-11-19 重写）
+        _cards = cards.ToList();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
             var tmp = _filePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(new LayoutFile(cards.ToList(), Zoom, PanX, PanY)));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new LayoutFile(_cards, Zoom, PanX, PanY)));
             File.Move(tmp, _filePath, overwrite: true);
         }
         catch (IOException ex)
@@ -80,11 +83,17 @@ public sealed class CanvasLayoutStore
         if (removed > 0) Save(_cards);
     }
 
-    public void Upsert(Guid taskId, double x, double y)
+    public void Upsert(Guid taskId, double x, double y) => UpsertMany([new CardLayout(taskId, x, y)]);
+
+    /// <summary>批量落位（整组拖拽结束一次写盘，避免逐卡 IO）。</summary>
+    public void UpsertMany(IEnumerable<CardLayout> updates)
     {
-        var idx = _cards.FindIndex(c => c.TaskId == taskId);
-        if (idx >= 0) _cards[idx] = _cards[idx] with { X = x, Y = y };
-        else _cards.Add(new CardLayout(taskId, x, y));
+        foreach (var u in updates)
+        {
+            var idx = _cards.FindIndex(c => c.TaskId == u.TaskId);
+            if (idx >= 0) _cards[idx] = u;
+            else _cards.Add(u);
+        }
         Save(_cards);
     }
 

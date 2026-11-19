@@ -112,20 +112,30 @@ public partial class CanvasViewModel : ObservableObject
         Place(task.Id, x, y);
     }
 
-    public async Task RemoveCardAsync(Guid taskId, double width, double height)
+    public Task RemoveCardAsync(Guid taskId, double width, double height)
     {
         _ = width;
         _ = height;
-        // 仅从画布移除，不删任务（§6.3：移除只离开画布）；同时清理它在画布上的连线
-        var onCanvas = _layout.Cards.Select(c => c.TaskId).ToHashSet();
-        var task = _service.All().FirstOrDefault(t => t.Id == taskId);
-        if (task?.ParentTaskId is { } parentId && onCanvas.Contains(parentId))
-            await _service.SetParentAsync(taskId, null);
-        foreach (var child in _service.All().Where(t => t.ParentTaskId == taskId && onCanvas.Contains(t.Id)).ToList())
-            await _service.SetParentAsync(child.Id, null);
+        return RemoveCardsAsync([taskId]);
+    }
 
-        var cards = _layout.Cards.Where(c => c.TaskId != taskId).ToList();
-        _layout.Save(cards);
+    /// <summary>批量从画布移除（任务保留，§6.3）：先解开与留在画布上的卡片之间的父子连线，再一次性落盘。</summary>
+    public async Task RemoveCardsAsync(IReadOnlyList<Guid> taskIds)
+    {
+        if (taskIds.Count == 0) return;
+        var removing = taskIds.ToHashSet();
+        var onCanvas = _layout.Cards.Select(c => c.TaskId).ToHashSet();
+        var staying = onCanvas.Where(id => !removing.Contains(id)).ToHashSet();
+        foreach (var id in taskIds)
+        {
+            var task = _service.All().FirstOrDefault(t => t.Id == id);
+            if (task?.ParentTaskId is { } parentId && staying.Contains(parentId))
+                await _service.SetParentAsync(id, null);
+            foreach (var child in _service.All().Where(t => t.ParentTaskId == id && staying.Contains(t.Id)).ToList())
+                await _service.SetParentAsync(child.Id, null);
+        }
+
+        _layout.Save(_layout.Cards.Where(c => !removing.Contains(c.TaskId)));
         Refresh();
     }
 

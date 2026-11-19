@@ -353,6 +353,8 @@ public partial class MainWindow : Window
                 {
                     sheet.Width = w;
                     sheet.Height = h;
+                    // 窗口 resize 时 Clip 跟随整纸；展开动画进行中动画值优先于基础值，不受影响
+                    if (sheet.Clip is RectangleGeometry rg) rg.Rect = new Rect(0, 0, w, h);
                     sheet.ApplyMob(mob);
                     PlaceSheet(sheet, 0, 0, 0, 1, animate);
                 }
@@ -362,6 +364,7 @@ public partial class MainWindow : Window
             Panel.SetZIndex(sheet, isCenter ? 30 : 10 + i);
             sheet.Width = sheetW;
             sheet.Height = sheetH;
+            if (sheet == SheetCanvas) sheet.Clip = null; // 离开展开语境（切页/复位）不留残 Clip
             sheet.ApplyMob(mob);
 
             double x, y, r, s;
@@ -405,11 +408,13 @@ public partial class MainWindow : Window
         {
             ChainCanvasPaper.Width = w;
             ChainCanvasPaper.Height = h;
+            if (ChainCanvasPaper.Clip is RectangleGeometry crg) crg.Rect = new Rect(0, 0, w, h);
         }
         else if (!_chainFolding)
         {
             ChainCanvasPaper.Width = dw;
             ChainCanvasPaper.Height = dh;
+            ChainCanvasPaper.Clip = null;
         }
         DetailPaper.ApplyMob(mob);
         NodePaper.ApplyMob(mob);
@@ -733,7 +738,7 @@ public partial class MainWindow : Window
         return false;
     }
 
-    // ===== 画布展开 / 折叠（纸张展开动画：先竖开后横开，折叠反序） =====
+    // ===== 画布展开 / 折叠（真实改尺寸 + Clip 矩形单段平滑动画，缩放恒 1 不压扁文字） =====
     private static string ExpandLabel(bool expanded) => expanded ? "⤡ 收起画布" : "⤢ 展开画布";
 
     private void ToggleCanvasExpand()
@@ -808,33 +813,71 @@ public partial class MainWindow : Window
         HintBar.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>展开：纸面立即改为窗口大小，缩放从旧视觉比例单段平滑动画到 1（横竖同步）。</summary>
+    /// <summary>展开：纸面立即改窗口大小，Clip 矩形从旧视觉尺寸平滑敞开到整纸（缩放恒 1，文字全程不压扁）。</summary>
     private void StartUnfold(FrameworkElement paper, (RotateTransform Rot, ScaleTransform Scale) t, double w, double h)
     {
         var (r, s) = t;
         FreezeTransform(paper, r, s);
         var oldW = paper.Width;
         var oldH = paper.Height;
+        var visW = oldW * s.ScaleX;
+        var visH = oldH * s.ScaleY;
         var cx = Canvas.GetLeft(paper) + oldW / 2;
         var cy = Canvas.GetTop(paper) + oldH / 2;
-        var rx = oldW * s.ScaleX / w;
-        var ry = oldH * s.ScaleY / h;
         paper.Width = w;
         paper.Height = h;
+        s.ScaleX = 1;
+        s.ScaleY = 1;
         Canvas.SetLeft(paper, cx - w / 2);
         Canvas.SetTop(paper, cy - h / 2);
-        s.ScaleX = rx;
-        s.ScaleY = ry;
         Panel.SetZIndex(paper, 60);
-        PlayPaperFold(paper, r, s, 1, 1, 0, 0, 0, unfold: true);
+        // 首帧与展开前视觉同大同位：Clip 取旧视觉矩形（中心对齐），再平滑敞开
+        var clip = new RectangleGeometry(new Rect((w - visW) / 2, (h - visH) / 2, Math.Max(1, visW), Math.Max(1, visH)));
+        paper.Clip = clip;
+        CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
+        clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(new Rect(0, 0, w, h), TimeSpan.FromMilliseconds(400))
+        {
+            EasingFunction = CubicBezierEase.Paper,
+            FillBehavior = FillBehavior.HoldEnd,
+        });
+        FoldAnim(r, RotateTransform.AngleProperty, 0, 400);
+        FoldAnim(paper, Canvas.LeftProperty, 0, 400);
+        FoldAnim(paper, Canvas.TopProperty, 0, 400);
+        _animTargets[(s, ScaleTransform.ScaleXProperty)] = 1;
+        _animTargets[(s, ScaleTransform.ScaleYProperty)] = 1;
     }
 
-    /// <summary>折叠：单段平滑缩回基础纸比例，动画结束后恢复纸张尺寸并归位。</summary>
+    /// <summary>折叠：Clip 矩形从整纸平滑收拢到基础纸尺寸（中心对齐），缩放恒 1；收尾 RestoreFolded 同帧恢复尺寸并清 Clip。</summary>
     private void StartFold(FrameworkElement paper, (RotateTransform Rot, ScaleTransform Scale) t, double restoreW, double restoreH)
     {
         var (r, s) = t;
-        PlayPaperFold(paper, r, s, restoreW / paper.Width, restoreH / paper.Height,
-            0, Canvas.GetLeft(paper), Canvas.GetTop(paper), unfold: false);
+        FreezeTransform(paper, r, s);
+        var w = paper.Width;
+        var h = paper.Height;
+        var clip = paper.Clip as RectangleGeometry ?? new RectangleGeometry(new Rect(0, 0, w, h));
+        paper.Clip = clip;
+        CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
+        clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(
+            new Rect((w - restoreW) / 2, (h - restoreH) / 2, restoreW, restoreH), TimeSpan.FromMilliseconds(400))
+        {
+            EasingFunction = CubicBezierEase.Paper,
+            FillBehavior = FillBehavior.HoldEnd,
+        });
+        _animTargets[(s, ScaleTransform.ScaleXProperty)] = 1;
+        _animTargets[(s, ScaleTransform.ScaleYProperty)] = 1;
+        _animTargets[(r, RotateTransform.AngleProperty)] = r.Angle;
+        _animTargets[(paper, Canvas.LeftProperty)] = Canvas.GetLeft(paper);
+        _animTargets[(paper, Canvas.TopProperty)] = Canvas.GetTop(paper);
+    }
+
+    private void FoldAnim(DependencyObject target, DependencyProperty prop, double to, int durMs)
+    {
+        _animTargets[(target, prop)] = to;
+        (target as IAnimatable)?.BeginAnimation(prop, new DoubleAnimation(to, TimeSpan.FromMilliseconds(durMs))
+        {
+            EasingFunction = CubicBezierEase.Paper,
+            FillBehavior = FillBehavior.HoldEnd,
+        });
     }
 
     private async Task FinishCanvasFoldAsync(double sw, double sh)
@@ -871,9 +914,10 @@ public partial class MainWindow : Window
         FreezeTransform(paper, r, s);
         var cx = Canvas.GetLeft(paper) + paper.Width / 2;
         var cy = Canvas.GetTop(paper) + paper.Height / 2;
+        // 恢复尺寸、清 Clip、缩放归 1 必须同帧：收尾帧视觉尺寸 = 基础尺寸 × 1，与折叠末帧连续
         paper.Width = rw;
         paper.Height = rh;
-        // 改尺寸与缩放归 1 必须同帧：否则视觉尺寸 = 新尺寸 × 折叠末缩放比，出现一次凹陷再弹回
+        paper.Clip = null;
         s.ScaleX = 1;
         s.ScaleY = 1;
         Canvas.SetLeft(paper, cx - rw / 2);
@@ -894,6 +938,12 @@ public partial class MainWindow : Window
         r.BeginAnimation(RotateTransform.AngleProperty, null);
         s.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         s.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        if (paper.Clip is RectangleGeometry rg)
+        {
+            var rect = rg.Rect;
+            rg.BeginAnimation(RectangleGeometry.RectProperty, null);
+            rg.Rect = rect;
+        }
         Canvas.SetLeft(paper, left);
         Canvas.SetTop(paper, top);
         r.Angle = rot;
@@ -904,37 +954,6 @@ public partial class MainWindow : Window
         _animTargets.Remove((r, RotateTransform.AngleProperty));
         _animTargets.Remove((s, ScaleTransform.ScaleXProperty));
         _animTargets.Remove((s, ScaleTransform.ScaleYProperty));
-    }
-
-    /// <summary>展开/折叠共用的单段平滑动画：横竖缩放同步 400ms，旋转归正；展开时位移同步归零。</summary>
-    private void PlayPaperFold(FrameworkElement paper, RotateTransform r, ScaleTransform s,
-        double toSX, double toSY, double toRot, double toLeft, double toTop, bool unfold)
-    {
-        CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
-        void Anim(DependencyObject target, DependencyProperty prop, double to, int durMs)
-        {
-            _animTargets[(target, prop)] = to;
-            (target as IAnimatable)?.BeginAnimation(prop, new DoubleAnimation(to, TimeSpan.FromMilliseconds(durMs))
-            {
-                EasingFunction = CubicBezierEase.Paper,
-                FillBehavior = FillBehavior.HoldEnd,
-            });
-        }
-
-        Anim(s, ScaleTransform.ScaleXProperty, toSX, 400);
-        Anim(s, ScaleTransform.ScaleYProperty, toSY, 400);
-        Anim(r, RotateTransform.AngleProperty, toRot, 400);
-        if (unfold)
-        {
-            Anim(paper, Canvas.LeftProperty, toLeft, 400);
-            Anim(paper, Canvas.TopProperty, toTop, 400);
-        }
-        else
-        {
-            // 折叠期间纸面仍占窗口位（left/top 不动），缩放围绕纸心收缩，结束后 RestoreFolded 归位
-            _animTargets[(paper, Canvas.LeftProperty)] = toLeft;
-            _animTargets[(paper, Canvas.TopProperty)] = toTop;
-        }
     }
 
     private void Choreograph(DependencyObject target, DependencyProperty prop, double to, bool animate, TimeSpan dur)
@@ -1859,7 +1878,10 @@ public partial class MainWindow : Window
         }
     }
 
-    // ===== 画布（HTML cvBody/board 移植） =====
+    // ===== 画布（HTML cvBody/board 移植；2026-11-19 交互层重写） =====
+    // 坐标铁律：世界坐标一律 e.GetPosition(_canvasBoard)（WPF 自动反变换视口），
+    // 屏幕坐标一律 e.GetPosition(_canvasBoardHost)；平移/缩放只改视口变换，卡片只存世界坐标。
+    private const double CanvasCardWidth = 158;
     private Canvas? _canvasCardLayer;
     private Canvas? _canvasLinkLayer;
     private Canvas? _canvasBoard;
@@ -1868,21 +1890,24 @@ public partial class MainWindow : Window
     private TextBlock? _canvasHint;
     private Guid? _connectingFrom;
     private Path? _tempPath;
-    private (CanvasCardViewModel Card, Point Offset, Border Element)? _cardDrag;
-    private Point _cardDragStart;
-    private bool _cardDragMoved;
+    private Guid? _dragCardId;
+    private Border? _dragCardElement;
+    private Point _dragGrabOffset;   // 世界坐标：按下时指针相对卡片左上角的偏移
+    private Point _dragDownHost;     // 屏幕坐标：点击/拖拽判定阈值用
+    private bool _dragMoved;
     private bool _canvasPickerOpen;
     private readonly Dictionary<Guid, (double X, double Y)> _cardPositions = new();
     private readonly Dictionary<Guid, (double Width, double Height)> _cardSizes = new();
     private readonly Dictionary<Guid, Ellipse> _ports = new();
-    // TD-5：视口缩放/平移 + 框选批量操作
+    private readonly Dictionary<Guid, Border> _cardElements = new();
+    // 视口缩放/平移 + 框选批量操作
     private ScaleTransform? _canvasScale;
     private TranslateTransform? _canvasView;
     private readonly HashSet<Guid> _canvasSelection = [];
     private Rectangle? _marquee;
     private Point _marqueeStart;
     private bool _panning;
-    private Point _panStart;
+    private Point _panLastHost;
 
     private FrameworkElement BuildCanvasBody()
     {
@@ -1890,7 +1915,10 @@ public partial class MainWindow : Window
         _canvasPickerOpen = false;
         _connectingFrom = null;
         _tempPath = null;
-        _cardDrag = null;
+        _dragCardId = null;
+        _dragCardElement = null;
+        _panning = false;
+        _marquee = null;
 
         var root = new Grid { Margin = new Thickness(22, 8, 16, 14) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1963,12 +1991,10 @@ public partial class MainWindow : Window
         _canvasBoard.RenderTransform = new TransformGroup { Children = { _canvasScale, _canvasView } };
 
         _canvasBoard.MouseWheel += OnCanvasWheel;
-        _canvasBoard.PreviewMouseLeftButtonDown += OnCanvasBoardDown;
+        _canvasBoard.PreviewMouseDown += OnCanvasBoardPreviewDown;
         _canvasBoard.MouseMove += OnCanvasBoardMove;
-        _canvasBoard.PreviewMouseLeftButtonUp += OnCanvasBoardUp;
-        _canvasBoard.MouseMove += OnCanvasPanMove;
-        _canvasBoard.PreviewMouseRightButtonUp += OnCanvasPanEnd;
-        _canvasBoard.LostMouseCapture += (_, _) => _panning = false;
+        _canvasBoard.PreviewMouseUp += OnCanvasBoardPreviewUp;
+        _canvasBoard.LostMouseCapture += OnCanvasLostCapture;
 
         _canvasLinkLayer = new Canvas { IsHitTestVisible = true };
         _canvasCardLayer = new Canvas();
@@ -2001,9 +2027,15 @@ public partial class MainWindow : Window
         _cardPositions.Clear();
         _cardSizes.Clear();
         _ports.Clear();
+        _cardElements.Clear();
+        _marquee = null;
 
         if (_canvasEmptyHint is not null)
             _canvasEmptyHint.Visibility = _canvas.Cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        // 画布-only 变更（移除/放置/重置/连线）不触发 TasksChangedMessage，
+        // 页眉计数不会走 RefreshAllSheets，这里同步刷新避免「3 张」残留
+        UpdateHeaders();
 
         var layoutPositions = _canvas.LayoutStore.Cards.ToDictionary(c => c.TaskId, c => (c.X, c.Y));
         foreach (var card in _canvas.Cards)
@@ -2011,6 +2043,7 @@ public partial class MainWindow : Window
             var pos = layoutPositions.TryGetValue(card.TaskId, out var p) ? p : (card.X, card.Y);
             _cardPositions[card.TaskId] = pos;
         }
+        _canvasSelection.RemoveWhere(id => !_cardPositions.ContainsKey(id));
 
         foreach (var card in _canvas.Cards)
         {
@@ -2018,10 +2051,13 @@ public partial class MainWindow : Window
             var pos = _cardPositions[card.TaskId];
             Canvas.SetLeft(border, pos.X);
             Canvas.SetTop(border, pos.Y);
-            border.Measure(new Size(158, double.PositiveInfinity));
+            border.Measure(new Size(CanvasCardWidth, double.PositiveInfinity));
             var height = Math.Max(62, border.DesiredSize.Height);
-            _cardSizes[card.TaskId] = (158, height);
+            _cardSizes[card.TaskId] = (CanvasCardWidth, height);
             _canvasCardLayer.Children.Add(border);
+            _cardElements[card.TaskId] = border;
+            if (_canvasSelection.Contains(card.TaskId))
+                border.BorderBrush = (Brush)FindResource("RedBrush");
 
             var port = new Ellipse
             {
@@ -2040,7 +2076,7 @@ public partial class MainWindow : Window
             port.MouseEnter += (_, _) => scale.ScaleX = scale.ScaleY = 1.25;
             port.MouseLeave += (_, _) => scale.ScaleX = scale.ScaleY = 1;
             port.MouseLeftButtonDown += OnCanvasPortDown;
-            Canvas.SetLeft(port, pos.X + 158 - 7);
+            Canvas.SetLeft(port, pos.X + CanvasCardWidth - 7);
             Canvas.SetTop(port, pos.Y + height / 2 - 7);
             _canvasCardLayer.Children.Add(port);
             _ports[card.TaskId] = port;
@@ -2048,6 +2084,37 @@ public partial class MainWindow : Window
 
         DrawLinks();
     }
+
+    /// <summary>当前可见视口对应的世界坐标矩形（屏幕矩形反变换）。</summary>
+    private Rect CanvasVisibleWorldRect()
+    {
+        var zoom = _canvasScale?.ScaleX ?? 1;
+        var hw = _canvasBoardHost?.ActualWidth ?? 0;
+        var hh = _canvasBoardHost?.ActualHeight ?? 0;
+        if (hw <= 1 || hh <= 1 || _canvasView is null) return new Rect(0, 0, 560, 380);
+        return new Rect(-_canvasView.X / zoom, -_canvasView.Y / zoom, hw / zoom, hh / zoom);
+    }
+
+    /// <summary>卡片落位：世界坐标字典 + 卡片元素 + 铜点三者同步，连线由调用方重画。</summary>
+    private void MoveCanvasCard(Guid id, double x, double y)
+    {
+        _cardPositions[id] = (x, y);
+        if (_cardElements.TryGetValue(id, out var el))
+        {
+            Canvas.SetLeft(el, x);
+            Canvas.SetTop(el, y);
+        }
+        if (_ports.TryGetValue(id, out var port))
+        {
+            var h = _cardSizes.TryGetValue(id, out var s) ? s.Height : 62;
+            Canvas.SetLeft(port, x + CanvasCardWidth - 7);
+            Canvas.SetTop(port, y + h / 2 - 7);
+        }
+    }
+
+    private Brush CanvasCardBorderBrush(Guid id) =>
+        _canvas.Cards.FirstOrDefault(c => c.TaskId == id) is { IsFree: true }
+            ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder;
 
     private void DrawLinks()
     {
@@ -2059,7 +2126,7 @@ public partial class MainWindow : Window
             if (!_cardPositions.TryGetValue(link.FromId, out var from) || !_cardPositions.TryGetValue(link.ToId, out var to)) continue;
             var fromH = _cardSizes.TryGetValue(link.FromId, out var fs) ? fs.Height : 62;
             var toH = _cardSizes.TryGetValue(link.ToId, out var ts) ? ts.Height : 62;
-            var x1 = from.X + 158;
+            var x1 = from.X + CanvasCardWidth;
             var y1 = from.Y + fromH / 2;
             var x2 = Math.Max(3, to.X - 3);
             var y2 = to.Y + toH / 2;
@@ -2099,8 +2166,6 @@ public partial class MainWindow : Window
             _canvasLinkLayer.Children.Add(arrow);
         }
     }
-
-    private void RedrawCanvasLinks() => DrawLinks();
 
     private Border BuildCanvasCard(CanvasCardViewModel card)
     {
@@ -2160,7 +2225,7 @@ public partial class MainWindow : Window
 
         var border = new Border
         {
-            Width = 158,
+            Width = CanvasCardWidth,
             MinHeight = 62,
             Padding = new Thickness(11, 8, 11, 8),
             CornerRadius = new CornerRadius(3),
@@ -2185,10 +2250,15 @@ public partial class MainWindow : Window
     private void OnCanvasCardDragStart(object sender, MouseButtonEventArgs e)
     {
         if (sender is not Border { Tag: CanvasCardViewModel card } el) return;
-        var pos = e.GetPosition(_canvasBoard);
-        _cardDrag = (card, new Point(pos.X - card.X, pos.Y - card.Y), el);
-        _cardDragStart = pos;
-        _cardDragMoved = false;
+        if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0) return; // Alt 平移由画板隧道接管
+        if (!_cardPositions.TryGetValue(card.TaskId, out var pos)) return;
+        var world = e.GetPosition(_canvasBoard);
+        _dragCardId = card.TaskId;
+        _dragCardElement = el;
+        // 偏移基于「当前_live_位置」而非 VM 快照：快照在拖拽落盘后即过期，用它会在下次按下时瞬移
+        _dragGrabOffset = new Point(world.X - pos.X, world.Y - pos.Y);
+        _dragDownHost = e.GetPosition(_canvasBoardHost);
+        _dragMoved = false;
         el.CaptureMouse();
         Panel.SetZIndex(el, 9);
         el.BorderBrush = (Brush)FindResource("BrassBrush");
@@ -2197,99 +2267,91 @@ public partial class MainWindow : Window
 
     private void OnCanvasCardDragMove(object sender, MouseEventArgs e)
     {
-        if (_cardDrag is not { } drag || _canvasBoard is null) return;
+        if (_dragCardId is not { } id || _dragCardElement is null || _canvasBoard is null) return;
         if (e.LeftButton != MouseButtonState.Pressed) return;
-        var pos = e.GetPosition(_canvasBoard);
-        if (!_cardDragMoved && Math.Abs(pos.X - _cardDragStart.X) + Math.Abs(pos.Y - _cardDragStart.Y) > 3)
-            _cardDragMoved = true;
-        var x = Math.Max(2, Math.Min(pos.X - drag.Offset.X, _canvasBoard.ActualWidth - 158));
-        var y = Math.Max(2, Math.Min(pos.Y - drag.Offset.Y, _canvasBoard.ActualHeight - 60));
-        var dx = x - drag.Card.X;
-        var dy = y - drag.Card.Y;
-        Canvas.SetLeft(drag.Element, x);
-        Canvas.SetTop(drag.Element, y);
-        // 批量移动：拖动选中卡片时整组随动（TD-5 框选）
-        if (_canvasSelection.Contains(drag.Card.TaskId) && _canvasSelection.Count > 1)
+        var host = e.GetPosition(_canvasBoardHost);
+        if (!_dragMoved)
         {
-            foreach (var other in _canvasSelection.Where(id => id != drag.Card.TaskId))
+            if (Math.Abs(host.X - _dragDownHost.X) + Math.Abs(host.Y - _dragDownHost.Y) <= 3)
             {
-                if (!_cardPositions.TryGetValue(other, out var op)) continue;
-                var el = FindCanvasCardElement(other);
-                if (el is null) continue;
-                var nx = Math.Max(2, op.X + dx);
-                var ny = Math.Max(2, op.Y + dy);
-                Canvas.SetLeft(el, nx);
-                Canvas.SetTop(el, ny);
-                _cardPositions[other] = (nx, ny);
-                if (_ports.TryGetValue(other, out var oport))
-                {
-                    var oh = _cardSizes.TryGetValue(other, out var os) ? os.Height : 62;
-                    Canvas.SetLeft(oport, nx + 158 - 7);
-                    Canvas.SetTop(oport, ny + oh / 2 - 7);
-                }
+                e.Handled = true;
+                return; // 阈值内不动卡片：点击开详情不会先跳一下
+            }
+            _dragMoved = true;
+        }
+
+        var world = e.GetPosition(_canvasBoard);
+        var vis = CanvasVisibleWorldRect();
+        var size = _cardSizes.TryGetValue(id, out var s) ? s : (Width: CanvasCardWidth, Height: 62d);
+        var x = Math.Clamp(world.X - _dragGrabOffset.X, vis.X + 2, Math.Max(vis.X + 2, vis.Right - size.Width - 2));
+        var y = Math.Clamp(world.Y - _dragGrabOffset.Y, vis.Y + 2, Math.Max(vis.Y + 2, vis.Bottom - size.Height - 2));
+        var old = _cardPositions[id];
+        var dx = x - old.X;
+        var dy = y - old.Y;
+        MoveCanvasCard(id, x, y);
+        // 批量移动：整组用同一位移（不逐卡 clamp，否则靠边时队形被压散）
+        if (_canvasSelection.Contains(id) && _canvasSelection.Count > 1)
+        {
+            foreach (var other in _canvasSelection.Where(o => o != id))
+            {
+                if (_cardPositions.TryGetValue(other, out var op))
+                    MoveCanvasCard(other, op.X + dx, op.Y + dy);
             }
         }
-        if (_ports.TryGetValue(drag.Card.TaskId, out var port))
-        {
-            var h = _cardSizes.TryGetValue(drag.Card.TaskId, out var size) ? size.Height : 62;
-            Canvas.SetLeft(port, x + 158 - 7);
-            Canvas.SetTop(port, y + h / 2 - 7);
-        }
-        _cardPositions[drag.Card.TaskId] = (x, y);
-        RedrawCanvasLinks();
+        DrawLinks();
         e.Handled = true;
     }
 
     private void OnCanvasCardDragEnd(object sender, MouseButtonEventArgs e)
     {
-        if (_cardDrag is not { } drag) return;
-        drag.Element.ReleaseMouseCapture();
-        Panel.SetZIndex(drag.Element, 0);
-        drag.Element.BorderBrush = drag.Card.IsFree ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder;
-        _cardDrag = null;
+        if (_dragCardId is not { } id || _dragCardElement is null) return;
+        var el = _dragCardElement;
+        _dragCardId = null;
+        _dragCardElement = null;
+        el.ReleaseMouseCapture();
+        Panel.SetZIndex(el, 0);
+        el.BorderBrush = _canvasSelection.Contains(id) ? (Brush)FindResource("RedBrush") : CanvasCardBorderBrush(id);
 
-        if (_cardDragMoved)
+        if (_dragMoved)
         {
-            _canvas.LayoutStore.Upsert(drag.Card.TaskId, Canvas.GetLeft(drag.Element), Canvas.GetTop(drag.Element));
-            // 批量移动落盘（TD-5）
-            if (_canvasSelection.Contains(drag.Card.TaskId))
-            {
-                foreach (var other in _canvasSelection.Where(id => id != drag.Card.TaskId))
-                {
-                    if (_cardPositions.TryGetValue(other, out var op))
-                        _canvas.LayoutStore.Upsert(other, op.X, op.Y);
-                }
-            }
+            var moved = _canvasSelection.Contains(id) && _canvasSelection.Count > 1
+                ? _canvasSelection.ToList()
+                : [id];
+            _canvas.LayoutStore.UpsertMany(moved
+                .Where(m => _cardPositions.ContainsKey(m))
+                .Select(m => new CanvasLayoutStore.CardLayout(m, _cardPositions[m].X, _cardPositions[m].Y)));
         }
         else
         {
             SoundService.PlayPaper();
-            _vm.OpenDetail(drag.Card.TaskId);
+            _vm.OpenDetail(id);
         }
         e.Handled = true;
     }
 
-    // ===== 视口：滚轮缩放（以鼠标为中心）+ Alt/中键平移 + 框选批量操作（TD-5） =====
+    // ===== 视口：滚轮缩放（以鼠标为中心）+ Alt/中键平移 + 框选批量操作 =====
     private void OnCanvasWheel(object sender, MouseWheelEventArgs e)
     {
-        if (_canvasScale is null || _canvasView is null || _canvasBoard is null) return;
+        if (_canvasScale is null || _canvasView is null || _canvasBoardHost is null) return;
         var f = e.Delta > 0 ? 1.1 : 1 / 1.1;
-        var newZoom = Math.Clamp(_canvasScale.ScaleX * f, 0.5, 2.5);
-        if (Math.Abs(newZoom - _canvasScale.ScaleX) < 1e-6) return;
+        var zoom = _canvasScale.ScaleX;
+        var newZoom = Math.Clamp(zoom * f, 0.5, 2.5);
+        if (Math.Abs(newZoom - zoom) < 1e-6) return;
 
-        // 屏幕点 q 固定：世界点 w = (q - t)/s；t' = q - w * s'
-        var q = e.GetPosition(_canvasBoard);
-        var w = new Point((q.X - _canvasView.X) / _canvasScale.ScaleX, (q.Y - _canvasView.Y) / _canvasScale.ScaleY);
+        // 屏幕点 q 固定：世界点 w = (q - t)/s；t' = q - w * s'（q 必须取屏幕坐标，取世界坐标会自反馈）
+        var q = e.GetPosition(_canvasBoardHost);
+        var wx = (q.X - _canvasView.X) / zoom;
+        var wy = (q.Y - _canvasView.Y) / zoom;
         _canvasScale.ScaleX = _canvasScale.ScaleY = newZoom;
-        _canvasView.X = q.X - w.X * newZoom;
-        _canvasView.Y = q.Y - w.Y * newZoom;
+        _canvasView.X = q.X - wx * newZoom;
+        _canvasView.Y = q.Y - wy * newZoom;
         PersistCanvasView();
         e.Handled = true;
     }
 
     private System.Windows.Threading.DispatcherTimer? _viewSaveTimer;
 
-    /// <summary>视口变更：只更新内存；300ms 内无后续变更才落盘（PanMove/Wheel 逐帧写盘导致 Alt 拖动卡顿，2026-11-19）。</summary>
+    /// <summary>视口变更：只更新内存；300ms 内无后续变更才落盘（逐帧写盘会卡成幻灯片）。</summary>
     private void PersistCanvasView()
     {
         if (_canvasScale is null || _canvasView is null) return;
@@ -2307,20 +2369,36 @@ public partial class MainWindow : Window
         _viewSaveTimer.Start();
     }
 
-    /// <summary>空白处按下：Alt+左键 → 平移；普通左键 → 框选（TD-5）。卡片自身按下走 OnCanvasCardDragStart（其 e.Handled 阻断冒泡到背景）。</summary>
+    private void FlushCanvasView()
+    {
+        _viewSaveTimer?.Stop();
+        PersistCanvasView();
+        _canvas.LayoutStore.PersistView();
+    }
+
+    /// <summary>空白处按下：Alt+左键（任意命中源）→ 平移；普通左键空白 → 框选。卡片/铜点/连线自身路由不受影响。</summary>
+    private void OnCanvasBoardPreviewDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle) OnCanvasMiddleDown(sender, e);
+        else if (e.ChangedButton == MouseButton.Left) OnCanvasBoardDown(sender, e);
+    }
+
+    private void OnCanvasBoardPreviewUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle) OnCanvasMiddleUp(sender, e);
+        else if (e.ChangedButton == MouseButton.Left) OnCanvasBoardUp(sender, e);
+    }
+
     private void OnCanvasBoardDown(object sender, MouseButtonEventArgs e)
     {
-        if (_canvasBoard is null || !ReferenceEquals(e.OriginalSource, _canvasBoard)) return;
-        if (e.ChangedButton == MouseButton.Left && (Keyboard.Modifiers & ModifierKeys.Alt) != 0)
+        if (_canvasBoard is null || _canvasBoardHost is null) return;
+        if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0)
         {
-            _panning = true;
-            _panStart = e.GetPosition(_canvasBoard);
-            _canvasBoard.CaptureMouse();
-            e.Handled = true;
+            StartCanvasPan(e);
             return;
         }
+        if (!ReferenceEquals(e.OriginalSource, _canvasBoard)) return;
 
-        // 框选：清空旧选择高亮，铺半透明选择矩形（世界坐标层）
         ClearCanvasSelectionVisual();
         _canvasSelection.Clear();
         _marqueeStart = e.GetPosition(_canvasBoard);
@@ -2330,26 +2408,126 @@ public partial class MainWindow : Window
             StrokeThickness = 1,
             StrokeDashArray = new DoubleCollection { 4, 3 },
             Fill = new SolidColorBrush(Color.FromArgb(0x18, 0xD9, 0xB0, 0x3A)),
+            IsHitTestVisible = false,
         };
         Canvas.SetLeft(_marquee, _marqueeStart.X);
         Canvas.SetTop(_marquee, _marqueeStart.Y);
         _canvasCardLayer!.Children.Add(_marquee);
         Panel.SetZIndex(_marquee, 20);
-    }
-
-    private void OnCanvasBoardMove(object sender, MouseEventArgs e)
-    {
-        if (_marquee is null || _canvasBoard is null || _canvasCardLayer is null) return;
-        if (e.LeftButton != MouseButtonState.Pressed) return;
-        var pos = e.GetPosition(_canvasBoard);
-        Canvas.SetLeft(_marquee, Math.Min(pos.X, _marqueeStart.X));
-        Canvas.SetTop(_marquee, Math.Min(pos.Y, _marqueeStart.Y));
-        _marquee.Width = Math.Abs(pos.X - _marqueeStart.X);
-        _marquee.Height = Math.Abs(pos.Y - _marqueeStart.Y);
+        _canvasBoard.CaptureMouse(); // 捕获：拖出画板外再松手也能收尾，不留幽灵框
         e.Handled = true;
     }
 
+    private void OnCanvasMiddleDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_canvasBoard is null) return;
+        StartCanvasPan(e);
+    }
+
+    private void StartCanvasPan(MouseButtonEventArgs e)
+    {
+        _panning = true;
+        _panLastHost = e.GetPosition(_canvasBoardHost);
+        _canvasBoard!.CaptureMouse();
+        e.Handled = true;
+    }
+
+    /// <summary>画板统一 MouseMove：连线临时线 &gt; 平移 &gt; 框选（同一时刻至多一种手势）。</summary>
+    private void OnCanvasBoardMove(object sender, MouseEventArgs e)
+    {
+        if (_canvasBoard is null || _canvasBoardHost is null) return;
+        if (_connectingFrom is not null)
+        {
+            UpdateTempCanvasLink(e);
+            return;
+        }
+        if (_panning)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed && e.MiddleButton != MouseButtonState.Pressed)
+            {
+                EndCanvasPan();
+                return;
+            }
+            // 平移增量必须取屏幕坐标：世界坐标会随视口变换自反馈，zoom≠1 时速度错乱且抖动
+            var p = e.GetPosition(_canvasBoardHost);
+            _canvasView!.X += p.X - _panLastHost.X;
+            _canvasView.Y += p.Y - _panLastHost.Y;
+            _panLastHost = p;
+            PersistCanvasView();
+            e.Handled = true;
+            return;
+        }
+        if (_marquee is not null)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                FinishCanvasMarquee(e);
+                return;
+            }
+            var pos = e.GetPosition(_canvasBoard);
+            Canvas.SetLeft(_marquee, Math.Min(pos.X, _marqueeStart.X));
+            Canvas.SetTop(_marquee, Math.Min(pos.Y, _marqueeStart.Y));
+            _marquee.Width = Math.Abs(pos.X - _marqueeStart.X);
+            _marquee.Height = Math.Abs(pos.Y - _marqueeStart.Y);
+            e.Handled = true;
+        }
+    }
+
     private void OnCanvasBoardUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_panning)
+        {
+            EndCanvasPan();
+            e.Handled = true;
+            return;
+        }
+        if (_marquee is not null)
+        {
+            FinishCanvasMarquee(e);
+            e.Handled = true;
+            return;
+        }
+        if (_connectingFrom is not null)
+        {
+            FinishCanvasConnect(e);
+            e.Handled = true;
+        }
+    }
+
+    private void OnCanvasMiddleUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_panning) return;
+        EndCanvasPan();
+        e.Handled = true;
+    }
+
+    private void OnCanvasLostCapture(object sender, MouseEventArgs e)
+    {
+        _panning = false;
+        if (_marquee is not null)
+        {
+            _canvasCardLayer?.Children.Remove(_marquee);
+            _marquee = null;
+        }
+        if (_connectingFrom is not null)
+        {
+            _connectingFrom = null;
+            if (_tempPath is not null)
+            {
+                _canvasLinkLayer?.Children.Remove(_tempPath);
+                _tempPath = null;
+            }
+        }
+    }
+
+    private void EndCanvasPan()
+    {
+        _panning = false;
+        _canvasBoard?.ReleaseMouseCapture();
+        FlushCanvasView();
+    }
+
+    private void FinishCanvasMarquee(MouseEventArgs e)
     {
         if (_marquee is null || _canvasBoard is null) return;
         var pos = e.GetPosition(_canvasBoard);
@@ -2358,30 +2536,29 @@ public partial class MainWindow : Window
             Math.Min(pos.Y, _marqueeStart.Y),
             Math.Abs(pos.X - _marqueeStart.X),
             Math.Abs(pos.Y - _marqueeStart.Y));
+        _canvasCardLayer!.Children.Remove(_marquee);
+        _marquee = null;
+        _canvasBoard.ReleaseMouseCapture();
         // 相交即选中（框选宽容语义）；命中卡片包围盒
         foreach (var (id, p) in _cardPositions)
         {
             var h = _cardSizes.TryGetValue(id, out var size) ? size.Height : 62;
-            var cardRect = new Rect(p.X, p.Y, 158, h);
-            if (cardRect.IntersectsWith(rect)) _canvasSelection.Add(id);
+            if (new Rect(p.X, p.Y, CanvasCardWidth, h).IntersectsWith(rect)) _canvasSelection.Add(id);
         }
-        _canvasCardLayer!.Children.Remove(_marquee);
-        _marquee = null;
         if (_canvasSelection.Count > 0)
         {
             ApplyCanvasSelectionVisual();
             ShowSnackLocal($"已选 {_canvasSelection.Count} 张卡片（Delete 移除 · 拖动批量移动）");
             SoundService.PlayTick();
         }
-        e.Handled = true;
     }
 
     private void ApplyCanvasSelectionVisual()
     {
         foreach (var id in _canvasSelection)
         {
-            var el = FindCanvasCardElement(id);
-            if (el is not null) el.BorderBrush = (Brush)FindResource("RedBrush");
+            if (_cardElements.TryGetValue(id, out var el))
+                el.BorderBrush = (Brush)FindResource("RedBrush");
         }
     }
 
@@ -2389,39 +2566,12 @@ public partial class MainWindow : Window
     {
         foreach (var id in _canvasSelection)
         {
-            var el = FindCanvasCardElement(id);
-            if (el is not null)
-                el.BorderBrush = _canvas.Cards.FirstOrDefault(c => c.TaskId == id) is { IsFree: true }
-                    ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder;
+            if (_cardElements.TryGetValue(id, out var el))
+                el.BorderBrush = CanvasCardBorderBrush(id);
         }
     }
 
-    private Border? FindCanvasCardElement(Guid taskId) =>
-        _canvasCardLayer?.Children.OfType<Border>().FirstOrDefault(b => b.Tag is CanvasCardViewModel c && c.TaskId == taskId);
-
-    /// <summary>平移拖动（Alt+左键按下后移动）。</summary>
-    private void OnCanvasPanMove(object sender, MouseEventArgs e)
-    {
-        if (!_panning || _canvasView is null || _canvasBoard is null) return;
-        if (e.LeftButton != MouseButtonState.Pressed) return;
-        var pos = e.GetPosition(_canvasBoard);
-        _canvasView.X += pos.X - _panStart.X;
-        _canvasView.Y += pos.Y - _panStart.Y;
-        _panStart = pos;
-        PersistCanvasView();
-        e.Handled = true;
-    }
-
-    private void OnCanvasPanEnd(object sender, MouseButtonEventArgs e)
-    {
-        if (!_panning) return;
-        _panning = false;
-        _canvasBoard?.ReleaseMouseCapture();
-        PersistCanvasView();
-        e.Handled = true;
-    }
-
-    /// <summary>Delete 键：移除选中卡片（批量，任务保留），仅画布在中央且无文本焦点时生效（TD-5）。</summary>
+    /// <summary>Delete 键：移除选中卡片（批量，任务保留），仅画布在中央且无文本焦点时生效。</summary>
     public void TryDeleteCanvasSelection()
     {
         if (_vm.CurrentView != SheetViewId.Canvas || _canvasSelection.Count == 0) return;
@@ -2432,9 +2582,8 @@ public partial class MainWindow : Window
     private async Task RemoveSelectedCardsAsync()
     {
         var ids = _canvasSelection.ToList();
-        foreach (var id in ids)
-            await _canvas.RemoveCardAsync(id, 0, 0);
         _canvasSelection.Clear();
+        await _canvas.RemoveCardsAsync(ids);
         SoundService.PlayPaper();
         ShowSnackLocal($"已从画布移除 {ids.Count} 张卡片（任务保留）");
         RebuildCanvas();
@@ -2443,7 +2592,8 @@ public partial class MainWindow : Window
     private async void OnCanvasCardRemove(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is not CanvasCardViewModel card) return;
-        await _canvas.RemoveCardAsync(card.TaskId, 0, 0);
+        _canvasSelection.Remove(card.TaskId);
+        await _canvas.RemoveCardsAsync([card.TaskId]);
         SoundService.PlayPaper();
         ShowSnackLocal("已从画布移除（任务仍在）");
         RebuildCanvas();
@@ -2453,6 +2603,7 @@ public partial class MainWindow : Window
     private void OnCanvasPortDown(object sender, MouseButtonEventArgs e)
     {
         if ((sender as Ellipse)?.Tag is not CanvasCardViewModel card || _canvasBoard is null) return;
+        if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0) return;
         _connectingFrom = card.TaskId;
         _tempPath = new Path
         {
@@ -2463,44 +2614,43 @@ public partial class MainWindow : Window
         };
         _canvasLinkLayer!.Children.Add(_tempPath);
         _canvasBoard.CaptureMouse();
-        _canvasBoard.MouseMove += OnCanvasConnectMove;
-        _canvasBoard.MouseLeftButtonUp += OnCanvasConnectUp;
         e.Handled = true;
     }
 
-    private void OnCanvasConnectMove(object sender, MouseEventArgs e)
+    private void UpdateTempCanvasLink(MouseEventArgs e)
     {
         if (_connectingFrom is not { } fromId || _tempPath is null || _canvasBoard is null) return;
         if (!_cardPositions.TryGetValue(fromId, out var fromPos)) return;
         var pos = e.GetPosition(_canvasBoard);
         var fromH = _cardSizes.TryGetValue(fromId, out var fs) ? fs.Height : 62;
-        var x1 = fromPos.X + 158;
+        var x1 = fromPos.X + CanvasCardWidth;
         var y1 = fromPos.Y + fromH / 2;
         var dx = Math.Max(28, Math.Abs(pos.X - x1) * 0.4);
         _tempPath.Data = Geometry.Parse($"M{x1},{y1} C{x1 + dx},{y1} {pos.X - dx},{pos.Y} {pos.X},{pos.Y}");
     }
 
-    private async void OnCanvasConnectUp(object sender, MouseButtonEventArgs e)
+    private async void FinishCanvasConnect(MouseEventArgs e)
     {
         if (_canvasBoard is null) return;
-        _canvasBoard.MouseMove -= OnCanvasConnectMove;
-        _canvasBoard.MouseLeftButtonUp -= OnCanvasConnectUp;
-        _canvasBoard.ReleaseMouseCapture();
+        // 必须先清状态再释放捕获：ReleaseMouseCapture 同步触发 LostMouseCapture，
+        // 兜底会把 _connectingFrom 清空，先释放则下方取不到起点、连线永远不成立
+        var fromId = _connectingFrom;
+        _connectingFrom = null;
         if (_tempPath is { } temp)
         {
             _canvasLinkLayer!.Children.Remove(temp);
             _tempPath = null;
         }
-        if (_connectingFrom is not { } fromId) return;
-        _connectingFrom = null;
+        _canvasBoard.ReleaseMouseCapture();
+        if (fromId is not { } from) return;
 
         var pos = e.GetPosition(_canvasBoard);
         var hitId = _cardPositions
             .Where(kv =>
             {
                 var h = _cardSizes.TryGetValue(kv.Key, out var s) ? s.Height : 62;
-                return kv.Key != fromId &&
-                       pos.X >= kv.Value.X - 6 && pos.X <= kv.Value.X + 164 &&
+                return kv.Key != from &&
+                       pos.X >= kv.Value.X - 6 && pos.X <= kv.Value.X + CanvasCardWidth + 6 &&
                        pos.Y >= kv.Value.Y - 6 && pos.Y <= kv.Value.Y + h + 6;
             })
             .Select(kv => (Guid?)kv.Key)
@@ -2509,17 +2659,16 @@ public partial class MainWindow : Window
         var hit = _canvas.Cards.FirstOrDefault(c => c.TaskId == toId);
         if (hit is null) return;
 
-        var ok = await _canvas.ConnectAsync(fromId, toId);
+        var ok = await _canvas.ConnectAsync(from, toId);
         if (!ok)
             ShowSnackLocal("连线无效：" + (_canvas.LastError ?? ""));
         else
         {
-            var from = await _canvas.GetTaskAsync(fromId);
+            var fromTask = await _canvas.GetTaskAsync(from);
             SoundService.PlayPaper();
-            ShowSnackLocal($"已连线：「{from?.Title}」→「{hit.Title}」");
+            ShowSnackLocal($"已连线：「{fromTask?.Title}」→「{hit.Title}」");
         }
         RebuildCanvas();
-        e.Handled = true;
     }
 
     private async void OnCanvasLinkClick(object sender, MouseButtonEventArgs e)
@@ -2683,17 +2832,12 @@ public partial class MainWindow : Window
 
     private (double X, double Y) PlacePoint()
     {
-        var bw = _canvasBoard?.ActualWidth ?? 560;
-        var bh = _canvasBoard?.ActualHeight ?? 380;
-        var zoom = _canvasScale?.ScaleX ?? 1;
-        var panX = _canvasView?.X ?? 0;
-        var panY = _canvasView?.Y ?? 0;
-        // 放在「当前可见视口」的中心（世界坐标 = (屏幕坐标 - 平移)/缩放），
-        // 否则视口被平移/缩放后新卡片落在视野外
-        var x = Math.Clamp((bw / 2 - panX) / zoom - 79 + _rng.Next(-25, 26),
-            (4 - panX) / zoom, Math.Max((4 - panX) / zoom, (bw - panX) / zoom - 164));
-        var y = Math.Clamp((bh / 2 - panY) / zoom - 28 + _rng.Next(-20, 21),
-            (4 - panY) / zoom, Math.Max((4 - panY) / zoom, (bh - panY) / zoom - 64));
+        // 落在「当前可见视口」中心的世界坐标（视口反变换），平移/缩放后新卡仍在屏幕中央
+        var vis = CanvasVisibleWorldRect();
+        var x = Math.Clamp(vis.X + vis.Width / 2 - CanvasCardWidth / 2 + _rng.Next(-25, 26),
+            vis.X + 4, Math.Max(vis.X + 4, vis.Right - CanvasCardWidth - 4));
+        var y = Math.Clamp(vis.Y + vis.Height / 2 - 28 + _rng.Next(-20, 21),
+            vis.Y + 4, Math.Max(vis.Y + 4, vis.Bottom - 64));
         return (x, y);
     }
 
