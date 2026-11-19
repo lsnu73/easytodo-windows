@@ -72,6 +72,34 @@ public partial class MainWindow : Window
     private bool _pendingChainToggle;
     private Button? _canvasExpandBtn;
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
+    private readonly Dictionary<UIElement, long> _cacheEpoch = new();
+
+    /// <summary>动画期间给纸面挂 BitmapCache：WPF 对旋转/缩放默认逐帧重新栅格化整张纸矢量内容（噪点纹理、波浪轮廓、
+    /// 烘焙阴影、列表行），快速换纸时 400ms 动画永不停歇 → MILCore 合成线程满负荷（CPU%低但风扇狂转）。
+    /// 挂上缓存后纸面只栅格化一次成 GPU 纹理，变换由 GPU 做，且每帧不再产生临时位图分配（内存峰值同步下降）。
+    /// 缓存只在动画期间存在：动画结束（或被下一次动画顶替）即移除——静止时保持矢量清晰，
+    /// 画布卡片拖拽/光标闪烁等频繁内容变化也不付出「整纸重栅格化」的代价。
+    /// epoch 计数防止上一场动画的定时器把正在进行的动画缓存提前摘掉。</summary>
+    private void CacheDuringAnimation(UIElement el, TimeSpan dur)
+    {
+        var epoch = (_cacheEpoch.TryGetValue(el, out var prev) ? prev : 0) + 1;
+        _cacheEpoch[el] = epoch;
+        if (el.CacheMode is not BitmapCache) el.CacheMode = new BitmapCache();
+
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = dur + TimeSpan.FromMilliseconds(80) };
+        void OnDone(object? sender, EventArgs e)
+        {
+            timer.Stop();
+            timer.Tick -= OnDone;
+            if (_cacheEpoch.TryGetValue(el, out var cur) && cur == epoch)
+            {
+                el.CacheMode = null;
+                _cacheEpoch.Remove(el);
+            }
+        }
+        timer.Tick += OnDone;
+        timer.Start();
+    }
     private readonly Services.SettingsStore _settings;
     private readonly TimeProvider _clock;
 
@@ -496,6 +524,7 @@ public partial class MainWindow : Window
     {
         var (r, s) = _sheetTransforms[sheet];
         var dur = TimeSpan.FromMilliseconds(400);
+        if (animate) CacheDuringAnimation(sheet, dur);
         Choreograph(sheet, Canvas.LeftProperty, left, animate, dur);
         Choreograph(sheet, Canvas.TopProperty, top, animate, dur);
         Choreograph(r, RotateTransform.AngleProperty, rot, animate, dur);
@@ -536,6 +565,7 @@ public partial class MainWindow : Window
     {
         var (r, s) = transform;
         var dur = TimeSpan.FromMilliseconds(550);
+        if (animate) CacheDuringAnimation(paper, dur);
         Choreograph(paper, Canvas.LeftProperty, left, animate, dur);
         Choreograph(paper, Canvas.TopProperty, top, animate, dur);
         Choreograph(r, RotateTransform.AngleProperty, rot, animate, dur);
@@ -826,6 +856,7 @@ public partial class MainWindow : Window
     private void PlayPaperFold(FrameworkElement paper, RotateTransform r, ScaleTransform s,
         double toSX, double toSY, double toRot, double toLeft, double toTop, bool unfold)
     {
+        CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
         void Anim(DependencyObject target, DependencyProperty prop, double to, int durMs)
         {
             _animTargets[(target, prop)] = to;

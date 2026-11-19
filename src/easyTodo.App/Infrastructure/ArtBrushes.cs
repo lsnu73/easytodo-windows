@@ -392,21 +392,21 @@ public static class ArtBrushes
     public sealed record BakedShadow(ImageSource Source, double Pad, double ExtraBottom);
 
     private static readonly Dictionary<(double W, double H, string Variant), BakedShadow> _paperShadows = new();
+    private static readonly Dictionary<(double W, double H, string Variant), long> _shadowBytes = new();
+    private const long ShadowBudgetBytes = 64 * 1024 * 1024;
 
     /// <summary>纸张阴影一次性烘焙成冻结位图：实时 DropShadowEffect 会在纸张动画期间逐帧重算整面模糊。
     /// shape 传入纸面轮廓时阴影随轮廓起伏，否则用圆角矩形；白底必须与纸面同形，否则内凹波浪会被填平。
     /// shapeKey 由调用方提供（轮廓参数指纹，如种子/裁角/形态），**不能把 Geometry 实例当键**——
     /// 每次 SizeChanged 重建 Geometry 都是新实例，同尺寸也永远 miss，位图（数 MB/张）永不驱逐 → 内存泄漏（2026-11-19 修复）。
-    /// 缓存上限 40 张：超限时清掉本次命中之外的旧条目（位图可随时重烘，宁可重算不可积压）。</summary>
+    /// 缓存上限按总字节数（64MB）而非张数：单张可达 ~12MB（画布展开态），按张数（40）最坏可堆 ~470MB。
+    /// 超限从大到小逐出本次烘焙之外的旧条目（位图可随时重烘，宁可重算不可积压）。</summary>
     public static BakedShadow PaperShadow(double w, double h, string variant, Geometry? shape = null, string? shapeKey = null)
     {
         w = Math.Ceiling(w);
         h = Math.Ceiling(h);
         var key = (W: w, H: h, Variant: variant + (shapeKey ?? ""));
         if (_paperShadows.TryGetValue(key, out var cached)) return cached;
-        if (_paperShadows.Count >= 40)
-            foreach (var old in _paperShadows.Keys.Where(k => k != key).ToList())
-                _paperShadows.Remove(old);
 
         var (blur, depth, opacity) = variant switch
         {
@@ -443,10 +443,23 @@ public static class ArtBrushes
         bmp.Freeze();
 
         var result = new BakedShadow(bmp, pad, depth);
+        var bytes = (long)bw * bh * 4; // Pbgra32 = 4 字节/像素
         // 驱逐同 variant（含 shapeKey）的其它尺寸条目：每张纸/每种形态只保留当前尺寸
         foreach (var old in _paperShadows.Keys.Where(k => k.Variant == key.Variant && (k.W != w || k.H != h)).ToList())
+        {
             _paperShadows.Remove(old);
+            _shadowBytes.Remove(old);
+        }
+        // 总字节预算：超限从大到小逐出其它条目，本次烘焙的结果永不自逐
+        while (_shadowBytes.Values.Sum() + bytes > ShadowBudgetBytes)
+        {
+            var victim = _shadowBytes.OrderByDescending(kv => kv.Value).FirstOrDefault(kv => kv.Key != key);
+            if (victim.Key == default((double, double, string))) break;
+            _paperShadows.Remove(victim.Key);
+            _shadowBytes.Remove(victim.Key);
+        }
         _paperShadows[key] = result;
+        _shadowBytes[key] = bytes;
         return result;
     }
 
