@@ -10,11 +10,11 @@
 | 详情纸（detail） | 「右侧那张纸」「任务详情」「时间线这张纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | 点任务后右侧抽出的编辑纸（字段/时间线/步骤四形态）；主窗实例 DetailPaper | 弹窗、节点详情纸 |
 | 节点详情纸（NodePaper） | 「三纸时右边那张任务详情」「第三张纸」 | `src/easyTodo.App/MainWindow.xaml` 的 `NodePaper` | 点时间线节点后抽出的第二张 DetailSheet，不覆盖时间线纸 | 详情纸（DetailPaper） |
 | 画布背纸（ChainCanvasSheet） | 「时间线背面的画布纸」「画布这张纸」 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs:58` 的 `SetData` | 垫在时间线纸背后的子树画布（白板外壳），露边点击/切换钮与时间线交换前后 | 全局画布页（SheetCanvas） |
-| 当日纸（DaySheet） | 「日历点日期右边那张纸」「显示当日代办的纸」「日期纸」 | `src/easyTodo.App/Views/DaySheet.xaml.cs` 的 `DaySheet`；填充 `src/easyTodo.App/MainWindow.xaml.cs:635` 的 `FillDayPaper` | 日历选中日右侧抽出的任务列表纸，行点击与列表纸同路由 | 详情纸、日历页身 |
-| 纸级联（cascade） | 「三纸态」「三张纸」「每多一张纸原先的往左移」 | `src/easyTodo.App/MainWindow.xaml.cs:331` 的 `paperCount` / `:454` 的 `cascade` | 右侧当日/详情/节点详情纸按数量排槽、整体左移让位的布局（k=1/2/3 三档） | 窄屏降级（最右纸独占详情槽位）、级联关闭 |
-| 级联关闭（cascade close） | 「点纸收右边」「聚焦收回」「点未定时把时间线和详情关掉」 | `src/easyTodo.App/MainWindow.xaml.cs:700` 的 `OnChainPaperFocusClick` / `:716` 的 `ClickRoutesItself`（注册 :142/:154/:170） | 聚焦哪张纸其右侧全部收回；空白点击走隧道事件兜底，交互子元素按来源跳过 | 纸级联（布局）、Esc 逐张收回 |
-| 完成圆（check circle） | 「圆圈点击标完成」「每行左边那个圈」「21px 圆圈」 | `src/easyTodo.App/MainWindow.xaml.cs:1294` 的 `ck`（BuildItemRow 内，Tag=任务 VM）→ `:2945` 的 `OnToggleClick` | 任务行左侧完成切换钮：点击即完成/取消，完成绿勾、未完成 hover 绿环 | 详情纸完成打分按钮 |
-| 画布展开态（expanded） | 「放大画布」「展开画布」「画布铺满窗口」「平滑展开/平滑缩小」「缩小文字变扁」 | `src/easyTodo.App/MainWindow.xaml.cs:746` 的 `ToggleCanvasExpand` | 画布页/画布背纸改窗口尺寸 + Clip 矩形单段动画展开/折叠（缩放恒 1 不压扁文字；背纸入口 :779） | 画布视口缩放/平移（世界坐标）、浏览器 zoom |
+| 当日纸（DaySheet） | 「日历点日期右边那张纸」「显示当日代办的纸」「日期纸」 | `src/easyTodo.App/Views/DaySheet.xaml.cs` 的 `DaySheet`；填充 `src/easyTodo.App/MainWindow.xaml.cs:653` 的 `FillDayPaper` | 日历选中日右侧抽出的任务列表纸，行点击与列表纸同路由 | 详情纸、日历页身 |
+| 纸级联（cascade） | 「三纸态」「三张纸」「每多一张纸原先的往左移」 | `src/easyTodo.App/MainWindow.xaml.cs:344` 的 `paperCount` / `:467` 的 `cascade` | 右侧当日/详情/节点详情纸按数量排槽、整体左移让位的布局（k=1/2/3 三档） | 窄屏降级（最右纸独占详情槽位）、级联关闭 |
+| 级联关闭（cascade close） | 「点纸收右边」「聚焦收回」「点未定时把时间线和详情关掉」 | `src/easyTodo.App/MainWindow.xaml.cs:718` 的 `OnChainPaperFocusClick` / `:734` 的 `ClickRoutesItself`（注册 :151/:163/:179） | 聚焦哪张纸其右侧全部收回；空白点击走隧道事件兜底，交互子元素按来源跳过 | 纸级联（布局）、Esc 逐张收回 |
+| 完成圆（check circle） | 「圆圈点击标完成」「每行左边那个圈」「21px 圆圈」 | `src/easyTodo.App/MainWindow.xaml.cs:1339` 的 `ck`（BuildItemRow 内，Tag=任务 VM）→ `:3000` 的 `OnToggleClick` | 任务行左侧完成切换钮：点击即完成/取消，完成绿勾、未完成 hover 绿环 | 详情纸完成打分按钮 |
+| 画布展开态（expanded） | 「放大画布」「展开画布」「画布铺满窗口」「平滑展开/平滑缩小」「缩小文字变扁」 | `src/easyTodo.App/MainWindow.xaml.cs:764` 的 `ToggleCanvasExpand` | 画布页/画布背纸改窗口尺寸 + Clip 矩形单段动画展开/折叠（缩放恒 1 不压扁文字；背纸入口 :797） | 画布视口缩放/平移（世界坐标）、浏览器 zoom |
 | 作文纸（compose） | 「图2风格」「作文式详情」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:149` 的 `ApplyMode` | 详情纸的作文纸形态：红题线 + 三格字段弹层 + 横格正文 + 撕纸孔落款 | 经典蓝头时间线形态 |
 | 打分（grade） | 「图3」「100分」「完成打分」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:203` 的 `ApplyGrade` | 完成时红笔「100」+ 双波浪线过冲弹入，可撤销 | 列表完成印章 |
 | 划掉态（struck） | 「图4」「删除划线」「划掉的纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:262` 的 `EnterStruck` | 删除后的会话级状态：4 红线划全文 + 文字褪灰，撤销复原 | 墓碑（数据层软删除） |
@@ -28,13 +28,15 @@
 | 台历（desk calendar） | 「台式日历」「日历那张板」「红底板」 | `src/easyTodo.App/Views/SheetView.xaml.cs:119` 的 `SetCalendarMode` | 日历视图外壳：红底板+底座+叠页+双线圈，纸面圆角矩形 | 日历页身（月格 calBody） |
 | 白板（whiteboard） | 「画布改白板」「白板那张纸」「铝框」 | `src/easyTodo.App/Views/SheetView.xaml.cs:169` 的 `SetWhiteboardMode` | 画布视图/画布背纸外壳：铝框+点阵板面，无噪点无横线（2026-11-19 移除笔槽） | 全局画布页身（board） |
 | 手裁轮廓（paper outline） | 「纸太端正」「波浪纸边」「纸感」「折角」 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs:125` 的 `PaperOutline` | 列表纸/当日纸的手裁波浪四边形+右下折角切口（seed 逐纸确定） | 圆角矩形（台历/白板态） |
-| 便利贴（sticky note） | 「贴纸」「便签」「磁贴」 | `src/easyTodo.App/MainWindow.xaml.cs:2227` 的 `BuildCanvasCard` | 画布卡片外观：黄/绿贴+逐贴倾角+顶部磁贴；倾角不影响坐标 | 详情纸、旧白底卡片 |
-| 画布视口（viewport） | 「alt 把画布拖走了」「画布缩放/平移」「代办跑到画布外」 | `src/easyTodo.App/MainWindow.xaml.cs:2412` 的 `PersistCanvasView`（_canvasScale/_canvasView 变换） | 全局画布的缩放+平移变换层（世界坐标→屏幕）；落 canvas-layout.json，重置布局连视口一起归位；平移增量用宿主屏幕坐标 | 画布展开态（改纸尺寸）、卡片世界坐标 |
-| 框选（marquee） | 「框选批量移动」「拉框选一堆」「alt 移动框选一堆问题」 | `src/easyTodo.App/MainWindow.xaml.cs:2587` 的 `FinishCanvasMarquee`（_marquee + CaptureMouse） | 空白左键拉矩形相交选中多卡（红描边），拖任一选中卡整组同 dx/dy 随动，Delete 批量移除 | 单选点击、连线拖拽 |
+| 便利贴（sticky note） | 「贴纸」「便签」「磁贴」 | `src/easyTodo.App/MainWindow.xaml.cs:2282` 的 `BuildCanvasCard` | 画布卡片外观：黄/绿贴+逐贴倾角+顶部磁贴；倾角不影响坐标 | 详情纸、旧白底卡片 |
+| 画布视口（viewport） | 「alt 把画布拖走了」「画布缩放/平移」「代办跑到画布外」 | `src/easyTodo.App/MainWindow.xaml.cs:2467` 的 `PersistCanvasView`（_canvasScale/_canvasView 变换） | 全局画布的缩放+平移变换层（世界坐标→屏幕）；落 canvas-layout.json，重置布局连视口一起归位；平移增量用宿主屏幕坐标 | 画布展开态（改纸尺寸）、卡片世界坐标 |
+| 框选（marquee） | 「框选批量移动」「拉框选一堆」「alt 移动框选一堆问题」 | `src/easyTodo.App/MainWindow.xaml.cs:2642` 的 `FinishCanvasMarquee`（_marquee + CaptureMouse） | 空白左键拉矩形相交选中多卡（红描边），拖任一选中卡整组同 dx/dy 随动，Delete 批量移除 | 单选点击、连线拖拽 |
 | 官方节假日数据（holiday api） | 「API 获取真实节假日」「官方放假数据」「调休数据」 | `src/easyTodo.Core/Scheduling/HolidayApiClient.cs:45` 的 `FetchYearAsync`；合并 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:176` 的 `EnsureYearAsync` | 每年从 apisbo API 拉取法定放假日/调休上班日（10 秒超时），成功覆盖内置数据；失败降级内置 BuiltinJson 或周末判断 | 内置 BuiltinJson（降级兜底）、用户 holidays.json |
-| 假/班角标（holiday badge） | 「假字图标」「班字图标」「右上角的假/班」 | `src/easyTodo.App/MainWindow.xaml.cs:1647` 的 `BuildCalendarBody`（判定 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:161` 的 `GetKind`） | 台历日格右上角：官方放假日红「假」、调休上班日（原本放假需上班）蓝「班」；普通周末不标 | 周末红字（既有样式）、法定节假日 |
-| 重复删除三选（recurrence delete） | 「删除重复时三选」「只删这次」「删未来所有」「全删」 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs:29` 的 `Show` → `src/easyTodo.App/MainWindow.xaml.cs:3292` 的 `DetailDeleteRecurringAsync` | 删除重复任务时弹三选：仅当前（推进到下一次）/未来所有（终止重复留当前）/全部（墓碑级联删除）；列表行与详情纸删除同路由 | 普通删除（无弹窗）、级联墓碑（INV-006） |
+| 假/班角标（holiday badge） | 「假字图标」「班字图标」「右上角的假/班」 | `src/easyTodo.App/MainWindow.xaml.cs:1702` 的 `BuildCalendarBody`（判定 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:161` 的 `GetKind`） | 台历日格右上角：官方放假日红「假」、调休上班日（原本放假需上班）蓝「班」；普通周末不标 | 周末红字（既有样式）、法定节假日 |
+| 重复删除三选（recurrence delete） | 「删除重复时三选」「只删这次」「删未来所有」「全删」 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs:29` 的 `Show` → `src/easyTodo.App/MainWindow.xaml.cs:3415` 的 `DetailDeleteRecurringAsync` | 删除重复任务时弹三选：仅当前（推进到下一次）/未来所有（终止重复留当前）/全部（墓碑级联删除）；列表行与详情纸删除同路由 | 普通删除（无弹窗）、级联墓碑（INV-006） |
+| 自绘标题栏（title bar） | 「左上角的纸堆原型」「顶部那条」「动画开关」 | `src/easyTodo.App/MainWindow.xaml:18`（WindowChrome）+ `src/easyTodo.App/MainWindow.xaml.cs:78` 的 `AnimationsEnabled` | 替代系统标题栏与铜牌（2026-11-20）：左侧同步时间/动画开关/音效/设置，右侧最小化/最大化/关闭；画布展开态收栏并联动 CaptionHeight=0 | 铜牌（已删除）、托盘常驻 |
+| 背纸露头重叠（overlap reveal） | 「时间线和画布重叠」「只露出头部」「上下重叠」 | `src/easyTodo.App/MainWindow.xaml.cs:511` 的 `BackHeadH` / `:517`（chainMode 背纸 PlaceDetail） | 时间线纸与画布背纸上下重叠：被覆盖的纸同水平位旋转 0°、只向上露出头部条 68px，点露出的头部交换前后 | 级联槽位（左右让位）、画布展开态（占满窗口） |
 | 重复虚拟展开（recurrence expansion） | 「日历未来日期显示重复任务」「重复的代办日历上看不到」 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs:46` 的 `OccursOn` → `src/easyTodo.App/ViewModels/TaskListViewModel.cs:351` 的 `TasksDueOn` | 日历/当日纸对未来日期按重复规则虚拟展开任务，不落库不改数据；滚动实例从当前 DueAt 起算 | 滚动实例（完成推进同一条记录）、完成历史不追溯 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
-> 复核于 2026-11-20：恢复按钮右缘/弹层子树放行/重复三选/节假日 API/假班角标/重复虚拟展开七项改动后 MainWindow/DetailSheet/TaskListViewModel 行号全量校准；新增 官方节假日数据、假/班角标、重复删除三选、重复虚拟展开 4 术语。
+> 复核于 2026-11-20（二次）：自绘标题栏/背纸露头重叠改动后 MainWindow 行号再次全量校准（BuildItemRow +45 / 日历区 +55 / OnDetailAction +123 区间）；新增 自绘标题栏、背纸露头重叠 2 术语。

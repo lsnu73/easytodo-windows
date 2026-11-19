@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-11-20（二次） | 两项 UI 需求回写：时间线 ⇄ 画布背纸改上下重叠模型（背纸同水平位旋转 0° 只露头部条 68px，点头部交换前后，双向对称）——任务详情/纸堆主界面；删除「纸堆原型 v0.1」铜牌 + WindowChrome 自绘标题栏（左：同步时间/动画开关 AnimationsEnabled/音效/设置，右：最小化/最大化/关闭；展开态收栏联动 CaptionHeight=0）——纸堆主界面；glossary 锚点再校准 +2 术语（自绘标题栏、背纸露头重叠）；architecture 编码约定 +1（WindowChrome 参数组合与 IsHitTestVisibleInChrome/CaptionHeight 联动/动画统一入口）；file-map MainWindow 描述更新 + 树重绘 |
 | 2026-11-20 | 七项需求开发回写：已删除纸恢复按钮右缘对齐（纸堆主界面）、同步防抖 30 秒（局域网同步）、时间弹层消失修复（任务详情，弹层子树来源放行）、删除重复任务三选（任务详情 + RecurrenceDeleteDialog + Skip/Stop 写路径）、节假日官方 API 优先（任务服务与视图 + HolidayApiClient/EnsureYearAsync，10s 超时降级）、重复任务日历未来虚拟展开（OccursOn + TasksDueOn）、台历假/班角标（日历视图）；glossary 锚点全量校准 +4 术语；architecture 编码约定 +1（弹层子树路由）；file-map 新文件 2 项 + 树重绘 |
 | 2026-11-18 | 初始化：overview / getting-started / architecture / glossary / file-map / tech-debt / README（工作流 C） |
 | 2026-11-18 | 新增功能文档 7 份：任务模型与存储、任务服务与视图、中文时间解析、纸堆主界面、提醒调度与托盘常驻、日历视图、AI任务生成 |

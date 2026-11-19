@@ -63,6 +63,7 @@ easyTodo.App ──→ easyTodo.Client
 - 画布坐标空间分离：卡片摆位/持久化用**世界坐标** `GetPosition(_canvasBoard)`（WPF 自动反变换 RenderTransform）；视口平移增量、拖拽阈值判定用**宿主屏幕坐标** `GetPosition(_canvasBoardHost)`——混用即平移反馈环漂移或按下瞬移，见 [../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md](../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md)
 - 画布「按住持续移动」手势（拖卡/平移/框选/连线）一律 `CaptureMouse` 并在 `LostMouseCapture` 统一清理状态；板级用 `PreviewMouseDown/Up + e.ChangedButton` 分发左/中键（WPF 无 MouseMiddleButtonDown/Up CLR 事件）；组移统一 dx/dy 只 clamp leader；**收尾顺序=先清自身手势状态再 ReleaseMouseCapture**（释放同步触发 LostMouseCapture 兜底，先释放会把起点清掉致业务早退），见 [../lore/pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md](../lore/pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md)
 - 纸面展开/折叠动画用 **Clip 矩形 RectAnimation、ScaleTransform 恒 1**（render-only 不触发布局）；禁止非均匀 ScaleX/ScaleY 承载内容形变（压扁文字+收尾跳变），见 [../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md](../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md)
+- 主窗自绘标题栏用 **WindowChrome**（CaptionHeight=38 / GlassFrameThickness=0 / UseAeroCaptionButtons=false），禁用 `WindowStyle=None`（最大化盖任务栏）；标题带内交互元素必须设 `WindowChrome.IsHitTestVisibleInChrome="True"` 否则点击被 caption 拖拽带吞掉；任何收起标题栏的路径（画布展开态 `UpdateExpandedChrome`）必须同步把 `WindowChrome.CaptionHeight` 置 0，否则顶部 38px 仍吞纸头部工具行点击，复位还原——新增顶部浮层/工具行时自查这条联动。全局 UI 动画开关 `MainWindow.AnimationsEnabled`：新增主窗级动画一律走统一入口（Choreograph 等）并判断该开关，禁止绕过入口各写各的 BeginAnimation
 - 「内存缓存+落盘」存储写路径同一步更新内存投影与磁盘（INV-011，`CanvasLayoutStore.Save`）；只写盘不改内存 = UI 静默读旧数据
 
 ## 配置项

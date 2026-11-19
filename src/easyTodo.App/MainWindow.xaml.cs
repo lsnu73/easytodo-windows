@@ -10,6 +10,7 @@ using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using easyTodo.App.Infrastructure;
 using easyTodo.App.Services;
@@ -71,6 +72,14 @@ public partial class MainWindow : Window
     private bool _pendingCanvasToggle;
     private bool _pendingChainToggle;
     private Button? _canvasExpandBtn;
+
+    /// <summary>全局 UI 动画开关（标题栏「动画：开/关」按钮；会话级，不持久化）。
+    /// 关闭时动画统一入口（Choreograph / FoldAnim / 画布展开折叠 Clip / SnackBar 升降等）直接把目标值赋给属性，不播放动画。</summary>
+    public static bool AnimationsEnabled = true;
+
+    /// <summary>自绘标题栏高度，与 MainWindow.xaml 中 WindowChrome.CaptionHeight / TitleBar.Height 保持一致。</summary>
+    private const double TitleBarHeight = 38;
+
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
     private readonly Dictionary<UIElement, long> _cacheEpoch = new();
 
@@ -234,6 +243,7 @@ public partial class MainWindow : Window
         if (Scrap2.Child is Rectangle r2) r2.Fill = ArtBrushes.ScrapLines;
         if (Scrap3.Child is Rectangle r3) r3.Fill = ArtBrushes.ScrapLines;
         ApplySoundButtonVisual();
+        ApplyAnimButtonVisual();
         SoundButton.Background = new RadialGradientBrush
         {
             GradientOrigin = new Point(.35, .3),
@@ -245,6 +255,9 @@ public partial class MainWindow : Window
             },
         };
         SyncChipText.Text = "同步模型 · 已同步 " + DateTime.Now.ToString("HH:mm");
+        // 自绘标题栏：最大化/还原图标随窗口状态刷新（启动即 Maximized，需先把还原图标点亮）
+        StateChanged += (_, _) => UpdateMaxButtonVisual();
+        UpdateMaxButtonVisual();
     }
 
     private void InitTransforms()
@@ -491,12 +504,17 @@ public partial class MainWindow : Window
                 }
                 else
                 {
-                    // 时间线 ⇄ 画布：前纸占详情槽位，背纸偏移露边（点露边 = 切换）
+                    // 时间线 ⇄ 画布：前纸占详情槽位，背纸同列上移只露头部条（点露头 = 切换）
+                    // headH = 两纸头部条实测高度，同为 61px：DockPanel 上距 10 + 头内边距上 14 + 内容最高 26（✕ 钮）
+                    // + 下 9 + 头部底线 2（DetailPaper 链形态恒为 HeadClassic，ChainCanvasSheet 头部同构）；
+                    // 再留 ~7px 余量抵消前纸 ±1.2° 旋转导致的顶边斜升（560 宽半幅 ≈ 6px），保证头部条完整可见。
+                    const double BackHeadH = 68;
                     UserControl frontPaper = _chainCanvasFront ? ChainCanvasPaper : DetailPaper;
                     UserControl backPaper = _chainCanvasFront ? DetailPaper : ChainCanvasPaper;
                     var frontT = _chainCanvasFront ? _chainTransform : _detailTransform;
                     var backT = _chainCanvasFront ? _detailTransform : _chainTransform;
-                    PlaceDetail(backPaper, backT, frontLeft + 34, frontTop + 26, 3.4, frontScale, true, animate, 38);
+                    // 下限 8：矮窗口（frontTop < 76）不再上探出窗，宁可头部条下缘被前纸盖住
+                    PlaceDetail(backPaper, backT, frontLeft, Math.Max(8, frontTop - BackHeadH), 0, frontScale, true, animate, 38);
                     PlaceDetail(frontPaper, frontT, frontLeft, frontTop, frontRot, frontScale, true, animate, 40);
                 }
             }
@@ -541,7 +559,7 @@ public partial class MainWindow : Window
     {
         var (r, s) = _sheetTransforms[sheet];
         var dur = TimeSpan.FromMilliseconds(400);
-        if (animate) CacheDuringAnimation(sheet, dur);
+        if (animate && AnimationsEnabled) CacheDuringAnimation(sheet, dur);
         Choreograph(sheet, Canvas.LeftProperty, left, animate, dur);
         Choreograph(sheet, Canvas.TopProperty, top, animate, dur);
         Choreograph(r, RotateTransform.AngleProperty, rot, animate, dur);
@@ -582,7 +600,7 @@ public partial class MainWindow : Window
     {
         var (r, s) = transform;
         var dur = TimeSpan.FromMilliseconds(550);
-        if (animate) CacheDuringAnimation(paper, dur);
+        if (animate && AnimationsEnabled) CacheDuringAnimation(paper, dur);
         Choreograph(paper, Canvas.LeftProperty, left, animate, dur);
         Choreograph(paper, Canvas.TopProperty, top, animate, dur);
         Choreograph(r, RotateTransform.AngleProperty, rot, animate, dur);
@@ -807,12 +825,16 @@ public partial class MainWindow : Window
         UpdateExpandedChrome();
     }
 
-    /// <summary>画布/画布背纸展开占满窗口时，收回铜牌与底部提示，避免浮在画布上层（?23）；撤销纸条保留（撤销操作须始终可见）。</summary>
+    /// <summary>画布/画布背纸展开占满窗口时，收回标题栏与底部提示，避免浮在画布上层（?23）；撤销纸条保留（撤销操作须始终可见）。
+    /// 标题栏收起时同步把顶部 caption 拖拽带（WindowChrome.CaptionHeight）归零：画布/时间线纸的头部工具行就在窗口顶部
+    /// 38px 内，若保留 caption 带，该区域的点击会被 WindowChrome 当成拖拽而收不到。</summary>
     private void UpdateExpandedChrome()
     {
         var hide = _canvasExpanded || _chainExpanded;
-        Plaque.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        TitleBar.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
         HintBar.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        var chrome = WindowChrome.GetWindowChrome(this);
+        if (chrome is not null) chrome.CaptionHeight = hide ? 0 : TitleBarHeight;
     }
 
     /// <summary>展开：纸面立即改窗口大小，Clip 矩形从旧视觉尺寸平滑敞开到整纸（缩放恒 1，文字全程不压扁）。</summary>
@@ -836,12 +858,20 @@ public partial class MainWindow : Window
         // 首帧与展开前视觉同大同位：Clip 取旧视觉矩形（中心对齐），再平滑敞开
         var clip = new RectangleGeometry(new Rect((w - visW) / 2, (h - visH) / 2, Math.Max(1, visW), Math.Max(1, visH)));
         paper.Clip = clip;
-        CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
-        clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(new Rect(0, 0, w, h), TimeSpan.FromMilliseconds(400))
+        if (AnimationsEnabled)
         {
-            EasingFunction = CubicBezierEase.Paper,
-            FillBehavior = FillBehavior.HoldEnd,
-        });
+            CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
+            clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(new Rect(0, 0, w, h), TimeSpan.FromMilliseconds(400))
+            {
+                EasingFunction = CubicBezierEase.Paper,
+                FillBehavior = FillBehavior.HoldEnd,
+            });
+        }
+        else
+        {
+            // 动画关闭：目标值直接赋给 Clip 矩形，不播动画
+            clip.Rect = new Rect(0, 0, w, h);
+        }
         FoldAnim(r, RotateTransform.AngleProperty, 0, 400);
         FoldAnim(paper, Canvas.LeftProperty, 0, 400);
         FoldAnim(paper, Canvas.TopProperty, 0, 400);
@@ -858,13 +888,21 @@ public partial class MainWindow : Window
         var h = paper.Height;
         var clip = paper.Clip as RectangleGeometry ?? new RectangleGeometry(new Rect(0, 0, w, h));
         paper.Clip = clip;
-        CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
-        clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(
-            new Rect((w - restoreW) / 2, (h - restoreH) / 2, restoreW, restoreH), TimeSpan.FromMilliseconds(400))
+        if (AnimationsEnabled)
         {
-            EasingFunction = CubicBezierEase.Paper,
-            FillBehavior = FillBehavior.HoldEnd,
-        });
+            CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
+            clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(
+                new Rect((w - restoreW) / 2, (h - restoreH) / 2, restoreW, restoreH), TimeSpan.FromMilliseconds(400))
+            {
+                EasingFunction = CubicBezierEase.Paper,
+                FillBehavior = FillBehavior.HoldEnd,
+            });
+        }
+        else
+        {
+            // 动画关闭：目标值直接赋给 Clip 矩形，不播动画
+            clip.Rect = new Rect((w - restoreW) / 2, (h - restoreH) / 2, restoreW, restoreH);
+        }
         _animTargets[(s, ScaleTransform.ScaleXProperty)] = 1;
         _animTargets[(s, ScaleTransform.ScaleYProperty)] = 1;
         _animTargets[(r, RotateTransform.AngleProperty)] = r.Angle;
@@ -874,6 +912,14 @@ public partial class MainWindow : Window
 
     private void FoldAnim(DependencyObject target, DependencyProperty prop, double to, int durMs)
     {
+        if (!AnimationsEnabled)
+        {
+            // 动画关闭：清掉在播动画后把目标值直接赋给属性，不播动画
+            _animTargets.Remove((target, prop));
+            (target as IAnimatable)?.BeginAnimation(prop, null);
+            target.SetValue(prop, to);
+            return;
+        }
         _animTargets[(target, prop)] = to;
         (target as IAnimatable)?.BeginAnimation(prop, new DoubleAnimation(to, TimeSpan.FromMilliseconds(durMs))
         {
@@ -960,9 +1006,10 @@ public partial class MainWindow : Window
 
     private void Choreograph(DependencyObject target, DependencyProperty prop, double to, bool animate, TimeSpan dur)
     {
-        // 首次布局前 Canvas.Left/Top 尚未赋值（NaN），无有效动画起点，直接落位。
+        // 首次布局前 Canvas.Left/Top 尚未赋值（NaN），无有效动画起点，直接落位；
+        // 全局动画开关关闭（AnimationsEnabled=false）时同样直接落位，不播放动画。
         var current = target.GetValue(prop);
-        if (!animate || double.IsNaN(to) || (current is double d && double.IsNaN(d)))
+        if (!animate || !AnimationsEnabled || double.IsNaN(to) || (current is double d && double.IsNaN(d)))
         {
             _animTargets.Remove((target, prop));
             (target as IAnimatable)?.BeginAnimation(prop, null);
@@ -1006,9 +1053,7 @@ public partial class MainWindow : Window
         Canvas.SetLeft(Clip2, w * .80 - 14);
         Canvas.SetTop(Clip2, h * .86 - 44);
 
-        Plaque.Margin = mob ? new Thickness(8, 8, 0, 0) : new Thickness(14, 12, 0, 0);
-        Plaque.Padding = mob ? new Thickness(10, 5, 10, 5) : new Thickness(14, 7, 14, 7);
-        PlaqueSub.Visibility = mob ? Visibility.Collapsed : Visibility.Visible;
+        // 旧铜牌（Plaque）已被全宽自绘标题栏（TitleBar）替代：标题栏为固定 38px 顶条，无需随窄窗调整边距
     }
 
     // ===== 页身构建（HTML body()/item()/listBody() 移植） =====
@@ -1398,8 +1443,18 @@ public partial class MainWindow : Window
             row.Child = panel;
         }
 
-        void FadeTx(double to) => tx.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(to, TimeSpan.FromMilliseconds(150)) { FillBehavior = FillBehavior.HoldEnd });
+        void FadeTx(double to)
+        {
+            if (!AnimationsEnabled)
+            {
+                // 动画关闭：直接把目标值赋给属性，不播动画
+                tx.BeginAnimation(UIElement.OpacityProperty, null);
+                tx.Opacity = to;
+                return;
+            }
+            tx.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(to, TimeSpan.FromMilliseconds(150)) { FillBehavior = FillBehavior.HoldEnd });
+        }
 
         row.MouseEnter += (_, _) =>
         {
@@ -3023,18 +3078,35 @@ public partial class MainWindow : Window
             {
                 _snackShown = true;
                 SnackBar.Visibility = Visibility.Visible;
-                SnackTranslate.Y = 90;
-                SnackTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(300))
+                SnackTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+                if (AnimationsEnabled)
                 {
-                    EasingFunction = CubicBezierEase.Snack,
-                    FillBehavior = FillBehavior.HoldEnd,
-                });
+                    SnackTranslate.Y = 90;
+                    SnackTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(300))
+                    {
+                        EasingFunction = CubicBezierEase.Snack,
+                        FillBehavior = FillBehavior.HoldEnd,
+                    });
+                }
+                else
+                {
+                    // 动画关闭：直接落位，不播升降动画
+                    SnackTranslate.Y = 0;
+                }
             }
         }
         else
         {
             if (!_snackShown) return;
             _snackShown = false;
+            if (!AnimationsEnabled)
+            {
+                // 动画关闭：直接归位隐藏，不播升降动画
+                SnackTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+                SnackTranslate.Y = 90;
+                SnackBar.Visibility = Visibility.Collapsed;
+                return;
+            }
             var anim = new DoubleAnimation(90, TimeSpan.FromMilliseconds(300))
             {
                 EasingFunction = CubicBezierEase.Snack,
@@ -3103,6 +3175,12 @@ public partial class MainWindow : Window
     {
         if (_previewChip is null) return;
         _previewChip.Visibility = Visibility.Visible;
+        if (!AnimationsEnabled)
+        {
+            _previewChip.BeginAnimation(UIElement.OpacityProperty, null);
+            _previewChip.Opacity = 1;
+            return;
+        }
         _previewChip.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200))
         {
             EasingFunction = CubicBezierEase.Paper,
@@ -3113,6 +3191,13 @@ public partial class MainWindow : Window
     private void HidePreviewChip()
     {
         if (_previewChip is null || _previewChip.Visibility != Visibility.Visible) return;
+        if (!AnimationsEnabled)
+        {
+            _previewChip.BeginAnimation(UIElement.OpacityProperty, null);
+            _previewChip.Opacity = 0;
+            _previewChip.Visibility = Visibility.Collapsed;
+            return;
+        }
         var anim = new DoubleAnimation(0, TimeSpan.FromMilliseconds(200))
         {
             EasingFunction = CubicBezierEase.Paper,
@@ -3207,6 +3292,44 @@ public partial class MainWindow : Window
             ? new SolidColorBrush(Color.FromRgb(0x7A, 0x62, 0x48))
             : new SolidColorBrush(Color.FromRgb(0xD8, 0xC4, 0x96));
         SoundButton.ToolTip = SoundService.Muted ? "音效关" : "音效开";
+    }
+
+    // ===== 自绘标题栏（WindowChrome.CaptionHeight=38 提供拖拽/双击最大化；下方为三枚系统按钮 + 动画开关） =====
+
+    private void OnCaptionMinClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnCaptionMaxClick(object sender, RoutedEventArgs e)
+        => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    /// <summary>关闭 = 隐藏到托盘：Close() 仍走 OnClosing（App 未退出时取消并 Hide），关闭 ≠ 退出语义不变。</summary>
+    private void OnCaptionCloseClick(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>最大化/还原图标与 ToolTip 随窗口状态刷新（StateChanged 挂接在 InitDesk，启动即 Maximized 时也初始化一次）。</summary>
+    private void UpdateMaxButtonVisual()
+    {
+        var max = WindowState == WindowState.Maximized;
+        if (MaxGlyph is not null) MaxGlyph.Visibility = max ? Visibility.Collapsed : Visibility.Visible;
+        if (RestoreGlyph is not null) RestoreGlyph.Visibility = max ? Visibility.Visible : Visibility.Collapsed;
+        if (MaxButton is not null) MaxButton.ToolTip = max ? "还原" : "最大化";
+    }
+
+    private void OnAnimToggleClick(object sender, RoutedEventArgs e)
+    {
+        AnimationsEnabled = !AnimationsEnabled;
+        ApplyAnimButtonVisual();
+        if (!SoundService.Muted) SoundService.PlayTick();
+    }
+
+    /// <summary>按 AnimationsEnabled 渲染动画开关按钮的文案与提示（会话级开关，不持久化）。</summary>
+    private void ApplyAnimButtonVisual()
+    {
+        AnimButton.Content = AnimationsEnabled ? "动画：开" : "动画：关";
+        AnimButton.Foreground = AnimationsEnabled
+            ? new SolidColorBrush(Color.FromRgb(0xE8, 0xC9, 0x5A))
+            : new SolidColorBrush(Color.FromRgb(0x7A, 0x62, 0x48));
+        AnimButton.ToolTip = AnimationsEnabled
+            ? "动画：开（点击关闭全局 UI 动画；会话级开关，不持久化）"
+            : "动画：关（点击开启全局 UI 动画；会话级开关，不持久化）";
     }
 
     // ===== 详情纸操作 =====
