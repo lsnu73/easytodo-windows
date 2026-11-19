@@ -283,49 +283,6 @@ public static class ArtBrushes
         };
     }
 
-    /// <summary>白板笔槽托盘（铝框渐变资源在 App.xaml：AluminumFrame）。</summary>
-    public static FrameworkElement MarkerTray()
-    {
-        var tray = new Grid { Width = 236, Height = 18 };
-        tray.Children.Add(new Border
-        {
-            CornerRadius = new CornerRadius(3),
-            Background = (Brush)Application.Current.Resources["AluminumFrame"],
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x7D, 0x85, 0x8D)),
-            BorderThickness = new Thickness(0.5),
-        });
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        void Marker(Brush body, double w, double angle)
-        {
-            var m = new Border
-            {
-                Width = w,
-                Height = 7,
-                CornerRadius = new CornerRadius(3.5),
-                Background = body,
-                Margin = new Thickness(5, 0, 0, 0),
-                RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = new RotateTransform(angle),
-            };
-            row.Children.Add(m);
-        }
-        Marker(new SolidColorBrush(Color.FromRgb(0xB0, 0x3A, 0x3A)), 44, -1.2);
-        Marker(new SolidColorBrush(Color.FromRgb(0x2F, 0x5D, 0x8A)), 44, 0.8);
-        Marker(new SolidColorBrush(Color.FromRgb(0x3A, 0x34, 0x2C)), 40, -0.6);
-        row.Children.Add(new Border
-        {
-            Width = 28,
-            Height = 11,
-            CornerRadius = new CornerRadius(2),
-            Background = new SolidColorBrush(Color.FromRgb(0xD7, 0xD2, 0xC8)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0xA5, 0x94, 0x7C)),
-            BorderThickness = new Thickness(0.5),
-            Margin = new Thickness(9, 0, 0, 0),
-        });
-        tray.Children.Add(row);
-        return tray;
-    }
-
     /// <summary>旧纸 scrap 横线纹（透明 0–16 / rgba(107,91,72,.18) 16–18 周期）。</summary>
     public static Brush ScrapLines => Freeze(new DrawingBrush
     {

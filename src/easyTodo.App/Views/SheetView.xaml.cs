@@ -165,7 +165,7 @@ public partial class SheetView : UserControl
         RebuildPaperShape();
     }
 
-    /// <summary>白板形态：铝框白面、无胶带无横线、底部笔槽，页头马克笔蓝字。</summary>
+    /// <summary>白板形态：铝框白面、无胶带无横线，页头马克笔蓝字。</summary>
     public void SetWhiteboardMode(bool on)
     {
         if (_whiteboard == on) return;
@@ -181,9 +181,6 @@ public partial class SheetView : UserControl
         HeaderBand.BorderBrush = new SolidColorBrush(on ? Color.FromArgb(0x66, 0x2F, 0x5D, 0x8A) : Color.FromArgb(0x73, 0xB0, 0x3A, 0x3A));
         HeaderRule.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         Tape.Visibility = IsCenter && !on && !_calendar ? Visibility.Visible : Visibility.Collapsed;
-        if (on && BoardTray.Children.Count == 0)
-            BoardTray.Children.Add(ArtBrushes.MarkerTray());
-        BoardTray.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         ApplySurface();
         RebuildPaperShape();
     }

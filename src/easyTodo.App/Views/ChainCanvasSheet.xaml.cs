@@ -43,7 +43,6 @@ public partial class ChainCanvasSheet : UserControl
     {
         InitializeComponent();
         BoardHost.Background = ArtBrushes.WhiteboardDots;
-        BoardTray.Children.Add(ArtBrushes.MarkerTray());
         SizeChanged += (_, _) => UpdateShadow();
     }
 

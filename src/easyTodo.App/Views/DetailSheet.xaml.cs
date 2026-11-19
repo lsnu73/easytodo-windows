@@ -556,11 +556,17 @@ public partial class DetailSheet : UserControl
         DetailRequested?.Invoke(this, DetailAction.Delete);
     }
 
-    private void OnStepClick(object sender, MouseButtonEventArgs e) =>
+    private void OnStepClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true; // 阻断冒泡：时间线纸的「点击收节点详情」级联处理器不能覆盖本次打开
         DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.OpenStep, (sender as Border)?.DataContext as TaskItemViewModel));
+    }
 
-    private void OnTimelineNodeClick(object sender, MouseButtonEventArgs e) =>
+    private void OnTimelineNodeClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
         DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.OpenNode, (sender as Border)?.DataContext as TimelineNodeViewModel));
+    }
 
     private void OnAddStep(object sender, RoutedEventArgs e) => SubmitStep();
 

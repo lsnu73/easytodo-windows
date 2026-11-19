@@ -125,10 +125,6 @@
             </Path.Fill>
         </Path>
 
-        <!-- 白板笔槽（白板视图启用，代码注入内容） -->
-        <Grid x:Name="BoardTray" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center"
-              Margin="0,0,0,7" IsHitTestVisible="False" />
-
         <!-- 纸面噪点（内容之上，命中关闭） -->
         <Rectangle x:Name="NoiseLayer" RadiusX="3" RadiusY="5" IsHitTestVisible="False" />
 

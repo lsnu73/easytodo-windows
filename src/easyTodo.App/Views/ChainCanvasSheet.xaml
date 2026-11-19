@@ -95,8 +95,5 @@
                            IsHitTestVisible="False" Visibility="Collapsed" />
             </Grid>
         </DockPanel>
-
-        <!-- 白板笔槽 -->
-        <Grid x:Name="BoardTray" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,7" IsHitTestVisible="False" />
     </Grid>
 </UserControl>

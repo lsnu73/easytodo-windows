@@ -131,6 +131,8 @@ public partial class CanvasViewModel : ObservableObject
 
     public void ResetLayout(double boardWidth, double boardHeight)
     {
+        // 视口一并归位：只重排卡片的话，被平移/缩放拖出视野的卡片重置后仍在视野外
+        _layout.SetView(1, 0, 0);
         var cards = _layout.Cards
             .Select((c, i) => new CanvasLayoutStore.CardLayout(c.TaskId,
                 Math.Max(4, Math.Min(24 + (i % 3) * 190, boardWidth - 164)),

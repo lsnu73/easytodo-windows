@@ -132,31 +132,41 @@ public partial class MainWindow : Window
         DayPaper.CloseRequested += () =>
         {
             SoundService.PlayPaper();
+            _vm.CloseDetail(); // ✕ 当日纸 = 焦点回日历，其右侧详情连带收回（R4）
             _vm.CloseDay();
         };
-        // R4 级联关闭：点击当日纸（空白处，任务行自身处理点击）→ 焦点在当日纸，其右侧的任务详情纸收回
-        DayPaper.MouseLeftButtonDown += (_, e) =>
+        // R4 级联关闭：点击当日纸（空白处，任务行自身处理点击）→ 焦点在当日纸，其右侧的任务详情纸收回。
+        // 用隧道事件：纸身 ScrollViewer 会吞掉冒泡的 MouseLeftButtonDown，只有头部能冒泡上来（2026-11-19 断点实测）。
+        DayPaper.PreviewMouseLeftButtonDown += (_, e) =>
         {
             if (!_vm.DetailOpen) return;
+            if (ClickRoutesItself(e.OriginalSource as DependencyObject, DayPaper)) return;
             _vm.CloseDetail();
             RefreshAllSheets();
-            e.Handled = false; // 不吞事件，保持纸面默认行为
         };
-        // R4：中央纸空白点击 = 焦点在中央纸，其右侧（时间线背纸/任务详情/当日纸按层级）全部收回；
-        // 子元素 handled 的交互（日历格/任务行/画布）不冒泡到这里，各自路由
+        // R4：中央纸点击 = 焦点在中央纸，其右侧（时间线背纸/任务详情/当日纸按层级）全部收回；
+        // 交互子元素（任务行/日历格/完成圆/画布卡片/按钮/输入框）按来源跳过，各自路由。
         foreach (var view in ViewOrder)
         {
             if (SheetFor(view) is not { } sv) continue;
-            sv.MouseLeftButtonDown += (sender, _) =>
+            sv.PreviewMouseLeftButtonDown += (sender, e) =>
             {
-                if (sender is not SheetView sheet || !sheet.IsCenter || !_vm.DetailOpen) return;
+                if (sender is not SheetView sheet || !sheet.IsCenter) return;
+                if (ClickRoutesItself(e.OriginalSource as DependencyObject, sheet)) return;
+                if (!_vm.DetailOpen && _vm.DayDate is null) return;
                 _vm.CloseDetail();
+                _vm.CloseDay();
             };
         }
         DetailPaper.DetailRequested += OnDetailAction;
         NodePaper.DetailRequested += OnDetailAction;
         DetailPaper.MouseLeftButtonDown += OnBackPaperEdgeClick;
         ChainCanvasPaper.MouseLeftButtonDown += OnBackPaperEdgeClick;
+        // R4：焦点在时间线纸/画布背纸（当前在前的一张）→ 其右侧的节点详情纸收回。
+        // 隧道事件先于纸身 ScrollViewer 吞事件；交互子元素（节点/步骤/卡片/按钮）按来源跳过；
+        // 背纸露边点击跳过，交给 OnBackPaperEdgeClick 交换前后。
+        DetailPaper.PreviewMouseLeftButtonDown += OnChainPaperFocusClick;
+        ChainCanvasPaper.PreviewMouseLeftButtonDown += OnChainPaperFocusClick;
         ChainCanvasPaper.SwitchRequested += SwapChainSheets;
         ChainCanvasPaper.ExpandRequested += ToggleChainExpand;
         ChainCanvasPaper.CloseRequested += () =>
@@ -677,6 +687,50 @@ public partial class MainWindow : Window
         if (!isBack) return;
         SwapChainSheets();
         e.Handled = true;
+    }
+
+    /// <summary>R4 级联：点击时间线纸/画布背纸纸面 = 焦点在该纸，右侧节点详情纸收回（单纸态无右侧，不动）。</summary>
+    private void OnChainPaperFocusClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_chainExpanded || _chainFolding) return;
+        if (_vm.Detail is not { Back: not null }) return;
+        var isBack = _chainCanvasFront
+            ? ReferenceEquals(sender, DetailPaper)
+            : ReferenceEquals(sender, ChainCanvasPaper);
+        if (isBack) return; // 背纸露边点击 = 交换前后，不是聚焦
+        if (ClickRoutesItself(e.OriginalSource as DependencyObject, (DependencyObject)sender)) return;
+        SoundService.PlayPaper();
+        _vm.CloseNodeDetail();
+    }
+
+    /// <summary>点击源是否自带交互路由——这些点击不做级联收回，由控件自身处理。
+    /// 任务行/完成圆（Tag=TaskItemViewModel）、日历格（Tag=DateTime）、全局画布卡片（Tag=CanvasCardViewModel）、
+    /// 背纸卡片/铜点（Tag=Guid）、背纸连线（Tag=值元组）、时间线节点/分步行（DataContext）、按钮/输入框/滚动条。</summary>
+    private bool ClickRoutesItself(DependencyObject? source, DependencyObject paper)
+    {
+        for (var d = source; d is not null && !ReferenceEquals(d, paper); d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is System.Windows.Controls.Primitives.ButtonBase
+                or System.Windows.Controls.Primitives.TextBoxBase
+                or System.Windows.Controls.Primitives.ScrollBar
+                or System.Windows.Controls.ListBoxItem)
+                return true;
+            if (d is FrameworkElement fe)
+            {
+                switch (fe.Tag)
+                {
+                    case TaskItemViewModel:
+                    case DateTime:
+                    case CanvasCardViewModel:
+                    case Guid:
+                    case ValueTuple<Guid, Guid>:
+                        return true;
+                }
+                if (fe.DataContext is TimelineNodeViewModel or TaskItemViewModel) return true;
+            }
+            if (ReferenceEquals(d, _canvasCardLayer) || ReferenceEquals(d, _canvasLinkLayer)) return true;
+        }
+        return false;
     }
 
     // ===== 画布展开 / 折叠（纸张展开动画：先竖开后横开，折叠反序） =====
@@ -1216,6 +1270,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(0, 2, 10, 0),
             Cursor = Cursors.Hand,
             CornerRadius = new CornerRadius(11),
+            Tag = item, // OnToggleClick 靠 Tag 取任务；缺了它点击静默空转
             Background = item.IsDone ? (Brush)FindResource("GreenBrush") : new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(2),
             BorderBrush = item.IsDone ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink2Brush"),
@@ -1799,6 +1854,8 @@ public partial class MainWindow : Window
                 _vm.OpenDay(date);
             }
             RefreshAllSheets();
+            // 吞掉冒泡：中央纸空白处理器会收当日纸，不能让它覆盖上面的 OpenDay
+            e.Handled = true;
         }
     }
 
@@ -1847,6 +1904,10 @@ public partial class MainWindow : Window
         resetBtn.Click += (_, _) =>
         {
             _canvas.ResetLayout(_canvasBoard?.ActualWidth ?? 560, _canvasBoard?.ActualHeight ?? 380);
+            // ResetLayout 已把存储视口归位，这里同步屏上变换
+            if (_canvasScale is not null) _canvasScale.ScaleX = _canvasScale.ScaleY = _canvas.LayoutStore.Zoom;
+            if (_canvasView is not null) { _canvasView.X = _canvas.LayoutStore.PanX; _canvasView.Y = _canvas.LayoutStore.PanY; }
+            _viewSaveTimer?.Stop();
             SoundService.PlayPaper();
             RebuildCanvas();
             ShowSnackLocal("布局已重置");
@@ -2233,12 +2294,15 @@ public partial class MainWindow : Window
     {
         if (_canvasScale is null || _canvasView is null) return;
         _canvas.LayoutStore.SetView(_canvasScale.ScaleX, _canvasView.X, _canvasView.Y);
-        _viewSaveTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        _viewSaveTimer.Tick += (_, _) =>
+        if (_viewSaveTimer is null)
         {
-            _viewSaveTimer.Stop();
-            _canvas.LayoutStore.PersistView();
-        };
+            _viewSaveTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _viewSaveTimer.Tick += (_, _) =>
+            {
+                _viewSaveTimer.Stop();
+                _canvas.LayoutStore.PersistView();
+            };
+        }
         _viewSaveTimer.Stop();
         _viewSaveTimer.Start();
     }
@@ -2621,8 +2685,15 @@ public partial class MainWindow : Window
     {
         var bw = _canvasBoard?.ActualWidth ?? 560;
         var bh = _canvasBoard?.ActualHeight ?? 380;
-        var x = Math.Clamp(bw / 2 - 79 + _rng.Next(-25, 26), 4, Math.Max(4, bw - 164));
-        var y = Math.Clamp(bh / 2 - 28 + _rng.Next(-20, 21), 4, Math.Max(4, bh - 64));
+        var zoom = _canvasScale?.ScaleX ?? 1;
+        var panX = _canvasView?.X ?? 0;
+        var panY = _canvasView?.Y ?? 0;
+        // 放在「当前可见视口」的中心（世界坐标 = (屏幕坐标 - 平移)/缩放），
+        // 否则视口被平移/缩放后新卡片落在视野外
+        var x = Math.Clamp((bw / 2 - panX) / zoom - 79 + _rng.Next(-25, 26),
+            (4 - panX) / zoom, Math.Max((4 - panX) / zoom, (bw - panX) / zoom - 164));
+        var y = Math.Clamp((bh / 2 - panY) / zoom - 28 + _rng.Next(-20, 21),
+            (4 - panY) / zoom, Math.Max((4 - panY) / zoom, (bh - panY) / zoom - 64));
         return (x, y);
     }
 
@@ -2654,8 +2725,9 @@ public partial class MainWindow : Window
     {
         if (sender is Border { Tag: TaskItemViewModel item })
         {
-            // R4 级联：点详情已开且正显示的同一任务行 = 焦点回到所在纸，收回右侧详情（toggle）
-            if (_vm.Detail?.TargetId == item.Id)
+            // R4 级联：点「正显示的同一任务行」= 焦点回到所在纸，收回右侧详情（toggle）。
+            // 三纸态下根任务行也需要命中：否则点中央纸的根任务行会重抽时间线，看起来像收不回。
+            if (_vm.Detail?.TargetId == item.Id || RootDetail(_vm.Detail)?.TaskId == item.Id)
             {
                 SoundService.PlayPaper();
                 _vm.CloseDetail();
@@ -2664,14 +2736,16 @@ public partial class MainWindow : Window
             }
             SoundService.PlayPaper();
             _vm.OpenDetail(item.Id);
+            // 必须吞掉冒泡：否则当日纸/中央纸的「空白点击收详情」处理器会把刚开的详情立即收回
+            e.Handled = true;
         }
     }
 
     private async void OnToggleClick(object sender, MouseButtonEventArgs e)
     {
+        e.Handled = true;
         if ((sender as Border)?.Tag is TaskItemViewModel item)
         {
-            e.Handled = true;
             var completing = !item.IsDone;
             if (completing) SoundService.PlayDone(); else SoundService.PlayTick();
             await _vm.ToggleAsync(item.Id);
