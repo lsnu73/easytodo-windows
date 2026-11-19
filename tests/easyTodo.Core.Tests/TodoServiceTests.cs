@@ -142,6 +142,56 @@ public class TodoServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Skip_occurrence_advances_and_stays_active()
+    {
+        // 「仅删除当前这一条」= 跳过本次：DueAt 推进到下一次，任务保留继续重复
+        var due = new DateTimeOffset(2026, 11, 18, 8, 30, 0, TimeSpan.FromHours(8));
+        var task = await _service.AddAsync("每日打卡", due);
+        await _service.UpdateAsync(task.Id, t => t.Recurrence = RecurrenceRule.Daily);
+
+        var skipped = await _service.SkipOccurrenceAsync(task.Id);
+
+        skipped.ShouldBeTrue();
+        var rolled = _service.All().Single(t => t.Id == task.Id);
+        rolled.Status.ShouldBe(TaskStatus.Active);
+        rolled.Recurrence.ShouldBe(RecurrenceRule.Daily);
+        rolled.DueAt.ShouldBe(due.AddDays(1));
+        rolled.ReminderAt.ShouldBe(due.AddDays(1));
+        rolled.DeletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Skip_returns_false_for_non_recurring()
+    {
+        // 非重复任务无可跳过实例 → false 且任务保留（App 层据此回退整条删除）
+        var task = await _service.AddAsync("一次性任务", null);
+
+        var skipped = await _service.SkipOccurrenceAsync(task.Id);
+
+        skipped.ShouldBeFalse();
+        var kept = _service.All().Single(t => t.Id == task.Id);
+        kept.DeletedAt.ShouldBeNull();
+        kept.Recurrence.ShouldBe(RecurrenceRule.None);
+    }
+
+    [Fact]
+    public async Task Stop_recurrence_keeps_current_instance()
+    {
+        // 「删除未来所有的代办」= 保留当前实例，仅终止重复
+        var due = new DateTimeOffset(2026, 11, 18, 8, 30, 0, TimeSpan.FromHours(8));
+        var task = await _service.AddAsync("每日打卡", due);
+        await _service.UpdateAsync(task.Id, t => t.Recurrence = RecurrenceRule.Daily);
+
+        await _service.StopRecurrenceAsync(task.Id);
+
+        var stopped = _service.All().Single(t => t.Id == task.Id);
+        stopped.Recurrence.ShouldBe(RecurrenceRule.None);
+        stopped.DueAt.ShouldBe(due);
+        stopped.Status.ShouldBe(TaskStatus.Active);
+        stopped.DeletedAt.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Delete_marks_tombstone_and_cascades_descendants()
     {
         var parent = await _service.AddAsync("准备分享会", null);

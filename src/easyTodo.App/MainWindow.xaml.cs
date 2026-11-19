@@ -102,14 +102,16 @@ public partial class MainWindow : Window
     }
     private readonly Services.SettingsStore _settings;
     private readonly TimeProvider _clock;
+    private readonly Core.Scheduling.HolidayCalendar _holidays;
 
-    public MainWindow(TaskListViewModel vm, CanvasViewModel canvas, Services.SettingsStore settings, TimeProvider? clock = null)
+    public MainWindow(TaskListViewModel vm, CanvasViewModel canvas, Services.SettingsStore settings, TimeProvider? clock = null, Core.Scheduling.HolidayCalendar? holidays = null)
     {
         InitializeComponent();
         _vm = vm;
         _canvas = canvas;
         _settings = settings;
         _clock = clock ?? TimeProvider.System;
+        _holidays = holidays ?? Core.Scheduling.HolidayCalendar.Builtin; // 官方节假日（API 拉取/内置兜底），台历假/班角标用（任务6/7）
         SoundService.Muted = settings.Settings.SoundMuted; // 静音跨会话持久化（?7）
         InitDesk();
         InitTransforms();
@@ -1379,7 +1381,22 @@ public partial class MainWindow : Window
             tx.Background = Brushes.Transparent;
             tx.Foreground = (Brush)FindResource("Ink3Brush");
         };
-        panel.Children.Add(tx);
+        if (trash)
+        {
+            // 已删除纸：恢复按钮统一对齐到行右缘（col0=* 放原行内容，col1=Auto 放按钮）
+            var rowGrid = new Grid();
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rowGrid.Children.Add(panel);
+            Grid.SetColumn(tx, 1);
+            rowGrid.Children.Add(tx);
+            row.Child = rowGrid;
+        }
+        else
+        {
+            panel.Children.Add(tx);
+            row.Child = panel;
+        }
 
         void FadeTx(double to) => tx.BeginAnimation(UIElement.OpacityProperty,
             new DoubleAnimation(to, TimeSpan.FromMilliseconds(150)) { FillBehavior = FillBehavior.HoldEnd });
@@ -1395,7 +1412,6 @@ public partial class MainWindow : Window
             FadeTx(mob ? 1 : 0);
         };
 
-        row.Child = panel;
         return row;
     }
 
@@ -1636,6 +1652,7 @@ public partial class MainWindow : Window
         // 月份导航（calnav）
         var today = _clock.GetLocalNow().LocalDateTime.Date;
         var baseMonth = new DateTime(today.Year, today.Month, 1).AddMonths(_calMonthOffset);
+        _ = EnsureCalendarHolidaysAsync(baseMonth.Year); // 台历年节假日预热（官方 API，失败降级内置；数据就位后重建绘制假/班角标）
         var nav = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -1771,7 +1788,33 @@ public partial class MainWindow : Window
                 });
             }
             stack.Children.Add(dots);
-            cell.Child = stack;
+
+            // 假/班角标（任务7）：官方放假日右上角「假」（红）、调休上班日右上角「班」（蓝）
+            var holidayKind = _holidays.GetKind(new DateOnly(date.Year, date.Month, date.Day));
+            if (holidayKind == Core.Scheduling.HolidayKind.None)
+            {
+                cell.Child = stack;
+            }
+            else
+            {
+                var cellGrid = new Grid();
+                cellGrid.Children.Add(stack);
+                cellGrid.Children.Add(new TextBlock
+                {
+                    Text = holidayKind == Core.Scheduling.HolidayKind.Holiday ? "假" : "班",
+                    FontFamily = (FontFamily)FindResource("SerifFont"),
+                    FontSize = 9,
+                    FontWeight = FontWeights.Black,
+                    Foreground = holidayKind == Core.Scheduling.HolidayKind.Holiday
+                        ? (Brush)FindResource("RedBrush")
+                        : (Brush)FindResource("BlueBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, 2, 3, 0),
+                    IsHitTestVisible = false, // 纯视觉角标：点击来源保持日历格本身，级联兜底/日期路由不受影响（INV-010）
+                });
+                cell.Child = cellGrid;
+            }
 
             Brush defaultBg = (Brush)FindResource("WhiteBrush");
             if (isSelected)
@@ -1812,6 +1855,20 @@ public partial class MainWindow : Window
             if (grid.Children[i] is Border b) b.Height = h;
         }
         _ = firstOffset;
+    }
+
+    /// <summary>本会话已因 API 数据就位触发过日历重建的年份（每年至多重建一次）。</summary>
+    private readonly HashSet<int> _holidayBadgeYears = [];
+
+    /// <summary>台历年份节假日预热（任务6）：官方 API 拉取（10 秒超时，失败降级内置/周末判断，INV-002）；
+    /// 该年数据首次就位时重建日历页身以绘制「假/班」角标（任务7）。</summary>
+    private async Task EnsureCalendarHolidaysAsync(int year)
+    {
+        var ok = await _holidays.EnsureYearAsync(year);
+        if (!ok || _holidayBadgeYears.Contains(year)) return;
+        _holidayBadgeYears.Add(year);
+        _sheetBodyCache.Remove(SheetViewId.Calendar);
+        Dispatcher.BeginInvoke(RefreshAllSheets);
     }
 
     private Button RoundNavButton(string content, Action onClick)
@@ -2898,12 +2955,27 @@ public partial class MainWindow : Window
 
     private async void OnDeleteClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as Button)?.Tag is TaskItemViewModel item)
+        if ((sender as Button)?.Tag is not TaskItemViewModel item) return;
+        SoundService.PlayPaper();
+        if (item.Task.Recurrence != RecurrenceRule.None)
         {
-            _lastDeletedId = item.Id;
-            SoundService.PlayPaper();
-            await _vm.DeleteAsync(item.Id);
+            // 重复任务：先选删除范围；Skip/Stop 不设 _lastDeletedId（无可撤销）
+            var choice = RecurrenceDeleteDialog.Show(this, item.Task.Title);
+            if (choice is null) return;
+            if (choice == RecurrenceDeleteChoice.SkipCurrent)
+            {
+                await _vm.SkipOccurrenceAsync(item.Id);
+                return;
+            }
+            if (choice == RecurrenceDeleteChoice.StopFuture)
+            {
+                await _vm.StopRecurrenceAsync(item.Id);
+                return;
+            }
+            // DeleteAll → 原逻辑
         }
+        _lastDeletedId = item.Id;
+        await _vm.DeleteAsync(item.Id);
     }
 
     private async void OnRestoreClick(object sender, RoutedEventArgs e)
@@ -3171,6 +3243,10 @@ public partial class MainWindow : Window
                 SoundService.PlayPaper();
                 _ = DetailDeleteAsync(detail);
                 break;
+            case DetailActionKind.DeleteRecurring:
+                SoundService.PlayPaper();
+                _ = DetailDeleteRecurringAsync(detail, fromNodePaper: ReferenceEquals(sender, NodePaper));
+                break;
             case DetailActionKind.OpenStep when action.Payload is TaskItemViewModel step:
                 SoundService.PlayPaper();
                 _vm.OpenStepDetail(detail, detail.TaskId, step.Id);
@@ -3209,6 +3285,46 @@ public partial class MainWindow : Window
             _vm.ShowSnackManual($"已删除「{title}」");
             _lastDeletedId = id;
         }
+    }
+
+    /// <summary>重复任务删除范围选择（详情纸入口）：弹窗选范围 → 跳过本次 / 终止重复 / 整条删除。
+    /// 划掉态由 DetailSheet.OnDelete 在发事件前进入；弹框取消时还原发起纸的划掉态。</summary>
+    private async Task DetailDeleteRecurringAsync(DetailViewModel detail, bool fromNodePaper)
+    {
+        var id = detail.TargetId;
+        var task = _vm.AllTasks().FirstOrDefault(t => t.Id == id);
+        if (task is null) return;
+
+        var choice = RecurrenceDeleteDialog.Show(this, task.Title);
+        if (choice is null)
+        {
+            (fromNodePaper ? NodePaper : DetailPaper).ClearStrike();
+            return;
+        }
+
+        switch (choice)
+        {
+            case RecurrenceDeleteChoice.SkipCurrent:
+                var ok = await _vm.SkipOccurrenceAsync(id);
+                if (ok) CloseDetailPaperFor(detail);
+                // !ok：推导不出下一次 → VM 已回退整条删除并弹纸条，无需额外处理
+                break;
+            case RecurrenceDeleteChoice.StopFuture:
+                await _vm.StopRecurrenceAsync(id);
+                CloseDetailPaperFor(detail);
+                break;
+            case RecurrenceDeleteChoice.DeleteAll:
+                // 整条墓碑删除：保持划掉态 + 撤销纸条原体验（DetailDeleteAsync 内部刷 _lastDeletedId）
+                await DetailDeleteAsync(detail);
+                break;
+        }
+    }
+
+    /// <summary>收起 detail 所在的详情纸：节点详情收回到返回栈根，根详情整体关闭。</summary>
+    private void CloseDetailPaperFor(DetailViewModel detail)
+    {
+        if (detail.Back is not null) _vm.CloseNodeDetail();
+        else _vm.CloseDetail();
     }
 
     private async Task DetailAddStepAsync(DetailViewModel detail, string title)

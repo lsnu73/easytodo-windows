@@ -60,6 +60,12 @@
 - 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
+### 节假日日历单例共享 `HolidayCalendar`
+- 职责：法定节假日/调休数据（官方 API 按年拉取 + 内置兜底）是三处消费的同一份事实：重复推进（CompleteAsync/Skip 的 WorkdaysOnly/HolidaysOnly）、日历未来虚拟展开（TasksDueOn → OccursOn）、台历假/班角标（BuildCalendarBody → GetKind）
+- 关键依赖：DI 单例（App.xaml.cs 工厂：用户 holidays.json 优先，否则 Builtin）→ `TodoService.Calendar`（只读暴露）与 `MainWindow._holidays` 必须是**同一个实例**——API 拉取结果写入实例内部字典，单例才能一侧拉取双侧生效
+- 易错点：新消费方自己 `new HolidayCalendar()` 会拿到一份永远缺 API 数据的静态副本（内置年份看起来"正常"更难发现）；写路径预热（EnsureRecurrenceYearAsync）只在该年完全无兜底数据时拉 API——别"顺手"改成每次都拉，离线时每次完成都白等 10 秒超时；数据源决策见 [decisions/2026-11-20-节假日数据源API优先三级降级.md](decisions/2026-11-20-节假日数据源API优先三级降级.md)
+- 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)、[atlas/features/日历视图.md](../atlas/features/日历视图.md)
+
 ### 桌面组件的 HeaderBar 双宿主 `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs`
 - 职责：同一个头部条在「折叠态宿主 = RootCard Border」与「展开态宿主 = 内部 Grid」之间来回挂载，实现组件折叠成条
 - 关键依赖：`OnToggleCollapse` ↔ `RestoreContent` 双向必须先断开旧逻辑父子（`Children.Remove` / `Child = null`）再挂新容器

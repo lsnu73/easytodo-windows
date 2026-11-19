@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using easyTodo.Core;
 using easyTodo.Core.Abstractions;
 using easyTodo.Core.Models;
+using easyTodo.Core.Scheduling;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using easyTodo.Core.TimeParsing;
 using easyTodo.Core.Sync;
@@ -317,17 +318,50 @@ public partial class TaskListViewModel : ObservableObject
         ShowSnack("已恢复");
     }
 
+    /// <summary>「仅删除当前这一条」重复实例：跳过本次推进到下一次；服务层推导不出下一次时
+    /// 回退为整条删除（其内部已弹「已删除」纸条）并返回 false。</summary>
+    public async Task<bool> SkipOccurrenceAsync(Guid id)
+    {
+        var task = _service.All().FirstOrDefault(t => t.Id == id);
+        if (task is null) return false;
+        var ok = await _service.SkipOccurrenceAsync(id);
+        if (!ok)
+        {
+            await DeleteAsync(id);
+            return false;
+        }
+        var next = _service.All().FirstOrDefault(t => t.Id == id);
+        ShowSnack(next?.DueAt is { } due ? $"已删除本次，下次：{due:M/d HH:mm}" : "已删除本次");
+        return true;
+    }
+
+    /// <summary>「删除未来所有的代办」：保留当前一条，终止重复（Recurrence = None）。</summary>
+    public async Task StopRecurrenceAsync(Guid id)
+    {
+        var task = _service.All().FirstOrDefault(t => t.Id == id);
+        if (task is null) return;
+        await _service.StopRecurrenceAsync(id);
+        ShowSnack("已停止重复，当前一条保留");
+    }
+
     /// <summary>某日（自然日）当日纸/日历落格的任务（不做顺序过滤）：该日到期的任务；
-    /// 未来日不含已完成（提前完成的归属今天）；今天另含归属今天的已完成（未定时/未来到期）。</summary>
+    /// 未来日不含已完成（提前完成的归属今天）；今天另含归属今天的已完成（未定时/未来到期）。
+    /// 重复任务（任务4）：当前实例由 DueAt 直接匹配；之后的未来日期按规则虚拟展开
+    /// （WorkdaysOnly/HolidaysOnly 用官方节假日数据，滚动模型不追溯历史）。</summary>
     public IReadOnlyList<TodoTask> TasksDueOn(DateTime date)
     {
-        var today = _clock.GetLocalNow().LocalDateTime.Date;
+        var now = _clock.GetLocalNow();
+        var today = now.LocalDateTime.Date;
+        var target = DateOnly.FromDateTime(date);
         return _service.All()
             .Where(t => t.DeletedAt is null && (
                 (t.DueAt is { } d && d.LocalDateTime.Date == date &&
                  !(t.Status == TaskStatus.Completed && date > today)) ||
                 (date == today && t.Status == TaskStatus.Completed &&
-                 (t.DueAt is null || t.DueAt.Value.LocalDateTime.Date > today))))
+                 (t.DueAt is null || t.DueAt.Value.LocalDateTime.Date > today)) ||
+                (t.Status == TaskStatus.Active && t.Recurrence != RecurrenceRule.None &&
+                 t.DueAt is { } due && due.LocalDateTime.Date < date &&
+                 RecurrenceCalculator.OccursOn(t.StartAt ?? due, t.Recurrence, target, _service.Calendar))))
             .OrderBy(t => t.Status)
             .ToList();
     }

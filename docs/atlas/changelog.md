@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-11-20 | 七项需求开发回写：已删除纸恢复按钮右缘对齐（纸堆主界面）、同步防抖 30 秒（局域网同步）、时间弹层消失修复（任务详情，弹层子树来源放行）、删除重复任务三选（任务详情 + RecurrenceDeleteDialog + Skip/Stop 写路径）、节假日官方 API 优先（任务服务与视图 + HolidayApiClient/EnsureYearAsync，10s 超时降级）、重复任务日历未来虚拟展开（OccursOn + TasksDueOn）、台历假/班角标（日历视图）；glossary 锚点全量校准 +4 术语；architecture 编码约定 +1（弹层子树路由）；file-map 新文件 2 项 + 树重绘 |
 | 2026-11-18 | 初始化：overview / getting-started / architecture / glossary / file-map / tech-debt / README（工作流 C） |
 | 2026-11-18 | 新增功能文档 7 份：任务模型与存储、任务服务与视图、中文时间解析、纸堆主界面、提醒调度与托盘常驻、日历视图、AI任务生成 |
 | 2026-11-18 | 新增功能文档 3 份：桌面组件、局域网同步、画布视图；_index 覆盖度更新（7✅ 3⚠️ 1❌）；? 未决问题汇总 16 条 |
@@ -34,3 +35,4 @@
 | 2026-11-19 | 级联关闭实装收口（隧道事件 + ClickRoutesItself 来源过滤，纸身 ScrollViewer 吞冒泡根因）+ 完成圆补 Tag + 画布视口三修（重置连视口归位/放置视口反变换/防抖 Tick 去重）+ 移除白板笔槽：修订 纸堆主界面/画布视图/日历视图/任务详情（行号全量校准）；glossary +3 术语（级联关闭/完成圆/画布视口）+ 锚点校准；file-map 两行描述更新重绘树；README router +1；architecture 编码约定 +1（隧道兜底）；lore 坑点 2 + INV-010 + map 画布双层坐标 + 级联决策修订；playbook 首条经验（WPF 容器级点击兜底） |
 | 2026-11-19 | 画布交互+折叠动画整体重写（用户报四缺陷：折叠压扁文字/✕ 删不掉/Alt 平移框选批量失效/拖拽瞬移不跟手）：手势状态机（板级 PreviewMouseDown/Up+MouseMove+LostMouseCapture）、拖拽实时偏移+可视世界 clamp+组移同 dx/dy、平移改宿主屏幕坐标、框选 CaptureMouse、RemoveCardsAsync 批量、Save 内存+磁盘同步、RebuildCanvas 补页眉计数；折叠改 Clip 矩形单段动画（缩放恒 1，删 PlayPaperFold）。UIA 实测全修复。修订 画布视图（调用链/展开态/涉及文件/已知限制/变更记录）+ glossary 锚点全量校准 + 新增框选术语 + architecture 编码约定 +4（坐标空间/手势捕获/Clip 折叠/存储内存磁盘）+ BitmapCache 入口改 StartUnfold/StartFold；lore 坑点 3（压扁文字/只写盘不改内存/手势坐标捕获）+ INV-011 + map 双层坐标扩展 + 改尺寸决策修订为 Clip + 重置坑点行号校准 |
 | 2026-11-19 | 连线收尾修复：FinishCanvasConnect 先清 _connectingFrom/临时线再 ReleaseMouseCapture（释放同步触发 LostMouseCapture 兜底清状态，原顺序致松手不成立）；用户实测恢复。画布视图/纸堆主界面/任务详情/glossary 行号校准（+3 偏移及重写遗留旧锚点）；architecture 手势约定补收尾顺序 |
+| 2026-11-19 | 提醒弹窗退出崩溃修复回写：ReminderPopupWindow 加 _closing 守卫 + 删 ctor 重复 Deactivated 订阅（shutdown 关窗期间失活消息重入 Close 抛 VerifyNotClosing）；提醒调度与托盘常驻 已知限制 +1；lore 坑点 +1 |

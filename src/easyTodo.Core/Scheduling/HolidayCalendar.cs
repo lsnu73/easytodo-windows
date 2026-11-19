@@ -1,7 +1,16 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace easyTodo.Core.Scheduling;
+
+/// <summary>台历日格角标类型：Holiday=法定放假日（右上角「假」）；AdjustedWorkday=调休上班日（原本应放假需上班，右上角「班」）；None=普通日。</summary>
+public enum HolidayKind
+{
+    None,
+    Holiday,
+    AdjustedWorkday,
+}
 
 /// <summary>
 /// 法定节假日日历（开发文档 10.4）。
@@ -67,11 +76,26 @@ public sealed class HolidayCalendar
         Converters = { new JsonStringEnumConverter() },
     };
 
-    private readonly Dictionary<int, YearEntry> _entries = [];
+    /// <summary>官方节假日 API：无数据年份（含内置覆盖的年份）拉取真实数据覆盖，失败降级现有数据。</summary>
+    private readonly HolidayApiClient _api;
+
+    /// <summary>本会话已成功从 API 拉取过的年份（每年至多拉取一次，避免每次渲染都打 API）。</summary>
+    private readonly HashSet<int> _apiFetched = [];
+
+    /// <summary>拉取失败年份 → 失败时刻（60 秒内不重试，避免离线时反复等待超时）。</summary>
+    private readonly ConcurrentDictionary<int, DateTime> _failedAt = new();
+
+    /// <summary>拉取串行闸（ConcurrentDictionary 已保证读写安全，闸只为去重）。</summary>
+    private readonly SemaphoreSlim _apiGate = new(1, 1);
+
+    private static readonly TimeSpan FetchRetryAfter = TimeSpan.FromSeconds(60);
+
+    private readonly ConcurrentDictionary<int, YearEntry> _entries = [];
     public IReadOnlyList<string> Warnings { get; } = [];
 
-    public HolidayCalendar(string? json = null)
+    public HolidayCalendar(string? json = null, HolidayApiClient? apiClient = null)
     {
+        _api = apiClient ?? new HolidayApiClient();
         var warnings = new List<string>();
         Warnings = warnings;
         if (string.IsNullOrWhiteSpace(json)) return;
@@ -132,4 +156,70 @@ public sealed class HolidayCalendar
 
     /// <summary>是否休息日（节假日）。年份无数据 → 周六日（降级）。</summary>
     public bool IsRestDay(DateOnly d) => !IsWorkday(d);
+
+    /// <summary>日格角标类型。年份无数据 → None（台历不标）。</summary>
+    public HolidayKind GetKind(DateOnly d)
+    {
+        var entry = GetYear(d.Year);
+        if (entry is null) return HolidayKind.None;
+        if (entry.AdjustedWorkdays.Contains(d)) return HolidayKind.AdjustedWorkday;
+        if (entry.Holidays.Contains(d)) return HolidayKind.Holiday;
+        return HolidayKind.None;
+    }
+
+    /// <summary>
+    /// 确保某年有节假日数据（官方 API 优先）：本会话未拉取过、且距上次失败超 60 秒时，
+    /// 拉取 https://api.apisbo.com/holidays/year/{year}（10 秒超时）并以 API 数据覆盖该年
+    /// （内置 2026/2027 与用户 holidays.json 只是降级兜底）。失败/超时保留现有数据，无数据则降级周末判断。
+    /// 返回该年当前是否有可用数据；绝不抛错（INV-002 收敛式，调用方取消除外）。
+    /// </summary>
+    public async Task<bool> EnsureYearAsync(int year, CancellationToken ct = default)
+    {
+        if (_apiFetched.Contains(year)) return _entries.ContainsKey(year);
+        if (_failedAt.TryGetValue(year, out var failed) && DateTime.UtcNow - failed < FetchRetryAfter)
+            return _entries.ContainsKey(year);
+
+        await _apiGate.WaitAsync(ct);
+        try
+        {
+            if (_apiFetched.Contains(year)) return _entries.ContainsKey(year); // 等闸期间别人拉完了
+            try
+            {
+                var entries = await _api.FetchYearAsync(year, ct);
+                _apiFetched.Add(year);
+                _failedAt.TryRemove(year, out _);
+
+                if (entries.Count == 0)
+                {
+                    Console.WriteLine($"[holiday] API 返回 {year} 年数据为空，保留现有节假日数据（内置/用户配置）");
+                    return _entries.ContainsKey(year);
+                }
+                var holidays = entries
+                    .Where(e => string.Equals(e.Type, "holiday", StringComparison.OrdinalIgnoreCase))
+                    .Select(e => e.Date).ToHashSet();
+                var workdays = entries
+                    .Where(e => string.Equals(e.Type, "workday", StringComparison.OrdinalIgnoreCase))
+                    .Select(e => e.Date).ToHashSet();
+                _entries[year] = new YearEntry(holidays, workdays);
+                return true;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // 超时（10 秒 CancelAfter）→ 降级，不重抛
+                _failedAt[year] = DateTime.UtcNow;
+                Console.WriteLine($"[holiday] 拉取 {year} 年节假日超时，降级现有数据");
+                return _entries.ContainsKey(year);
+            }
+            catch (Exception ex)
+            {
+                _failedAt[year] = DateTime.UtcNow;
+                Console.WriteLine($"[holiday] 拉取 {year} 年节假日失败（{ex.GetType().Name}: {ex.Message}），降级现有数据");
+                return _entries.ContainsKey(year);
+            }
+        }
+        finally
+        {
+            _apiGate.Release();
+        }
+    }
 }

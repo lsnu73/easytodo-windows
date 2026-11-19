@@ -58,3 +58,9 @@
   - 违反代价：UI 的 Refresh/投影读内存缓存，磁盘已新而内存仍旧 → ✕ 移除/重置后卡片残留、「有时删得掉有时删不掉」（已实际发生，见 [pitfalls/2026-11-19-布局存储只写盘不改内存.md](pitfalls/2026-11-19-布局存储只写盘不改内存.md)）。
   - 强制点：`src/easyTodo.App/Services/CanvasLayoutStore.cs:61`（Save）、`:89`（UpsertMany）；新增同类存储（内存投影+文件）照此办理。
   - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
+
+- **INV-012** 容器级「弹层外点击自收」处理器必须放行**弹层子树来源**（点击来源沿可视树上溯的根非 Window——PopupRoot——即弹层内），禁止无条件 `ClosePopups()`。
+  - 违反代价：Popup 内容虽宿于独立 HWND，其输入事件会被 WPF 拼回宿主逻辑树路由到容器的 PreviewMouseDown——无过滤即把弹层内点击当「外部点击」，弹层一交互（选日期/输时间）立即被关闭，主操作永远完不成（已实际发生，见 [pitfalls/2026-11-20-弹层内点击被容器级外部自收误关弹层.md](pitfalls/2026-11-20-弹层内点击被容器级外部自收误关弹层.md)）。
+  - 强制点：`src/easyTodo.App/Views/DetailSheet.xaml.cs`（IsPopupSubtreeClick 判定）；新增任何「容器 PreviewMouseDown 自收 + Popup(StaysOpen=True)」组合照此办理。
+  - ⚠️ 事件挂法无编译期强制，属约定。
+  - 代码索引：见 [atlas/features/任务详情.md](../atlas/features/任务详情.md)

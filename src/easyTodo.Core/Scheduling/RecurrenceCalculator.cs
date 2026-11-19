@@ -39,6 +39,26 @@ public static class RecurrenceCalculator
         }
     }
 
+    /// <summary>
+    /// date 是否为 baseTime 之后某次规则发生日（日历未来虚拟展开用）。
+    /// base 当日本身不算（当前实例由调用方按记录 DueAt 直接匹配）；扫描上限同 ScanLimitDays。
+    /// </summary>
+    public static bool OccursOn(DateTimeOffset baseTime, RecurrenceRule rule, DateOnly date, HolidayCalendar calendar)
+    {
+        if (rule == RecurrenceRule.None) return false;
+        var cursor = baseTime;
+        for (var i = 0; i < ScanLimitDays; i++)
+        {
+            var next = NextOccurrence(cursor, rule, calendar);
+            if (next is null) return false;
+            var nextDate = DateOnly.FromDateTime(next.Value.LocalDateTime);
+            if (nextDate == date) return true;
+            if (nextDate > date) return false;
+            cursor = next.Value;
+        }
+        return false;
+    }
+
     /// <summary>逐日推进到下一个满足条件的日期（从 baseTime 的下一天开始扫），保持时刻与时区偏移。</summary>
     private static DateTimeOffset? AdvanceTo(DateTimeOffset baseTime, Func<DateOnly, bool> predicate)
     {

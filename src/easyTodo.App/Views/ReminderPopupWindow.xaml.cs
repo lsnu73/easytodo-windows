@@ -13,6 +13,7 @@ public partial class ReminderPopupWindow : Window
     private readonly TodoService _service;
     private readonly ReminderScheduler _scheduler;
     private readonly ObservableCollection<ReminderRow> _rows = [];
+    private bool _closing;
 
     private sealed record ReminderRow(Guid Id, string Title);
 
@@ -25,7 +26,7 @@ public partial class ReminderPopupWindow : Window
         var desktop = SystemParameters.WorkArea;
         Left = desktop.Right - 360;
         Top = desktop.Bottom - 220;
-        Deactivated += (_, _) => Close();
+        Closing += (_, _) => _closing = true;
     }
 
     /// <summary>追加到期任务；无内容则不开窗。</summary>
@@ -73,5 +74,9 @@ public partial class ReminderPopupWindow : Window
         if (_rows.Count == 0) Close();
     }
 
-    private void OnDeactivated(object sender, EventArgs e) => Close();
+    // 退出期间窗口已在关闭时仍会收到失活消息，重入 Close 会抛 VerifyNotClosing
+    private void OnDeactivated(object sender, EventArgs e)
+    {
+        if (!_closing) Close();
+    }
 }

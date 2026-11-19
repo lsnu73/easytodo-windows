@@ -1,6 +1,6 @@
 # 技术架构
 
-最后校验：2026-11-18
+最后校验：2026-11-20
 
 ## 技术栈
 
@@ -57,6 +57,7 @@ easyTodo.App ──→ easyTodo.Client
 - 高频 UI 事件（MouseMove/Wheel/Drag/SizeChanged）处理器内**禁止同步写盘或其它重 IO**——逐帧写 JSON 会把拖动卡成幻灯片；落盘走防抖（300ms 静默后写）或交互结束时一次性写，见 [../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md](../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md)
 - 静态缓存键绝不用 WPF Freezable/Visual 实例（Geometry/Brush 等）——它们每次重建都是新引用，同参数也永远 miss；用「决定该对象的参数组合」做指纹键，见 [../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md](../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md)
 - 容器级「空白点击」兜底（如纸面级联关闭）一律挂**隧道事件** `PreviewMouseLeftButtonDown` + 点击源过滤（`MainWindow.ClickRoutesItself`），禁止用冒泡 `MouseLeftButtonDown`——纸身 ScrollViewer/ButtonBase/TextBoxBase 会吞掉冒泡事件，兜底只剩头部生效（INV-010）；子控件打开新纸的处理器须 `e.Handled=true`，见 [../lore/pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](../lore/pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)
+- 容器内「弹层外点击自收」处理器必须放行弹层子树来源：**Popup 内容虽宿于独立 HWND，其输入事件会被 WPF 拼回宿主逻辑树路由**（PopupRoot 经 GetUIParentCore 挂回 PlacementTarget 侧），容器/纸面的 PreviewMouseDown 同样会收到弹层内的点击——按「点击来源沿可视树上溯的根是否为 Window」判定（弹层子树根是 PopupRoot 而非 Window，嵌套下拉同理），放行弹层内、只收真外部点击，否则弹层一交互即被关闭（2026-11-20 时间弹层消失根因，插桩实证；判定实现在 `DetailSheet.IsPopupSubtreeClick`，INV-012），见 [../lore/pitfalls/2026-11-20-弹层内点击被容器级外部自收误关弹层.md](../lore/pitfalls/2026-11-20-弹层内点击被容器级外部自收误关弹层.md)
 - DI 注册集中在 `App.OnStartup` 的 ConfigureServices 块：**构造函数依赖声明为接口时必须有对应注册行**（如 `ITodoService → TodoService` 映射），否则 Host.StartAsync 即崩，见 [../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md](../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md)
 - code-behind `FindResource` 与新 XAML 的 `StaticResource` 只允许引用 App.xaml 应用级键；视图私有键不出其宿主 XAML（跨作用域引用运行期才崩），见 [../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md](../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md)
 - 画布坐标空间分离：卡片摆位/持久化用**世界坐标** `GetPosition(_canvasBoard)`（WPF 自动反变换 RenderTransform）；视口平移增量、拖拽阈值判定用**宿主屏幕坐标** `GetPosition(_canvasBoardHost)`——混用即平移反馈环漂移或按下瞬移，见 [../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md](../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md)

@@ -43,14 +43,15 @@ src/
 │   │   ├── DetailViewModel.cs — [任务详情] 详情 VM（500ms 防抖 + 回显属性 + 时间线）（次：分步任务与父子关系）
 │   │   ├── SettingsViewModel.cs — [AI任务生成] 设置页 VM（同步/AI/组件三节）（次：局域网同步、桌面组件）
 │   │   ├── TaskItemViewModel.cs — [纸堆主界面] 条目 VM + 芯片（次：分步任务与父子关系）
-│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate（次：分步任务与父子关系、日历视图）
+│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口（次：分步任务与父子关系、日历视图、任务服务与视图）
 │   └── Views/
 │       ├── CalendarView.xaml.cs — [日历视图] 独立日历视图壳（占位，主窗当前代码构建）
 │       ├── CanvasView.xaml.cs — [画布视图] 独立画布视图壳（占位，主窗当前代码构建）
 │       ├── ChainCanvasSheet.xaml.cs — [画布视图] 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮（次：分步任务与父子关系、任务详情）
 │       ├── DaySheet.xaml.cs — [日历视图] 当日纸控件 xaml + 纸面外观 / 收回事件（任务行由主窗 BuildItemRow 注入）（次：纸堆主界面）
 │       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口
-│       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / ⇄画布切换钮（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
+│       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行）/ ⇄画布切换钮（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
+│       ├── RecurrenceDeleteDialog.xaml.cs — [任务详情] 删除重复任务三选模态对话框（仅当前/未来所有/全部）
 │       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 应用内提醒弹窗
 │       ├── SettingsView.xaml.cs — [AI任务生成] 设置页表单（次：局域网同步、桌面组件）
 │       ├── SettingsWindow.xaml.cs — [AI任务生成] 设置窗（铜牌「设置」打开）（次：局域网同步、桌面组件）
@@ -67,7 +68,7 @@ src/
 │   │   └── PairingService.cs — [局域网同步] 配对换 token
 │   ├── ServiceCollectionExtensions.cs — [局域网同步] AddTodoSyncClient
 │   ├── SyncClientHostedService.cs — [局域网同步] 心跳 / 对账
-│   └── SyncTrigger.cs — [局域网同步] 500ms 防抖触发器
+│   └── SyncTrigger.cs — [局域网同步] 30 秒防抖触发器
 ├── easyTodo.Core/
 │   ├── Abstractions/
 │   │   ├── IConflictResolver.cs — [局域网同步] 裁决抽象（云端替换点）
@@ -78,8 +79,9 @@ src/
 │   ├── Relations/
 │   │   └── TaskRelationValidator.cs — [分步任务与父子关系] 单父 / 禁环 / 级联
 │   ├── Scheduling/
-│   │   ├── HolidayCalendar.cs — [提醒调度与托盘常驻] 法定节假日 / 调休
-│   │   ├── RecurrenceCalculator.cs — [提醒调度与托盘常驻] 重复 NextOccurrence
+│   │   ├── HolidayApiClient.cs — [提醒调度与托盘常驻] 官方节假日 API 客户端（apisbo 按年拉取，10 秒超时）（次：任务服务与视图）
+│   │   ├── HolidayCalendar.cs — [提醒调度与托盘常驻] 官方节假日 API 合并 + 内置兜底 + 假/班判定 GetKind（次：日历视图、任务服务与视图）
+│   │   ├── RecurrenceCalculator.cs — [提醒调度与托盘常驻] 重复 NextOccurrence + OccursOn 日历虚拟展开（次：任务服务与视图）
 │   │   └── ReminderCalculator.cs — [提醒调度与托盘常驻] 提醒策略推导
 │   ├── Storage/
 │   │   ├── JsonFileStore.cs — [任务模型与存储] 原子写 + 收敛 + 迁移
@@ -116,8 +118,9 @@ tests/
 | `src/easyTodo.Core/TodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 服务实现（串行写 + 缓存） |
 | `src/easyTodo.Core/Sync/TasksChangedMessage.cs` | [任务服务与视图](features/任务服务与视图.md) | — | 变更广播 |
 | `src/easyTodo.Core/Scheduling/ReminderCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 提醒策略推导 |
-| `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 重复 NextOccurrence |
-| `src/easyTodo.Core/Scheduling/HolidayCalendar.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 法定节假日 / 调休 |
+| `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [任务服务与视图](features/任务服务与视图.md) | 重复 NextOccurrence + OccursOn 日历虚拟展开 |
+| `src/easyTodo.Core/Scheduling/HolidayCalendar.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 官方节假日 API 合并 + 内置兜底 + 假/班判定 GetKind |
+| `src/easyTodo.Core/Scheduling/HolidayApiClient.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [任务服务与视图](features/任务服务与视图.md) | 官方节假日 API 客户端（apisbo 按年拉取，10 秒超时） |
 | `src/easyTodo.Core/Relations/TaskRelationValidator.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 单父 / 禁环 / 级联 |
 | `src/easyTodo.Core/TimeParsing/NaturalTimeParser.cs` | [中文时间解析](features/中文时间解析.md) | — | 入口纯函数（第 6 章） |
 | `src/easyTodo.Core/TimeParsing/NaturalTimeResult.cs` | [中文时间解析](features/中文时间解析.md) | — | 结果记录 + Hint |
@@ -129,7 +132,7 @@ tests/
 | `src/easyTodo.SyncServer/SyncServerHostedService.cs` | [局域网同步](features/局域网同步.md) | — | Kestrel 托管 |
 | `src/easyTodo.SyncServer/ServiceCollectionExtensions.cs` | [局域网同步](features/局域网同步.md) | — | AddTodoSyncServer |
 | `src/easyTodo.Client/SyncClientHostedService.cs` | [局域网同步](features/局域网同步.md) | — | 心跳 / 对账 |
-| `src/easyTodo.Client/SyncTrigger.cs` | [局域网同步](features/局域网同步.md) | — | 500ms 防抖触发器 |
+| `src/easyTodo.Client/SyncTrigger.cs` | [局域网同步](features/局域网同步.md) | — | 30 秒防抖触发器 |
 | `src/easyTodo.Client/Discovery/MdnsAdvertiser.cs` | [局域网同步](features/局域网同步.md) | — | 主机注册 |
 | `src/easyTodo.Client/Discovery/MdnsDiscovery.cs` | [局域网同步](features/局域网同步.md) | — | 客户端发现 |
 | `src/easyTodo.Client/Pairing/PairingService.cs` | [局域网同步](features/局域网同步.md) | — | 配对换 token |
@@ -137,14 +140,15 @@ tests/
 | `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 色板/字体资源（App.xaml）+ Host 组装 |
 | `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md) | 主窗 xaml + 布局引擎（多纸级联/级联关闭隧道兜底/画布展开折叠）/ 页身 / 详情操作 / 双详情纸路由 / 当日纸填充 |
 | `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 单张纸控件 xaml + 三态纸壳（手裁/台历/白板）/ 窄屏字号 |
-| `src/easyTodo.App/Views/DetailSheet.xaml.cs` | [任务详情](features/任务详情.md) | [纸堆主界面](features/纸堆主界面.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / ⇄画布切换钮（主窗实例化两张） |
+| `src/easyTodo.App/Views/DetailSheet.xaml.cs` | [任务详情](features/任务详情.md) | [纸堆主界面](features/纸堆主界面.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行）/ ⇄画布切换钮（主窗实例化两张） |
+| `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs` | [任务详情](features/任务详情.md) | — | 删除重复任务三选模态对话框（仅当前/未来所有/全部） |
 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs` | [画布视图](features/画布视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[任务详情](features/任务详情.md) | 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮 |
 | `src/easyTodo.App/Views/DaySheet.xaml.cs` | [日历视图](features/日历视图.md) | [纸堆主界面](features/纸堆主界面.md) | 当日纸控件 xaml + 纸面外观 / 收回事件（任务行由主窗 BuildItemRow 注入） |
 | `src/easyTodo.App/Views/TaskListView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 独立列表视图壳（占位，主窗当前代码构建） |
 | `src/easyTodo.App/Infrastructure/CubicBezierEase.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 纸张 / 纸条缓动曲线 |
 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs` | [纸堆主界面](features/纸堆主界面.md) | [任务详情](features/任务详情.md) | 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 便利贴磁贴 + 阴影同形烘焙 |
 | `src/easyTodo.App/Services/SoundService.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 合成纸声 / tick / 完成音，会话级静音 |
-| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md) | 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate |
+| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 |
 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 条目 VM + 芯片 |
 | `src/easyTodo.App/ViewModels/DetailViewModel.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 详情 VM（500ms 防抖 + 回显属性 + 时间线） |
 | `src/easyTodo.App/Views/CalendarView.xaml.cs` | [日历视图](features/日历视图.md) | — | 独立日历视图壳（占位，主窗当前代码构建） |

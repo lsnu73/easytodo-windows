@@ -1,0 +1,27 @@
+<Window x:Class="easyTodo.App.Views.RecurrenceDeleteDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="删除重复任务" Width="380"
+        SizeToContent="Height" MaxHeight="420"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{StaticResource WhiteBrush}">
+    <Border Margin="14" Padding="18,14" CornerRadius="10"
+            Background="{StaticResource WhiteBrush}"
+            BorderBrush="{StaticResource BrassBrush}" BorderThickness="1">
+        <StackPanel>
+            <TextBlock x:Name="TaskTitleText" Style="{StaticResource HandText}"
+                       FontSize="20" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="该任务会重复执行，请选择删除范围" Style="{StaticResource SerifText}"
+                       FontSize="12" Foreground="{StaticResource Ink2Brush}" Margin="0,4,0,10" />
+            <Button Content="仅删除当前这一条（保留未来重复）" Style="{StaticResource GhostBtn}"
+                    HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnSkipCurrentClick" />
+            <Button Content="删除未来所有的代办（保留当前这一条）" Style="{StaticResource GhostBtn}"
+                    HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnStopFutureClick" />
+            <Button Content="删除已完成、当前、未来的全部代办" Style="{StaticResource BrassBtn}"
+                    HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnDeleteAllClick" />
+            <Button Content="取消" Style="{StaticResource GhostBtn}" IsCancel="True"
+                    HorizontalAlignment="Stretch" Click="OnCancelClick" />
+        </StackPanel>
+    </Border>
+</Window>

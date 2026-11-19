@@ -30,6 +30,9 @@ public sealed class TodoService : ITodoService
 
     public string DeviceId => _deviceId;
 
+    /// <summary>节假日日历只读访问：视图层（日历虚拟展开/角标）与完成滚动共用同一实例（含官方 API 拉取数据）。</summary>
+    public HolidayCalendar Calendar => _calendar;
+
     private async Task EnsureLoadedAsync(CancellationToken ct)
     {
         if (_loaded) return;
@@ -133,6 +136,7 @@ public sealed class TodoService : ITodoService
             {
                 // 滚动实例：完成 → 推导下一次，保持 Active（开发文档 10.4）
                 var baseTime = task.StartAt ?? task.DueAt ?? Now;
+                await EnsureRecurrenceYearAsync(task.Recurrence, baseTime, ct);
                 var next = RecurrenceCalculator.NextOccurrence(baseTime, task.Recurrence, _calendar);
                 if (next is not null)
                 {
@@ -148,6 +152,59 @@ public sealed class TodoService : ITodoService
             }
 
             task.Status = TaskStatus.Completed;
+            task.UpdatedAt = Now;
+            task.DeviceId = _deviceId;
+            await PersistAsync(ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>仅删除当前这一条重复实例（滚动模型）：DueAt/StartAt 推进到下一次发生时刻，
+    /// 任务保留继续重复、Status 不变。任务不存在/已删除/非重复/推导不出下一次 → false（调用方回退整条删除）。</summary>
+    public async Task<bool> SkipOccurrenceAsync(Guid id, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            var task = _tasks.FirstOrDefault(t => t.Id == id);
+            if (task is null || task.DeletedAt is not null || task.Recurrence == RecurrenceRule.None)
+                return false;
+
+            // 滚动实例：跳过本次 → 推进到下一次，规则与状态均不动（写法同 CompleteAsync）
+            var baseTime = task.StartAt ?? task.DueAt ?? Now;
+            await EnsureRecurrenceYearAsync(task.Recurrence, baseTime, ct);
+            var next = RecurrenceCalculator.NextOccurrence(baseTime, task.Recurrence, _calendar);
+            if (next is null) return false;
+
+            task.StartAt = task.StartAt is null ? null : next;
+            task.DueAt = task.DueAt is null ? null : next;
+            task.ReminderAt = ReminderCalculator.ComputeReminderAt(task);
+            task.UpdatedAt = Now;
+            task.DeviceId = _deviceId;
+            await PersistAsync(ct);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>删除未来所有的代办（滚动模型）：保留当前这一条实例，终止重复（Recurrence = None），
+    /// 其余字段不动；ReminderAt 按终止后的规则重算。</summary>
+    public async Task StopRecurrenceAsync(Guid id, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
+            task.Recurrence = RecurrenceRule.None;
+            task.ReminderAt = ReminderCalculator.ComputeReminderAt(task);
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
@@ -273,6 +330,16 @@ public sealed class TodoService : ITodoService
 
     /// <summary>节假日日历：默认内置 2026/2027 官方数据，可注入自定义实例（App 层读用户 holidays.json 覆盖）。</summary>
     private readonly HolidayCalendar _calendar;
+
+    /// <summary>重复推进前的官方节假日预热（任务6）：仅 WorkdaysOnly/HolidaysOnly 且该年完全无数据
+    /// （无内置/用户配置兜底）时拉 API，避免离线时每次完成都白等 10 秒超时。</summary>
+    private async Task EnsureRecurrenceYearAsync(RecurrenceRule rule, DateTimeOffset baseTime, CancellationToken ct)
+    {
+        if (rule is not (RecurrenceRule.WorkdaysOnly or RecurrenceRule.HolidaysOnly)) return;
+        var year = baseTime.LocalDateTime.Year;
+        if (_calendar.GetYear(year) is not null) return;
+        await _calendar.EnsureYearAsync(year, ct);
+    }
 
     private IEnumerable<TodoTask> Live() => _tasks.Where(t => t.DeletedAt is null);
 

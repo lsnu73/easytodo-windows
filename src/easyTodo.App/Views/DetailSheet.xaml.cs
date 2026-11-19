@@ -63,12 +63,35 @@ public partial class DetailSheet : UserControl
         DataContextChanged += OnDataContextChanged;
 
         // 弹层 StaysOpen=True + 外部点击自行关闭（修复 StaysOpen=False 吞掉首次外部点击的问题，?18）：
-        // 弹层是独立 HWND，其内部点击不会路由到这里；窗外点击由宿主窗口 Deactivated 兜底收回
-        PreviewMouseDown += (_, _) => { if (_openPop is not null) ClosePopups(); };
+        // 注意：弹层内容虽宿于独立 HWND（可视树根为 PopupRoot），但 WPF 会把其输入事件路由拼回宿主树
+        // （Popup 以 AddLogicalChild 关联 PopupRoot，GetUIParentCore 在弹层打开时把路由交回宿主一侧），
+        // 弹层内点击同样会隧道经过本处理器（2026-11-19 插桩实证）。因此必须放行来源为弹层子树的点击
+        // （OriginalSource 沿可视树上溯的根不是宿主 Window 而是 PopupRoot，含嵌套日历下拉），
+        // 只收真正的外部点击；窗外点击由宿主窗口 Deactivated 兜底收回
+        PreviewMouseDown += (_, e) =>
+        {
+            if (_openPop is null || IsPopupSubtreeClick(e.OriginalSource as DependencyObject)) return;
+            ClosePopups();
+        };
         Loaded += (_, _) =>
         {
             if (Window.GetWindow(this) is { } win) win.Deactivated += (_, _) => ClosePopups();
         };
+    }
+
+    /// <summary>点击来源是否位于弹层内容子树（含嵌套日历下拉）：
+    /// 弹层内容在独立可视树，沿可视树上溯的根是 PopupRoot 而非宿主 Window（PopupRoot 类型不可公开访问，
+    /// 故以「根非 Window」判定）。</summary>
+    private static bool IsPopupSubtreeClick(DependencyObject? source)
+    {
+        var d = source;
+        while (d is Visual or System.Windows.Media.Media3D.Visual3D)
+        {
+            var parent = VisualTreeHelper.GetParent(d);
+            if (parent is null) return d is not Window;
+            d = parent;
+        }
+        return false;
     }
 
     private void UpdateShadow()
@@ -553,7 +576,13 @@ public partial class DetailSheet : UserControl
         }
         if (_struck) return;
         EnterStruck();
-        DetailRequested?.Invoke(this, DetailAction.Delete);
+        if (Vm.RecurrenceKey == "none")
+        {
+            DetailRequested?.Invoke(this, DetailAction.Delete);
+            return;
+        }
+        // 重复任务：范围选择交给主窗弹窗（划掉态已进，弹框取消需还原划掉态）
+        DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.DeleteRecurring));
     }
 
     private void OnStepClick(object sender, MouseButtonEventArgs e)
@@ -610,6 +639,7 @@ public enum DetailActionKind
     Close,
     ToggleDone,
     Delete,
+    DeleteRecurring,
     OpenStep,
     OpenNode,
     AddStep,

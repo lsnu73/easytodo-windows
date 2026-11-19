@@ -5,7 +5,7 @@ namespace easyTodo.Client;
 
 /// <summary>
 /// 即时同步触发器（开发文档 12.6-① / 5.1）：
-/// TasksChangedMessage → 500ms 防抖合并 → SyncRequested 事件（客户端立即发起 sync，不等心跳）。
+/// TasksChangedMessage → 30 秒防抖合并 → SyncRequested 事件（客户端立即发起 sync，不等心跳）。
 /// sync 会话串行由 SyncClientHostedService 保证；防抖窗口内连续变更合并为一次上传。
 /// </summary>
 public sealed class SyncTrigger : IDisposable
@@ -18,7 +18,7 @@ public sealed class SyncTrigger : IDisposable
         WeakReferenceMessenger.Default.Register<SyncTrigger, TasksChangedMessage>(this, (trigger, _) => trigger.OnChanged());
     }
 
-    public int DebounceMilliseconds { get; set; } = 500;
+    public int DebounceMilliseconds { get; set; } = 30_000;
 
     private void OnChanged()
     {
