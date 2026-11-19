@@ -43,7 +43,7 @@
 ### 当日纸与级联布局的复位点
 - 职责：`TaskListViewModel.DayDate` 是当日纸唯一开关；右侧纸总数 `paperCount`（当日+详情+节点）驱动级联槽位与中央纸左移档位
 - 关键依赖：`SwitchView` 清 DayDate（切页唯一清空点）→ `SyncDaySheet` 填/清行 → `ApplyLayout`；`HideDetailSilently` 必须把 DayPaper 一并放关闭位；`RefreshAllSheets` 必须 FillDayPaper（任务变更广播后当日行否则静默过期）；当日行复用 `BuildItemRow`——改行构建器会同时影响列表纸与当日纸
-- 易错点：新增右侧纸种类要同步五处：paperCount、cascade 槽位表、mob 降级优先级、Esc 收回顺序、HideDetailSilently；漏一处会留下幽灵纸或收不回的纸；当日纸不做前置过滤（含被挡子任务），别"顺手"加 IsFront 过滤改变语义
+- 易错点：新增右侧纸种类要同步五处：paperCount、cascade 槽位表、mob 降级优先级、Esc 收回顺序、HideDetailSilently；漏一处会留下幽灵纸或收不回的纸；**还要注册级联关闭隧道兜底并补 ClickRoutesItself 识别**（INV-010，见 [pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)）；当日纸不做前置过滤（含被挡子任务），别"顺手"加 IsFront 过滤改变语义
 - 决策依据：见 [decisions/2026-11-18-多纸级联槽位与当日纸.md](decisions/2026-11-18-多纸级联槽位与当日纸.md)
 - 代码索引：见 [atlas/features/日历视图.md](../atlas/features/日历视图.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
 
@@ -71,3 +71,9 @@
 - 关键依赖：DataVersion 只在真正数据变化（TasksChangedMessage → Refresh(dataChanged:true)）时递增；SwitchView 走 Refresh(dataChanged:false) 不动版本
 - 易错点：**依赖 RefreshAllSheets 重建 body 的内部状态变化必须显式失效缓存**（如日历翻月 `_sheetBodyCache.Remove(Calendar)`），否则缓存命中翻月不动；新增「改 body 内部状态 + RefreshAllSheets」式交互时检查这一点
 - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+
+### 画布双层坐标（视口变换 × 卡片世界坐标）
+- 职责：canvas-layout.json 同时持久化两层坐标——卡片世界坐标 + 视口 Zoom/PanX/PanY；屏幕位置 = 世界 × 缩放 + 平移
+- 关键依赖：`CanvasViewModel.ResetLayout`（SetView 复位视口）↔ 主窗 resetBtn（同步 `_canvasScale/_canvasView` + 停防抖计时器）↔ `PlacePoint`（放置落点视口反变换）↔ `PersistCanvasView`（300ms 防抖落盘，Tick 只注册一次）
+- 易错点：只重排卡片不复位视口 = 「重置无效」；拿屏幕坐标当世界坐标放置 = 新卡飞出屏幕；重置后不停防抖计时器，待触发 Tick 把旧视口写回；新增画布内浮层挂视口层 `_canvasBoardHost`，除非刻意跟随世界坐标；见 [pitfalls/2026-11-19-画布重置只排卡片不复位视口.md](pitfalls/2026-11-19-画布重置只排卡片不复位视口.md)
+- 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)

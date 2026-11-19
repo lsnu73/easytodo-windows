@@ -56,6 +56,7 @@ easyTodo.App ──→ easyTodo.Client
 - 音效统一走 `SoundService`：启动时合成 WAV，调用点只传语义（PlayPaper/PlayTick/PlayDone）；静音落 settings.json（SoundMuted）跨会话持久化
 - 高频 UI 事件（MouseMove/Wheel/Drag/SizeChanged）处理器内**禁止同步写盘或其它重 IO**——逐帧写 JSON 会把拖动卡成幻灯片；落盘走防抖（300ms 静默后写）或交互结束时一次性写，见 [../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md](../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md)
 - 静态缓存键绝不用 WPF Freezable/Visual 实例（Geometry/Brush 等）——它们每次重建都是新引用，同参数也永远 miss；用「决定该对象的参数组合」做指纹键，见 [../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md](../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md)
+- 容器级「空白点击」兜底（如纸面级联关闭）一律挂**隧道事件** `PreviewMouseLeftButtonDown` + 点击源过滤（`MainWindow.ClickRoutesItself`），禁止用冒泡 `MouseLeftButtonDown`——纸身 ScrollViewer/ButtonBase/TextBoxBase 会吞掉冒泡事件，兜底只剩头部生效（INV-010）；子控件打开新纸的处理器须 `e.Handled=true`，见 [../lore/pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](../lore/pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)
 - DI 注册集中在 `App.OnStartup` 的 ConfigureServices 块：**构造函数依赖声明为接口时必须有对应注册行**（如 `ITodoService → TodoService` 映射），否则 Host.StartAsync 即崩，见 [../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md](../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md)
 - code-behind `FindResource` 与新 XAML 的 `StaticResource` 只允许引用 App.xaml 应用级键；视图私有键不出其宿主 XAML（跨作用域引用运行期才崩），见 [../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md](../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md)
 

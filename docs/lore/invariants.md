@@ -47,3 +47,9 @@
   - 违反代价：运行时抛 `InvalidOperationException: 指定的元素已经是另一个元素的逻辑子元素`——折叠与展开任一方向漏断都崩，且崩溃点在事件路由深处、栈上只显示 `Decorator.set_Child`，极难定位（已实际发生，见 [pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md](pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md)）。
   - 强制点：`DesktopWidgetWindow.OnToggleCollapse` / `RestoreContent`（双向都断）；新增任何「同一元素在两个容器间来回挂载」的 UI 代码照此办理。
   - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)
+
+- **INV-010** 容器级「空白点击」兜底（纸面级联关闭等）必须挂隧道事件 `PreviewMouseLeftButtonDown` 并按点击源过滤交互子元素；子控件打开新纸/新 UI 的处理器必须 `e.Handled=true`，隧道兜底自身不得设 Handled。
+  - 违反代价：纸身 ScrollViewer/ButtonBase/TextBoxBase 吞掉冒泡 MouseLeftButtonDown，兜底只剩头部生效（四轮修复才定位）；或子控件刚开的纸被父级兜底在同一帧收回（已实际发生，见 [pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)）。
+  - 强制点：`MainWindow.xaml.cs` 构造函数三处隧道注册（:140/:152/:168）+ `ClickRoutesItself`（:709）来源过滤；新增交互子元素类型须同步其识别规则。
+  - ⚠️ 事件挂法无编译期强制，属约定；通用做法见 [atlas/playbook/WPF容器级点击兜底用隧道事件与来源过滤.md](../atlas/playbook/WPF容器级点击兜底用隧道事件与来源过滤.md)。
+  - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
