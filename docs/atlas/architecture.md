@@ -52,13 +52,17 @@ easyTodo.App ──→ easyTodo.Client
 - 纸面装饰全部程序化生成（`ArtBrushes`：噪点/桌纹/横线纸/装订环），不依赖图片资源
 - 纸张/详情纸阴影用 `ArtBrushes.PaperShadow` 烘焙成冻结位图（按尺寸+形态缓存）；**禁止在会动画的元素上挂实时 `DropShadowEffect`**——BitmapEffect 逐帧重算整面模糊，是切纸卡顿的根源
 - 布局动画统一走 `Choreograph`（MainWindow）：纸张 400ms、详情纸 550/400ms、纸条 300ms；首次布局前 NaN 起点直接落位；目标值未变时不重启动画时钟
-- 纸面动画期间挂 `BitmapCache`（`MainWindow.CacheDuringAnimation`，PlaceSheet/PlaceDetail/PlayPaperFold 三个入口），动画结束即移除——WPF 对旋转/缩放默认逐帧重栅格化整纸矢量内容（换纸风扇狂转的根因）；**不要改成常驻缓存**（画布拖卡/光标闪烁会变成每次失效整纸重栅格化），决策见 [../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md](../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md)
+- 纸面动画期间挂 `BitmapCache`（`MainWindow.CacheDuringAnimation`，PlaceSheet/PlaceDetail/StartUnfold/StartFold 入口），动画结束即移除——WPF 对旋转/缩放默认逐帧重栅格化整纸矢量内容（换纸风扇狂转的根因）；**不要改成常驻缓存**（画布拖卡/光标闪烁会变成每次失效整纸重栅格化），决策见 [../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md](../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md)
 - 音效统一走 `SoundService`：启动时合成 WAV，调用点只传语义（PlayPaper/PlayTick/PlayDone）；静音落 settings.json（SoundMuted）跨会话持久化
 - 高频 UI 事件（MouseMove/Wheel/Drag/SizeChanged）处理器内**禁止同步写盘或其它重 IO**——逐帧写 JSON 会把拖动卡成幻灯片；落盘走防抖（300ms 静默后写）或交互结束时一次性写，见 [../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md](../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md)
 - 静态缓存键绝不用 WPF Freezable/Visual 实例（Geometry/Brush 等）——它们每次重建都是新引用，同参数也永远 miss；用「决定该对象的参数组合」做指纹键，见 [../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md](../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md)
 - 容器级「空白点击」兜底（如纸面级联关闭）一律挂**隧道事件** `PreviewMouseLeftButtonDown` + 点击源过滤（`MainWindow.ClickRoutesItself`），禁止用冒泡 `MouseLeftButtonDown`——纸身 ScrollViewer/ButtonBase/TextBoxBase 会吞掉冒泡事件，兜底只剩头部生效（INV-010）；子控件打开新纸的处理器须 `e.Handled=true`，见 [../lore/pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](../lore/pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)
 - DI 注册集中在 `App.OnStartup` 的 ConfigureServices 块：**构造函数依赖声明为接口时必须有对应注册行**（如 `ITodoService → TodoService` 映射），否则 Host.StartAsync 即崩，见 [../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md](../../lore/pitfalls/2026-11-19-DI接口未映射启动即崩.md)
 - code-behind `FindResource` 与新 XAML 的 `StaticResource` 只允许引用 App.xaml 应用级键；视图私有键不出其宿主 XAML（跨作用域引用运行期才崩），见 [../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md](../../lore/pitfalls/2026-11-19-StaticResource跨XAML作用域启动崩溃.md)
+- 画布坐标空间分离：卡片摆位/持久化用**世界坐标** `GetPosition(_canvasBoard)`（WPF 自动反变换 RenderTransform）；视口平移增量、拖拽阈值判定用**宿主屏幕坐标** `GetPosition(_canvasBoardHost)`——混用即平移反馈环漂移或按下瞬移，见 [../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md](../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md)
+- 画布「按住持续移动」手势（拖卡/平移/框选/连线）一律 `CaptureMouse` 并在 `LostMouseCapture` 统一清理状态；板级用 `PreviewMouseDown/Up + e.ChangedButton` 分发左/中键（WPF 无 MouseMiddleButtonDown/Up CLR 事件）；组移统一 dx/dy 只 clamp leader；**收尾顺序=先清自身手势状态再 ReleaseMouseCapture**（释放同步触发 LostMouseCapture 兜底，先释放会把起点清掉致业务早退），见 [../lore/pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md](../lore/pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md)
+- 纸面展开/折叠动画用 **Clip 矩形 RectAnimation、ScaleTransform 恒 1**（render-only 不触发布局）；禁止非均匀 ScaleX/ScaleY 承载内容形变（压扁文字+收尾跳变），见 [../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md](../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md)
+- 「内存缓存+落盘」存储写路径同一步更新内存投影与磁盘（INV-011，`CanvasLayoutStore.Save`）；只写盘不改内存 = UI 静默读旧数据
 
 ## 配置项
 

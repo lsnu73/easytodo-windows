@@ -18,7 +18,7 @@
 
 ## 结论与理由
 
-- 选 A，落点在三个动画入口：`PlaceSheet`/`PlaceDetail`（Choreograph 前）与 `PlayPaperFold`（MainWindow.xaml.cs `CacheDuringAnimation`）。epoch 计数保证快速连切时上一场动画的收尾定时器不会摘掉进行中动画的缓存。
+- 选 A，落点在四个动画入口：`PlaceSheet`/`PlaceDetail`（Choreograph 前）与 `StartUnfold`/`StartFold`（MainWindow.xaml.cs `CacheDuringAnimation`，:837/:859；原 PlayPaperFold 已于 2026-11-19 画布重写中删除，折叠改 Clip 矩形动画）。epoch 计数保证快速连切时上一场动画的收尾定时器不会摘掉进行中动画的缓存。
 - 明确**不追求常驻缓存**：本应用的纸面是「高频内容变化」（画布拖卡、光标闪烁、hover 金环）与「高频变换动画」混合体，B 方案把缓存失效变成整纸重栅格化事件，得不偿失。
 - 与烘焙阴影决策互补：烘焙解决「模糊逐帧重算」，本决策解决「矢量内容逐帧重栅格化」——两者合起来才消除换纸动画的每帧 CPU 开销。
 - 动画结束时移除缓存即恢复矢量渲染，静止视觉质量与改前一致。
@@ -27,4 +27,4 @@
 ## 相关功能代码
 
 - 功能文档：[atlas/features/纸堆主界面.md](../../atlas/features/纸堆主界面.md)
-- 核心文件：`src/easyTodo.App/MainWindow.xaml.cs`（`CacheDuringAnimation`，字段 `_cacheEpoch`；PlaceSheet / PlaceDetail / PlayPaperFold 三个接入点）、`src/easyTodo.App/Infrastructure/ArtBrushes.cs`（PaperShadow 字节预算）
+- 核心文件：`src/easyTodo.App/MainWindow.xaml.cs`（`CacheDuringAnimation` :83，字段 `_cacheEpoch`；PlaceSheet :542 / PlaceDetail :583 / StartUnfold :837 / StartFold :859 四个接入点）、`src/easyTodo.App/Infrastructure/ArtBrushes.cs`（PaperShadow 字节预算）

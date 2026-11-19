@@ -74,6 +74,8 @@
 
 ### 画布双层坐标（视口变换 × 卡片世界坐标）
 - 职责：canvas-layout.json 同时持久化两层坐标——卡片世界坐标 + 视口 Zoom/PanX/PanY；屏幕位置 = 世界 × 缩放 + 平移
-- 关键依赖：`CanvasViewModel.ResetLayout`（SetView 复位视口）↔ 主窗 resetBtn（同步 `_canvasScale/_canvasView` + 停防抖计时器）↔ `PlacePoint`（放置落点视口反变换）↔ `PersistCanvasView`（300ms 防抖落盘，Tick 只注册一次）
-- 易错点：只重排卡片不复位视口 = 「重置无效」；拿屏幕坐标当世界坐标放置 = 新卡飞出屏幕；重置后不停防抖计时器，待触发 Tick 把旧视口写回；新增画布内浮层挂视口层 `_canvasBoardHost`，除非刻意跟随世界坐标；见 [pitfalls/2026-11-19-画布重置只排卡片不复位视口.md](pitfalls/2026-11-19-画布重置只排卡片不复位视口.md)
+- 关键依赖：`CanvasViewModel.ResetLayout`（SetView 复位视口）↔ 主窗 resetBtn（同步 `_canvasScale/_canvasView` + 停防抖计时器）↔ `PlacePoint`（放置落点视口反变换）↔ `PersistCanvasView`（300ms 防抖落盘，Tick 只注册一次）↔ `CanvasLayoutStore.Save`（内存 `_cards` 与磁盘同一步更新，Refresh 投影读内存）
+- 易错点：只重排卡片不复位视口 = 「重置无效」；拿屏幕坐标当世界坐标放置 = 新卡飞出屏幕；重置后不停防抖计时器，待触发 Tick 把旧视口写回；新增画布内浮层挂视口层 `_canvasBoardHost`，除非刻意跟随世界坐标；**Save 只写盘不改内存 = ✕/重置后卡片残留**；见 [pitfalls/2026-11-19-画布重置只排卡片不复位视口.md](pitfalls/2026-11-19-画布重置只排卡片不复位视口.md)、[pitfalls/2026-11-19-布局存储只写盘不改内存.md](pitfalls/2026-11-19-布局存储只写盘不改内存.md)
+- 手势坐标空间：卡片摆位/存储用世界坐标（`GetPosition(_canvasBoard)`）；**视口平移增量、拖拽阈值用宿主屏幕坐标（`GetPosition(_canvasBoardHost)`）**——混用即反馈环漂移或按下瞬移；拖拽 grab 偏移取实时 `_cardPositions`；组移统一 dx/dy 只 clamp leader；所有按住手势 CaptureMouse + LostMouseCapture 统一清理；**收尾先清自身状态再 ReleaseMouseCapture**（释放同步触发兜底清状态，先释放致连线起点被清、松手不成立），见 [pitfalls/2026-11-19-画布手势坐标与捕获四根因.md](pitfalls/2026-11-19-画布手势坐标与捕获四根因.md)、[pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md](pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md)
+- 页眉计数：画布-only 变更（移除/放置/重置/连线）不触发 TasksChangedMessage，`RebuildCanvas` 内必须调 `UpdateHeaders` 同步「N 张」，否则计数残留
 - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)

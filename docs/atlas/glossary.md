@@ -10,11 +10,11 @@
 | 详情纸（detail） | 「右侧那张纸」「任务详情」「时间线这张纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | 点任务后右侧抽出的编辑纸（字段/时间线/步骤四形态）；主窗实例 DetailPaper | 弹窗、节点详情纸 |
 | 节点详情纸（NodePaper） | 「三纸时右边那张任务详情」「第三张纸」 | `src/easyTodo.App/MainWindow.xaml` 的 `NodePaper` | 点时间线节点后抽出的第二张 DetailSheet，不覆盖时间线纸 | 详情纸（DetailPaper） |
 | 画布背纸（ChainCanvasSheet） | 「时间线背面的画布纸」「画布这张纸」 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs:58` 的 `SetData` | 垫在时间线纸背后的子树画布（白板外壳），露边点击/切换钮与时间线交换前后 | 全局画布页（SheetCanvas） |
-| 当日纸（DaySheet） | 「日历点日期右边那张纸」「显示当日代办的纸」「日期纸」 | `src/easyTodo.App/Views/DaySheet.xaml.cs` 的 `DaySheet`；填充 `src/easyTodo.App/MainWindow.xaml.cs:628` 的 `FillDayPaper` | 日历选中日右侧抽出的任务列表纸，行点击与列表纸同路由 | 详情纸、日历页身 |
-| 纸级联（cascade） | 「三纸态」「三张纸」「每多一张纸原先的往左移」 | `src/easyTodo.App/MainWindow.xaml.cs:329` 的 `paperCount` / `:447` 的 `cascade` | 右侧当日/详情/节点详情纸按数量排槽、整体左移让位的布局（k=1/2/3 三档） | 窄屏降级（最右纸独占详情槽位）、级联关闭 |
-| 级联关闭（cascade close） | 「点纸收右边」「聚焦收回」「点未定时把时间线和详情关掉」 | `src/easyTodo.App/MainWindow.xaml.cs:693` 的 `OnChainPaperFocusClick` / `:709` 的 `ClickRoutesItself`（注册 :140/:152/:168） | 聚焦哪张纸其右侧全部收回；空白点击走隧道事件兜底，交互子元素按来源跳过 | 纸级联（布局）、Esc 逐张收回 |
-| 完成圆（check circle） | 「圆圈点击标完成」「每行左边那个圈」「21px 圆圈」 | `src/easyTodo.App/MainWindow.xaml.cs:1273` 的 `ck`（BuildItemRow 内，Tag=任务 VM）→ `:2744` 的 `OnToggleClick` | 任务行左侧完成切换钮：点击即完成/取消，完成绿勾、未完成 hover 绿环 | 详情纸完成打分按钮 |
-| 画布展开态（expanded） | 「放大画布」「展开画布」「画布铺满窗口」「平滑展开/平滑缩小」 | `src/easyTodo.App/MainWindow.xaml.cs:739` 的 `ToggleCanvasExpand` | 画布页/画布背纸改窗口尺寸 + 单段平滑缩放展开/折叠（背纸入口 :772） | 画布视口缩放/平移（世界坐标）、浏览器 zoom |
+| 当日纸（DaySheet） | 「日历点日期右边那张纸」「显示当日代办的纸」「日期纸」 | `src/easyTodo.App/Views/DaySheet.xaml.cs` 的 `DaySheet`；填充 `src/easyTodo.App/MainWindow.xaml.cs:633` 的 `FillDayPaper` | 日历选中日右侧抽出的任务列表纸，行点击与列表纸同路由 | 详情纸、日历页身 |
+| 纸级联（cascade） | 「三纸态」「三张纸」「每多一张纸原先的往左移」 | `src/easyTodo.App/MainWindow.xaml.cs:329` 的 `paperCount` / `:452` 的 `cascade` | 右侧当日/详情/节点详情纸按数量排槽、整体左移让位的布局（k=1/2/3 三档） | 窄屏降级（最右纸独占详情槽位）、级联关闭 |
+| 级联关闭（cascade close） | 「点纸收右边」「聚焦收回」「点未定时把时间线和详情关掉」 | `src/easyTodo.App/MainWindow.xaml.cs:698` 的 `OnChainPaperFocusClick` / `:714` 的 `ClickRoutesItself`（注册 :140/:152/:168） | 聚焦哪张纸其右侧全部收回；空白点击走隧道事件兜底，交互子元素按来源跳过 | 纸级联（布局）、Esc 逐张收回 |
+| 完成圆（check circle） | 「圆圈点击标完成」「每行左边那个圈」「21px 圆圈」 | `src/easyTodo.App/MainWindow.xaml.cs:1285` 的 `ck`（BuildItemRow 内，Tag=任务 VM）→ `:2888` 的 `OnToggleClick` | 任务行左侧完成切换钮：点击即完成/取消，完成绿勾、未完成 hover 绿环 | 详情纸完成打分按钮 |
+| 画布展开态（expanded） | 「放大画布」「展开画布」「画布铺满窗口」「平滑展开/平滑缩小」「缩小文字变扁」 | `src/easyTodo.App/MainWindow.xaml.cs:744` 的 `ToggleCanvasExpand` | 画布页/画布背纸改窗口尺寸 + Clip 矩形单段动画展开/折叠（缩放恒 1 不压扁文字；背纸入口 :777） | 画布视口缩放/平移（世界坐标）、浏览器 zoom |
 | 作文纸（compose） | 「图2风格」「作文式详情」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:126` 的 `ApplyMode` | 详情纸的作文纸形态：红题线 + 三格字段弹层 + 横格正文 + 撕纸孔落款 | 经典蓝头时间线形态 |
 | 打分（grade） | 「图3」「100分」「完成打分」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:180` 的 `ApplyGrade` | 完成时红笔「100」+ 双波浪线过冲弹入，可撤销 | 列表完成印章 |
 | 划掉态（struck） | 「图4」「删除划线」「划掉的纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:239` 的 `EnterStruck` | 删除后的会话级状态：4 红线划全文 + 文字褪灰，撤销复原 | 墓碑（数据层软删除） |
@@ -28,8 +28,9 @@
 | 台历（desk calendar） | 「台式日历」「日历那张板」「红底板」 | `src/easyTodo.App/Views/SheetView.xaml.cs:119` 的 `SetCalendarMode` | 日历视图外壳：红底板+底座+叠页+双线圈，纸面圆角矩形 | 日历页身（月格 calBody） |
 | 白板（whiteboard） | 「画布改白板」「白板那张纸」「铝框」 | `src/easyTodo.App/Views/SheetView.xaml.cs:169` 的 `SetWhiteboardMode` | 画布视图/画布背纸外壳：铝框+点阵板面，无噪点无横线（2026-11-19 移除笔槽） | 全局画布页身（board） |
 | 手裁轮廓（paper outline） | 「纸太端正」「波浪纸边」「纸感」「折角」 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs:125` 的 `PaperOutline` | 列表纸/当日纸的手裁波浪四边形+右下折角切口（seed 逐纸确定） | 圆角矩形（台历/白板态） |
-| 便利贴（sticky note） | 「贴纸」「便签」「磁贴」 | `src/easyTodo.App/MainWindow.xaml.cs:2105` 的 `BuildCanvasCard` | 画布卡片外观：黄/绿贴+逐贴倾角+顶部磁贴；倾角不影响坐标 | 详情纸、旧白底卡片 |
-| 画布视口（viewport） | 「alt 把画布拖走了」「画布缩放/平移」「代办跑到画布外」 | `src/easyTodo.App/MainWindow.xaml.cs:2293` 的 `PersistCanvasView`（_canvasScale/_canvasView 变换） | 全局画布的缩放+平移变换层（世界坐标→屏幕）；落 canvas-layout.json，重置布局连视口一起归位 | 画布展开态（改纸尺寸）、卡片世界坐标 |
+| 便利贴（sticky note） | 「贴纸」「便签」「磁贴」 | `src/easyTodo.App/MainWindow.xaml.cs:2170` 的 `BuildCanvasCard` | 画布卡片外观：黄/绿贴+逐贴倾角+顶部磁贴；倾角不影响坐标 | 详情纸、旧白底卡片 |
+| 画布视口（viewport） | 「alt 把画布拖走了」「画布缩放/平移」「代办跑到画布外」 | `src/easyTodo.App/MainWindow.xaml.cs:2355` 的 `PersistCanvasView`（_canvasScale/_canvasView 变换） | 全局画布的缩放+平移变换层（世界坐标→屏幕）；落 canvas-layout.json，重置布局连视口一起归位；平移增量用宿主屏幕坐标 | 画布展开态（改纸尺寸）、卡片世界坐标 |
+| 框选（marquee） | 「框选批量移动」「拉框选一堆」「alt 移动框选一堆问题」 | `src/easyTodo.App/MainWindow.xaml.cs:2530` 的 `FinishCanvasMarquee`（_marquee + CaptureMouse） | 空白左键拉矩形相交选中多卡（红描边），拖任一选中卡整组同 dx/dy 随动，Delete 批量移除 | 单选点击、连线拖拽 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
-> 复核于 2026-11-19：级联关闭隧道注册插入构造函数后 MainWindow 行号整体偏移，本表 MainWindow/DetailSheet/SheetView/ChainCanvasSheet 锚点已全量校准；新增 级联关闭/完成圆/画布视口 3 术语。
+> 复核于 2026-11-19：画布交互+折叠动画重写后 MainWindow 行号偏移，本表 MainWindow 锚点全量校准（级联关闭/完成圆/纸级联/当日纸/便利贴/画布视口/画布展开态）；画布展开态改述为 Clip 矩形动画（缩放恒 1）；新增 框选（marquee）术语。

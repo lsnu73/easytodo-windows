@@ -10,7 +10,7 @@
 | sheet / detail | Border（CornerRadius、Background 渐变、Effect 阴影）+ 内层 Grid；位置/旋转/缩放按 [§1.3](01-舞台与布局.md) |
 | 当日纸 / 节点详情纸 / 画布背纸 | WPF：`Views/DaySheet.xaml`、主窗 `NodePaper`（第二张 DetailSheet）、`Views/ChainCanvasSheet.xaml`；路由唯一入口 `MainWindow.SyncDetailSheets` |
 | 级联布局 | `MainWindow.ApplyLayout`（paperCount/cascade 槽位表/中央档位），[§1.4](01-舞台与布局.md) 为其规格 |
-| 展开/折叠 | `MainWindow.ToggleCanvasExpand/ToggleChainExpand/StartUnfold/StartFold/RestoreFolded/PlayPaperFold`，[§7.6](11-展开折叠.md) 为其规格 |
+| 展开/折叠 | `MainWindow.ToggleCanvasExpand/ToggleChainExpand/StartUnfold/StartFold/FoldAnim/RestoreFolded`（Clip 矩形单段动画，缩放恒 1），[§7.6](11-展开折叠.md) 为其规格 |
 | 纸张状态动画 | TransformGroup + DoubleAnimation×4（同 duration/曲线），或 MatrixAnimationUsingKeyFrames |
 | preview/full 两态 | 两个子容器 Visibility 切换（无淡入淡出，原型即直切） |
 | 横线纸/点阵/斜纹 | DrawingBrush（TileMode=Tile，Viewport 绝对 px） |

@@ -53,3 +53,8 @@
   - 强制点：`MainWindow.xaml.cs` 构造函数三处隧道注册（:140/:152/:168）+ `ClickRoutesItself`（:709）来源过滤；新增交互子元素类型须同步其识别规则。
   - ⚠️ 事件挂法无编译期强制，属约定；通用做法见 [atlas/playbook/WPF容器级点击兜底用隧道事件与来源过滤.md](../atlas/playbook/WPF容器级点击兜底用隧道事件与来源过滤.md)。
   - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+
+- **INV-011** 「内存缓存 + 落盘」型存储的写路径必须**同一步更新内存投影与磁盘**（如 `CanvasLayoutStore.Save` 先 `_cards = cards.ToList()` 再写盘）；禁止只写盘不改内存。
+  - 违反代价：UI 的 Refresh/投影读内存缓存，磁盘已新而内存仍旧 → ✕ 移除/重置后卡片残留、「有时删得掉有时删不掉」（已实际发生，见 [pitfalls/2026-11-19-布局存储只写盘不改内存.md](pitfalls/2026-11-19-布局存储只写盘不改内存.md)）。
+  - 强制点：`src/easyTodo.App/Services/CanvasLayoutStore.cs:61`（Save）、`:89`（UpsertMany）；新增同类存储（内存投影+文件）照此办理。
+  - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
