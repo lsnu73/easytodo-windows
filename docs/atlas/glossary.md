@@ -31,12 +31,17 @@
 | 便利贴（sticky note） | 「贴纸」「便签」「磁贴」 | `src/easyTodo.App/MainWindow.xaml.cs:2282` 的 `BuildCanvasCard` | 画布卡片外观：黄/绿贴+逐贴倾角+顶部磁贴；倾角不影响坐标 | 详情纸、旧白底卡片 |
 | 画布视口（viewport） | 「alt 把画布拖走了」「画布缩放/平移」「代办跑到画布外」 | `src/easyTodo.App/MainWindow.xaml.cs:2467` 的 `PersistCanvasView`（_canvasScale/_canvasView 变换） | 全局画布的缩放+平移变换层（世界坐标→屏幕）；落 canvas-layout.json，重置布局连视口一起归位；平移增量用宿主屏幕坐标 | 画布展开态（改纸尺寸）、卡片世界坐标 |
 | 框选（marquee） | 「框选批量移动」「拉框选一堆」「alt 移动框选一堆问题」 | `src/easyTodo.App/MainWindow.xaml.cs:2642` 的 `FinishCanvasMarquee`（_marquee + CaptureMouse） | 空白左键拉矩形相交选中多卡（红描边），拖任一选中卡整组同 dx/dy 随动，Delete 批量移除 | 单选点击、连线拖拽 |
-| 官方节假日数据（holiday api） | 「API 获取真实节假日」「官方放假数据」「调休数据」 | `src/easyTodo.Core/Scheduling/HolidayApiClient.cs:45` 的 `FetchYearAsync`；合并 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:176` 的 `EnsureYearAsync` | 每年从 apisbo API 拉取法定放假日/调休上班日（10 秒超时），成功覆盖内置数据；失败降级内置 BuiltinJson 或周末判断 | 内置 BuiltinJson（降级兜底）、用户 holidays.json |
-| 假/班角标（holiday badge） | 「假字图标」「班字图标」「右上角的假/班」 | `src/easyTodo.App/MainWindow.xaml.cs:1702` 的 `BuildCalendarBody`（判定 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:161` 的 `GetKind`） | 台历日格右上角：官方放假日红「假」、调休上班日（原本放假需上班）蓝「班」；普通周末不标 | 周末红字（既有样式）、法定节假日 |
+| 官方节假日数据（holiday api） | 「API 获取真实节假日」「官方放假数据」「调休数据」 | `src/easyTodo.Core/Scheduling/HolidayApiClient.cs:45` 的 `FetchYearAsync`；缓存 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:311` 的 `EnsureYearAsync` | 每年从 apisbo API 拉取法定放假日/调休上班日（10 秒超时），成功覆盖内置数据；失败降级内置 BuiltinJson 或周末判断 | 内置 BuiltinJson（降级兜底）、用户 holidays.json |
+| 假/班角标（holiday badge） | 「假字图标」「班字图标」「右上角的假/班」 | `src/easyTodo.App/MainWindow.xaml.cs:1712` 的 `BuildCalendarBody`（判定 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:294` 的 `GetKind`） | 台历日格右上角：官方放假日红「假」、调休上班日（原本放假需上班）蓝「班」；普通周末不标 | 周末红字（既有样式）、法定节假日 |
 | 重复删除三选（recurrence delete） | 「删除重复时三选」「只删这次」「删未来所有」「全删」 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs:29` 的 `Show` → `src/easyTodo.App/MainWindow.xaml.cs:3415` 的 `DetailDeleteRecurringAsync` | 删除重复任务时弹三选：仅当前（推进到下一次）/未来所有（终止重复留当前）/全部（墓碑级联删除）；列表行与详情纸删除同路由 | 普通删除（无弹窗）、级联墓碑（INV-006） |
 | 自绘标题栏（title bar） | 「左上角的纸堆原型」「顶部那条」「动画开关」 | `src/easyTodo.App/MainWindow.xaml:18`（WindowChrome）+ `src/easyTodo.App/MainWindow.xaml.cs:78` 的 `AnimationsEnabled` | 替代系统标题栏与铜牌（2026-11-20）：左侧同步时间/动画开关/音效/设置，右侧最小化/最大化/关闭；画布展开态收栏并联动 CaptionHeight=0 | 铜牌（已删除）、托盘常驻 |
 | 背纸露头重叠（overlap reveal） | 「时间线和画布重叠」「只露出头部」「上下重叠」 | `src/easyTodo.App/MainWindow.xaml.cs:511` 的 `BackHeadH` / `:517`（chainMode 背纸 PlaceDetail） | 时间线纸与画布背纸上下重叠：被覆盖的纸同水平位旋转 0°、只向上露出头部条 68px，点露出的头部交换前后 | 级联槽位（左右让位）、画布展开态（占满窗口） |
 | 重复虚拟展开（recurrence expansion） | 「日历未来日期显示重复任务」「重复的代办日历上看不到」 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs:46` 的 `OccursOn` → `src/easyTodo.App/ViewModels/TaskListViewModel.cs:351` 的 `TasksDueOn` | 日历/当日纸对未来日期按重复规则虚拟展开任务，不落库不改数据；滚动实例从当前 DueAt 起算 | 滚动实例（完成推进同一条记录）、完成历史不追溯 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
-> 复核于 2026-11-20（二次）：自绘标题栏/背纸露头重叠改动后 MainWindow 行号再次全量校准（BuildItemRow +45 / 日历区 +55 / OnDetailAction +123 区间）；新增 自绘标题栏、背纸露头重叠 2 术语。
+> 复核于 2026-11-20（三次）：节假日缓存/wifi 手动刷新改动后 HolidayCalendar 与日历区锚点校准；新增 节假日缓存有效期、wifi 手动刷新 2 术语。
+
+| 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
+|---|---|---|---|---|
+| 节假日缓存有效期（holiday cache ttl） | 「存盘」「记录最后一个放假日期」「过期才拉」 | `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:311` 的 `EnsureYearAsync`（缓存 LoadCache :199 / PersistCache :249） | API 拉取一次原子存盘 holidays-cache.json；今天 < 该年最后放假日期（推导自 Holidays 最大值）跨会话不拉，今天 >= LastHoliday 或无数据才重新拉取 | API 优先（旧策略，已演进）、内置 BuiltinJson |
+| wifi 手动刷新（manual holiday refresh） | 「日历右上角 wifi 图标」「手动更新节假日」 | `src/easyTodo.App/MainWindow.xaml.cs:1989` 的 `BuildWifiRefreshButton` → `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:365` 的 `ManualRefreshAsync` | 日历月格右上角程序化 wifi 图标：点击强制拉取当年（绕过有效期），一天一次额度（lastManualFetch 持久）；拉取中信号低到高循环动画，失败中央红「!」 | 自动预热（EnsureCalendarHolidaysAsync）、假/班角标 |

@@ -53,14 +53,16 @@ public partial class App : Application
 
                 // 存储 + 任务服务（开发文档 4、5）
                 services.AddSingleton<ITodoStore, JsonFileStore>();
-                // 节假日日历：用户 holidays.json 覆盖内置 2026/2027 数据（?3）
+                // 节假日日历：用户 holidays.json 覆盖内置 2026/2027 数据（?3）；API 数据落盘缓存
+                // holidays-cache.json + 按最后放假日期判断有效期（决策：节假日数据源 API 落盘缓存+有效期判断）
                 services.AddSingleton(sp =>
                 {
                     var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo", "config");
                     var file = Path.Combine(dir, "holidays.json");
+                    var cachePath = Path.Combine(dir, "holidays-cache.json");
                     return File.Exists(file)
-                        ? new Core.Scheduling.HolidayCalendar(File.ReadAllText(file))
-                        : Core.Scheduling.HolidayCalendar.Builtin;
+                        ? new Core.Scheduling.HolidayCalendar(File.ReadAllText(file), cachePath: cachePath, clock: TimeProvider.System)
+                        : new Core.Scheduling.HolidayCalendar(Core.Scheduling.HolidayCalendar.BuiltinJson, cachePath: cachePath, clock: TimeProvider.System);
                 });
                 services.AddSingleton<TodoService>();
                 services.AddSingleton<ITodoService>(sp => sp.GetRequiredService<TodoService>()); // TombstonePruneService 依赖接口

@@ -1699,6 +1699,16 @@ public partial class MainWindow : Window
     private DateTime _calSelected = TimeProvider.System.GetLocalNow().LocalDateTime.Date;
     private readonly List<Border> _calCells = [];
 
+    // wifi 手动刷新节假日（日历右上角，Core 层 ManualRefreshAsync 记每天一次额度）：
+    // body 按 (视图,数据版本) 缓存复用，三态（正常/拉取中/失败）存主窗字段，BuildCalendarBody 重建后 ApplyWifiVisual 恢复。
+    private bool _wifiBusy;    // 拉取中：信号低→高循环动画 + 按钮禁用防连点
+    private bool _wifiFailed;  // 上次拉取失败：图标中央红色「!」，保留到下次点击开始时清除
+    private readonly DispatcherTimer _wifiAnim = new() { Interval = TimeSpan.FromMilliseconds(160) };
+    private int _wifiAnimStep;
+    private Button? _wifiBtn;      // 当前日历页身 wifi 钮（缓存复用时为同一实例）
+    private List<Path>? _wifiArcs; // 三段信号弧（自下而上，拉取中依次点亮）
+    private TextBlock? _wifiBang;  // 失败感叹号
+
     private FrameworkElement BuildCalendarBody()
     {
         _calCells.Clear();
@@ -1712,7 +1722,6 @@ public partial class MainWindow : Window
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 4, 0, 8),
         };
         // 翻月改变 _calMonthOffset（body 内部状态），须显式失效日历缓存再刷新（缓存按 (视图,数据版本) 复用，否则翻月不动）
         var prevBtn = RoundNavButton("‹", () => { _calMonthOffset--; SoundService.PlayTick(); _sheetBodyCache.Remove(SheetViewId.Calendar); RefreshAllSheets(); });
@@ -1730,7 +1739,20 @@ public partial class MainWindow : Window
         nav.Children.Add(prevBtn);
         nav.Children.Add(monthLabel);
         nav.Children.Add(nextBtn);
-        root.Children.Add(nav);
+
+        // 导航行：两翼等宽列（* / Auto / *）让月份导航保持整行居中观感，wifi 手动刷新钮贴月格区右上角
+        var navRow = new Grid { Margin = new Thickness(0, 4, 0, 8) };
+        navRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        navRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        navRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(nav, 1);
+        var wifiBtn = BuildWifiRefreshButton(baseMonth.Year); // year 闭包捕获当前 baseMonth
+        Grid.SetColumn(wifiBtn, 2);
+        wifiBtn.HorizontalAlignment = HorizontalAlignment.Right;
+        navRow.Children.Add(nav);
+        navRow.Children.Add(wifiBtn);
+        root.Children.Add(navRow);
+        ApplyWifiVisual(); // body 重建后按成员字段恢复 wifi 三态（正常/拉取中/失败）
 
         // 月格（cgrid）
         var grid = new UniformGrid { Columns = 7 };
@@ -1958,6 +1980,215 @@ public partial class MainWindow : Window
         btn.Template = template;
         btn.Click += (_, _) => onClick();
         return btn;
+    }
+
+    // ===== wifi 手动刷新节假日（日历右上角；Core 层 ManualRefreshAsync，每天一次额度） =====
+
+    /// <summary>构建 wifi 手动刷新钮：程序化 wifi 形状（底部信号源圆点 + 三段 ±45° 弧自下而上，无图片资源），
+    /// 弧线/圆点颜色绑定按钮 Foreground（悬停换白联动），样式对齐 RoundNavButton（圆形描边小钮）。</summary>
+    private Button BuildWifiRefreshButton(int year)
+    {
+        // wifi 形状：以底部圆点 (9,13) 为圆心，半径自下而上 4.5/8/11.5 的 ±45° 弧（画布 18×14）
+        const double cx = 9, cy = 13;
+        const double s45 = 0.7071067811865476; // sin45°：弧端点在 ±45° 方向
+        System.Windows.Data.Binding Fg() => new("Foreground")
+        {
+            RelativeSource = new System.Windows.Data.RelativeSource(
+                System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1),
+        };
+
+        var icon = new Canvas { Width = 18, Height = 14 };
+        var arcs = new List<Path>();
+        foreach (var r in new[] { 4.5, 8.0, 11.5 })
+        {
+            var arc = new Path
+            {
+                StrokeThickness = 1.6,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                Data = new PathGeometry([new PathFigure(
+                    new Point(cx - r * s45, cy - r * s45),
+                    [new ArcSegment(new Point(cx + r * s45, cy - r * s45), new Size(r, r), 0, false, SweepDirection.Clockwise, true)],
+                    false)]),
+            };
+            arc.SetBinding(Path.StrokeProperty, Fg());
+            arcs.Add(arc);
+            icon.Children.Add(arc);
+        }
+
+        var dot = new Ellipse { Width = 3, Height = 3 };
+        dot.SetBinding(Shape.FillProperty, Fg());
+        Canvas.SetLeft(dot, cx - 1.5);
+        Canvas.SetTop(dot, cy - 1.5);
+        icon.Children.Add(dot);
+
+        // 失败态：图标中央叠加红色「!」（保留到下次点击开始时清除）
+        var bang = new TextBlock
+        {
+            Text = "!",
+            FontFamily = (FontFamily)FindResource("SerifFont"),
+            FontSize = 10,
+            FontWeight = FontWeights.Black,
+            Foreground = (Brush)FindResource("RedBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false, // 纯视觉：点击来源保持按钮本身
+            Visibility = Visibility.Collapsed,
+        };
+        var host = new Grid { Width = 18, Height = 14 };
+        host.Children.Add(icon);
+        host.Children.Add(bang);
+
+        var btn = new Button
+        {
+            Content = host,
+            Width = 30,
+            Height = 30,
+            Cursor = Cursors.Hand,
+            Background = (Brush)FindResource("WhiteBrush"),
+            BorderBrush = (Brush)FindResource("BlueBrush"),
+            BorderThickness = new Thickness(1),
+            ToolTip = "手动更新节假日（每天一次）",
+        };
+        var template = new ControlTemplate(typeof(Button));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(15));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        cp.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        cp.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(cp);
+        template.VisualTree = border;
+        var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Control.BackgroundProperty, (Brush)FindResource("BlueBrush")));
+        hover.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White)); // 弧线/圆点绑 Foreground → 悬停变白
+        template.Triggers.Add(hover);
+        btn.Template = template;
+
+        _wifiBtn = btn;
+        _wifiArcs = arcs;
+        _wifiBang = bang;
+        btn.Click += (_, _) => OnWifiRefreshClickAsync(year);
+        return btn;
+    }
+
+    /// <summary>按成员字段（_wifiBusy/_wifiFailed）恢复 wifi 钮三态：正常全亮 / 拉取中（禁用 + 信号低→高循环动画；
+    /// AnimationsEnabled 关闭时不播动画，静态全亮保持状态可见）/ 失败（中央红色「!」）。body 缓存重建后调用。</summary>
+    private void ApplyWifiVisual()
+    {
+        var btn = _wifiBtn;
+        if (btn is null) return;
+        if (_wifiBusy)
+        {
+            btn.IsEnabled = false; // 拉取中防连点
+            if (_wifiBang != null) _wifiBang.Visibility = Visibility.Collapsed;
+            if (AnimationsEnabled)
+            {
+                StartWifiAnim();
+            }
+            else
+            {
+                // 全局动画开关关闭：走停表落位路径，不播动画
+                StopWifiAnim();
+                SetWifiArcsAll(1);
+            }
+        }
+        else
+        {
+            StopWifiAnim();
+            SetWifiArcsAll(1);
+            btn.IsEnabled = true;
+            if (_wifiBang != null) _wifiBang.Visibility = _wifiFailed ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void StartWifiAnim()
+    {
+        _wifiAnimStep = 0;
+        if (!_wifiAnim.IsEnabled)
+        {
+            _wifiAnim.Tick += OnWifiAnimTick;
+            _wifiAnim.Start();
+        }
+        SetWifiArcsLit(0); // 首帧：最低弧先亮
+    }
+
+    private void StopWifiAnim()
+    {
+        if (_wifiAnim.IsEnabled)
+        {
+            _wifiAnim.Stop();
+            _wifiAnim.Tick -= OnWifiAnimTick;
+        }
+    }
+
+    /// <summary>信号自下而上循环点亮：每 160ms 依次一段 0.25→1（主窗计时器模式参考 _syncBlink）。</summary>
+    private void OnWifiAnimTick(object? sender, EventArgs e)
+    {
+        var arcs = _wifiArcs;
+        if (arcs is not { Count: 3 })
+        {
+            StopWifiAnim(); // 日历页身已销毁：保险停表，回日历重建时会再启
+            return;
+        }
+        _wifiAnimStep = (_wifiAnimStep + 1) % 3;
+        SetWifiArcsLit(_wifiAnimStep);
+    }
+
+    private void SetWifiArcsLit(int active)
+    {
+        var arcs = _wifiArcs;
+        if (arcs is null) return;
+        for (var i = 0; i < arcs.Count; i++) arcs[i].Opacity = i == active ? 1 : 0.25;
+    }
+
+    private void SetWifiArcsAll(double opacity)
+    {
+        if (_wifiArcs is null) return;
+        foreach (var a in _wifiArcs) a.Opacity = opacity;
+    }
+
+    /// <summary>wifi 点击 → Core 层 ManualRefreshAsync(year)（每天一次额度由 Core 记账）：
+    /// Success=数据已更新+存盘 → 失效日历缓存重建假/班角标；AlreadyFetchedToday=未发请求 → 仅提示；
+    /// Failed=额度已消耗 → 提示 + 图标中央红色「!」。async void：UI 事件处理器，防重入由 _wifiBusy 守卫。</summary>
+    private async void OnWifiRefreshClickAsync(int year)
+    {
+        if (_wifiBusy) return; // 防重入（拉取中按钮已禁用，双保险）
+        _wifiBusy = true;
+        _wifiFailed = false;
+        ApplyWifiVisual();
+        try
+        {
+            var result = await _holidays.ManualRefreshAsync(year);
+            switch (result)
+            {
+                case Core.Scheduling.ManualFetchResult.Success:
+                    _vm.ShowSnackManual("节假日已更新");
+                    // 角标按新数据重绘：日历 body 按 (视图,数据版本) 缓存复用，须显式失效再刷新（同翻月写法）
+                    _sheetBodyCache.Remove(SheetViewId.Calendar);
+                    Dispatcher.BeginInvoke(RefreshAllSheets);
+                    break;
+                case Core.Scheduling.ManualFetchResult.AlreadyFetchedToday:
+                    _vm.ShowSnackManual("今日已手动更新过节假日");
+                    break;
+                default: // Failed：当日额度已消耗
+                    _wifiFailed = true;
+                    _vm.ShowSnackManual("节假日更新失败，请稍后再试");
+                    break;
+            }
+        }
+        catch // 网络/存储异常兜底：按失败处理，保证按钮恢复可点
+        {
+            _wifiFailed = true;
+            _vm.ShowSnackManual("节假日更新失败，请稍后再试");
+        }
+        finally
+        {
+            _wifiBusy = false;
+            ApplyWifiVisual(); // 恢复可点击；失败态显示红色「!」
+        }
     }
 
     private void OnCalDayClick(object sender, MouseButtonEventArgs e)

@@ -23,7 +23,7 @@ src/
 │   ├── Infrastructure/
 │   │   ├── ArtBrushes.cs — [纸堆主界面] 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 便利贴磁贴 + 阴影同形烘焙（次：任务详情）
 │   │   └── CubicBezierEase.cs — [纸堆主界面] 纸张 / 纸条缓动曲线
-│   ├── MainWindow.xaml.cs — [纸堆主界面] 主窗 xaml + 自绘标题栏（WindowChrome + 动画开关）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠）/ 页身 / 详情操作 / 双详情纸路由 / 当日纸填充（次：日历视图、画布视图、任务详情）
+│   ├── MainWindow.xaml.cs — [纸堆主界面] 主窗 xaml + 自绘标题栏（WindowChrome + 动画开关）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠）+ 日历 wifi 手动刷新钮/ 页身 / 详情操作 / 双详情纸路由 / 当日纸填充（次：日历视图、画布视图、任务详情）
 │   ├── Services/
 │   │   ├── CanvasLayoutStore.cs — [画布视图] canvas-layout.json 持久化
 │   │   ├── ForegroundWatcher.cs — [桌面组件] 前台监听
@@ -80,7 +80,7 @@ src/
 │   │   └── TaskRelationValidator.cs — [分步任务与父子关系] 单父 / 禁环 / 级联
 │   ├── Scheduling/
 │   │   ├── HolidayApiClient.cs — [提醒调度与托盘常驻] 官方节假日 API 客户端（apisbo 按年拉取，10 秒超时）（次：任务服务与视图）
-│   │   ├── HolidayCalendar.cs — [提醒调度与托盘常驻] 官方节假日 API 合并 + 内置兜底 + 假/班判定 GetKind（次：日历视图、任务服务与视图）
+│   │   ├── HolidayCalendar.cs — [提醒调度与托盘常驻] 落盘缓存 + 有效期判断 + ManualRefreshAsync 手动刷新 + 假/班判定 GetKind（次：日历视图、任务服务与视图）
 │   │   ├── RecurrenceCalculator.cs — [提醒调度与托盘常驻] 重复 NextOccurrence + OccursOn 日历虚拟展开（次：任务服务与视图）
 │   │   └── ReminderCalculator.cs — [提醒调度与托盘常驻] 提醒策略推导
 │   ├── Storage/
@@ -119,7 +119,7 @@ tests/
 | `src/easyTodo.Core/Sync/TasksChangedMessage.cs` | [任务服务与视图](features/任务服务与视图.md) | — | 变更广播 |
 | `src/easyTodo.Core/Scheduling/ReminderCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 提醒策略推导 |
 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [任务服务与视图](features/任务服务与视图.md) | 重复 NextOccurrence + OccursOn 日历虚拟展开 |
-| `src/easyTodo.Core/Scheduling/HolidayCalendar.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 官方节假日 API 合并 + 内置兜底 + 假/班判定 GetKind |
+| `src/easyTodo.Core/Scheduling/HolidayCalendar.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 落盘缓存 + 有效期判断 + ManualRefreshAsync 手动刷新 + 假/班判定 GetKind |
 | `src/easyTodo.Core/Scheduling/HolidayApiClient.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [任务服务与视图](features/任务服务与视图.md) | 官方节假日 API 客户端（apisbo 按年拉取，10 秒超时） |
 | `src/easyTodo.Core/Relations/TaskRelationValidator.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 单父 / 禁环 / 级联 |
 | `src/easyTodo.Core/TimeParsing/NaturalTimeParser.cs` | [中文时间解析](features/中文时间解析.md) | — | 入口纯函数（第 6 章） |
@@ -138,7 +138,7 @@ tests/
 | `src/easyTodo.Client/Pairing/PairingService.cs` | [局域网同步](features/局域网同步.md) | — | 配对换 token |
 | `src/easyTodo.Client/ServiceCollectionExtensions.cs` | [局域网同步](features/局域网同步.md) | — | AddTodoSyncClient |
 | `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 色板/字体资源（App.xaml）+ Host 组装 |
-| `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md) | 主窗 xaml + 自绘标题栏（WindowChrome + 动画开关）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠）/ 页身 / 详情操作 / 双详情纸路由 / 当日纸填充 |
+| `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md) | 主窗 xaml + 自绘标题栏（WindowChrome + 动画开关）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠）+ 日历 wifi 手动刷新钮/ 页身 / 详情操作 / 双详情纸路由 / 当日纸填充 |
 | `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 单张纸控件 xaml + 三态纸壳（手裁/台历/白板）/ 窄屏字号 |
 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | [任务详情](features/任务详情.md) | [纸堆主界面](features/纸堆主界面.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行）/ ⇄画布切换钮（主窗实例化两张） |
 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs` | [任务详情](features/任务详情.md) | — | 删除重复任务三选模态对话框（仅当前/未来所有/全部） |
