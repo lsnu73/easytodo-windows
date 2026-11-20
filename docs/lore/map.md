@@ -85,3 +85,10 @@
 - 手势坐标空间：卡片摆位/存储用世界坐标（`GetPosition(_canvasBoard)`）；**视口平移增量、拖拽阈值用宿主屏幕坐标（`GetPosition(_canvasBoardHost)`）**——混用即反馈环漂移或按下瞬移；拖拽 grab 偏移取实时 `_cardPositions`；组移统一 dx/dy 只 clamp leader；所有按住手势 CaptureMouse + LostMouseCapture 统一清理；**收尾先清自身状态再 ReleaseMouseCapture**（释放同步触发兜底清状态，先释放致连线起点被清、松手不成立），见 [pitfalls/2026-11-19-画布手势坐标与捕获四根因.md](pitfalls/2026-11-19-画布手势坐标与捕获四根因.md)、[pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md](pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md)
 - 页眉计数：画布-only 变更（移除/放置/重置/连线）不触发 TasksChangedMessage，`RebuildCanvas` 内必须调 `UpdateHeaders` 同步「N 张」，否则计数残留
 - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
+
+### 分步前置 DAG 消费链（同一口径三处消费）
+- 职责：前置要求 DAG 的解锁判定/计数口径只有一份（PrerequisiteGraph），UI 与组件各自消费
+- 关键依赖：PrerequisiteGraph.IncompletePrerequisiteCount / TopologicalOrderChildren / UnlockableChildCount → DetailViewModel.BuildStepTimeline（时间线行序与「等 N 项」）→ DetailSheet rail/圆圈点击；→ StepCurrentSelector.Current（桌面组件折叠行「当前步骤 + 第 N/M 步」）；→ TaskRelationValidator 无耦合（两套边独立）
+- 易错点：**改计数口径/排序规则必须同步改 PrerequisiteGraphTests 的截图用例**（4 等 4 项等已被测试钉死），并检查桌面组件折叠行显示是否随之漂移；新增强制点见 invariants INV-013；两套边（树/前置）校验分开，勿把前置校验塞回 TaskRelationValidator
+- 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)
+- 决策依据：见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)

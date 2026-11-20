@@ -1,0 +1,224 @@
+using easyTodo.Core.Models;
+using easyTodo.Core.Relations;
+using Shouldly;
+using Xunit;
+using TaskStatus = easyTodo.Core.Models.TaskStatus;
+
+namespace easyTodo.Core.Tests;
+
+/// <summary>PrerequisiteGraph：前置要求 DAG 的写校验（九连）与传递闭包查询。</summary>
+public class PrerequisiteGraphTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 11, 21, 9, 0, 0, TimeSpan.FromHours(8));
+
+    /// <summary>TodoTask 是 record 且 Id/Title/DeviceId 为 required——测试统一补齐构造。</summary>
+    private static TodoTask Make(string title, DateTimeOffset updatedAt,
+        Guid? parentId = null, TaskKind kind = TaskKind.Link,
+        TaskStatus status = TaskStatus.Active, DateTimeOffset? deletedAt = null,
+        List<Guid>? prerequisiteIds = null) => new()
+    {
+        Id = Guid.NewGuid(),
+        Title = title,
+        ParentTaskId = parentId,
+        Kind = kind,
+        Status = status,
+        DeletedAt = deletedAt,
+        UpdatedAt = updatedAt,
+        DeviceId = "test-device",
+        PrerequisiteIds = prerequisiteIds ?? [],
+    };
+
+    /// <summary>截图核对用例：1(Active) → 5,3,2（父1的子步骤，无前置边）→ 4（前置边 4:{5,3,2}）。</summary>
+    private static (TodoTask One, TodoTask Five, TodoTask Three, TodoTask Two, TodoTask Four, TodoTask[] All) Diamond()
+    {
+        var one = Make("1 装修书房", T0.AddMinutes(1));
+        var five = Make("5 量尺寸", T0.AddMinutes(2), one.Id, TaskKind.Step);
+        var three = Make("3 买板材", T0.AddMinutes(3), one.Id, TaskKind.Step);
+        var two = Make("2 打柜子", T0.AddMinutes(4), one.Id, TaskKind.Step);
+        var four = Make("4 刷漆", T0.AddMinutes(5), one.Id, TaskKind.Step);
+        return (one, five, three, two, four, [one, five, three, two, four]);
+    }
+
+    // ===== 校验九连 =====
+
+    [Fact]
+    public void Valid_diamond_prerequisites_pass()
+    {
+        var (_, five, three, two, four, all) = Diamond();
+        PrerequisiteGraph.ValidateSetPrerequisites(all, four.Id, [five.Id, three.Id, two.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.None);
+    }
+
+    [Fact]
+    public void Self_prerequisite_rejected()
+    {
+        var (_, _, _, _, four, all) = Diamond();
+        PrerequisiteGraph.ValidateSetPrerequisites(all, four.Id, [four.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.SelfReference);
+    }
+
+    [Fact]
+    public void Duplicate_prerequisite_rejected()
+    {
+        var (_, five, _, _, four, all) = Diamond();
+        PrerequisiteGraph.ValidateSetPrerequisites(all, four.Id, [five.Id, five.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.Duplicate);
+    }
+
+    [Fact]
+    public void Missing_prerequisite_rejected()
+    {
+        var (_, _, _, _, four, all) = Diamond();
+        PrerequisiteGraph.ValidateSetPrerequisites(all, four.Id, [Guid.NewGuid()])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.PrerequisiteMissing);
+    }
+
+    [Fact]
+    public void Deleted_prerequisite_rejected()
+    {
+        var (one, five, _, _, four, all) = Diamond();
+        var tombstone = Make("已删步骤", T0.AddMinutes(6), one.Id, TaskKind.Step, deletedAt: T0.AddMinutes(9));
+        var withTombstone = all.Append(tombstone).ToArray();
+
+        PrerequisiteGraph.ValidateSetPrerequisites(withTombstone, four.Id, [five.Id, tombstone.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.PrerequisiteDeleted);
+    }
+
+    [Fact]
+    public void Cross_parent_prerequisite_rejected()
+    {
+        var (_, five, _, _, four, all) = Diamond();
+        var otherParent = Make("别的项目", T0.AddMinutes(1));
+        var foreignStep = Make("别家步骤", T0.AddMinutes(2), otherParent.Id, TaskKind.Step);
+        var withForeign = all.Append(otherParent).Append(foreignStep).ToArray();
+
+        PrerequisiteGraph.ValidateSetPrerequisites(withForeign, four.Id, [five.Id, foreignStep.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.CrossParent);
+    }
+
+    [Fact]
+    public void Non_step_prerequisite_rejected()
+    {
+        var (one, _, _, _, four, all) = Diamond();
+        var linkSibling = Make("画布链节点", T0.AddMinutes(6), one.Id, TaskKind.Link); // 同父但 Kind=Link
+        var withLink = all.Append(linkSibling).ToArray();
+
+        // Kind=Link 的兄弟不能作前置
+        PrerequisiteGraph.ValidateSetPrerequisites(withLink, four.Id, [linkSibling.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.PrerequisiteNotStep);
+        // 父任务本身不能作前置（Kind=Link）
+        PrerequisiteGraph.ValidateSetPrerequisites(withLink, four.Id, [one.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.PrerequisiteNotStep);
+    }
+
+    [Fact]
+    public void Target_must_be_step_with_parent()
+    {
+        var (_, five, _, _, _, all) = Diamond();
+        // 父任务本身不能设置前置（不是 Step）
+        PrerequisiteGraph.ValidateSetPrerequisites(all, five.ParentTaskId!.Value, [five.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.TargetNotStep);
+        // 顶层 Step（无父）不能设置前置
+        var rootStep = Make("顶层步骤", T0.AddMinutes(1), null, TaskKind.Step);
+        var withRootStep = all.Append(rootStep).ToArray();
+        PrerequisiteGraph.ValidateSetPrerequisites(withRootStep, rootStep.Id, [five.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.TargetParentMissing);
+    }
+
+    [Fact]
+    public void Two_node_cycle_rejected()
+    {
+        var (one, five, three, _, _, _) = Diamond();
+        five.PrerequisiteIds = [three.Id]; // 5 已前置 3
+        // 3 再前置 5 → A→B→A 成环
+        PrerequisiteGraph.ValidateSetPrerequisites([one, five, three], three.Id, [five.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.Cycle);
+    }
+
+    [Fact]
+    public void Long_chain_back_edge_rejected()
+    {
+        var (one, five, three, two, four, _) = Diamond();
+        // 既有链 4→2→3→5（4 前置 2，2 前置 3，3 前置 5），再让 5 前置 4 → 长链回环
+        four.PrerequisiteIds = [two.Id];
+        two.PrerequisiteIds = [three.Id];
+        three.PrerequisiteIds = [five.Id];
+
+        PrerequisiteGraph.ValidateSetPrerequisites([one, five, three, two, four], five.Id, [four.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.Cycle);
+    }
+
+    [Fact]
+    public void Over_deep_chain_defensively_rejected_as_cycle()
+    {
+        // 70 个兄弟步骤串成合法长链 t1←t2←…←t70；超过 MaxDepth=64 的链防御性按环拒绝（与 ValidateSetParent 同口径）
+        var parent = Make("深链父", T0);
+        var chain = Enumerable.Range(1, 70)
+            .Select(i => Make($"t{i}", T0.AddMinutes(i), parent.Id, TaskKind.Step))
+            .ToArray();
+        for (var i = 1; i < chain.Length; i++)
+            chain[i].PrerequisiteIds = [chain[i - 1].Id];
+
+        var tasks = chain.Append(parent).ToArray();
+        var last = chain[^1];
+        last.PrerequisiteIds = []; // 待写入的新边：t70 前置 t69
+        PrerequisiteGraph.ValidateSetPrerequisites(tasks, last.Id, [chain[^2].Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.Cycle);
+    }
+
+    // ===== 传递闭包 =====
+
+    [Fact]
+    public void Transitive_prerequisites_collect_whole_closure_in_dfs_order()
+    {
+        var (_, five, three, two, four, all) = Diamond();
+        four.PrerequisiteIds = [five.Id, three.Id, two.Id];
+        two.PrerequisiteIds = [five.Id]; // 2 前置 5 → 4 的闭包含 5,3,2（5 只出现一次）
+
+        var closure = PrerequisiteGraph.TransitivePrerequisites(all, four.Id);
+        closure.ShouldBe([five.Id, three.Id, two.Id]); // DFS 前序，前置列表顺序优先；闭包不含父任务（父链走 AncestorIds）
+    }
+
+    [Fact]
+    public void Transitive_prerequisites_traverse_through_deleted_but_can_filter()
+    {
+        var (one, five, three, _, _, _) = Diamond();
+        five.DeletedAt = T0.AddMinutes(9); // 5 成墓碑，但它仍前置 3
+        five.PrerequisiteIds = [three.Id];
+        var target = Make("6", T0.AddMinutes(5), one.Id, TaskKind.Step, prerequisiteIds: [five.Id]);
+        var tasks = new[] { one, five, three, target };
+
+        // 默认过滤墓碑：只剩 3
+        PrerequisiteGraph.TransitivePrerequisites(tasks, target.Id)
+            .ShouldBe([three.Id]);
+        // 保留原始引用（诊断/同步视角）：墓碑本身也出现
+        PrerequisiteGraph.TransitivePrerequisites(tasks, target.Id, includeUnavailable: true)
+            .ShouldBe([five.Id, three.Id]);
+    }
+
+    [Fact]
+    public void Transitive_prerequisites_survive_dirty_cycle_data()
+    {
+        // 脏数据环（绕过校验手造）：闭包查询收敛不崩、不重复
+        var (one, five, three, _, _, _) = Diamond();
+        five.PrerequisiteIds = [three.Id];
+        three.PrerequisiteIds = [five.Id];
+
+        var closure = PrerequisiteGraph.TransitivePrerequisites([one, five, three], five.Id);
+        closure.Count.ShouldBe(1);
+        closure.ShouldContain(three.Id);
+    }
+
+    [Fact]
+    public void Ancestor_chain_walks_to_root()
+    {
+        var (one, five, _, _, _, _) = Diamond();
+        var grand = Make("祖父", T0);
+        one.ParentTaskId = grand.Id;
+        var tasks = new[] { grand, one, five };
+
+        PrerequisiteGraph.AncestorIds(tasks, five.Id).ShouldBe([one.Id, grand.Id]);
+        PrerequisiteGraph.AncestorIds(tasks, one.Id).ShouldBe([grand.Id]);
+        PrerequisiteGraph.AncestorIds(tasks, grand.Id).ShouldBe([]);
+    }
+}

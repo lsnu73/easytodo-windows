@@ -26,7 +26,13 @@
             <GradientStop Color="{StaticResource Wood3Color}" Offset="1" />
         </LinearGradientBrush>
     </Window.Background>
-    <Grid>
+    <!--
+      RootGrid：桌面叠层根。
+      - PreviewMouseLeftButtonDown（隧道）：搜索结果弹层的外部点击自收（INV-012 模式：弹层子树来源放行，
+        只收真外部点击；绝不设 Handled，避免干扰 INV-010 的纸面级联兜底）。
+      - EnvelopeOverlay（档案袋）与 FlyLayer（记下越界小纸条）由代码在构造时加入。
+    -->
+    <Grid x:Name="RootGrid" PreviewMouseLeftButtonDown="OnRootPreviewMouseDown">
         <!-- ===== 桌面叠层（设计文档 §3.1，自下而上） ===== -->
         <Rectangle x:Name="DeskFineLines" IsHitTestVisible="False" />
         <Rectangle x:Name="DeskPlankSeams" IsHitTestVisible="False" />
@@ -167,9 +173,14 @@
                             shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center" />
                     <Button Content="设置" Margin="10,0,0,0" Foreground="#e8c95a" FontFamily="{StaticResource SerifFont}" FontSize="12"
                             BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnSettingsClick"
-                            ToolTip="打开设置页（同步 / AI / 桌面组件）"
+                            ToolTip="开合设置档案袋（资料散落 + 搜索框移到封口处；中央卡片可进完整设置页）"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center" />
                 </StackPanel>
+
+                <!-- 中央：搜索框（任务1）——平时驻留标题栏；档案袋打开时由代码移宿到封口处（INV-009 先断旧宿主） -->
+                <Border x:Name="SearchHostBar" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <views:TitleSearchBox x:Name="TitleSearch" />
+                </Border>
 
                 <!-- 右侧：最小化 / 最大化(还原) / 关闭（关闭 = 隐藏到托盘，语义由 OnClosing 保持） -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -241,6 +252,9 @@
                 </StackPanel>
             </Grid>
         </Border>
+
+        <!-- ===== 记下越界小纸条飞行层（任务7）：代码动态放入小纸条，飞向目标纸张后自移除 ===== -->
+        <Canvas x:Name="FlyLayer" Panel.ZIndex="68" IsHitTestVisible="False" />
 
         <!-- ===== 底部提示（hint） ===== -->
         <TextBlock x:Name="HintBar" Panel.ZIndex="70" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,8" FontSize="11"

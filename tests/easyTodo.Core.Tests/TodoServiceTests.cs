@@ -1,7 +1,9 @@
+using CommunityToolkit.Mvvm.Messaging;
 using easyTodo.Core.Abstractions;
 using easyTodo.Core.Models;
 using easyTodo.Core.Scheduling;
 using easyTodo.Core.Storage;
+using easyTodo.Core.Sync;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using Xunit;
@@ -298,6 +300,185 @@ public class TodoServiceTests : IDisposable
         var fresh = new TodoService(new JsonFileStore(Path.Combine(_dir, "tasks.json")), _clock, "test-device");
         var loaded = fresh.All().Single(t => t.Id == task.Id);
         loaded.Title.ShouldBe("重启不丢");
+    }
+
+    // ===== 前置要求写路径（2026-11-21 任务3：分步任务前置要求 DAG）=====
+
+    /// <summary>截图核对用例的 TodoService 搭建：1(Active) → 5,3,2（父1的子步骤）→ 4（前置边 4:{5,3,2}）。</summary>
+    private async Task<(TodoTask One, TodoTask Five, TodoTask Three, TodoTask Two, TodoTask Four)> AddDiamondAsync()
+    {
+        var one = await _service.AddAsync("1 装修书房", null);
+        var five = await _service.AddAsync("5 量尺寸", null, one.Id, TaskKind.Step);
+        var three = await _service.AddAsync("3 买板材", null, one.Id, TaskKind.Step);
+        var two = await _service.AddAsync("2 打柜子", null, one.Id, TaskKind.Step);
+        var four = await _service.AddAsync("4 刷漆", null, one.Id, TaskKind.Step);
+        await _service.SetPrerequisitesAsync(four.Id, [five.Id, three.Id, two.Id]);
+        return (one, five, three, two, four);
+    }
+
+    /// <summary>TasksChangedMessage 捕获器（弱引用 messenger，测试结束后 unregister）。</summary>
+    internal sealed class BroadcastCatcher : IRecipient<TasksChangedMessage>
+    {
+        public int Count { get; private set; }
+        public void Receive(TasksChangedMessage message) => Count++;
+        public int Take() => Count;
+    }
+
+    [Fact]
+    public async Task SetPrerequisites_persists_broadcasts_and_refreshes_lww()
+    {
+        var (_, five, three, two, four) = await AddDiamondAsync();
+
+        // 重新指定为 {2,5}（顺序可换；重复项由校验拒绝，服务层去重保序仅作防御）
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        await _service.SetPrerequisitesAsync(four.Id, [two.Id, five.Id]);
+
+        var stored = _service.All().Single(t => t.Id == four.Id);
+        stored.PrerequisiteIds.ShouldBe(new[] { two.Id, five.Id }); // 保序写入
+        stored.UpdatedAt.ShouldBe(_clock.GetLocalNow());
+        stored.DeviceId.ShouldBe("test-device");
+
+        // 落盘：新实例重读文件
+        var fresh = new TodoService(new JsonFileStore(Path.Combine(_dir, "tasks.json")), _clock, "test-device");
+        fresh.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe(new[] { two.Id, five.Id });
+
+        // 广播：TasksChangedMessage（INV-001）
+        var catcher = new BroadcastCatcher();
+        WeakReferenceMessenger.Default.Register<TasksChangedMessage>(catcher);
+        try
+        {
+            await _service.SetPrerequisitesAsync(four.Id, [three.Id]);
+            catcher.Take().ShouldBe(1);
+        }
+        finally
+        {
+            WeakReferenceMessenger.Default.Unregister<TasksChangedMessage>(catcher);
+        }
+    }
+
+    [Fact]
+    public async Task SetPrerequisites_can_clear_all_prerequisites()
+    {
+        var (_, _, _, _, four) = await AddDiamondAsync();
+        await _service.SetPrerequisitesAsync(four.Id, []);
+        _service.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe([]);
+    }
+
+    [Fact]
+    public async Task SetPrerequisites_rejects_invalid_configurations()
+    {
+        var (one, five, three, two, four) = await AddDiamondAsync();
+
+        // 自前置 → 环
+        await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(four.Id, [four.Id]));
+        // A→B 已存在（four:{five,three,two}），反向 three:{four} → 成环
+        await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(three.Id, [four.Id]));
+        // 跨父前置
+        var otherParent = await _service.AddAsync("别的项目", null);
+        var foreignStep = await _service.AddAsync("别家步骤", null, otherParent.Id, TaskKind.Step);
+        await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(four.Id, [five.Id, foreignStep.Id]));
+        // 已删除前置
+        await _service.DeleteAsync(two.Id);
+        await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(four.Id, [two.Id]));
+        // 父任务本身作前置（非 Step）
+        await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(four.Id, [one.Id]));
+        // 目标任务不存在
+        await Should.ThrowAsync<KeyNotFoundException>(() => _service.SetPrerequisitesAsync(Guid.NewGuid(), []));
+
+        // 非法配置绝不落盘：four 的前置仍是 {5,3}（2 已被删除清理）
+        _service.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe(new[] { five.Id, three.Id });
+    }
+
+    [Fact]
+    public async Task CompleteWithPrerequisites_completes_whole_closure()
+    {
+        var (one, five, three, two, four) = await AddDiamondAsync();
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        // 闭包 = 前置传递闭包 {5,3,2} ∪ 父祖先链 {1} ∪ 自身 {4} → 全部完成
+        var completed = await _service.CompleteWithPrerequisitesAsync(four.Id);
+
+        completed.ShouldBe(5);
+        foreach (var t in new[] { one, five, three, two, four })
+            _service.All().Single(x => x.Id == t.Id).Status.ShouldBe(TaskStatus.Completed);
+    }
+
+    [Fact]
+    public async Task CompleteWithPrerequisites_skips_already_completed()
+    {
+        var (_, five, three, two, four) = await AddDiamondAsync();
+        await _service.CompleteAsync(five.Id); // 5 已完成
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        var completed = await _service.CompleteWithPrerequisitesAsync(four.Id);
+
+        completed.ShouldBe(4); // 3,2,1,4 完成；5 跳过
+        _service.All().Single(t => t.Id == five.Id).Status.ShouldBe(TaskStatus.Completed);
+    }
+
+    [Fact]
+    public async Task CompleteWithPrerequisites_unknown_task_throws()
+    {
+        await Should.ThrowAsync<KeyNotFoundException>(() => _service.CompleteWithPrerequisitesAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task Delete_cleans_dangling_prerequisite_references()
+    {
+        var (_, five, three, two, four) = await AddDiamondAsync();
+        _clock.Advance(TimeSpan.FromMinutes(3));
+
+        await _service.DeleteAsync(three.Id); // 删除中间步骤
+
+        // 4 的前置里 3 的残留被清理（写路径顺带清理，读路径无需防御幽灵 id）
+        var stored = _service.All().Single(t => t.Id == four.Id);
+        stored.PrerequisiteIds.ShouldBe(new[] { five.Id, two.Id });
+        stored.UpdatedAt.ShouldBe(_clock.GetLocalNow()); // 清理也刷 LWW
+        // 落盘确认
+        var fresh = new TodoService(new JsonFileStore(Path.Combine(_dir, "tasks.json")), _clock, "test-device");
+        fresh.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe(new[] { five.Id, two.Id });
+    }
+
+    [Fact]
+    public async Task Delete_cascade_preserves_intra_subtree_prerequisites_for_restore()
+    {
+        var (one, five, three, two, four) = await AddDiamondAsync();
+
+        await _service.DeleteAsync(one.Id); // 级联墓碑整棵子树
+
+        // 删除集内部相互引用保留：整棵子树从回收站恢复后前置边原样复原（INV-006 墓碑可恢复）
+        _service.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe(new[] { five.Id, three.Id, two.Id });
+
+        foreach (var t in new[] { one, five, three, two, four })
+            await _service.RestoreAsync(t.Id);
+        _service.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe(new[] { five.Id, three.Id, two.Id });
+    }
+
+    [Fact]
+    public void Old_file_without_prerequisite_field_converges()
+    {
+        // 旧版 tasks.json 没有 prerequisiteIds 字段：收敛加载取空列表，不崩不丢任务（INV-002）
+        var id = Guid.NewGuid();
+        var json = """
+            {
+              "schemaVersion": 2,
+              "tasks": [
+                {
+                  "Id": "ID_PLACEHOLDER",
+                  "Title": "旧版任务",
+                  "Status": "Active",
+                  "UpdatedAt": "2026-01-01T08:00:00+08:00",
+                  "DeviceId": "old-device"
+                }
+              ]
+            }
+            """.Replace("ID_PLACEHOLDER", id.ToString());
+        File.WriteAllText(Path.Combine(_dir, "tasks.json"), json);
+
+        var fresh = new TodoService(new JsonFileStore(Path.Combine(_dir, "tasks.json")), _clock, "test-device");
+        var loaded = fresh.All().Single(t => t.Id == id);
+        loaded.Title.ShouldBe("旧版任务");
+        loaded.PrerequisiteIds.ShouldBe([]);
     }
 }
 

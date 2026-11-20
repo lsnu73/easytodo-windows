@@ -26,6 +26,13 @@ public interface ITodoService
     /// <summary>画布/图形视图连线：经 TaskRelationValidator 校验（7.1），非法抛 InvalidOperationException。</summary>
     Task SetParentAsync(Guid id, Guid? parentId, TaskKind kind = TaskKind.Link, CancellationToken ct = default);
 
+    /// <summary>设置分步步骤的前置要求（同父兄弟步骤 DAG，经 PrerequisiteGraph 校验）：
+    /// 非法抛 InvalidOperationException；成功后去重保序写入并刷 LWW 字段、落盘、广播。</summary>
+    Task SetPrerequisitesAsync(Guid id, IReadOnlyList<Guid> prerequisiteIds, CancellationToken ct = default);
+
+    /// <summary>连带完成：完成 id 及其前置传递闭包 ∪ 父祖先链（逐个按 CompleteAsync 语义，已完成/墓碑跳过）；返回本次置为 Completed 的个数。</summary>
+    Task<int> CompleteWithPrerequisitesAsync(Guid id, CancellationToken ct = default);
+
     /// <summary>完成：重复任务推导下一实例并回到 Active，否则 Status=Completed。</summary>
     Task CompleteAsync(Guid id, CancellationToken ct = default);
 

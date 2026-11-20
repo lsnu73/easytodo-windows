@@ -4,18 +4,19 @@
              Width="560" Height="660">
     <Grid>
         <Image x:Name="ShadowImage" Stretch="Fill" IsHitTestVisible="False" />
-        <Path x:Name="PaperBorder" Fill="{StaticResource PaperGradient}" Stroke="#d8ccb0" StrokeThickness="0.5" />
-        <Rectangle x:Name="PaperShade" IsHitTestVisible="False" />
-        <Path x:Name="Tape" Height="24" Width="96" VerticalAlignment="Top" Margin="0,-11,0,0"
-              HorizontalAlignment="Center" Fill="#8CDEC48A" Stroke="#578A6D19" StrokeThickness="1"
-              IsHitTestVisible="False">
-            <Path.LayoutTransform>
-                <RotateTransform Angle="-2" />
-            </Path.LayoutTransform>
-        </Path>
+        <!-- 任务6：当日纸与四张列表纸同壳——横线活页纸（四边方正）；面底渐变/轮廓由代码注入 -->
+        <Path x:Name="PaperBorder" Stroke="#d8ccb0" StrokeThickness="0.5" />
+        <!-- 活页纸面层：斜向高光 + 28px 横格（相位锚定页身顶）+ 朱红装订线（左 46px）+ 三枚打孔 -->
+        <Grid x:Name="LooseLeafOverlay" IsHitTestVisible="False">
+            <Rectangle x:Name="LooseLeafSheen" />
+            <Rectangle x:Name="LooseLeafRules" />
+            <Rectangle x:Name="LooseLeafMarginLine" Width="1.5" HorizontalAlignment="Left" Margin="46,0,0,0" />
+            <Canvas x:Name="LooseLeafHoles" />
+        </Grid>
 
+        <!-- 内容整体缩进装订线右侧（原型 .pc：padding 0 26px 0 66px） -->
         <DockPanel x:Name="ContentPanel" Margin="0,10,0,0" LastChildFill="True">
-            <Border DockPanel.Dock="Top" BorderBrush="#66B03A3A" BorderThickness="0,0,0,2" Margin="18,0,18,0">
+            <Border DockPanel.Dock="Top" x:Name="DayHeader" BorderBrush="#66B03A3A" BorderThickness="0,0,0,2" Margin="66,0,26,0">
                 <Grid Margin="0,14,0,9">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -47,26 +48,12 @@
                 </Grid>
             </Border>
 
-            <ScrollViewer Margin="18,10,18,18" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <!-- 上缘不留空：行高 28px 时首行底像素即压在第一条格线上（ArtBrushes.LooseLeafPitch） -->
+            <ScrollViewer x:Name="ScrollHost" Margin="66,0,26,18" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="BodyHost" />
             </ScrollViewer>
         </DockPanel>
 
-        <Path x:Name="DogEarShadow" IsHitTestVisible="False" Fill="#2E140A04">
-            <Path.RenderTransform>
-                <TranslateTransform X="1.5" Y="2" />
-            </Path.RenderTransform>
-        </Path>
-        <Path x:Name="DogEar" IsHitTestVisible="False" Stroke="#b3a17c" StrokeThickness="0.6">
-            <Path.Fill>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#f5eeda" Offset="0" />
-                    <GradientStop Color="#e2d5b6" Offset="0.5" />
-                    <GradientStop Color="#b7a47c" Offset="1" />
-                </LinearGradientBrush>
-            </Path.Fill>
-        </Path>
-
-        <Rectangle x:Name="NoiseLayer" RadiusX="4" RadiusY="6" IsHitTestVisible="False" />
+        <Rectangle x:Name="NoiseLayer" IsHitTestVisible="False" />
     </Grid>
 </UserControl>

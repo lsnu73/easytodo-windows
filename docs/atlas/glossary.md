@@ -39,9 +39,15 @@
 | 重复虚拟展开（recurrence expansion） | 「日历未来日期显示重复任务」「重复的代办日历上看不到」 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs:46` 的 `OccursOn` → `src/easyTodo.App/ViewModels/TaskListViewModel.cs:351` 的 `TasksDueOn` | 日历/当日纸对未来日期按重复规则虚拟展开任务，不落库不改数据；滚动实例从当前 DueAt 起算 | 滚动实例（完成推进同一条记录）、完成历史不追溯 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
-> 复核于 2026-11-21：音效删除/四纸级联不缩纸/wifi 移台历红头/桌面组件胶囊化后全量锚点校准；新增 最小化胶囊 1 术语。
+> 复核于 2026-11-21：easytodo.md 任务1-7 批次后新增 前置要求/设置档案袋/标题搜索框/横线活页纸/记下越界飞纸条/台历站姿 6 术语。
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
 | 节假日缓存有效期（holiday cache ttl） | 「存盘」「记录最后一个放假日期」「过期才拉」 | `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:311` 的 `EnsureYearAsync`（缓存 LoadCache :199 / PersistCache :249） | API 拉取一次原子存盘 holidays-cache.json；今天 < 该年最后放假日期（推导自 Holidays 最大值）跨会话不拉，今天 >= LastHoliday 或无数据才重新拉取 | API 优先（旧策略，已演进）、内置 BuiltinJson |
 | wifi 手动刷新（manual holiday refresh） | 「日历右上角 wifi 图标」「手动更新节假日」 | `src/easyTodo.App/MainWindow.xaml.cs:1969` 的 `BuildWifiRefreshButton`（挂 `SheetCalendar.HeadRightHost` 台历红头右上角）→ `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:365` 的 `ManualRefreshAsync` | 台历红头右上角程序化 wifi 图标（2026-11-21 起替代代办数量，白圆片墨色弧线、无 hover 触发器）：点击强制拉取当年（绕过有效期），一天一次额度（lastManualFetch 持久）；拉取中信号低到高循环动画，失败中央红「!」 | 自动预热（EnsureCalendarHolidaysAsync）、假/班角标 |
+| 前置要求（prerequisite） | 「前置」「多个前置要求」「等 N 项」「共同的前提」 | `src/easyTodo.Core/Relations/PrerequisiteGraph.cs:37` 的 `ValidateSetPrerequisites`（计数 `:104` IncompletePrerequisiteCount） | 分步步骤间的解锁 DAG（easytodo.md 任务3）：仅同父 Kind=Step 兄弟、禁环；前置全完成步骤才可做；「等 N 项」= 前置闭包 ∪ 父祖先链未完成数 | 父子树（单父组织结构 INV-007）、画布链（Link）、时间线步骤顺序 |
+| 设置档案袋（envelope） | 「档案袋」「绳扣封口」「设置袋子」「资料散落」 | `src/easyTodo.App/Views/EnvelopeOverlay.cs:25` 的 `EnvelopeOverlay`（Open :261 / CenterCategory :398 / MatchEntries :511） | 主窗常驻设置隐喻控件（任务2）：点袋绳扣解开、资料（设置项卡片）散落 + 一张自动居中 + 底纸变暗不可点；再点收回封口合拢 | 设置窗（SettingsWindow 完整表单）、标题栏设置按钮（= 开合档案袋） |
+| 标题搜索框（title search） | 「搜索框」「顶部搜索」「搜设置」 | `src/easyTodo.App/Views/TitleSearchBox.cs:21` 的 `TitleSearchBox`（检索接线 `src/easyTodo.App/MainWindow.xaml.cs:3520` OnSearchQueryChanged） | 标题栏中央常驻（任务1）：代办清单态搜代办项（跳归属纸抽详情），档案袋态移宿封口处搜设置条目（点击该设置项居中） | 解析预览芯片（建任务输入）、撤销纸条 |
+| 横线活页纸（loose-leaf） | 「活页纸」「横格纸」「打孔纸」 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs:76` 的 `LooseLeafPitch`（壳切换 `SheetView.ApplyLooseLeafMode :237`） | 今天/明天/近7天/未定时/当日纸的纸壳（任务6）：暖白渐变 + 28px 蓝灰横格 + 46px 朱红装订线 + 三枚打孔，四边方正；列表行一行一档坐线 | 手裁纸感（已删除纸）、台历态、白板态 |
+| 记下越界飞纸条（fly strip） | 「纸条飞过去」「代办去哪了」 | `src/easyTodo.App/MainWindow.xaml.cs:3589` 的 `FlyStripToSheet`（判定 `src/easyTodo.App/ViewModels/TaskListViewModel.cs:305` VisibleOnCurrentPaper） | 建任务截止时间不在当前纸显示范围时（任务7），小纸条从建任务栏飞向目标纸张 + 「已记到 X 纸」提示 | 撤销纸条（底部 snack）、解析预览芯片 |
+| 台历站姿（stand pose） | 「台历立体」「站着」「竖起来」 | `src/easyTodo.App/Views/SheetView.xaml.cs:127` 的 `ApplyStandPose`（PoseRoot 内层变换） | 日历纸堆态 faux-3D 站姿（任务5：ScaleY .88 + SkewX -7°，底边锚定），移到中央 300ms 归平躺 | 台历态（红底板外壳本身）、画布展开态 |

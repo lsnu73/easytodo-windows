@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using easyTodo.App.Infrastructure;
 using easyTodo.App.ViewModels;
 using Path = System.Windows.Shapes.Path;
@@ -143,7 +144,7 @@ public partial class DetailSheet : UserControl
             ApplyGrade(animate: true);
         }
         if (e.PropertyName is nameof(DetailViewModel.TimelineNodes) or nameof(DetailViewModel.Steps))
-            ApplyButtons();
+            OnVmTimelineChanged();
     }
 
     private void ApplyMode()
@@ -168,6 +169,7 @@ public partial class DetailSheet : UserControl
         StepsList.ItemsSource = Vm.Steps;
         StepsListPanel.Visibility = Vm.ShowStepsList ? Visibility.Visible : Visibility.Collapsed;
         TimelineList.ItemsSource = Vm.TimelineNodes;
+        RebuildRail();
         ApplyButtons();
     }
 
@@ -597,6 +599,114 @@ public partial class DetailSheet : UserControl
         DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.OpenNode, (sender as Border)?.DataContext as TimelineNodeViewModel));
     }
 
+    // ===== 分步 DAG rail 与圆圈点击（easytodo.md 任务4） =====
+
+    private void OnVmTimelineChanged()
+    {
+        ApplyButtons();
+        RebuildRail();
+    }
+
+    /// <summary>重画 DAG rail：按 TimelineEdges 把相邻圆圈中心连成弧（可做节点的边=绿实线，其余铅笔灰）。
+    /// 行高随标题换行可变，圆圈中心取真实布局位置（Loaded 优先级延迟一拍，等容器生成）。</summary>
+    private void RebuildRail()
+    {
+        RailCanvas.Children.Clear();
+        if (Vm is null || !Vm.ShowTimeline || Vm.TimelineEdges.Count == 0) return;
+        var edges = Vm.TimelineEdges;
+        var nodes = Vm.TimelineNodes;
+        var byId = new Dictionary<Guid, int>();
+        for (var i = 0; i < nodes.Count; i++) byId[nodes[i].TargetId] = i;
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            RailCanvas.Children.Clear();
+            if (Vm is null || !Vm.ShowTimeline) return;
+            var centers = new Dictionary<Guid, Point>();
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var container = TimelineList.ItemContainerGenerator.ContainerFromIndex(i) as DependencyObject;
+                var dot = FindNodeDot(container);
+                if (dot is null) continue;
+                centers[nodes[i].TargetId] = dot.TransformToVisual(RailCanvas).Transform(new Point(dot.ActualWidth / 2, dot.ActualHeight / 2));
+            }
+
+            var k = 0;
+            foreach (var e in edges)
+            {
+                if (!centers.TryGetValue(e.From, out var p1) || !centers.TryGetValue(e.To, out var p2)) continue;
+                // 同列圆圈间画 S 形弧，偏移交替左右让多条分支可辨
+                var mid = (p1.Y + p2.Y) / 2;
+                var off = (k++ % 2 == 0 ? 13 : -13);
+                var path = new Path
+                {
+                    Data = Geometry.Parse(
+                        $"M {p1.X:F1},{p1.Y:F1} C {p1.X + off:F1},{mid:F1} {p2.X - off:F1},{mid:F1} {p2.X:F1},{p2.Y:F1}"),
+                    Stroke = e.Hot ? (Brush)FindResource("GreenBrush") : new SolidColorBrush(Color.FromArgb(0x99, 0x9C, 0x85, 0x60)),
+                    StrokeThickness = e.Hot ? 2 : 1.4,
+                    IsHitTestVisible = false,
+                };
+                RailCanvas.Children.Add(path);
+            }
+        });
+    }
+
+    private static Ellipse? FindNodeDot(DependencyObject? root)
+    {
+        if (root is null) return null;
+        if (root is Ellipse { Name: "NodeDot" } el) return el;
+        var n = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < n; i++)
+        {
+            var found = FindNodeDot(VisualTreeHelper.GetChild(root, i));
+            if (found is not null) return found;
+        }
+        return null;
+    }
+
+    /// <summary>圆圈点击：实线（可做）=完成切换，已完成为标回未完成；虚线（后置）=三选弹窗（取消/仍要完成/连同前置）。</summary>
+    private void OnNodeDotClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true; // 圆圈点击不打开节点详情，也不触发纸面级联兜底
+        if (Vm is null) return;
+        var node = (sender as FrameworkElement)?.DataContext as TimelineNodeViewModel;
+        if (node is null) return;
+
+        if (node.StatusTone == "wait")
+        {
+            var choice = StepDependencyDialog.Show(Window.GetWindow(this), node.Label, node.WaitCount,
+                Vm.PrerequisiteClosureCount(node.TargetId));
+            if (choice is null) return;
+            DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.CompleteNode,
+                (node.TargetId, choice == StepDependencyChoice.CompleteWithPrerequisites)));
+            return;
+        }
+        DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.CompleteNode, (node.TargetId, false)));
+    }
+
+    /// <summary>步骤行右键 = 前置要求勾选（同级步骤清单，打勾即设为前置；服务层校验同父兄弟/禁环）。</summary>
+    private void OnNodeContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (Vm is null || Vm.Mode != DetailViewModel.DetailMode.Timeline) return;
+        if (sender is not Border border || border.DataContext is not TimelineNodeViewModel node) return;
+        if (node.Indent <= 0) return; // 根行不设前置
+
+        var menu = new ContextMenu();
+        menu.Items.Add(new MenuItem { Header = "前置要求（完成后才解锁本步骤）", IsEnabled = false });
+        var siblings = Vm.SiblingStepsOf(node.TargetId);
+        if (siblings.Count == 0)
+            menu.Items.Add(new MenuItem { Header = "（没有可作前置的同级步骤）", IsEnabled = false });
+        var current = Vm.PrerequisitesOf(node.TargetId);
+        foreach (var sib in siblings)
+        {
+            var mi = new MenuItem { Header = sib.Title, IsCheckable = true, IsChecked = current.Contains(sib.Id) };
+            var req = new PrereqToggleRequest(node.TargetId, sib.Id, mi.IsChecked);
+            mi.Click += (_, _) => DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.SetPrereq, req));
+            menu.Items.Add(mi);
+        }
+        border.ContextMenu = menu;
+    }
+
     private void OnAddStep(object sender, RoutedEventArgs e) => SubmitStep();
 
     private void OnStepInputKeyDown(object sender, KeyEventArgs e)
@@ -630,6 +740,7 @@ public partial class DetailSheet : UserControl
         GradeText.FontSize = mob ? 42 : 52;
         HeadCompose.Margin = new Thickness(mob ? 16 : 26, 14, mob ? 16 : 26, 0);
         ActRow.Margin = new Thickness(mob ? 38 : 68, 0, mob ? 16 : 38, 10);
+        RebuildRail(); // 字号/缩进变了，行高与圆圈中心随之变化，rail 重画
     }
 }
 
@@ -644,7 +755,17 @@ public enum DetailActionKind
     OpenNode,
     AddStep,
     SwitchToCanvas,
+
+    /// <summary>时间线圆圈点击（easytodo.md 任务4）：Payload=(Guid nodeId, bool withPrerequisites)。
+    /// 实线圆圈=完成切换；虚线圆圈经三选弹窗（仍要完成 / 连同前置一起完成）。</summary>
+    CompleteNode,
+
+    /// <summary>步骤右键勾选前置要求：Payload=PrereqToggleRequest。</summary>
+    SetPrereq,
 }
+
+/// <summary>时间线步骤行的前置要求勾选请求（右键菜单 → 主窗走 TodoService.SetPrerequisitesAsync）。</summary>
+public sealed record PrereqToggleRequest(Guid StepId, Guid PrereqId, bool Add);
 
 /// <summary>详情纸 → 主窗的操作请求（避免 DetailSheet 直接持有服务）。</summary>
 public sealed record DetailAction(DetailActionKind Kind, object? Payload = null)

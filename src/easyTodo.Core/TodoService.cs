@@ -132,29 +132,97 @@ public sealed class TodoService : ITodoService
             await EnsureLoadedAsync(ct);
             var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
 
-            if (task.Recurrence != RecurrenceRule.None && task.DeletedAt is null)
-            {
-                // 滚动实例：完成 → 推导下一次，保持 Active（开发文档 10.4）
-                var baseTime = task.StartAt ?? task.DueAt ?? Now;
-                await EnsureRecurrenceYearAsync(task.Recurrence, baseTime, ct);
-                var next = RecurrenceCalculator.NextOccurrence(baseTime, task.Recurrence, _calendar);
-                if (next is not null)
-                {
-                    task.StartAt = task.StartAt is null ? null : next;
-                    task.DueAt = task.DueAt is null ? null : next;
-                    task.ReminderAt = ReminderCalculator.ComputeReminderAt(task);
-                    task.UpdatedAt = Now;
-                    task.DeviceId = _deviceId;
-                    await PersistAsync(ct);
-                    return;
-                }
-                // ? 推导失败（如超 400 天上限）→ 停止重复，任务完成不再滚动
-            }
-
-            task.Status = TaskStatus.Completed;
+            await CompleteCoreAsync(task, ct);
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>完成语义核心（CompleteAsync / CompleteWithPrerequisitesAsync 共用）：
+    /// 重复任务推导下一实例并回到 Active（滚动，不置 Completed），否则 Status=Completed。
+    /// 只改任务本体，LWW 刷新与落盘由调用方负责（批量完成只落盘一次）。</summary>
+    /// <returns>true = 已置为 Completed；false = 重复任务滚动后仍 Active</returns>
+    private async Task<bool> CompleteCoreAsync(TodoTask task, CancellationToken ct)
+    {
+        if (task.Recurrence != RecurrenceRule.None && task.DeletedAt is null)
+        {
+            // 滚动实例：完成 → 推导下一次，保持 Active（开发文档 10.4）
+            var baseTime = task.StartAt ?? task.DueAt ?? Now;
+            await EnsureRecurrenceYearAsync(task.Recurrence, baseTime, ct);
+            var next = RecurrenceCalculator.NextOccurrence(baseTime, task.Recurrence, _calendar);
+            if (next is not null)
+            {
+                task.StartAt = task.StartAt is null ? null : next;
+                task.DueAt = task.DueAt is null ? null : next;
+                task.ReminderAt = ReminderCalculator.ComputeReminderAt(task);
+                return false;
+            }
+            // ? 推导失败（如超 400 天上限）→ 停止重复，任务完成不再滚动
+        }
+
+        task.Status = TaskStatus.Completed;
+        return true;
+    }
+
+    /// <summary>设置分步步骤的前置要求（同父兄弟步骤 DAG）：校验失败抛 InvalidOperationException（风格同 SetParentAsync）；
+    /// 成功后去重保序写入，刷 LWW 字段、落盘、广播（INV-001）。</summary>
+    public async Task SetPrerequisitesAsync(Guid id, IReadOnlyList<Guid> prerequisiteIds, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
+
+            var error = PrerequisiteGraph.ValidateSetPrerequisites(_tasks, id, prerequisiteIds);
+            if (error != PrerequisiteGraph.SetPrerequisitesError.None)
+                throw new InvalidOperationException(Describe(error));
+
+            task.PrerequisiteIds = prerequisiteIds.Distinct().ToList(); // 去重保序
+            task.UpdatedAt = Now;
+            task.DeviceId = _deviceId;
+            await PersistAsync(ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>连带完成：完成 id 及其全部前置闭包（前置传递闭包 ∪ 父祖先链，缺失/已删除跳过——墓碑不动；
+    /// 逐个按 CompleteAsync 语义，已完成的跳过）。同一锁内批量变更，只落盘广播一次。返回本次置为 Completed 的个数。</summary>
+    public async Task<int> CompleteWithPrerequisitesAsync(Guid id, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            if (_tasks.All(t => t.Id != id)) throw new KeyNotFoundException($"任务不存在：{id}");
+
+            var byId = PrerequisiteGraph.Index(_tasks);
+            var closure = PrerequisiteGraph.TransitivePrerequisites(_tasks, id)
+                .Concat(PrerequisiteGraph.AncestorIds(_tasks, id))
+                .Append(id)
+                .Distinct()
+                .ToList();
+
+            var completedCount = 0;
+            foreach (var closureId in closure)
+            {
+                if (!byId.TryGetValue(closureId, out var task)) continue;
+                if (task.DeletedAt is not null || task.Status == TaskStatus.Completed) continue; // 已完成/墓碑跳过
+                if (await CompleteCoreAsync(task, ct)) completedCount++;
+                task.UpdatedAt = Now;
+                task.DeviceId = _deviceId;
+            }
+
+            await PersistAsync(ct);
+            return completedCount;
         }
         finally
         {
@@ -228,6 +296,7 @@ public sealed class TodoService : ITodoService
             task.DeletedAt = now;
             task.UpdatedAt = now;
             task.DeviceId = _deviceId;
+            var deletedIds = new HashSet<Guid> { id };
             foreach (var descId in TaskRelationValidator.CascadeDescendants(_tasks, id))
             {
                 var desc = _tasks.FirstOrDefault(t => t.Id == descId);
@@ -236,6 +305,20 @@ public sealed class TodoService : ITodoService
                     desc.DeletedAt = now;
                     desc.UpdatedAt = now;
                     desc.DeviceId = _deviceId;
+                    deletedIds.Add(descId);
+                }
+            }
+
+            // 前置残留清理：删除集之外的任务引用了被删任务（含级联后代）→ 从 PrerequisiteIds 移除并逐个刷 LWW，
+            // 免得读路径到处防御幽灵 id、恢复后突然冒出意外的阻塞边。
+            // 删除集内部相互引用保留——整棵子树从回收站恢复后前置边原样复原（INV-006 墓碑可恢复）。
+            foreach (var t in _tasks)
+            {
+                if (deletedIds.Contains(t.Id) || t.PrerequisiteIds.Count == 0) continue;
+                if (t.PrerequisiteIds.RemoveAll(deletedIds.Contains) > 0)
+                {
+                    t.UpdatedAt = now;
+                    t.DeviceId = _deviceId;
                 }
             }
 
@@ -367,4 +450,21 @@ public sealed class TodoService : ITodoService
         };
         throw new InvalidOperationException(message);
     }
+
+    /// <summary>前置校验错误 → 用户可读消息（风格同 EnsureParentValid）。</summary>
+    private static string Describe(PrerequisiteGraph.SetPrerequisitesError error) => error switch
+    {
+        PrerequisiteGraph.SetPrerequisitesError.TargetMissing => "任务不存在",
+        PrerequisiteGraph.SetPrerequisitesError.TargetDeleted => "任务已删除",
+        PrerequisiteGraph.SetPrerequisitesError.TargetNotStep => "只有分步步骤可以设置前置要求",
+        PrerequisiteGraph.SetPrerequisitesError.TargetParentMissing => "顶层任务不能设置前置要求",
+        PrerequisiteGraph.SetPrerequisitesError.SelfReference => "前置要求不能包含任务自己",
+        PrerequisiteGraph.SetPrerequisitesError.Duplicate => "前置要求不能重复",
+        PrerequisiteGraph.SetPrerequisitesError.PrerequisiteMissing => "前置任务不存在",
+        PrerequisiteGraph.SetPrerequisitesError.PrerequisiteDeleted => "前置任务已删除",
+        PrerequisiteGraph.SetPrerequisitesError.PrerequisiteNotStep => "前置要求只能是分步步骤",
+        PrerequisiteGraph.SetPrerequisitesError.CrossParent => "前置要求必须是同一父任务下的兄弟步骤",
+        PrerequisiteGraph.SetPrerequisitesError.Cycle => "前置要求会形成循环",
+        _ => "前置要求非法",
+    };
 }

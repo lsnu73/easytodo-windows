@@ -67,6 +67,9 @@ easyTodo.App ──→ easyTodo.Client
 - 纸面展开/折叠动画用 **Clip 矩形 RectAnimation、ScaleTransform 恒 1**（render-only 不触发布局）；禁止非均匀 ScaleX/ScaleY 承载内容形变（压扁文字+收尾跳变），见 [../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md](../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md)
 - 主窗自绘标题栏用 **WindowChrome**（CaptionHeight=38 / GlassFrameThickness=0 / UseAeroCaptionButtons=false），禁用 `WindowStyle=None`（最大化盖任务栏）；标题带内交互元素必须设 `WindowChrome.IsHitTestVisibleInChrome="True"` 否则点击被 caption 拖拽带吞掉；任何收起标题栏的路径（画布展开态 `UpdateExpandedChrome`）必须同步把 `WindowChrome.CaptionHeight` 置 0，否则顶部 38px 仍吞纸头部工具行点击，复位还原——新增顶部浮层/工具行时自查这条联动。全局 UI 动画开关 `MainWindow.AnimationsEnabled`：新增主窗级动画一律走统一入口（Choreograph 等）并判断该开关，禁止绕过入口各写各的 BeginAnimation
 - 「内存缓存+落盘」存储写路径同一步更新内存投影与磁盘（INV-011，`CanvasLayoutStore.Save`）；只写盘不改内存 = UI 静默读旧数据
+- 活页纸列表行距对齐（任务6）：列表行（BuildItemRow）一行恒 28px = `ArtBrushes.LooseLeafPitch`（单行标题省略号，芯片右移），分组头/chainhide 同取 28px；横格画在**滚动内容背景**（`StackPanel.Background = LooseLeafRuling`）随内容走，行恒坐线——新增列表类纸面照此办理，禁止再叠静态横格层（双层画重）；列表内容左缘 ≥66 让开 46px 朱红装订线、右缘 26（原型 .pc）
+- 纯代码控件（`EnvelopeOverlay` / `TitleSearchBox`，无 XAML）跨宿主搬移必须 INV-009 先断旧宿主再挂新宿主（搜索框在标题栏 ⇄ 档案袋封口间移宿）；它们引用的资源只允许 App.xaml 应用级键（StaticResource 跨作用域坑同前）
+- 前置要求 DAG（任务3）：前置边只允许「同父兄弟且双方 Kind=Step」，读写路径经 `PrerequisiteGraph.ValidateSetPrerequisites` / `TodoService.SetPrerequisitesAsync`（INV-013）；解锁计数口径「前置闭包 ∪ 父祖先链」被测试钉死（PrerequisiteGraphTests 截图用例），改口径先改测试
 
 ## 配置项
 

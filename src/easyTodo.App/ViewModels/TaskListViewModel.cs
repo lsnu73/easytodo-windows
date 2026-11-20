@@ -251,6 +251,10 @@ public partial class TaskListViewModel : ObservableObject
 
     [ObservableProperty] private bool _addPreviewVisible;
 
+    /// <summary>记下越界（easytodo.md 任务7）：新建代办的截止时间不在当前纸显示范围时通知主窗
+    /// 放「小纸条飞向目标纸张」动画，并让撤销纸条说明去向；参数 =（目标纸, 任务标题）。</summary>
+    public event Action<SheetViewId, string>? TaskAddedOutOfRange;
+
     public async Task AddFromInputAsync()
     {
         if (string.IsNullOrWhiteSpace(AddInput)) return;
@@ -290,7 +294,34 @@ public partial class TaskListViewModel : ObservableObject
 
         AddInput = "";
         AddPreviewVisible = false;
+
+        // 任务7：目标不在当前纸显示范围 → 小纸条飞向目标纸（今天纸加「明天…」不再让人疑惑代办去哪了）
+        var now = _clock.GetLocalNow();
+        if (!VisibleOnCurrentPaper(parsed.Time, now))
+            TaskAddedOutOfRange?.Invoke(ViewForDue(parsed.Time, now), title);
     }
+
+    /// <summary>新代办的截止时间是否落在当前纸的显示范围内（四张可建任务的列表纸）。</summary>
+    private bool VisibleOnCurrentPaper(DateTimeOffset? due, DateTimeOffset now) => CurrentView switch
+    {
+        SheetViewId.Today => due is { } d && SameDay(d, now),
+        SheetViewId.Tomorrow => due is { } d && SameDay(d, now.AddDays(1)),
+        SheetViewId.Week => due is { } d && InRange(d, now, now.AddDays(7)),
+        SheetViewId.Undated => due is null,
+        _ => true,
+    };
+
+    /// <summary>按截止时间推导归属纸张：今天/明天/近7天；超出近7天 → 日历；无时间 → 未定时。
+    /// 公开给主窗：搜索结果分组与「记下越界」动画的目标纸推导共用。</summary>
+    public SheetViewId ViewForDue(DateTimeOffset? due, DateTimeOffset now) => due switch
+    {
+        null => SheetViewId.Undated,
+        { } d when SameDay(d, now) => SheetViewId.Today,
+        { } d when SameDay(d, now.AddDays(1)) => SheetViewId.Tomorrow,
+        { } d when d.LocalDateTime.Date > now.LocalDateTime.Date
+                   && d.LocalDateTime.Date < now.AddDays(7).LocalDateTime.Date => SheetViewId.Week,
+        _ => SheetViewId.Calendar,
+    };
 
     // ===== 条目操作 =====
     public async Task ToggleAsync(Guid id)

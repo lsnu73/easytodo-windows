@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using easyTodo.Core.Models;
 using easyTodo.Core;
+using easyTodo.Core.Relations;
 using easyTodo.Core.Sync;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using easyTodo.Core.TimeParsing;
@@ -19,10 +20,14 @@ public sealed record TimelineNodeViewModel(
     bool IsDone,
     bool IsFree,
     double Indent,
-    bool IsCurrent)
+    bool IsCurrent,
+    int WaitCount = 0)   // 等几项（虚线圆圈弹窗用；free/done 恒 0）
 {
     public Thickness IndentMargin => new(Indent, 0, 0, 0);
 }
+
+/// <summary>分步 DAG rail 的连线（easytodo.md 任务4）：From→To 两个节点间一条弧；Hot = 起点可做（绿）/ 否则铅笔灰。</summary>
+public sealed record TimelineEdge(Guid From, Guid To, bool Hot);
 
 /// <summary>
 /// 右侧详情纸（交互模型 #detail）：任务字段 / 分步时间线 / 顺序时间线 / 步骤详情。
@@ -89,6 +94,9 @@ public partial class DetailViewModel : ObservableObject
     // ===== 集合 =====
     [ObservableProperty] private ObservableCollection<TimelineNodeViewModel> _timelineNodes = [];
 
+    /// <summary>分步 DAG rail 连线（easytodo.md 任务4）：仅 Timeline 形态生成，Chain 形态恒空（不画 rail）。</summary>
+    [ObservableProperty] private IReadOnlyList<TimelineEdge> _timelineEdges = [];
+
     [ObservableProperty] private ObservableCollection<TaskItemViewModel> _steps = [];
 
     public bool HasSteps => Steps.Count > 0;
@@ -105,7 +113,7 @@ public partial class DetailViewModel : ObservableObject
 
     public string TimelineNote => Mode == DetailMode.Chain
         ? "画布连线决定的先后顺序 · 点节点看它的详情"
-        : "父任务在前，步骤依次解锁 · 点节点看它的详情";
+        : "父任务在前，步骤按前置要求解锁 · 点实线圆圈=完成，虚线=后置 · 右键步骤可设前置";
 
     public DateTimeOffset? DueAt { get; private set; }
 
@@ -332,48 +340,70 @@ public partial class DetailViewModel : ObservableObject
         var task = all.FirstOrDefault(t => t.Id == TaskId);
         if (task is null) return;
 
-        var children = all.Where(t => t.ParentTaskId == TaskId).OrderBy(t => t.UpdatedAt).ToList();
+        // 步骤顺序改前置 DAG 拓扑序（easytodo.md 任务3/4）：前置全完成/无前置的浮前，层内按 UpdatedAt；
+        // 无前置边时与旧 UpdatedAt 序完全一致
+        var children = PrerequisiteGraph.TopologicalOrderChildren(task, all);
         Steps = [.. children.Select(c => new TaskItemViewModel(c))];
         OnPropertyChanged(nameof(HasSteps));
         OnPropertyChanged(nameof(ShowStepsList));
         OnPropertyChanged(nameof(TimelineNote));
 
         if (Mode == DetailMode.Chain)
+        {
+            TimelineEdges = [];
+            OnPropertyChanged(nameof(TimelineEdges));
             TimelineNodes = [.. BuildChainNodes(all)];
+        }
         else
             TimelineNodes = [.. BuildStepTimeline(task, all)];
 
         OnPropertyChanged(nameof(IsDone));
     }
 
-    /// <summary>分步时间线：父在前，整棵子树 DFS 先序展开；同级依次解锁，深度缩进 14px。</summary>
+    /// <summary>分步时间线（easytodo.md 任务4）：父在前，整棵子树按前置 DAG 拓扑展开；
+    /// 实线圆圈=当前可做（父完成 + 前置全完成），虚线=后置（等 N 项 = 前置闭包 ∪ 父祖先链中未完成数）；
+    /// rail 连线 = 树边 + 同级前置边。</summary>
     private IEnumerable<TimelineNodeViewModel> BuildStepTimeline(TodoTask task, List<TodoTask> all)
     {
-        var children = all.Where(t => t.ParentTaskId == task.Id).OrderBy(t => t.UpdatedAt).ToList();
+        var edges = new List<TimelineEdge>();
+        bool Hot(TodoTask t) => t.Status != TaskStatus.Completed;
+
         yield return new TimelineNodeViewModel(task.Id, task.Title,
-            task.Status == TaskStatus.Completed ? "已完成" : $"解锁 {children.Count} 项",
+            task.Status == TaskStatus.Completed ? "已完成" : $"解锁 {PrerequisiteGraph.UnlockableChildCount(task, all)} 项",
             task.Status == TaskStatus.Completed ? "done" : "free",
-            task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false);
+            task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false, 0);
 
         var visited = new HashSet<Guid> { task.Id };
-        foreach (var node in Walk(children, task, 1)) yield return node;
+        foreach (var node in Walk(PrerequisiteGraph.TopologicalOrderChildren(task, all), task, 1)) yield return node;
+        TimelineEdges = edges;
+        OnPropertyChanged(nameof(TimelineEdges));
+        yield break;
 
-        IEnumerable<TimelineNodeViewModel> Walk(List<TodoTask> siblings, TodoTask parent, int depth)
+        IEnumerable<TimelineNodeViewModel> Walk(IReadOnlyList<TodoTask> siblings, TodoTask parent, int depth)
         {
-            for (var i = 0; i < siblings.Count; i++)
+            foreach (var c in siblings)
             {
-                var c = siblings[i];
                 if (!visited.Add(c.Id)) continue;
-                var prevDone = i == 0 ? parent.Status == TaskStatus.Completed : siblings[i - 1].Status == TaskStatus.Completed;
-                var free = prevDone && c.Status != TaskStatus.Completed;
-                var done = c.Status == TaskStatus.Completed;
-                yield return new TimelineNodeViewModel(c.Id, c.Title,
-                    done ? "✓ 已完成" : free ? "↳ 可执行" : "↩ 等 1 项",
-                    done ? "done" : free ? "free" : "wait",
-                    done, free, depth * 14, false);
+                edges.Add(new TimelineEdge(parent.Id, c.Id, Hot(parent)));
 
-                var sub = all.Where(t => t.ParentTaskId == c.Id).OrderBy(t => t.UpdatedAt).ToList();
-                foreach (var node in Walk(sub, c, depth + 1)) yield return node;
+                var done = c.Status == TaskStatus.Completed;
+                var prereqOk = !PrerequisiteGraph.HasBlockingPrerequisites(all, c);
+                var free = !done && prereqOk && parent.Status == TaskStatus.Completed;
+                var wait = done ? 0 : Math.Max(1, PrerequisiteGraph.IncompletePrerequisiteCount(all, c.Id));
+                yield return new TimelineNodeViewModel(c.Id, c.Title,
+                    done ? "✓ 已完成" : free ? "↳ 可执行" : $"↩ 等 {wait} 项",
+                    done ? "done" : free ? "free" : "wait",
+                    done, free, depth * 14, false, wait);
+
+                // 同级前置边（虚线圆圈的「被谁挡住」连线）
+                foreach (var pre in c.PrerequisiteIds)
+                {
+                    var preTask = siblings.FirstOrDefault(s => s.Id == pre);
+                    if (preTask is not null)
+                        edges.Add(new TimelineEdge(pre, c.Id, Hot(preTask)));
+                }
+
+                foreach (var node2 in Walk(PrerequisiteGraph.TopologicalOrderChildren(c, all), c, depth + 1)) yield return node2;
             }
         }
     }
@@ -450,6 +480,60 @@ public partial class DetailViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(rawTitle)) return;
         var parsed = NaturalTimeParser.Parse(rawTitle, _clock.GetLocalNow());
         await _service.AddAsync(parsed.CleanedText.Length > 0 ? parsed.CleanedText : rawTitle, parsed.Time, TaskId, TaskKind.Step);
+    }
+
+    // ===== 分步 DAG 节点操作（easytodo.md 任务3/4，写路径全部经 TodoService / INV-001） =====
+
+    /// <summary>某节点的同级步骤（可作前置的候选，不含自身；无父 = 无同级）。</summary>
+    public IReadOnlyList<TodoTask> SiblingStepsOf(Guid nodeId)
+    {
+        var all = _service.All().Where(t => t.DeletedAt is null).ToList();
+        var node = all.FirstOrDefault(t => t.Id == nodeId);
+        if (node?.ParentTaskId is not { } pid) return [];
+        return all.Where(t => t.ParentTaskId == pid && t.Id != nodeId).ToList();
+    }
+
+    /// <summary>某节点当前的前置 id 集合。</summary>
+    public IReadOnlyCollection<Guid> PrerequisitesOf(Guid nodeId)
+    {
+        var task = _service.All().FirstOrDefault(t => t.Id == nodeId);
+        return task?.PrerequisiteIds ?? (IReadOnlyCollection<Guid>)Array.Empty<Guid>();
+    }
+
+    /// <summary>虚线圆圈弹窗用：连同前置一起完成将完成多少项（前置闭包 ∪ 父祖先链 ∪ 自身 中仍 Active 的个数）。</summary>
+    public int PrerequisiteClosureCount(Guid nodeId)
+    {
+        var all = _service.All().Where(t => t.DeletedAt is null).ToList();
+        var ids = new HashSet<Guid>(PrerequisiteGraph.TransitivePrerequisites(all, nodeId));
+        ids.UnionWith(PrerequisiteGraph.AncestorIds(all, nodeId));
+        ids.Add(nodeId);
+        return ids.Count(id => all.Any(t => t.Id == id && t.Status == TaskStatus.Active));
+    }
+
+    /// <summary>实线圆圈点击：完成该代办（已完成则标回未完成，与列表完成圆一致）。</summary>
+    public async Task ToggleNodeAsync(Guid id)
+    {
+        var task = _service.All().FirstOrDefault(t => t.Id == id);
+        if (task is null) return;
+        if (task.Status == TaskStatus.Completed)
+            await _service.UpdateAsync(id, t => t.Status = TaskStatus.Active);
+        else
+            await _service.CompleteAsync(id);
+    }
+
+    /// <summary>虚线圆圈「连同前置一起完成」：前置闭包 ∪ 父祖先链 ∪ 自身 批量完成（服务层单锁一次落盘广播）。</summary>
+    public async Task<int> CompleteNodeWithPrerequisitesAsync(Guid id)
+        => await _service.CompleteWithPrerequisitesAsync(id);
+
+    /// <summary>右键菜单勾选/取消前置要求（服务层校验：同父兄弟、禁环；非法抛 InvalidOperationException）。</summary>
+    public async Task ToggleStepPrerequisiteAsync(Guid stepId, Guid prereqId, bool add)
+    {
+        var task = _service.All().FirstOrDefault(t => t.Id == stepId);
+        if (task is null) return;
+        var list = task.PrerequisiteIds.ToList();
+        if (add && !list.Contains(prereqId)) list.Add(prereqId);
+        if (!add) list.Remove(prereqId);
+        await _service.SetPrerequisitesAsync(stepId, list);
     }
 
     private void CancelDebounce()

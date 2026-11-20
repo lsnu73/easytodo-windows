@@ -63,6 +63,9 @@ public partial class MainWindow : Window
     private (RotateTransform Rot, ScaleTransform Scale) _nodeTransform;
     private (RotateTransform Rot, ScaleTransform Scale) _chainTransform;
     private (RotateTransform Rot, ScaleTransform Scale) _dayTransform;
+    private readonly EnvelopeOverlay _envelope;                       // 档案袋（设置隐喻，任务2）
+    private List<Guid> _searchTaskIds = [];                           // 搜索结果（代办模式）并行 id 列表
+    private List<string> _searchCatKeys = [];                         // 搜索结果（档案袋模式）并行分类 Key 列表
     private bool _chainCanvasFront;
     private Guid? _chainRootId;
     private bool _canvasExpanded;
@@ -207,6 +210,18 @@ public partial class MainWindow : Window
             UpdateExpandedChrome();
             HideDetailSilently();
         };
+
+        // ===== 档案袋（easytodo.md 任务2）+ 标题栏搜索框（任务1）+ 记下越界小纸条（任务7） =====
+        _envelope = new EnvelopeOverlay();
+        Panel.SetZIndex(_envelope, 62); // 压过画布展开态(60)，低于标题栏(70)与撤销纸条(90)
+        RootGrid.Children.Add(_envelope);
+        _envelope.FullSettingsRequested += _ => OpenSettingsWindow();
+        _envelope.Opened += MoveSearchToSeal;   // 搜索框移宿封口处（同一实例搬移，INV-009 先断旧宿主）
+        _envelope.Closed += MoveSearchBackToTitleBar;
+        _vm.TaskAddedOutOfRange += FlyStripToSheet;
+        TitleSearch.QueryChanged += OnSearchQueryChanged;
+        TitleSearch.ResultActivated += OnSearchResultActivated;
+
         Loaded += (_, _) =>
         {
             ApplyLayout(false);
@@ -1157,16 +1172,22 @@ public partial class MainWindow : Window
 
     private FrameworkElement BuildListBody(SheetViewId view)
     {
+        var trash = view == SheetViewId.Trash;
         var scroll = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Padding = new Thickness(0, 2, 0, 0),
+            Padding = new Thickness(0, 0, 0, 0),
         };
-        var panel = new StackPanel { Margin = new Thickness(26, 4, 16, 18) };
+        // 任务6 活页纸：横格挂在内容背景上随滚动走（行恒坐线）；左缘 66 让开 46px 朱红装订线，右缘 26 对齐原型 .pc；
+        // 相位 0：顶边即第一条 28px 档的起点（行高 28，线在每档最后 1px）
+        var panel = new StackPanel
+        {
+            Margin = new Thickness(trash ? 26 : 66, 0, trash ? 16 : 26, 18),
+            Background = trash ? null : ArtBrushes.LooseLeafRuling,
+        };
         scroll.Content = panel;
 
         var items = _vm.Items;
-        var trash = view == SheetViewId.Trash;
 
         if (view == SheetViewId.Week)
         {
@@ -1201,8 +1222,10 @@ public partial class MainWindow : Window
         {
             var box = new Grid
             {
-                Margin = new Thickness(6, 10, 6, 2),
+                Height = 28,
+                Margin = new Thickness(6, 0, 6, 0),
                 Background = new SolidColorBrush(Color.FromArgb(0x12, 0xC9, 0xA2, 0x27)),
+                VerticalAlignment = VerticalAlignment.Top,
             };
             box.Children.Add(new System.Windows.Shapes.Rectangle
             {
@@ -1217,11 +1240,12 @@ public partial class MainWindow : Window
             box.Children.Add(new TextBlock
             {
                 Text = $"⛓ 另有 {_vm.HiddenChainedCount} 项排在后续顺序里 · 完成前置任务后自动出现",
-                Margin = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(10, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center,
                 FontFamily = (FontFamily)FindResource("SerifFont"),
                 FontSize = 11,
                 Foreground = (Brush)FindResource("Ink2Brush"),
-                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
             });
             panel.Children.Add(box);
         }
@@ -1256,7 +1280,8 @@ public partial class MainWindow : Window
 
     private FrameworkElement BuildGroupHeader(string text)
     {
-        var grid = new Grid { Margin = new Thickness(4, 12, 4, 2) };
+        // 任务6 活页纸：分组头恰占一档 28px，保住列表的格线节奏
+        var grid = new Grid { Height = 28, Margin = new Thickness(4, 0, 4, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var tb = new TextBlock
@@ -1298,10 +1323,10 @@ public partial class MainWindow : Window
             : (Brush)Brushes.Transparent;
         var row = new Border
         {
-            Padding = selected ? new Thickness(3, 8, 6, 8) : new Thickness(6, 8, 6, 8),
+            Padding = selected ? new Thickness(3, 0, 6, 0) : new Thickness(6, 0, 6, 0),
             CornerRadius = new CornerRadius(6),
             Cursor = Cursors.Hand,
-            Margin = new Thickness(0, 0, 0, 1),
+            Margin = new Thickness(0),
             Background = baseBackground,
             BorderThickness = selected ? new Thickness(3, 0, 0, 0) : new Thickness(0),
             BorderBrush = (Brush)FindResource("BlueBrush"),
@@ -1309,21 +1334,26 @@ public partial class MainWindow : Window
         };
         row.MouseLeftButtonDown += OnItemClick;
 
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        // 一行 = 一档 28px（任务6 活页纸）：完成圆 | 标题(超长省略) | 芯片 | ✕/恢复——贴 HTML 原型 .p-row
+        var panel = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         // 完成圆（.ck）
         var ck = new Border
         {
             Width = 21,
             Height = 21,
-            Margin = new Thickness(0, 2, 10, 0),
+            Margin = new Thickness(0, 0, 10, 0),
             Cursor = Cursors.Hand,
             CornerRadius = new CornerRadius(11),
             Tag = item, // OnToggleClick 靠 Tag 取任务；缺了它点击静默空转
             Background = item.IsDone ? (Brush)FindResource("GreenBrush") : new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(2),
             BorderBrush = item.IsDone ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink2Brush"),
-            VerticalAlignment = VerticalAlignment.Top,
+            VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
                 Text = item.IsDone ? "✓" : "",
@@ -1348,14 +1378,15 @@ public partial class MainWindow : Window
         }
         panel.Children.Add(ck);
 
-        // 标题 + 芯片
-        var body = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
+        // 标题（单行坐线，超长省略；全文在详情纸可见）
         var title = new TextBlock
         {
             Text = item.Title,
             FontFamily = (FontFamily)FindResource("HandFont"),
             FontSize = 16,
-            TextWrapping = TextWrapping.Wrap,
+            LineHeight = 28,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
             Foreground = trash ? (Brush)FindResource("Ink2Brush") : (Brush)FindResource("InkBrush"),
         };
         if (item.IsDone)
@@ -1370,16 +1401,21 @@ public partial class MainWindow : Window
                 },
             };
         }
-        body.Children.Add(title);
+        panel.Children.Add(title);
 
+        // 芯片（行右侧横排）
         if (item.Chips.Count > 0)
         {
-            var chips = new WrapPanel { Margin = new Thickness(0, 3, 0, 0) };
+            var chips = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
             foreach (var chip in item.Chips)
                 chips.Children.Add(BuildChip(chip));
-            body.Children.Add(chips);
+            panel.Children.Add(chips);
         }
-        panel.Children.Add(body);
 
         // 删除/恢复按钮（默认隐藏，行 hover 显示）
         var tx = new Button
@@ -1387,7 +1423,8 @@ public partial class MainWindow : Window
             Content = trash ? "↩" : "✕",
             Width = 24,
             Height = 24,
-            Margin = new Thickness(6, 2, 0, 0),
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
             Tag = item,
             Background = Brushes.Transparent,
@@ -1422,6 +1459,7 @@ public partial class MainWindow : Window
         }
         else
         {
+            Grid.SetColumn(tx, 3);
             panel.Children.Add(tx);
             row.Child = panel;
         }
@@ -3442,14 +3480,186 @@ public partial class MainWindow : Window
         SyncDot.Opacity = _syncBlinkOn ? 0.25 : 1;
     }
 
-    private void OnSettingsClick(object sender, RoutedEventArgs e)
+    private void OnSettingsClick(object sender, RoutedEventArgs e) => _envelope.Toggle();
+
+    /// <summary>完整设置窗（档案袋中央卡片「打开完整设置」入口；标题栏「设置」钮 2026-11-21 起改为开合档案袋）。
+    /// 先收档案袋再弹窗，避免模态对话框压在散落资料上。</summary>
+    private void OpenSettingsWindow()
     {
+        _envelope.Close();
         var window = new Views.SettingsWindow(
             App.Services.GetRequiredService<ViewModels.SettingsViewModel>(),
             message => _vm.ShowSnackManual(message));
         window.Owner = this;
         window.ShowDialog();
     }
+
+    // ===== 档案袋 ⇄ 标题栏：搜索框移宿（任务1 + 任务2） =====
+
+    private void MoveSearchToSeal()
+    {
+        SearchHostBar.Child = null;
+        _searchWidthInTitleBar = TitleSearch.Width;
+        TitleSearch.Width = 212; // 封口处比标题栏窄，贴合袋口
+        _envelope.SealHost.Child = TitleSearch;
+        TitleSearch.FocusSelectAll();
+    }
+
+    private void MoveSearchBackToTitleBar()
+    {
+        _envelope.SealHost.Child = null;
+        TitleSearch.Width = _searchWidthInTitleBar;
+        SearchHostBar.Child = TitleSearch;
+        TitleSearch.ClearQuery();
+    }
+
+    private double _searchWidthInTitleBar = 320;
+
+    // ===== 搜索（任务1）：代办清单态搜代办项，档案袋态搜设置条目 =====
+
+    private void OnSearchQueryChanged(string query)
+    {
+        if (query.Length == 0)
+        {
+            TitleSearch.CloseResults();
+            return;
+        }
+        if (_envelope.IsOpen)
+        {
+            // 档案袋态：设置条目检索，结果按设置项分类分组，点击把该设置项移到中央
+            var matches = _envelope.MatchEntries(query).Take(8).ToList();
+            _searchCatKeys = matches.Select(m => m.Key).ToList();
+            _searchTaskIds.Clear();
+            TitleSearch.SetResults(matches.Select(m => new SearchRow(m.Category, m.Entry, "设置项")).ToList());
+            return;
+        }
+        var now = _clock.GetLocalNow();
+        var hits = _vm.AllTasks()
+            .Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Take(8)
+            .ToList();
+        _searchTaskIds = hits.Select(t => t.Id).ToList();
+        _searchCatKeys.Clear();
+        TitleSearch.SetResults(hits.Select(t =>
+            new SearchRow(ViewTitleOf(_vm.ViewForDue(t.DueAt, now)), t.Title,
+                t.DueAt is { } d ? d.LocalDateTime.ToString("M/d HH:mm") : "未定时")).ToList());
+    }
+
+    private void OnSearchResultActivated(int index)
+    {
+        TitleSearch.CloseResults();
+        if (_envelope.IsOpen)
+        {
+            if (index < _searchCatKeys.Count) _envelope.CenterCategory(_searchCatKeys[index]);
+            return;
+        }
+        if (index >= _searchTaskIds.Count) return;
+        var id = _searchTaskIds[index];
+        var task = _vm.AllTasks().FirstOrDefault(t => t.Id == id);
+        if (task is null) return;
+        // 跳到归属纸再抽详情（代办不在当前纸显示范围时用户也能一眼看到它落在哪张纸）
+        var target = _vm.ViewForDue(task.DueAt, _clock.GetLocalNow());
+        if (_vm.CurrentView != target) _vm.SwitchView(target);
+        _vm.OpenDetail(id);
+        TitleSearch.ClearQuery();
+    }
+
+    /// <summary>搜索结果弹层的外部点击自收（RootGrid 隧道）：点击来源不在弹层子树（可视树上溯根为 Window）
+    /// 且不在搜索框本体 → 收弹层；绝不设 Handled，纸面级联兜底（INV-010）照常工作。</summary>
+    private void OnRootPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!TitleSearch.PopupOpen) return;
+        if (ClickRoutesItself(e.OriginalSource as DependencyObject, TitleSearch)) return;
+        if (!IsInWindowSubtree(e.OriginalSource as DependencyObject)) return; // 弹层子树（根为 PopupRoot）放行
+        TitleSearch.CloseResults();
+    }
+
+    private static bool IsInWindowSubtree(DependencyObject? d)
+    {
+        while (d is not null)
+        {
+            if (d is Window) return true;
+            d = VisualTreeHelper.GetParent(d);
+        }
+        return false;
+    }
+
+    // ===== 记下越界小纸条（任务7）：小纸条从建任务栏飞向目标纸张 =====
+
+    private void FlyStripToSheet(SheetViewId target, string title)
+    {
+        var sheet = SheetFor(target);
+        if (sheet is null) return;
+        _vm.ShowSnackManual($"已记到「{ViewTitleOf(target)}」纸");
+        if (!AnimationsEnabled || _addInputBox is null || !sheet.IsLoaded) return;
+
+        var start = _addInputBox.TransformToVisual(this).Transform(new Point(_addInputBox.ActualWidth / 2, 0));
+        var end = sheet.TransformToVisual(this).Transform(new Point(sheet.ActualWidth / 2, sheet.ActualHeight / 2));
+
+        var strip = new Border
+        {
+            Width = 132,
+            Height = 26,
+            CornerRadius = new CornerRadius(4),
+            Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF1, 0xE1)),
+            BorderBrush = (Brush)FindResource("BrassBrush"),
+            BorderThickness = new Thickness(1),
+            Opacity = 0.96,
+            RenderTransformOrigin = new Point(.5, .5),
+            Child = new TextBlock
+            {
+                Text = "✂ " + TruncateTitle(title, 9),
+                FontSize = 11,
+                FontFamily = (FontFamily)FindResource("HandFont"),
+                Foreground = (Brush)FindResource("InkBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        var rot = new RotateTransform(-6);
+        var scale = new ScaleTransform(1, 1);
+        strip.RenderTransform = new TransformGroup { Children = { rot, scale } };
+        FlyLayer.Children.Add(strip);
+        Canvas.SetLeft(strip, start.X - 66);
+        Canvas.SetTop(strip, start.Y - 13);
+
+        var dur = TimeSpan.FromMilliseconds(560);
+        var ease = CubicBezierEase.Snack;
+        void Go(IAnimatable o, DependencyProperty p, double to)
+        {
+            o.BeginAnimation(p, null);
+            o.BeginAnimation(p, new DoubleAnimation(to, dur) { EasingFunction = ease }, HandoffBehavior.SnapshotAndReplace);
+        }
+        Go(strip, Canvas.LeftProperty, end.X - 66);
+        Go(strip, Canvas.TopProperty, end.Y - 13);
+        Go(rot, RotateTransform.AngleProperty, 12);
+        Go(scale, ScaleTransform.ScaleXProperty, .45);
+        Go(scale, ScaleTransform.ScaleYProperty, .45);
+        Go(strip, UIElement.OpacityProperty, 0);
+
+        var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = dur + TimeSpan.FromMilliseconds(80) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            FlyLayer.Children.Remove(strip);
+        };
+        t.Start();
+    }
+
+    private static string TruncateTitle(string title, int max)
+        => title.Length <= max ? title : title[..max] + "…";
+
+    private static string ViewTitleOf(SheetViewId id) => id switch
+    {
+        SheetViewId.Today => "今天",
+        SheetViewId.Tomorrow => "明天",
+        SheetViewId.Week => "近7天",
+        SheetViewId.Calendar => "日历",
+        SheetViewId.Canvas => "画布",
+        SheetViewId.Undated => "未定时",
+        SheetViewId.Trash => "已删除",
+        _ => "",
+    };
 
     // ===== 自绘标题栏（WindowChrome.CaptionHeight=38 提供拖拽/双击最大化；下方为三枚系统按钮 + 动画开关） =====
 
@@ -3528,6 +3738,48 @@ public partial class MainWindow : Window
             case DetailActionKind.AddStep when action.Payload is string title:
                 _ = DetailAddStepAsync(detail, title);
                 break;
+            case DetailActionKind.CompleteNode when action.Payload is (Guid nodeId, bool withPrereqs):
+                _ = DetailCompleteNodeAsync(detail, nodeId, withPrereqs);
+                break;
+            case DetailActionKind.SetPrereq when action.Payload is PrereqToggleRequest req:
+                _ = DetailSetPrereqAsync(detail, req);
+                break;
+        }
+    }
+
+    /// <summary>时间线圆圈点击（easytodo.md 任务4）：实线=完成切换；虚线经三选弹窗后 withPrereqs=true 时
+    /// 连同前置闭包一起完成（Core CompleteWithPrerequisitesAsync 单锁一次落盘广播）。</summary>
+    private async Task DetailCompleteNodeAsync(DetailViewModel detail, Guid nodeId, bool withPrereqs)
+    {
+        try
+        {
+            if (withPrereqs)
+            {
+                var n = await detail.CompleteNodeWithPrerequisitesAsync(nodeId);
+                if (n > 1) _vm.ShowSnackManual($"已连同 {n - 1} 项前置一起完成");
+            }
+            else
+            {
+                await detail.ToggleNodeAsync(nodeId);
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            _vm.ShowSnackManual(ex.Message);
+        }
+        detail.RefreshCollections();
+    }
+
+    /// <summary>步骤右键勾选前置要求（服务层校验非法时纸条回显，数据广播自动刷新时间线）。</summary>
+    private async Task DetailSetPrereqAsync(DetailViewModel detail, PrereqToggleRequest req)
+    {
+        try
+        {
+            await detail.ToggleStepPrerequisiteAsync(req.StepId, req.PrereqId, req.Add);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _vm.ShowSnackManual(ex.Message);
         }
     }
 
@@ -3616,7 +3868,20 @@ public partial class MainWindow : Window
         }
         if (e.Key == Key.Escape)
         {
-            if (_vm.CurrentView == SheetViewId.Canvas && _canvasSelection.Count > 0 && !_canvasExpanded)
+            // 搜索框/弹层优先（任务1）：先清字再收弹层，聚焦搜索框时不触发全局 Esc 链
+            if (ReferenceEquals(Keyboard.FocusedElement, TitleSearch.InputBox) || TitleSearch.PopupOpen)
+            {
+                if (TitleSearch.InputBox.Text.Length > 0) TitleSearch.InputBox.Clear();
+                else TitleSearch.CloseResults();
+                e.Handled = true;
+            }
+            else if (_envelope.IsOpen)
+            {
+                // 档案袋开着：先收档案袋（资料收回 + 暗化退去），再轮到纸面链
+                _envelope.Close();
+                e.Handled = true;
+            }
+            else if (_vm.CurrentView == SheetViewId.Canvas && _canvasSelection.Count > 0 && !_canvasExpanded)
             {
                 ClearCanvasSelectionVisual();
                 _canvasSelection.Clear();

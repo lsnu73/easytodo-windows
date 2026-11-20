@@ -14,7 +14,8 @@ public class StepCurrentSelectorTests
     /// <summary>TodoTask 是 record 且 Id/Title/DeviceId 为 required——测试统一补齐构造。</summary>
     private static TodoTask Make(string title, DateTimeOffset updatedAt,
         Guid? parentId = null, TaskKind kind = TaskKind.Link,
-        TaskStatus status = TaskStatus.Active, DateTimeOffset? deletedAt = null) => new()
+        TaskStatus status = TaskStatus.Active, DateTimeOffset? deletedAt = null,
+        List<Guid>? prerequisiteIds = null) => new()
     {
         Id = Guid.NewGuid(),
         Title = title,
@@ -24,6 +25,7 @@ public class StepCurrentSelectorTests
         DeletedAt = deletedAt,
         UpdatedAt = updatedAt,
         DeviceId = "test-device",
+        PrerequisiteIds = prerequisiteIds ?? [],
     };
 
     [Fact]
@@ -145,5 +147,88 @@ public class StepCurrentSelectorTests
         current.Value.Step.ShouldBe(s2);
         current.Value.Index.ShouldBe(2);
         current.Value.Total.ShouldBe(3);
+    }
+
+    // ===== 前置门控（2026-11-21 语义升级：首个「前置全完成且 Active」的步骤是当前步骤）=====
+
+    [Fact]
+    public void No_prerequisites_behaves_like_legacy()
+    {
+        // 回归：无前置边时与旧版完全一致——首个 Active 是当前步骤
+        var parent = Make("装修书房", T0);
+        var s1 = Make("量尺寸", T0.AddMinutes(1), parent.Id, TaskKind.Step);
+        var s2 = Make("买板材", T0.AddMinutes(2), parent.Id, TaskKind.Step);
+
+        var current = StepCurrentSelector.Current(parent, new[] { parent, s1, s2 });
+        current.ShouldNotBeNull();
+        current.Value.Step.ShouldBe(s1);
+        current.Value.Index.ShouldBe(1);
+        current.Value.Total.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Blocked_step_skips_to_first_unblocked()
+    {
+        // s1 排最前但被 Active 门卫挡住 → 跳过 s1，首个可做的 gate 成为当前步骤（旧版会选 s1）
+        var parent = Make("装修书房", T0);
+        var s1 = Make("被挡步骤", T0.AddMinutes(1), parent.Id, TaskKind.Step);
+        var gate = Make("先做的事", T0.AddMinutes(2), parent.Id, TaskKind.Step); // Active 门卫
+        var s2 = Make("可做步骤", T0.AddMinutes(3), parent.Id, TaskKind.Step);
+        s1.PrerequisiteIds = [gate.Id];
+
+        var current = StepCurrentSelector.Current(parent, new[] { parent, s1, gate, s2 });
+        current.ShouldNotBeNull();
+
+        current.Value.Step.ShouldBe(gate);
+        current.Value.Index.ShouldBe(2); // 步号按 UpdatedAt 排序位次
+        current.Value.Total.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Completed_prerequisite_unblocks_step()
+    {
+        // 门卫完成 → 被前置的 s1 解锁为当前步骤
+        var parent = Make("装修书房", T0);
+        var gate = Make("先做的事", T0.AddMinutes(1), parent.Id, TaskKind.Step, TaskStatus.Completed);
+        var s1 = Make("解锁步骤", T0.AddMinutes(2), parent.Id, TaskKind.Step, prerequisiteIds: [gate.Id]);
+
+        var current = StepCurrentSelector.Current(parent, new[] { parent, gate, s1 });
+        current.ShouldNotBeNull();
+        current.Value.Step.ShouldBe(s1);
+        current.Value.Index.ShouldBe(2);
+        current.Value.Total.ShouldBe(2);
+    }
+
+    [Fact]
+    public void All_blocked_falls_back_to_first_active()
+    {
+        // 全部 Active 步骤都被前置挡住（脏数据互环，绕过写校验）→ 回退首个 Active（保持旧体验，不空窗）
+        var parent = Make("装修书房", T0);
+        var s1 = Make("被挡一", T0.AddMinutes(1), parent.Id, TaskKind.Step);
+        var s2 = Make("被挡二", T0.AddMinutes(2), parent.Id, TaskKind.Step);
+        s1.PrerequisiteIds = [s2.Id];
+        s2.PrerequisiteIds = [s1.Id];
+
+        var current = StepCurrentSelector.Current(parent, new[] { parent, s1, s2 });
+        current.ShouldNotBeNull();
+        current.Value.Step.ShouldBe(s1); // 回退首个 Active
+        current.Value.Index.ShouldBe(1);
+        current.Value.Total.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Missing_or_deleted_prerequisite_does_not_block()
+    {
+        // 前置缺失/已删除（墓碑）视为满足，不阻塞
+        var parent = Make("装修书房", T0);
+        var dead = Make("已删步骤", T0.AddMinutes(1), parent.Id, TaskKind.Step,
+            TaskStatus.Active, T0.AddMinutes(9)); // 墓碑门卫
+        var s1 = Make("引用墓碑的步骤", T0.AddMinutes(2), parent.Id, TaskKind.Step, prerequisiteIds: [dead.Id, Guid.NewGuid()]);
+
+        var current = StepCurrentSelector.Current(parent, new[] { parent, dead, s1 });
+        current.ShouldNotBeNull();
+        current.Value.Step.ShouldBe(s1); // 墓碑/缺失前置不挡 → s1 可做
+        current.Value.Index.ShouldBe(1); // 墓碑不占号：s1 是过滤后列表的第 1 位
+        current.Value.Total.ShouldBe(1); // 墓碑不计入总步数
     }
 }

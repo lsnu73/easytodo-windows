@@ -60,6 +60,8 @@ public sealed record TodoTask
     public required string Title { get; set; }
     public Guid? ParentTaskId { get; set; }        // 父引用：多级链、每任务至多一父、禁止环
     public TaskKind Kind { get; set; } = TaskKind.Link; // 父子语义：画布链前置 / 分步步骤（TD-4）
+    public List<Guid> PrerequisiteIds { get; set; } = new(); // 前置要求（DAG 边，与单父树两套边独立）：仅同父 Kind=Step 兄弟；
+                                                             // 全部前置完成才可做。旧文件缺字段 → 反序列化取空列表（收敛加载不受影响）
     public DateTimeOffset? StartAt { get; set; }    // 开始时间（提醒策略的基准时间）
     public DateTimeOffset? DueAt { get; set; }      // 发生/截止时间，驱动视图与日历落格
     public ReminderRule? Reminder { get; set; }     // 提醒策略；null = 不提醒

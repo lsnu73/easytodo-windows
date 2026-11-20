@@ -71,6 +71,98 @@ public static class ArtBrushes
         },
     });
 
+    /// <summary>活页纸横格档距（任务6）：28px 一档。BuildItemRow 行高对齐以该常量为准——行高应设 28，
+    /// 线画在每档最后 1px（档内 y=27），行底像素恰好压在格线上。</summary>
+    public const double LooseLeafPitch = 28.0;
+
+    private static Brush? _looseLeafSurface;
+    private static Brush? _looseLeafRuling;
+    private static Brush? _looseLeafSheen;
+
+    /// <summary>活页纸面底色：漂白浆暖白垂直渐变（原型 .paper 基底 #F8F3E6 → #EFE7D2）。</summary>
+    public static Brush LooseLeafSurface => _looseLeafSurface ??= Freeze(new LinearGradientBrush
+    {
+        StartPoint = new Point(0, 0),
+        EndPoint = new Point(0, 1),
+        GradientStops =
+        {
+            new GradientStop(Color.FromRgb(0xF8, 0xF3, 0xE6), 0),
+            new GradientStop(Color.FromRgb(0xEF, 0xE7, 0xD2), 1),
+        },
+    });
+
+    /// <summary>活页纸横格：每 28px（LooseLeafPitch）一条 1px 蓝灰线 rgba(88,120,152,.34)，线在档底（原型 repeating 27px 透明 + 1px 线）。</summary>
+    public static Brush LooseLeafRuling => _looseLeafRuling ??= Freeze(new DrawingBrush
+    {
+        TileMode = TileMode.Tile,
+        Viewport = new Rect(0, 0, 1, LooseLeafPitch),
+        ViewportUnits = BrushMappingMode.Absolute,
+        Stretch = Stretch.Fill,
+        Drawing = new DrawingGroup
+        {
+            Children =
+            {
+                new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 1, LooseLeafPitch))),
+                new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0x57, 0x58, 0x78, 0x98)), null,
+                    new RectangleGeometry(new Rect(0, LooseLeafPitch - 1, 1, 1))),
+            },
+        },
+    });
+
+    /// <summary>活页纸斜向高光（原型 .paper 基底第二层）：100° 白光 .38 → 38% 处透明。</summary>
+    public static Brush LooseLeafSheen => _looseLeafSheen ??= Freeze(new LinearGradientBrush
+    {
+        StartPoint = new Point(0, 0),
+        EndPoint = new Point(1, 0.22),
+        GradientStops =
+        {
+            new GradientStop(Color.FromArgb(0x61, 0xFF, 0xFF, 0xFF), 0),
+            new GradientStop(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 0.38),
+        },
+    });
+
+    /// <summary>朱红装订线（原型 .paper::before）：rgba(184,78,70,.52)，画在左缘 46px 处（使用处定 Margin）。</summary>
+    public static readonly Brush LooseLeafMargin = Freeze(new SolidColorBrush(Color.FromArgb(0x85, 0xB8, 0x4E, 0x46)));
+
+    /// <summary>活页纸打孔（原型 .hole）：Ø15 深色桌面透出 #171D25 + 顶部内凹阴影（inset 0 2px 3px 黑 .6），
+    /// 孔沿下缘一道 1px 白高光（0 1px 0 白 .55）——用垫底的白色椭圆下移 1px 露出下弦实现。</summary>
+    public static FrameworkElement LooseLeafHole()
+    {
+        var glow = new Ellipse
+        {
+            Width = 15,
+            Height = 15,
+            Fill = new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xFF, 0xFF)),
+            RenderTransform = new TranslateTransform(0, 1),
+        };
+        var hole = new Ellipse
+        {
+            Width = 15,
+            Height = 15,
+            Fill = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(0, 1),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromRgb(0x09, 0x0C, 0x10), 0),
+                    new GradientStop(Color.FromRgb(0x17, 0x1D, 0x25), 0.3),
+                    new GradientStop(Color.FromRgb(0x17, 0x1D, 0x25), 1),
+                },
+            },
+        };
+        return new Grid { Width = 15, Height = 15, Children = { glow, hole } };
+    }
+
+    /// <summary>活页纸三枚打孔纵位（原型 .hole.h1/h2/h3）：top 17% / 垂直居中 / bottom 17%。</summary>
+    public static void PositionLooseLeafHoles(Canvas holes, double height)
+    {
+        if (holes.Children.Count < 3) return;
+        Canvas.SetTop(holes.Children[0], height * 0.17);
+        Canvas.SetTop(holes.Children[1], height * 0.5 - 7.5);
+        Canvas.SetTop(holes.Children[2], height * (1 - 0.17) - 15);
+    }
+
     /// <summary>桌面横向细纹：rgba(255,255,255,.035) 1px / 6px 周期。</summary>
     public static Brush DeskLines => _deskLines ??= Freeze(new DrawingBrush
     {
@@ -368,6 +460,8 @@ public static class ArtBrushes
         var (blur, depth, opacity) = variant switch
         {
             "sheet" => (50.0, 24.0, 0.55),
+            "stand" => (30.0, 18.0, 0.52), // 任务5：台历站姿下投影，比纸堆 pile 稍强更深
+            "standHover" => (38.0, 24.0, 0.56),
             "pileHover" => (26.0, 14.0, 0.5),
             "detail" => (44.0, 22.0, 0.5),
             _ => (18.0, 8.0, 0.4),

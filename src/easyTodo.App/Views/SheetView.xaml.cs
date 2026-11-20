@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using easyTodo.App.Infrastructure;
 using easyTodo.App.ViewModels;
 
@@ -9,6 +10,7 @@ namespace easyTodo.App.Views;
 /// <summary>
 /// 一张纸（交互模型 .sheet）：纸堆态露预览，中央态展示完整视图。
 /// 头部/预览文案由 MainWindow 按视图注入；页身/页脚由外部注入 ContentControl。
+/// 纸壳四态：手裁纸感（trash 等）/ 台历（calendar）/ 白板（canvas）/ 横线活页纸（today/tomorrow/week/undated，任务6）。
 /// </summary>
 public partial class SheetView : UserControl
 {
@@ -33,14 +35,24 @@ public partial class SheetView : UserControl
         ["canvas"] = "画布", ["undated"] = "未定时", ["trash"] = "已删除",
     };
 
+    // ===== 台历立体站姿（任务5）：预览态 faux-3D，中央态动画归零（平躺） =====
+    /// <summary>站姿纵向压缩（俯视投影 foreshortening）；角度按视觉可调。</summary>
+    private const double StandScaleY = 0.88;
+    /// <summary>站姿侧倾（SkewX，负值 = 顶部右倾，底部锚定不离桌）。</summary>
+    private const double StandSkewX = -7.0;
+
     private bool _calendar;
     private bool _whiteboard;
+    private bool _looseLeaf;
     private bool _trashTone;
     private bool _mob;
     private bool _mobSet;
+    private bool _shown; // 首次显示（Loaded）前一律直接落位站姿，不播动画
     private string _shadowVariant = "pile";
     private Geometry? _paperGeo;
     private string _shadowShapeKey = ""; // 轮廓身份指纹（形态/种子/裁角，不含尺寸）——缓存键不能用 Geometry 实例（泄漏）
+    private readonly ScaleTransform _poseScale;
+    private readonly SkewTransform _poseSkew;
 
     public SheetView()
     {
@@ -51,9 +63,35 @@ public partial class SheetView : UserControl
         BodyHost.Background = ArtBrushes.Ruling;
         Tape.Data = ArtBrushes.TornTape();
         PaperShade.Fill = ArtBrushes.PaperVignette;
-        SizeChanged += (_, _) => { UpdatePreviewLines(); RebuildPaperShape(); };
+        // 任务6：活页纸面层画刷与三枚打孔（纵位在 RebuildPaperShape 随尺寸摆放）
+        LooseLeafSheen.Fill = ArtBrushes.LooseLeafSheen;
+        LooseLeafMarginLine.Fill = ArtBrushes.LooseLeafMargin;
+        // 静态横格层退场：横格改挂在列表内容 StackPanel 背景上随滚动走（MainWindow.BuildListBody），
+        // 列表滚到哪行都坐在格线上；纸面层只留高光/装订线/打孔这些不随内容动的纸部件
+        LooseLeafRules.Visibility = Visibility.Collapsed;
+        LooseLeafMarginLine.Fill = ArtBrushes.LooseLeafMargin;
+        for (var i = 0; i < 3; i++)
+        {
+            var hole = ArtBrushes.LooseLeafHole();
+            Canvas.SetLeft(hole, 16);
+            LooseLeafHoles.Children.Add(hole);
+        }
+        // 任务5：台历立体站姿走内层变换（SheetView 自身 RenderTransform 被布局引擎占用，禁碰）；
+        // 原点取纸底中点——站姿压缩/侧倾时底座贴桌不动
+        _poseScale = new ScaleTransform(1, 1);
+        _poseSkew = new SkewTransform(0, 0);
+        PoseRoot.RenderTransform = new TransformGroup { Children = { _poseScale, _poseSkew } };
+        PoseRoot.RenderTransformOrigin = new Point(0.5, 1.0);
+        SizeChanged += (_, _) => { UpdatePreviewLines(); RebuildPaperShape(); UpdateLooseLeafPhase(); };
+        // 中央态头部高度变化时横格相位跟随（锚定页身顶）；预览态由 UpdateMode 归零
+        HeaderBand.SizeChanged += (_, _) => UpdateLooseLeafPhase();
         MouseEnter += OnHoverEnter;
         MouseLeave += OnHoverLeave;
+        Loaded += (_, _) =>
+        {
+            _shown = true;
+            ApplyStandPose(false); // 首次显示直接落位：取消 Loaded 前可能已挂上的动画
+        };
         // 显式初始化纸面模式：IsCenter 默认值 false 与 ApplyLayout 赋值相同，DP 变化回调不触发，
         // 否则启动时非中央纸 PreviewPanel/FullPanel 双双保持 Collapsed → 空白纸壳（2026-11-19 修复）
         UpdateMode();
@@ -80,11 +118,13 @@ public partial class SheetView : UserControl
         var center = IsCenter;
         FullPanel.Visibility = center ? Visibility.Visible : Visibility.Collapsed;
         PreviewPanel.Visibility = center ? Visibility.Collapsed : Visibility.Visible;
-        Tape.Visibility = center && !_calendar && !_whiteboard ? Visibility.Visible : Visibility.Collapsed;
-        _shadowVariant = center ? "sheet" : "pile";
+        Tape.Visibility = center && !_calendar && !_whiteboard && !_looseLeaf ? Visibility.Visible : Visibility.Collapsed;
+        _shadowVariant = center ? "sheet" : _calendar ? "stand" : "pile";
+        UpdateLooseLeafPhase();
         UpdateShadow();
         if (center) HoverRing.Visibility = Visibility.Collapsed;
         Cursor = center ? null : System.Windows.Input.Cursors.Hand;
+        ApplyStandPose(true); // 任务5 翻转触发点：IsCenter 变化处——中央平躺 / 纸堆站立
     }
 
     /// <summary>设置预览与头部文案（MainWindow 调用）。</summary>
@@ -127,7 +167,7 @@ public partial class SheetView : UserControl
         CalendarPages.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         HeaderBand.CornerRadius = on ? new CornerRadius(3, 5, 0, 0) : new CornerRadius(0);
         HeaderRule.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        BodyHost.Background = on ? null : ArtBrushes.Ruling;
+        BodyHost.Background = on || _looseLeaf ? null : ArtBrushes.Ruling;
         if (on)
         {
             HeaderBand.Background = new LinearGradientBrush
@@ -165,9 +205,11 @@ public partial class SheetView : UserControl
             HeadCount.Visibility = Visibility.Visible;
             HeadRightHost.Visibility = Visibility.Collapsed;
         }
-        Tape.Visibility = IsCenter && !on && !_whiteboard ? Visibility.Visible : Visibility.Collapsed;
+        Tape.Visibility = IsCenter && !on && !_whiteboard && !_looseLeaf ? Visibility.Visible : Visibility.Collapsed;
+        _shadowVariant = IsCenter ? "sheet" : on ? "stand" : "pile";
         ApplySurface();
         RebuildPaperShape();
+        ApplyStandPose(false); // 形态切换直接落位（出现即站好/躺平），不播动画
     }
 
     /// <summary>白板形态：铝框白面、无胶带无横线，页头马克笔蓝字。</summary>
@@ -176,7 +218,7 @@ public partial class SheetView : UserControl
         if (_whiteboard == on) return;
         _whiteboard = on;
         NoiseLayer.Fill = on ? null : ArtBrushes.Noise(0.10);
-        BodyHost.Background = on ? null : ArtBrushes.Ruling;
+        BodyHost.Background = on || _looseLeaf ? null : ArtBrushes.Ruling;
         HeadTitle.FontFamily = (FontFamily)Application.Current.Resources[on ? "HandFont" : "SerifFont"];
         HeadTitle.Foreground = on
             ? (Brush)Application.Current.Resources["BlueBrush"]
@@ -185,22 +227,44 @@ public partial class SheetView : UserControl
         BoardFrame.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         HeaderBand.BorderBrush = new SolidColorBrush(on ? Color.FromArgb(0x66, 0x2F, 0x5D, 0x8A) : Color.FromArgb(0x73, 0xB0, 0x3A, 0x3A));
         HeaderRule.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        Tape.Visibility = IsCenter && !on && !_calendar ? Visibility.Visible : Visibility.Collapsed;
+        Tape.Visibility = IsCenter && !on && !_calendar && !_looseLeaf ? Visibility.Visible : Visibility.Collapsed;
         ApplySurface();
         RebuildPaperShape();
     }
 
-    /// <summary>纸面气质：默认 / 已删除（灰纸）。</summary>
+    /// <summary>横线活页纸形态（任务6）：today/tomorrow/week/undated 四张列表纸（当日纸由 DaySheet 自带同壳）。
+    /// 方正轮廓 + 28px 横格 + 朱红装订线 + 三枚打孔；无折角/撕边胶带/老化暗角，噪点保留。由 ApplyTone 按 ViewKey 判定。</summary>
+    public void ApplyLooseLeafMode(bool on)
+    {
+        _looseLeaf = on;
+        LooseLeafOverlay.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        BodyHost.Background = on || _calendar || _whiteboard ? null : ArtBrushes.Ruling;
+        Tape.Visibility = IsCenter && !on && !_calendar && !_whiteboard ? Visibility.Visible : Visibility.Collapsed;
+        HeaderGrid.Margin = on ? new Thickness(66, 16, 26, 10) : new Thickness(22, 16, 22, 10);
+        HeaderRule.Visibility = !on && !_calendar && !_whiteboard ? Visibility.Visible : Visibility.Collapsed;
+        HoverRing.CornerRadius = on ? new CornerRadius(0) : new CornerRadius(3, 5, 4, 6);
+        UpdateLooseLeafPhase();
+        ApplySurface();
+        RebuildPaperShape();
+    }
+
+    /// <summary>纸面气质：默认 / 已删除（灰纸）。任务6：四张列表纸由 ViewKey 判定换活页纸壳。</summary>
     public void ApplyTone(string viewKey)
     {
         _trashTone = viewKey == "trash";
-        ApplySurface();
-        RebuildPaperShape();
+        ApplyLooseLeafMode(viewKey is "today" or "tomorrow" or "week" or "undated");
     }
 
     private void ApplySurface()
     {
-        if (_whiteboard)
+        if (_looseLeaf)
+        {
+            // 任务6：活页纸面——暖白漂白浆渐变（横格/装订线/打孔在 LooseLeafOverlay 层）
+            PaperBorder.Fill = ArtBrushes.LooseLeafSurface;
+            PaperBorder.Stroke = new SolidColorBrush(Color.FromRgb(0xD8, 0xCC, 0xB0));
+            PaperBorder.StrokeThickness = 0.5;
+        }
+        else if (_whiteboard)
         {
             PaperBorder.Fill = (Brush)Application.Current.Resources["WhiteboardSurface"];
             PaperBorder.Stroke = new SolidColorBrush(Color.FromRgb(0xB9, 0xC0, 0xC7));
@@ -214,7 +278,8 @@ public partial class SheetView : UserControl
         }
     }
 
-    /// <summary>按当前尺寸重建纸轮廓：纸态手裁波浪 + 折角；日历/白板态圆角矩形。内容/噪点同形裁剪。</summary>
+    /// <summary>按当前尺寸重建纸轮廓：活页纸态方正矩形（无圆角无波浪）；日历/白板态圆角矩形；纸态手裁波浪 + 折角。
+    /// 内容/噪点/面层同形裁剪。INV-008：纸影 PaperShadow 的 shape 参数与纸面同形。</summary>
     private void RebuildPaperShape()
     {
         var w = ActualWidth;
@@ -222,12 +287,23 @@ public partial class SheetView : UserControl
         if (w <= 4 || h <= 4) return;
 
         Geometry geo;
-        if (_calendar || _whiteboard)
+        if (_looseLeaf)
+        {
+            // 任务6：活页纸就是方方正正的一张——四边方正、无圆角无波浪，无折角/暗角
+            geo = new RectangleGeometry(new Rect(0, 0, w, h));
+            DogEar.Visibility = Visibility.Collapsed;
+            DogEarShadow.Visibility = Visibility.Collapsed;
+            PaperShade.Visibility = Visibility.Collapsed;
+            ArtBrushes.PositionLooseLeafHoles(LooseLeafHoles, h);
+            _shadowShapeKey = "#loose";
+        }
+        else if (_calendar || _whiteboard)
         {
             geo = new RectangleGeometry(new Rect(0, 0, w, h), 4, 4);
             DogEar.Visibility = Visibility.Collapsed;
             DogEarShadow.Visibility = Visibility.Collapsed;
             PaperShade.Visibility = Visibility.Collapsed;
+            _shadowShapeKey = "#rect";
         }
         else
         {
@@ -246,6 +322,7 @@ public partial class SheetView : UserControl
                 DogEarShadow.Visibility = Visibility.Collapsed;
             }
             PaperShade.Visibility = Visibility.Visible;
+            _shadowShapeKey = $"#out-{ViewIndex * 97 + 13}-{_trashTone}";
         }
         geo.Freeze();
         PaperBorder.Data = geo;
@@ -253,9 +330,16 @@ public partial class SheetView : UserControl
         PreviewPanel.Clip = geo;
         NoiseLayer.Clip = geo;
         PaperShade.Clip = geo;
+        LooseLeafOverlay.Clip = geo;
         _paperGeo = geo;
-        _shadowShapeKey = _calendar || _whiteboard ? "#rect" : $"#out-{ViewIndex * 97 + 13}-{_trashTone}";
         UpdateShadow();
+    }
+
+    /// <summary>活页纸横格相位：锚定页身顶（中央态头部之下），行高对齐只需 28 的倍数偏移；
+    /// 预览态无头部，横格从纸顶铺起。头部高度动态（文案/字号变化），挂 SizeChanged 跟随。</summary>
+    private void UpdateLooseLeafPhase()
+    {
+        LooseLeafRules.Margin = new Thickness(0, IsCenter ? HeaderBand.ActualHeight : 0, 0, 0);
     }
 
     /// <summary>窄窗口排版（设计文档 §10：mob 断点 W&lt;760）。</summary>
@@ -287,7 +371,7 @@ public partial class SheetView : UserControl
     {
         if (IsCenter) return;
         HoverRing.Visibility = Visibility.Visible;
-        _shadowVariant = "pileHover";
+        _shadowVariant = _calendar ? "standHover" : "pileHover";
         UpdateShadow();
     }
 
@@ -296,9 +380,33 @@ public partial class SheetView : UserControl
         HoverRing.Visibility = Visibility.Collapsed;
         if (!IsCenter)
         {
-            _shadowVariant = "pile";
+            _shadowVariant = _calendar ? "stand" : "pile";
             UpdateShadow();
         }
+    }
+
+    /// <summary>台历立体（任务5）：日历态纸堆预览（IsCenter=false）呈现 faux-3D 站姿，中央态动画归零平躺。
+    /// 走内层变换（PoseRoot），不碰 SheetView 自身 RenderTransform；时长/缓动与 MainWindow.Choreograph 同款（300ms Paper）；
+    /// AnimationsEnabled 关闭或首次显示（Loaded 前）直接落位，不播动画。</summary>
+    private void ApplyStandPose(bool animate)
+    {
+        var stand = _calendar && !IsCenter;
+        var scaleY = stand ? StandScaleY : 1.0;
+        var skewX = stand ? StandSkewX : 0.0;
+        if (!_shown || !animate || !MainWindow.AnimationsEnabled
+            || (_poseScale.ScaleY == scaleY && _poseSkew.AngleX == skewX))
+        {
+            _poseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            _poseSkew.BeginAnimation(SkewTransform.AngleXProperty, null);
+            _poseScale.ScaleY = scaleY;
+            _poseSkew.AngleX = skewX;
+            return;
+        }
+        var dur = new Duration(TimeSpan.FromMilliseconds(300));
+        _poseScale.BeginAnimation(ScaleTransform.ScaleYProperty,
+            new DoubleAnimation(scaleY, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
+        _poseSkew.BeginAnimation(SkewTransform.AngleXProperty,
+            new DoubleAnimation(skewX, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
     }
 
     private void UpdateShadow()
