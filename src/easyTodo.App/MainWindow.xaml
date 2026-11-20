@@ -145,7 +145,7 @@
                 <DropShadowEffect BlurRadius="8" ShadowDepth="3" Direction="270" Opacity="0.4" />
             </Border.Effect>
             <Grid Margin="14,0,0,0">
-                <!-- 左侧：标题 + 同步状态 + 动画开关 + 音效开关 + 设置 -->
+                <!-- 左侧：标题 + 同步状态 + 动画开关 + 设置 -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <TextBlock Text="easyTodo" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="14"
                                Foreground="#e8c95a" VerticalAlignment="Center" />
@@ -165,18 +165,6 @@
                             BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnAnimToggleClick"
                             ToolTip="动画：开（点击关闭全局 UI 动画；会话级开关，不持久化）"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center" />
-                    <Button x:Name="SoundButton" Content="♪" Width="28" Height="28" Margin="10,0,0,0" Foreground="#d8c496" FontSize="13"
-                            BorderBrush="#6b5433" BorderThickness="1" Cursor="Hand" Click="OnSoundClick" ToolTip="音效开"
-                            shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="14" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                        BorderThickness="{TemplateBinding BorderThickness}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
                     <Button Content="设置" Margin="10,0,0,0" Foreground="#e8c95a" FontFamily="{StaticResource SerifFont}" FontSize="12"
                             BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnSettingsClick"
                             ToolTip="打开设置页（同步 / AI / 桌面组件）"

@@ -66,10 +66,10 @@
 - 易错点：新消费方自己 `new HolidayCalendar()` 会拿到一份永远缺 API 数据的静态副本（内置年份看起来"正常"更难发现）；写路径预热（EnsureRecurrenceYearAsync）只在该年完全无兜底数据时拉 API——别"顺手"改成每次都拉，离线时每次完成都白等 10 秒超时；数据源决策见 [decisions/2026-11-20-节假日数据源API优先三级降级.md](decisions/2026-11-20-节假日数据源API优先三级降级.md)
 - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)、[atlas/features/日历视图.md](../atlas/features/日历视图.md)
 
-### 桌面组件的 HeaderBar 双宿主 `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs`
-- 职责：同一个头部条在「折叠态宿主 = RootCard Border」与「展开态宿主 = 内部 Grid」之间来回挂载，实现组件折叠成条
-- 关键依赖：`OnToggleCollapse` ↔ `RestoreContent` 双向必须先断开旧逻辑父子（`Children.Remove` / `Child = null`）再挂新容器
-- 易错点：任一方向漏断 → `InvalidOperationException: 已是另一个元素的逻辑子元素`，点击即整应用退出，栈顶只显示 `Decorator.set_Child`；见 [pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md](pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md)、约束 INV-009
+### 桌面组件可见性链 `WidgetVisibilityService → ForegroundWatcher → DesktopWidgetWindow`
+- 职责：组件只在「正在看桌面」时显示——前台类名判定（Progman/WorkerW/任务栏/壳浮层）→ SetVisible（150ms 淡入淡出）；隐藏带 2s 去抖（壳浮层抢前台/焦点风暴下瞬时事件不闪没组件）
+- 关键依赖：`ForegroundWatcher.Report` 的去重（按 hwnd）↔ `WidgetVisibilityService` 的去抖计时器共享同一事件流；`WidgetLog`（%APPDATA%\easyTodo\logs\widget.log）是三方行为的唯一观测点
+- 易错点：**Win+D 明确不支持**（2026-11-21 用户定案）——它是「最小化/还原」切换而非前台切换，常不发前台事件且前台句柄不变，任何「按句柄去重就看不到」的判定对它天然失效；勿再为它加 IsIconic/状态翻转去重等机制（三轮实测失败历史见 [decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md)）；判定坐标必须 WinForms 物理像素 ↔ WPF DIP 显式换算，见 [pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
 - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)
 
 ### 纸面控件树缓存与数据版本 `MainWindow.BuildBodies`

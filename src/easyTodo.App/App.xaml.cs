@@ -120,7 +120,9 @@ public partial class App : Application
         _host.Services.GetRequiredService<TrayIconService>().Initialize(() =>
         {
             mainWindow.Show();
-            mainWindow.WindowState = WindowState.Normal;
+            // 任务11：全屏（最大化）关窗进托盘后恢复须保持最大化；仅最小化态抬回 Normal
+            if (mainWindow.WindowState == WindowState.Minimized)
+                mainWindow.WindowState = WindowState.Normal;
             mainWindow.Activate();
         }, syncServer?.PairingCode);
 

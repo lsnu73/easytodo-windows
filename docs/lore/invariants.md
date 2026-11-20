@@ -43,10 +43,12 @@
   - ⚠️ shape 参数可选（默认 null 走圆角矩形，供台历/白板态使用），无编译期强制——新增手裁纸面须自觉传轮廓。
   - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
 
-- **INV-009** WPF 元素在容器间搬移（如桌面组件的 HeaderBar 在内部 Grid 与外层 Border 间折叠/展开），**必须先断开旧逻辑父子**（`panel.Children.Remove(el)` 或旧 Decorator `Child = null`），再挂到新容器。
-  - 违反代价：运行时抛 `InvalidOperationException: 指定的元素已经是另一个元素的逻辑子元素`——折叠与展开任一方向漏断都崩，且崩溃点在事件路由深处、栈上只显示 `Decorator.set_Child`，极难定位（已实际发生，见 [pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md](pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md)）。
-  - 强制点：`DesktopWidgetWindow.OnToggleCollapse` / `RestoreContent`（双向都断）；新增任何「同一元素在两个容器间来回挂载」的 UI 代码照此办理。
+- **INV-009** WPF 元素在容器间搬移，**必须先断开旧逻辑父子**（`panel.Children.Remove(el)` 或旧 Decorator `Child = null`），再挂到新容器。
+  - 违反代价：运行时抛 `InvalidOperationException: 指定的元素已经是另一个元素的逻辑子元素`——崩溃点在事件路由深处、栈上只显示 `Decorator.set_Child`，极难定位（已实际发生，见 [pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md](pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md)）。
+  - 强制点：桌面组件折叠/展开路径已删除（2026-11-21 改胶囊最小化，`Visibility` 切换不动逻辑树，该场景不再触发）；任何新增「同一元素在两个容器间来回挂载」的 UI 代码照此办理。
   - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)
+
+  > 修订于 2026-11-21：原「HeaderBar 双宿主」具体场景随胶囊最小化改版删除，约束保留为通用规则。
 
 - **INV-010** 容器级「空白点击」兜底（纸面级联关闭等）必须挂隧道事件 `PreviewMouseLeftButtonDown` 并按点击源过滤交互子元素；子控件打开新纸/新 UI 的处理器必须 `e.Handled=true`，隧道兜底自身不得设 Handled。
   - 违反代价：纸身 ScrollViewer/ButtonBase/TextBoxBase 吞掉冒泡 MouseLeftButtonDown，兜底只剩头部生效（四轮修复才定位）；或子控件刚开的纸被父级兜底在同一帧收回（已实际发生，见 [pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)）。

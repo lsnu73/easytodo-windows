@@ -5,47 +5,76 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
         Topmost="False" Deactivated="OnDeactivated">
-    <!-- 桌面小组件（开发文档 11）：WS_EX_NOACTIVATE 不抢焦点、可拖动、可钉住、可折叠成条。 -->
-    <Border x:Name="RootCard" CornerRadius="10" Background="{StaticResource PaperGradient}"
-            BorderBrush="{StaticResource BrassBrush}" BorderThickness="1" Padding="10,8" Margin="6">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="18" ShadowDepth="6" Opacity="0.45" />
-        </Border.Effect>
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+    <!-- 桌面小组件（开发文档 11）：WS_EX_NOACTIVATE 不抢焦点、可拖动、可钉住、可最小化成胶囊。
+         窗口内容 = 完整卡片（RootCard）+ 胶囊（MinimizePill）两层叠放，用 Visibility 切换，
+         不动逻辑树（原「折叠成条」跨容器搬移 HeaderBar 的逻辑子元素问题由此根治）。 -->
+    <Grid>
+        <Border x:Name="RootCard" CornerRadius="10" Background="{StaticResource PaperGradient}"
+                BorderBrush="{StaticResource BrassBrush}" BorderThickness="1" Padding="10,8" Margin="6">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="18" ShadowDepth="6" Opacity="0.45" />
+            </Border.Effect>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-            <!-- 头部：拖动区 + 图钉 + 折叠 -->
-            <DockPanel Grid.Row="0" x:Name="HeaderBar" Background="Transparent" MouseLeftButtonDown="OnHeaderDrag">
-                <Button x:Name="PinButton" DockPanel.Dock="Right" Width="22" Height="22" Content="📌" FontSize="11"
-                        Click="OnTogglePin" Cursor="Hand" Background="Transparent" BorderThickness="0"
-                        ToolTip="钉住：置顶常显" />
-                <Button x:Name="CollapseButton" DockPanel.Dock="Right" Width="22" Height="22" Content="—" FontSize="11"
-                        Click="OnToggleCollapse" Cursor="Hand" Background="Transparent" BorderThickness="0"
-                        ToolTip="折叠成条" />
-                <TextBlock Text="今天的任务" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="12"
-                           Foreground="{StaticResource Ink2Brush}" VerticalAlignment="Center" />
-            </DockPanel>
+                <!-- 头部：拖动区 + 图钉 + 最小化成胶囊 -->
+                <DockPanel Grid.Row="0" x:Name="HeaderBar" Background="Transparent" MouseLeftButtonDown="OnHeaderDrag">
+                    <Button x:Name="PinButton" DockPanel.Dock="Right" Width="22" Height="22" Content="📌" FontSize="11"
+                            Click="OnTogglePin" Cursor="Hand" Background="Transparent" BorderThickness="0"
+                            ToolTip="钉住：置顶常显" />
+                    <Button x:Name="MinimizeButton" DockPanel.Dock="Right" Width="22" Height="22" Content="—" FontSize="11"
+                            Click="OnMinimizeClick" Cursor="Hand" Background="Transparent" BorderThickness="0"
+                            ToolTip="最小化成胶囊（点击胶囊恢复）" />
+                    <TextBlock Text="今天的任务" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="12"
+                               Foreground="{StaticResource Ink2Brush}" VerticalAlignment="Center" />
+                </DockPanel>
 
-            <!-- 任务列表（今天视图数据源，TasksChangedMessage 刷新） -->
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
-                <ItemsControl x:Name="TaskList">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal" Margin="0,2" Opacity="0.95">
-                                <Ellipse Width="14" Height="14" VerticalAlignment="Center"
-                                         Stroke="{StaticResource Ink2Brush}" StrokeThickness="1.5"
-                                         StrokeDashArray="2 1" Fill="Transparent" />
-                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource HandFont}" FontSize="13"
-                                           Margin="7,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="210"
-                                           Foreground="{StaticResource InkBrush}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
-        </Grid>
-    </Border>
+                <!-- 任务列表（今天视图数据源，TasksChangedMessage 刷新）。
+                     限高约 5 行：每行 MinHeight 40 + 上下 Margin 2×2 = 44px，5 行 = 220px；
+                     不足 5 行时列表自然收缩，超出 5 行滚轮滚动查看（不再 Take(12) 截断）。 -->
+                <ScrollViewer Grid.Row="1" MaxHeight="220" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+                    <ItemsControl x:Name="TaskList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <!-- 行：MinHeight 40（限高计算基准）；透明背景保证整行可命中 -->
+                                <StackPanel Margin="0,2" MinHeight="40" Background="Transparent">
+                                    <!-- 第一行：完成圆圈 + 任务标题 -->
+                                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                                        <!-- 圆圈可点击（③）：Tag 带整行数据，code-behind 取 CompleteId 走 TodoService 完成写路径 -->
+                                        <Ellipse Width="14" Height="14" VerticalAlignment="Center"
+                                                 Tag="{Binding}" MouseLeftButtonDown="OnRowCircleClick" Cursor="Hand"
+                                                 Stroke="{StaticResource Ink2Brush}" StrokeThickness="1.5"
+                                                 StrokeDashArray="2 1" Fill="Transparent" />
+                                        <TextBlock Text="{Binding Title}" FontFamily="{StaticResource HandFont}" FontSize="13"
+                                                   Margin="7,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="210"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{StaticResource InkBrush}" />
+                                    </StackPanel>
+                                    <!-- 第二行：元信息小字（①）——到期 HH:mm / 提醒 HH:mm，无内容时整行隐藏 -->
+                                    <TextBlock Text="{Binding Meta}" Visibility="{Binding MetaVisibility}"
+                                               FontFamily="{StaticResource SerifFont}" FontSize="10.5"
+                                               Margin="21,1,0,0" TextTrimming="CharacterEllipsis" MaxWidth="210"
+                                               Foreground="{StaticResource Ink3Brush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- 最小化胶囊（⑥）：程序化外观 40×88 圆角，PaperGradient 底 + BrassBrush 描边，
+             居中显示未完成代办数；可拖拽沿边缘吸附近移动，未拖拽松开 = 点击恢复完整卡片（会话级，不持久化）。 -->
+        <Border x:Name="MinimizePill" Visibility="Collapsed" Width="40" Height="88" CornerRadius="20"
+                Background="{StaticResource PaperGradient}" BorderBrush="{StaticResource BrassBrush}"
+                BorderThickness="1" Cursor="Hand" ToolTip="拖拽沿边缘移动 · 点击恢复"
+                MouseLeftButtonDown="OnPillPress" MouseMove="OnPillMove"
+                MouseLeftButtonUp="OnPillRelease" LostMouseCapture="OnPillLostCapture">
+            <TextBlock x:Name="PillCount" Text="0" FontFamily="{StaticResource SerifFont}" FontSize="15" FontWeight="Bold"
+                       Foreground="{StaticResource InkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+    </Grid>
 </Window>

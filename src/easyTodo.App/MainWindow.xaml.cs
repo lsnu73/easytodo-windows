@@ -121,7 +121,6 @@ public partial class MainWindow : Window
         _settings = settings;
         _clock = clock ?? TimeProvider.System;
         _holidays = holidays ?? Core.Scheduling.HolidayCalendar.Builtin; // 官方节假日（API 拉取/内置兜底），台历假/班角标用（任务6/7）
-        SoundService.Muted = settings.Settings.SoundMuted; // 静音跨会话持久化（?7）
         InitDesk();
         InitTransforms();
 
@@ -142,7 +141,6 @@ public partial class MainWindow : Window
         };
         DayPaper.CloseRequested += () =>
         {
-            SoundService.PlayPaper();
             _vm.CloseDetail(); // ✕ 当日纸 = 焦点回日历，其右侧详情连带收回（R4）
             _vm.CloseDay();
         };
@@ -182,7 +180,6 @@ public partial class MainWindow : Window
         ChainCanvasPaper.ExpandRequested += ToggleChainExpand;
         ChainCanvasPaper.CloseRequested += () =>
         {
-            SoundService.PlayPaper();
             _vm.CloseDetail();
         };
         ChainCanvasPaper.NodeClicked += id =>
@@ -190,7 +187,6 @@ public partial class MainWindow : Window
             if (RootDetail(_vm.Detail) is { } root && root.ShowTimeline)
             {
                 if (_chainExpanded) ToggleChainExpand();
-                SoundService.PlayPaper();
                 _vm.OpenNodeDetail(root, id);
             }
         };
@@ -198,12 +194,10 @@ public partial class MainWindow : Window
         {
             var ok = await _canvas.ConnectAsync(from, to);
             if (!ok) ShowSnackLocal("连线无效：" + (_canvas.LastError ?? ""));
-            else SoundService.PlayPaper();
         };
         ChainCanvasPaper.DisconnectRequested += async (from, to) =>
         {
             await _canvas.DisconnectAsync(from, to);
-            SoundService.PlayPaper();
         };
         _vm.ViewSwitched += (_, _) =>
         {
@@ -242,18 +236,7 @@ public partial class MainWindow : Window
         Scrap1Lines.Fill = ArtBrushes.ScrapLines;
         if (Scrap2.Child is Rectangle r2) r2.Fill = ArtBrushes.ScrapLines;
         if (Scrap3.Child is Rectangle r3) r3.Fill = ArtBrushes.ScrapLines;
-        ApplySoundButtonVisual();
         ApplyAnimButtonVisual();
-        SoundButton.Background = new RadialGradientBrush
-        {
-            GradientOrigin = new Point(.35, .3),
-            Center = new Point(.5, .5),
-            GradientStops =
-            {
-                new GradientStop(Color.FromRgb(0x5A, 0x46, 0x30), 0),
-                new GradientStop(Color.FromRgb(0x2C, 0x1F, 0x15), 1),
-            },
-        };
         SyncChipText.Text = "同步模型 · 已同步 " + DateTime.Now.ToString("HH:mm");
         // 自绘标题栏：最大化/还原图标随窗口状态刷新（启动即 Maximized，需先把还原图标点亮）
         StateChanged += (_, _) => UpdateMaxButtonVisual();
@@ -349,7 +332,7 @@ public partial class MainWindow : Window
         var sc = mob ? 1 : Math.Min(1, Math.Min((h - 190) / 521.0, (w - 320) / 620.0));
         if (sc < .1) sc = .1;
 
-        var cScale = paperCount == 0 ? sc : mob ? .86 : paperCount >= 3 ? .80 : paperCount == 2 ? .90 : .95;
+        var cScale = paperCount == 0 ? sc : mob ? .86 : paperCount >= 2 ? .90 : .95;
         var cw = sheetW * cScale;
         var ch = sheetH * cScale;
         var slots = mob ? MSlots : Slots;
@@ -390,7 +373,7 @@ public partial class MainWindow : Window
                 else if (mob)
                     (x, y, r, s) = (-w * .36, h * .01, -1.6, .86);
                 else if (paperCount >= 3)
-                    (x, y, r, s) = (Math.Max(-w * .40, -(w / 2 - sheetW * .80 / 2 - 4)), h * .01, -2.6, .80);
+                    (x, y, r, s) = (Math.Max(-w * .40, -(w / 2 - sheetW * .90 / 2 - 4)), h * .01, -2.6, .90);
                 else if (paperCount == 2)
                     (x, y, r, s) = (Math.Max(-w * .30, -(w / 2 - sheetW * .90 / 2 - 4)), h * .01, -2.2, .90);
                 else
@@ -541,16 +524,19 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>四纸态（当日+详情+节点）槽位：窄窗再压一档缩放与槽距。</summary>
+    /// <summary>四纸态（当日+详情+节点）槽位：不缩纸（任务6）——三纸与两纸档同缩放 .95，空间靠加大重叠获得：
+    /// 当日纸（代办列表）↔分步纸一对压到重叠 ≤ 半张渲染宽度；分步纸↔节点详情纸照旧 ≤ .24w 铺开。</summary>
     private static (double Dx, double Scale, double Rot)[] CascadeThree(double w, double dw)
     {
-        var s = w < 1500 ? .78 : .85;
-        var step = w < 1500 ? .21 * w : .24 * w;
-        var right = Math.Min(.30 * w, w / 2 - dw * s / 2 - 8);
+        const double s = .95;
+        var rw = dw * s; // 渲染宽度
+        var stepTight = Math.Max(rw / 2, Math.Min(.24 * w, rw)); // 重叠度上限 1/2：槽距 ≥ 半张渲染宽
+        var stepWide = Math.Min(.24 * w, rw);
+        var right = Math.Min(.27 * w, w / 2 - rw / 2 - 8);
         return
         [
-            (right - 2 * step, s, -1.8),
-            (right - step, s, -1.2),
+            (right - stepTight - stepWide, s, -1.8),
+            (right - stepWide, s, -1.2),
             (right, s, 1.1),
         ];
     }
@@ -558,7 +544,7 @@ public partial class MainWindow : Window
     private void PlaceSheet(SheetView sheet, double left, double top, double rot, double scale, bool animate)
     {
         var (r, s) = _sheetTransforms[sheet];
-        var dur = TimeSpan.FromMilliseconds(400);
+        var dur = TimeSpan.FromMilliseconds(300);
         if (animate && AnimationsEnabled) CacheDuringAnimation(sheet, dur);
         Choreograph(sheet, Canvas.LeftProperty, left, animate, dur);
         Choreograph(sheet, Canvas.TopProperty, top, animate, dur);
@@ -691,7 +677,6 @@ public partial class MainWindow : Window
         }
         _vm.CloseNodeDetail();
         _chainCanvasFront = !_chainCanvasFront;
-        SoundService.PlayPaper();
         ApplyLayout();
     }
 
@@ -724,7 +709,6 @@ public partial class MainWindow : Window
             : ReferenceEquals(sender, ChainCanvasPaper);
         if (isBack) return; // 背纸露边点击 = 交换前后，不是聚焦
         if (ClickRoutesItself(e.OriginalSource as DependencyObject, (DependencyObject)sender)) return;
-        SoundService.PlayPaper();
         _vm.CloseNodeDetail();
     }
 
@@ -771,7 +755,6 @@ public partial class MainWindow : Window
         }
         _pendingCanvasToggle = false;
         if (ActualWidth <= 10 || ActualHeight <= 10) return;
-        SoundService.PlayPaper();
         var w = ActualWidth;
         var h = ActualHeight;
         var t = _sheetTransforms[SheetCanvas];
@@ -803,7 +786,6 @@ public partial class MainWindow : Window
         }
         _pendingChainToggle = false;
         if (ActualWidth <= 10 || ActualHeight <= 10) return;
-        SoundService.PlayPaper();
         var w = ActualWidth;
         var h = ActualHeight;
         if (!_chainExpanded)
@@ -1103,7 +1085,8 @@ public partial class MainWindow : Window
                     head = ("7", "近 7 天", "今天起一周", $"{counts.GetValueOrDefault(v)} 项");
                     break;
                 case SheetViewId.Calendar:
-                    head = ("历", "日历", "按月翻阅", $"{counts.GetValueOrDefault(v)} 项");
+                    // 任务9：台历红头右上角不显示代办数量，该位置换成 wifi 手动刷新钮（BuildCalendarBody 挂 HeadRightHost）
+                    head = ("历", "日历", "按月翻阅", "");
                     break;
                 case SheetViewId.Canvas:
                     suffix = "张卡片";
@@ -1648,7 +1631,6 @@ public partial class MainWindow : Window
         if (_vm.AddInput.Trim().Length == 0) return;
         _pendingAddFocus = true; // 列表重建后新输入框自动回焦（BuildAddBar 消费）
         await _vm.AddFromInputAsync();
-        SoundService.PlayPaper();
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
             var box = _addInputBox;
@@ -1685,7 +1667,6 @@ public partial class MainWindow : Window
             _ => "已按纯文本创建（无可识别时间）",
         });
         _vm.AddInput = "";
-        SoundService.PlayPaper();
         _ = Dispatcher.BeginInvoke(new Action(() => _addInputBox?.Focus()));
     }
 
@@ -1724,8 +1705,8 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         // 翻月改变 _calMonthOffset（body 内部状态），须显式失效日历缓存再刷新（缓存按 (视图,数据版本) 复用，否则翻月不动）
-        var prevBtn = RoundNavButton("‹", () => { _calMonthOffset--; SoundService.PlayTick(); _sheetBodyCache.Remove(SheetViewId.Calendar); RefreshAllSheets(); });
-        var nextBtn = RoundNavButton("›", () => { _calMonthOffset++; SoundService.PlayTick(); _sheetBodyCache.Remove(SheetViewId.Calendar); RefreshAllSheets(); });
+        var prevBtn = RoundNavButton("‹", () => { _calMonthOffset--; _sheetBodyCache.Remove(SheetViewId.Calendar); RefreshAllSheets(); });
+        var nextBtn = RoundNavButton("›", () => { _calMonthOffset++; _sheetBodyCache.Remove(SheetViewId.Calendar); RefreshAllSheets(); });
         var monthLabel = new TextBlock
         {
             Text = baseMonth.Year + " 年 " + baseMonth.Month + " 月",
@@ -1740,18 +1721,17 @@ public partial class MainWindow : Window
         nav.Children.Add(monthLabel);
         nav.Children.Add(nextBtn);
 
-        // 导航行：两翼等宽列（* / Auto / *）让月份导航保持整行居中观感，wifi 手动刷新钮贴月格区右上角
+        // 导航行：两翼等宽列（* / Auto / *）让月份导航保持整行居中观感
         var navRow = new Grid { Margin = new Thickness(0, 4, 0, 8) };
         navRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         navRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         navRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(nav, 1);
-        var wifiBtn = BuildWifiRefreshButton(baseMonth.Year); // year 闭包捕获当前 baseMonth
-        Grid.SetColumn(wifiBtn, 2);
-        wifiBtn.HorizontalAlignment = HorizontalAlignment.Right;
         navRow.Children.Add(nav);
-        navRow.Children.Add(wifiBtn);
         root.Children.Add(navRow);
+        // wifi 手动刷新钮挂台历红头右上角（SheetView.HeadRightHost，任务9）；year 闭包捕获当前 baseMonth，翻月重建换新钮
+        var wifiBtn = BuildWifiRefreshButton(baseMonth.Year);
+        SheetCalendar.HeadRightHost.Content = wifiBtn;
         ApplyWifiVisual(); // body 重建后按成员字段恢复 wifi 三态（正常/拉取中/失败）
 
         // 月格（cgrid）
@@ -1985,7 +1965,7 @@ public partial class MainWindow : Window
     // ===== wifi 手动刷新节假日（日历右上角；Core 层 ManualRefreshAsync，每天一次额度） =====
 
     /// <summary>构建 wifi 手动刷新钮：程序化 wifi 形状（底部信号源圆点 + 三段 ±45° 弧自下而上，无图片资源），
-    /// 弧线/圆点颜色绑定按钮 Foreground（悬停换白联动），样式对齐 RoundNavButton（圆形描边小钮）。</summary>
+    /// 弧线/圆点颜色绑定按钮 Foreground（红头底上白色，悬停不变色，任务9）。</summary>
     private Button BuildWifiRefreshButton(int year)
     {
         // wifi 形状：以底部圆点 (9,13) 为圆心，半径自下而上 4.5/8/11.5 的 ±45° 弧（画布 18×14）
@@ -2045,6 +2025,7 @@ public partial class MainWindow : Window
             Width = 30,
             Height = 30,
             Cursor = Cursors.Hand,
+            Foreground = (Brush)FindResource("InkBrush"), // 白色圆片上弧线/圆点墨色；悬停不变色（任务9，无 hover 触发器）
             Background = (Brush)FindResource("WhiteBrush"),
             BorderBrush = (Brush)FindResource("BlueBrush"),
             BorderThickness = new Thickness(1),
@@ -2061,10 +2042,6 @@ public partial class MainWindow : Window
         cp.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
         border.AppendChild(cp);
         template.VisualTree = border;
-        var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Control.BackgroundProperty, (Brush)FindResource("BlueBrush")));
-        hover.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White)); // 弧线/圆点绑 Foreground → 悬停变白
-        template.Triggers.Add(hover);
         btn.Template = template;
 
         _wifiBtn = btn;
@@ -2196,7 +2173,6 @@ public partial class MainWindow : Window
         if (sender is Border { Tag: DateTime date })
         {
             _calSelected = date;
-            SoundService.PlayTick();
             // 点已选中日期 → 收回当日纸（?25）；聚焦日历则右侧纸条全收（R4：当日纸+详情）
             if (_vm.DayDate == date)
             {
@@ -2279,7 +2255,6 @@ public partial class MainWindow : Window
             if (_canvasScale is not null) _canvasScale.ScaleX = _canvasScale.ScaleY = _canvas.LayoutStore.Zoom;
             if (_canvasView is not null) { _canvasView.X = _canvas.LayoutStore.PanX; _canvasView.Y = _canvas.LayoutStore.PanY; }
             _viewSaveTimer?.Stop();
-            SoundService.PlayPaper();
             RebuildCanvas();
             ShowSnackLocal("布局已重置");
         };
@@ -2666,7 +2641,6 @@ public partial class MainWindow : Window
         }
         else
         {
-            SoundService.PlayPaper();
             _vm.OpenDetail(id);
         }
         e.Handled = true;
@@ -2892,7 +2866,6 @@ public partial class MainWindow : Window
         {
             ApplyCanvasSelectionVisual();
             ShowSnackLocal($"已选 {_canvasSelection.Count} 张卡片（Delete 移除 · 拖动批量移动）");
-            SoundService.PlayTick();
         }
     }
 
@@ -2927,7 +2900,6 @@ public partial class MainWindow : Window
         var ids = _canvasSelection.ToList();
         _canvasSelection.Clear();
         await _canvas.RemoveCardsAsync(ids);
-        SoundService.PlayPaper();
         ShowSnackLocal($"已从画布移除 {ids.Count} 张卡片（任务保留）");
         RebuildCanvas();
     }
@@ -2937,7 +2909,6 @@ public partial class MainWindow : Window
         if ((sender as Button)?.Tag is not CanvasCardViewModel card) return;
         _canvasSelection.Remove(card.TaskId);
         await _canvas.RemoveCardsAsync([card.TaskId]);
-        SoundService.PlayPaper();
         ShowSnackLocal("已从画布移除（任务仍在）");
         RebuildCanvas();
         e.Handled = true;
@@ -3008,7 +2979,6 @@ public partial class MainWindow : Window
         else
         {
             var fromTask = await _canvas.GetTaskAsync(from);
-            SoundService.PlayPaper();
             ShowSnackLocal($"已连线：「{fromTask?.Title}」→「{hit.Title}」");
         }
         RebuildCanvas();
@@ -3018,7 +2988,6 @@ public partial class MainWindow : Window
     {
         if ((sender as Path)?.Tag is not CanvasLinkViewModel link) return;
         await _canvas.DisconnectAsync(link.FromId, link.ToId);
-        SoundService.PlayPaper();
         RebuildCanvas();
         e.Handled = true;
     }
@@ -3086,7 +3055,6 @@ public partial class MainWindow : Window
             {
                 var (x, y) = PlacePoint();
                 _canvas.Place(id, x, y);
-                SoundService.PlayPaper();
                 CloseCanvasPicker();
                 RebuildCanvas();
             };
@@ -3139,7 +3107,6 @@ public partial class MainWindow : Window
             {
                 var (x, y) = PlacePoint();
                 await _canvas.CreateAndPlaceAsync(input.Text.Trim(), x, y);
-                SoundService.PlayPaper();
                 CloseCanvasPicker();
                 RebuildCanvas();
             }
@@ -3150,7 +3117,6 @@ public partial class MainWindow : Window
             {
                 var (x, y) = PlacePoint();
                 await _canvas.CreateAndPlaceAsync(input.Text.Trim(), x, y);
-                SoundService.PlayPaper();
                 CloseCanvasPicker();
                 RebuildCanvas();
             }
@@ -3203,7 +3169,6 @@ public partial class MainWindow : Window
         if (sender is SheetView { IsCenter: false } sheet)
         {
             var id = ViewOrder.First(v => KeyOf(v) == sheet.ViewKey);
-            SoundService.PlayPaper();
             _vm.SwitchView(id);
         }
     }
@@ -3216,12 +3181,10 @@ public partial class MainWindow : Window
             // 三纸态下根任务行也需要命中：否则点中央纸的根任务行会重抽时间线，看起来像收不回。
             if (_vm.Detail?.TargetId == item.Id || RootDetail(_vm.Detail)?.TaskId == item.Id)
             {
-                SoundService.PlayPaper();
                 _vm.CloseDetail();
                 e.Handled = true;
                 return;
             }
-            SoundService.PlayPaper();
             _vm.OpenDetail(item.Id);
             // 必须吞掉冒泡：否则当日纸/中央纸的「空白点击收详情」处理器会把刚开的详情立即收回
             e.Handled = true;
@@ -3233,8 +3196,6 @@ public partial class MainWindow : Window
         e.Handled = true;
         if ((sender as Border)?.Tag is TaskItemViewModel item)
         {
-            var completing = !item.IsDone;
-            if (completing) SoundService.PlayDone(); else SoundService.PlayTick();
             await _vm.ToggleAsync(item.Id);
         }
     }
@@ -3242,7 +3203,6 @@ public partial class MainWindow : Window
     private async void OnDeleteClick(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is not TaskItemViewModel item) return;
-        SoundService.PlayPaper();
         if (item.Task.Recurrence != RecurrenceRule.None)
         {
             // 重复任务：先选删除范围；Skip/Stop 不设 _lastDeletedId（无可撤销）
@@ -3269,7 +3229,6 @@ public partial class MainWindow : Window
         if ((sender as Button)?.Tag is TaskItemViewModel item)
         {
             _lastDeletedId = null;
-            SoundService.PlayTick();
             await _vm.RestoreAsync(item.Id);
         }
     }
@@ -3283,7 +3242,6 @@ public partial class MainWindow : Window
     {
         if (_lastDeletedId is { } id)
         {
-            SoundService.PlayPaper();
             await _vm.RestoreAsync(id);
             _lastDeletedId = null;
             if (_vm.Detail is { } d && d.TargetId == id)
@@ -3486,43 +3444,11 @@ public partial class MainWindow : Window
 
     private void OnSettingsClick(object sender, RoutedEventArgs e)
     {
-        SoundService.PlayTick();
         var window = new Views.SettingsWindow(
             App.Services.GetRequiredService<ViewModels.SettingsViewModel>(),
             message => _vm.ShowSnackManual(message));
         window.Owner = this;
         window.ShowDialog();
-    }
-
-    private void OnSoundClick(object sender, RoutedEventArgs e)
-    {
-        SoundService.Muted = !SoundService.Muted;
-        SoundButton.Content = new TextBlock
-        {
-            Text = SoundService.Muted ? "✕" : "♪",
-            TextDecorations = SoundService.Muted ? TextDecorations.Strikethrough : null,
-        };
-        SoundButton.Foreground = SoundService.Muted
-            ? new SolidColorBrush(Color.FromRgb(0x7A, 0x62, 0x48))
-            : new SolidColorBrush(Color.FromRgb(0xD8, 0xC4, 0x96));
-        SoundButton.ToolTip = SoundService.Muted ? "音效关" : "音效开";
-        if (!SoundService.Muted) SoundService.PlayTick();
-        _settings.Settings.SoundMuted = SoundService.Muted;
-        _settings.Save();
-    }
-
-    /// <summary>启动时按持久化静音态渲染 ♪ 按钮（与 OnSoundClick 的切换视觉一致）。</summary>
-    private void ApplySoundButtonVisual()
-    {
-        SoundButton.Content = new TextBlock
-        {
-            Text = SoundService.Muted ? "✕" : "♪",
-            TextDecorations = SoundService.Muted ? TextDecorations.Strikethrough : null,
-        };
-        SoundButton.Foreground = SoundService.Muted
-            ? new SolidColorBrush(Color.FromRgb(0x7A, 0x62, 0x48))
-            : new SolidColorBrush(Color.FromRgb(0xD8, 0xC4, 0x96));
-        SoundButton.ToolTip = SoundService.Muted ? "音效关" : "音效开";
     }
 
     // ===== 自绘标题栏（WindowChrome.CaptionHeight=38 提供拖拽/双击最大化；下方为三枚系统按钮 + 动画开关） =====
@@ -3548,7 +3474,6 @@ public partial class MainWindow : Window
     {
         AnimationsEnabled = !AnimationsEnabled;
         ApplyAnimButtonVisual();
-        if (!SoundService.Muted) SoundService.PlayTick();
     }
 
     /// <summary>按 AnimationsEnabled 渲染动画开关按钮的文案与提示（会话级开关，不持久化）。</summary>
@@ -3572,11 +3497,9 @@ public partial class MainWindow : Window
         switch (action.Kind)
         {
             case DetailActionKind.Back:
-                SoundService.PlayPaper();
                 _vm.DetailBack();
                 break;
             case DetailActionKind.Close:
-                SoundService.PlayPaper();
                 // R4 修正：三纸态下 ✕ 最右节点详情纸 = 焦点回左侧时间线背纸，只关这一张（此前 CloseDetail 连时间线一起收）
                 if (ReferenceEquals(sender, NodePaper) && _vm.Detail?.Back is not null)
                     _vm.CloseNodeDetail();
@@ -3587,30 +3510,22 @@ public partial class MainWindow : Window
                 SwapChainSheets();
                 break;
             case DetailActionKind.ToggleDone:
-                if (detail.Mode == DetailViewModel.DetailMode.Step) SoundService.PlayTick();
-                else if (detail.IsDone) SoundService.PlayTick();
-                else SoundService.PlayDone();
                 _ = DetailToggleAsync(detail);
                 break;
             case DetailActionKind.Delete:
                 _lastDeletedId = detail.TargetId;
-                SoundService.PlayPaper();
                 _ = DetailDeleteAsync(detail);
                 break;
             case DetailActionKind.DeleteRecurring:
-                SoundService.PlayPaper();
                 _ = DetailDeleteRecurringAsync(detail, fromNodePaper: ReferenceEquals(sender, NodePaper));
                 break;
             case DetailActionKind.OpenStep when action.Payload is TaskItemViewModel step:
-                SoundService.PlayPaper();
                 _vm.OpenStepDetail(detail, detail.TaskId, step.Id);
                 break;
             case DetailActionKind.OpenNode when action.Payload is TimelineNodeViewModel node:
-                SoundService.PlayPaper();
                 _vm.OpenNodeDetail(detail, node.TargetId);
                 break;
             case DetailActionKind.AddStep when action.Payload is string title:
-                SoundService.PlayTick();
                 _ = DetailAddStepAsync(detail, title);
                 break;
         }
@@ -3733,7 +3648,6 @@ public partial class MainWindow : Window
                     }
                     else
                     {
-                        SoundService.PlayPaper();
                         _vm.DetailBack();
                         e.Handled = true;
                     }
@@ -3744,14 +3658,12 @@ public partial class MainWindow : Window
                 }
                 else
                 {
-                    SoundService.PlayPaper();
                     _vm.CloseDetail();
                     e.Handled = true;
                 }
             }
             else if (_vm.DayOpen)
             {
-                SoundService.PlayPaper();
                 _vm.CloseDay();
                 e.Handled = true;
             }
@@ -3759,7 +3671,6 @@ public partial class MainWindow : Window
         else if (e.Key is Key.Left or Key.Right)
         {
             if (IsTextInputFocused()) return;
-            SoundService.PlayPaper();
             _vm.CycleView(e.Key == Key.Right ? 1 : -1);
             e.Handled = true;
         }

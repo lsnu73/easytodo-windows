@@ -149,6 +149,9 @@ public partial class SheetView : UserControl
             HeadTitle.Foreground = Brushes.White;
             HeadSub.Foreground = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
             HeadCount.Foreground = Brushes.White;
+            // 任务9：台历红头右上角不显示代办数量，换成 wifi 手动刷新钮（MainWindow 挂入 HeadRightHost）
+            HeadCount.Visibility = Visibility.Collapsed;
+            HeadRightHost.Visibility = Visibility.Visible;
         }
         else
         {
@@ -159,6 +162,8 @@ public partial class SheetView : UserControl
             HeadTitle.Foreground = (Brush)Application.Current.Resources["InkBrush"];
             HeadSub.Foreground = (Brush)Application.Current.Resources["Ink2Brush"];
             HeadCount.Foreground = (Brush)Application.Current.Resources["Ink3Brush"];
+            HeadCount.Visibility = Visibility.Visible;
+            HeadRightHost.Visibility = Visibility.Collapsed;
         }
         Tape.Visibility = IsCenter && !on && !_whiteboard ? Visibility.Visible : Visibility.Collapsed;
         ApplySurface();

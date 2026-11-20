@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using CommunityToolkit.Mvvm.Messaging;
 using easyTodo.Core;
+using easyTodo.Core.Relations;
 using easyTodo.Core.Sync;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using easyTodo.Core.Abstractions;
@@ -17,14 +18,14 @@ namespace easyTodo.App.Views;
 /// 桌面小组件覆盖窗（开发文档 11.1）：
 /// WS_EX_NOACTIVATE 不抢焦点；按住头部拖动，位置实时保存 + 贴边吸附；
 /// 多显示器物理坐标记忆，显示器拔除回落主屏（11.1）；
-/// 可折叠成条；图钉切换置顶（覆盖可见性策略）；可见性切换带 150ms 淡入淡出。
+/// 「—」最小化成胶囊吸附屏幕右缘（点击恢复，会话级）；图钉切换置顶（覆盖可见性策略）；
+/// 可见性切换带 150ms 淡入淡出。
 /// </summary>
 public partial class DesktopWidgetWindow : Window
 {
     private readonly SettingsStore _settings;
     private readonly TodoService _service;
     private readonly TimeProvider _clock;
-    private bool _collapsed;
 
     /// <summary>贴边吸附阈值与边缘留缝（px）。</summary>
     private const double SnapThreshold = 20;
@@ -40,6 +41,13 @@ public partial class DesktopWidgetWindow : Window
         RefreshTasks();
         WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) =>
             Dispatcher.Invoke(RefreshTasks));
+    }
+
+    /// <summary>行数据（code-behind 私有）：圆圈的完成目标 + 两行文本。
+    /// Meta 为空 → 第二行整行隐藏（Visibility 按内容，①）。</summary>
+    private sealed record WidgetRow(Guid CompleteId, string Title, string Meta)
+    {
+        public Visibility MetaVisibility => string.IsNullOrEmpty(Meta) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void MakeNoActivate()
@@ -69,19 +77,84 @@ public partial class DesktopWidgetWindow : Window
     public void RefreshTasks()
     {
         var today = _clock.GetLocalNow().LocalDateTime.Date;
-        var tasks = _service.All()
+        var all = _service.All();
+
+        // 查询范围不变（11.3）：Active 且（无到期或到期日 = 今天），按 DueAt 排序；
+        // 不再 Take(12) —— 列表限高约 5 行，超出滚轮查看（④）
+        var candidates = all
             .Where(t => t.DeletedAt is null && t.Status == TaskStatus.Active &&
                         (t.DueAt is null || t.DueAt.Value.LocalDateTime.Date == today))
             .OrderBy(t => t.DueAt)
-            .Take(12)
             .ToList();
-        TaskList.ItemsSource = tasks.Select(t => new { t.Title }).ToList();
+
+        // 分步折叠（②）：候选集中「有未完成 Step 子任务」的父任务折叠成一行；
+        // 无子步骤或全部子步骤已完成的父任务按普通行显示（圆圈完成父任务本身）
+        var foldedParents = candidates
+            .Where(t => StepCurrentSelector.Current(t, all) is not null)
+            .Select(t => t.Id)
+            .ToHashSet();
+
+        var rows = new List<WidgetRow>(candidates.Count);
+        foreach (var t in candidates)
+        {
+            // 被折叠父任务的 Step 子任务不再单独成行（跳过）；
+            // 父不在候选集（如父到期日非今天）时 Step 子任务按普通行兜底显示，避免数据在组件里消失
+            if (t.Kind == TaskKind.Step && t.ParentTaskId is Guid pid && foldedParents.Contains(pid))
+                continue;
+
+            var current = StepCurrentSelector.Current(t, all);
+            if (current is { } found)
+            {
+                // 折叠行：标题 = 父任务标题；第二行 =「第 N/M 步 · 当前步骤标题」后接该步骤的时间/提醒（同①格式）
+                var (step, index, total) = found;
+                var prefix = $"第 {index}/{total} 步 · {step.Title}";
+                var meta = BuildMeta(step.DueAt, step.ReminderAt);
+                rows.Add(new WidgetRow(step.Id, t.Title, meta.Length == 0 ? prefix : $"{prefix} · {meta}"));
+            }
+            else
+            {
+                // 普通行：第二行 = 到期「HH:mm」/ 提醒「提醒 HH:mm」，都没有则隐藏（①）
+                rows.Add(new WidgetRow(t.Id, t.Title, BuildMeta(t.DueAt, t.ReminderAt)));
+            }
+        }
+
+        TaskList.ItemsSource = rows;
+
+        // 胶囊数字（⑥）：未完成代办数 = 组件查询范围内的 Active 任务数（折叠前口径），随刷新同步
+        PillCount.Text = candidates.Count.ToString();
+    }
+
+    /// <summary>元信息小字（①）：到期「HH:mm」+ 提醒「提醒 HH:mm」，用「 · 」连接；都没有 → 空串（第二行隐藏）。</summary>
+    private static string BuildMeta(DateTimeOffset? dueAt, DateTimeOffset? reminderAt)
+    {
+        var parts = new List<string>(2);
+        if (dueAt is { } due) parts.Add(due.LocalDateTime.ToString("HH:mm"));
+        if (reminderAt is { } reminder) parts.Add("提醒 " + reminder.LocalDateTime.ToString("HH:mm"));
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>圆圈点击完成（③）：普通行完成该任务、分步行完成当前步骤；写路径统一走 TodoService。</summary>
+    private async void OnRowCircleClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true; // 圆圈已消费点击，不让事件继续冒泡
+        if (sender is FrameworkElement { Tag: WidgetRow row })
+        {
+            try
+            {
+                // CompleteAsync 内部：改状态 → 刷 UpdatedAt → Save → TasksChangedMessage → 本窗自动刷新
+                await _service.CompleteAsync(row.CompleteId);
+            }
+            catch
+            {
+                // 收敛：完成失败不打断组件（不弹窗不崩溃）；列表下次刷新自然还原
+            }
+        }
     }
 
     // ===== 拖动 + 位置记忆 + 贴边吸附 =====
-    private void OnHeaderDrag(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void OnHeaderDrag(object sender, MouseButtonEventArgs e)
     {
-        if (e.ButtonState != System.Windows.Input.MouseButtonState.Pressed) return;
+        if (e.ButtonState != MouseButtonState.Pressed) return;
         try
         {
             DragMove();
@@ -104,15 +177,18 @@ public partial class DesktopWidgetWindow : Window
         else if (area.Bottom - (Top + ActualHeight) < SnapThreshold) Top = area.Bottom - SnapGap - ActualHeight;
     }
 
-    /// <summary>组件中心所在的显示器工作区（多显示器；拿不到 → 主屏）。</summary>
+    /// <summary>组件中心所在的显示器工作区（返回 DIP 坐标）：WinForms Screen 返回物理像素，WPF Left/Top 是 DIP——
+    /// 必须按窗口 DPI 双向换算；缩放 ≠100% 时旧实现把物理值当 DIP 直接赋给 Left/Top，
+    /// 贴右缘的胶囊会定位到屏幕外（胶囊消失根因）。多显示器；拿不到 → 主屏。</summary>
     private Rect CurrentWorkArea()
     {
         try
         {
             var center = new Point(Left + ActualWidth / 2, Top + ActualHeight / 2);
-            var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)center.X, (int)center.Y));
-            var bounds = screen.WorkingArea;
-            return new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            var toDevice = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice;
+            var probe = toDevice is { } td ? td.Transform(center) : center; // 中心点换物理像素再找显示器
+            var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)probe.X, (int)probe.Y));
+            return DeviceRectToDip(screen.WorkingArea);
         }
         catch
         {
@@ -121,14 +197,179 @@ public partial class DesktopWidgetWindow : Window
         }
     }
 
+    /// <summary>物理像素矩形 → DIP（按窗口 DPI；拿不到变换 → 原样返回）。</summary>
+    private Rect DeviceRectToDip(System.Drawing.Rectangle physical)
+    {
+        var fallback = new Rect(physical.X, physical.Y, physical.Width, physical.Height);
+        if (PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice is not { } fromDevice)
+            return fallback;
+        var tl = fromDevice.Transform(new Point(physical.Left, physical.Top));
+        var br = fromDevice.Transform(new Point(physical.Right, physical.Bottom));
+        return new Rect(tl, br);
+    }
+
     private void SavePosition()
     {
+        // 胶囊态不落盘：防止贴右缘的胶囊坐标污染 WidgetX/Y 记忆位置（恢复完整卡片时才写）
+        if (_minimized) return;
         _settings.Settings.WidgetX = Left;
         _settings.Settings.WidgetY = Top;
         _settings.Save();
     }
 
-    // ===== 钉住 / 折叠 =====
+    // ===== 最小化成胶囊（⑥） =====
+    private bool _minimized;
+    private double _restoreLeft, _restoreTop, _restoreWidth, _restoreHeight;
+    private const double PillWidth = 40;
+    private const double PillHeight = 88;
+
+    /// <summary>头部「—」：最小化成胶囊（原「折叠成条」改为胶囊吸附右缘）。</summary>
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) => MinimizeToPill();
+
+    /// <summary>最小化：记住完整卡片几何 → 切到胶囊 → 缩窗并吸附所在显示器工作区右缘。会话级，不落盘。</summary>
+    private void MinimizeToPill()
+    {
+        if (_minimized) return;
+        _minimized = true;
+
+        // 记住完整卡片的 Left/Top/Width/Height，恢复时按此还原
+        _restoreLeft = Left;
+        _restoreTop = Top;
+        _restoreWidth = ActualWidth;
+        _restoreHeight = ActualHeight;
+
+        // 先按原几何取所在显示器工作区（缩窗后中心点会变，取错显示器）
+        var area = CurrentWorkArea();
+        RootCard.Visibility = Visibility.Collapsed;
+        MinimizePill.Visibility = Visibility.Visible;
+        Width = PillWidth;
+        Height = PillHeight;
+        // 默认右缘吸附（任务5⑥），Top 保持原值并 clamp 进工作区；用户曾拖拽停放 → 沿用停放处不跳回右缘
+        if (_pillLeft is { } pl && _pillTop is { } pt)
+        {
+            Left = Clamp(pl, area.Left, area.Right - Width);
+            Top = Clamp(pt, area.Top, area.Bottom - Height);
+        }
+        else
+        {
+            Left = Math.Max(area.Left, area.Right - Width - SnapGap);
+            Top = Math.Min(Math.Max(_restoreTop, area.Top), Math.Max(area.Top, area.Bottom - Height));
+        }
+        WidgetLog.Write($"pill: area(DIP)={area} restore=({_restoreLeft:0},{_restoreTop:0} {_restoreWidth:0}x{_restoreHeight:0}) → left={Left:0} top={Top:0}");
+    }
+
+    // ===== 胶囊拖拽（按住超 4px 进入拖拽，贴最近边缘滑行；未拖拽松开 = 点击恢复） =====
+    private bool _pillPressed;   // 按下中（尚未判定拖拽/点击）
+    private bool _pillDragging;  // 已进入拖拽
+    private Point _pillPressCursorScreen;        // 按下时光标（屏幕 DIP）
+    private double _pillGrabOffsetX, _pillGrabOffsetY; // 按下时抓取偏移（光标→窗口左上）
+    private double? _pillLeft, _pillTop;         // 拖拽停放处：下次最小化沿用，不再跳回右缘
+
+    private const double PillDragThreshold = 4;
+
+    /// <summary>光标屏幕位置换算成 DIP：拖拽位移绝不能用窗口相对坐标（窗口自己每帧都在动，
+    /// 反馈环会让胶囊半速跟随并振荡——「阻尼感/晃动」根因，与 lore 画布手势坐标坑同类）。</summary>
+    private Point CursorScreenDip()
+    {
+        var p = System.Windows.Forms.Control.MousePosition; // 物理像素
+        if (PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice is not { } m)
+            return new Point(p.X, p.Y);
+        return m.Transform(new Point(p.X, p.Y));
+    }
+
+    /// <summary>胶囊按下：记录屏幕坐标起点与抓取偏移，捕获鼠标；是否进入拖拽在 MouseMove 判定。</summary>
+    private void OnPillPress(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState != MouseButtonState.Pressed) return;
+        e.Handled = true;
+        _pillPressed = true;
+        _pillDragging = false;
+        _pillPressCursorScreen = CursorScreenDip();
+        _pillGrabOffsetX = _pillPressCursorScreen.X - Left;
+        _pillGrabOffsetY = _pillPressCursorScreen.Y - Top;
+        MinimizePill.CaptureMouse(); // 按住持续移动手势统一 CaptureMouse（lore 手势约定）
+    }
+
+    /// <summary>胶囊拖拽：目标位 = 光标屏幕位 - 抓取偏移（1:1 跟手），再贴最近边缘滑行。</summary>
+    private void OnPillMove(object sender, MouseEventArgs e)
+    {
+        if (!_pillPressed) return;
+        var cursor = CursorScreenDip();
+        var dx = cursor.X - _pillPressCursorScreen.X;
+        var dy = cursor.Y - _pillPressCursorScreen.Y;
+        if (!_pillDragging)
+        {
+            if (Math.Abs(dx) < PillDragThreshold && Math.Abs(dy) < PillDragThreshold) return;
+            _pillDragging = true;
+        }
+        var area = CurrentWorkArea();
+        var targetLeft = cursor.X - _pillGrabOffsetX;
+        var targetTop = cursor.Y - _pillGrabOffsetY;
+        // 胶囊中心到四边距离取最近者贴边：沿该边滑行，另一轴跟随光标并 clamp 进工作区
+        var centerX = targetLeft + Width / 2;
+        var centerY = targetTop + Height / 2;
+        var dLeft = Math.Abs(centerX - (area.Left + Width / 2));
+        var dRight = Math.Abs(area.Right - Width / 2 - centerX);
+        var dTop = Math.Abs(centerY - (area.Top + Height / 2));
+        var dBottom = Math.Abs(area.Bottom - Height / 2 - centerY);
+        var min = Math.Min(Math.Min(dLeft, dRight), Math.Min(dTop, dBottom));
+        double left, top;
+        if (min == dLeft) { left = area.Left + SnapGap; top = Clamp(targetTop, area.Top, area.Bottom - Height); }
+        else if (min == dRight) { left = area.Right - Width - SnapGap; top = Clamp(targetTop, area.Top, area.Bottom - Height); }
+        else if (min == dTop) { top = area.Top + SnapGap; left = Clamp(targetLeft, area.Left, area.Right - Width); }
+        else { top = area.Bottom - Height - SnapGap; left = Clamp(targetLeft, area.Left, area.Right - Width); }
+        Left = left;
+        Top = top;
+    }
+
+    /// <summary>胶囊松开：未拖拽 = 点击恢复；拖拽过 = 停在贴边处并记住停放位置（下次最小化沿用）。
+    /// 收尾顺序 = 先清手势状态再释放捕获（释放会同步触发 LostMouseCapture 兜底，见 lore 手势约定）。</summary>
+    private void OnPillRelease(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        var wasDragging = _pillDragging;
+        _pillPressed = false;
+        _pillDragging = false;
+        MinimizePill.ReleaseMouseCapture();
+        if (wasDragging)
+        {
+            _pillLeft = Left;
+            _pillTop = Top;
+            WidgetLog.Write($"pill-drag: parked at ({Left:0},{Top:0})");
+        }
+        else
+        {
+            RestoreFromPill();
+        }
+    }
+
+    /// <summary>捕获意外丢失（弹窗打断等）兜底清状态，避免拖拽卡死。</summary>
+    private void OnPillLostCapture(object sender, MouseEventArgs e)
+    {
+        _pillPressed = false;
+        _pillDragging = false;
+    }
+
+    private static double Clamp(double value, double min, double max)
+        => Math.Min(Math.Max(value, min), Math.Max(min, max));
+
+    private void RestoreFromPill()
+    {
+        if (!_minimized) return;
+        _minimized = false;
+
+        // 先尺寸后定位：Left/Top 的屏幕归属与贴边判断依赖完整卡片尺寸
+        Width = _restoreWidth;
+        Height = _restoreHeight;
+        Left = _restoreLeft;
+        Top = _restoreTop;
+        MinimizePill.Visibility = Visibility.Collapsed;
+        RootCard.Visibility = Visibility.Visible;
+        SavePosition(); // 还原后的完整卡片位置重新持久化
+        WidgetLog.Write($"pill-restore: → ({Left:0},{Top:0} {Width:0}x{Height:0})");
+    }
+
+    // ===== 钉住 =====
     private void OnTogglePin(object sender, RoutedEventArgs e)
     {
         var settings = _settings.Settings;
@@ -138,52 +379,10 @@ public partial class DesktopWidgetWindow : Window
         _settings.Save();
     }
 
-    private void OnToggleCollapse(object sender, RoutedEventArgs e)
-    {
-        _collapsed = !_collapsed;
-        if (_collapsed)
-        {
-            Height = 46;
-            // HeaderBar 仍在内部 Grid 的逻辑树里，先断开再换 Child，否则抛"已是另一个元素的逻辑子元素"
-            if (RootCard.Child is Grid grid) grid.Children.Remove(HeaderBar);
-            RootCard.Child = HeaderBar; // 折叠成条：只剩头部
-        }
-        else
-        {
-            Height = 380;
-            if (RootCard.Child != FindGrid()) RestoreContent();
-        }
-        CollapseButton.Content = _collapsed ? "▣" : "—";
-    }
-
-    private void RestoreContent()
-    {
-        // 折叠后还原：重建内容树（列表数据在 RefreshTasks 重新拉取）。
-        // HeaderBar 此刻的逻辑父可能是内部 Grid（展开态）或 RootCard（折叠态）——先断开，再挂新 Grid，
-        // 否则 AddLogicalChild 抛"指定的元素已经是另一个元素的逻辑子元素"（折叠→展开崩溃）
-        if (RootCard.Child is Grid oldGrid) oldGrid.Children.Remove(HeaderBar);
-        if (ReferenceEquals(RootCard.Child, HeaderBar)) RootCard.Child = null;
-        var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        Grid.SetRow(HeaderBar, 0);
-        grid.Children.Add(HeaderBar);
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 6, 0, 0) };
-        scroll.Content = TaskList;
-        Grid.SetRow(scroll, 1);
-        grid.Children.Add(scroll);
-        RootCard.Child = grid;
-        Grid.SetRow(HeaderBar, 0);
-        Grid.SetRow(scroll, 1);
-        RefreshTasks();
-        _ = FindGrid();
-    }
-
-    private Grid? FindGrid() => RootCard.Child as Grid;
-
     // ===== 可见性（WidgetVisibilityService 驱动；150ms 淡入淡出） =====
     public void SetVisible(bool visible)
     {
+        WidgetLog.Write($"set-visible: {visible} (opacity={Opacity:0.00})");
         var target = visible ? 1.0 : 0.0;
         if (Math.Abs(Opacity - target) < 0.01) return;
         var anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(150)) { FillBehavior = FillBehavior.HoldEnd };
@@ -218,14 +417,17 @@ public partial class DesktopWidgetWindow : Window
         }
     }
 
-    private static bool IsOnAnyScreen(double x, double y, double w, double h)
+    private bool IsOnAnyScreen(double x, double y, double w, double h)
     {
         try
         {
-            // 记忆位置的四角/头部任一点落在现存显示器工作区 → 有效
-            var probe = new System.Drawing.Point((int)(x + w / 2), (int)(y + 23)); // 头部条中心决定归属
+            // 头部条中心决定归属：DIP → 物理像素再比对（WinForms Screen 是物理坐标，混用会误判显示器归属）
+            var toDevice = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice;
+            var probeDip = new Point(x + w / 2, y + 23);
+            var probe = toDevice is { } td ? td.Transform(probeDip) : probeDip;
+            var p = new System.Drawing.Point((int)probe.X, (int)probe.Y);
             return System.Windows.Forms.Screen.AllScreens
-                .Any(s => s.WorkingArea.Contains(probe) || s.Bounds.Contains(probe));
+                .Any(s => s.WorkingArea.Contains(p) || s.Bounds.Contains(p));
         }
         catch
         {

@@ -1,6 +1,6 @@
 # 文件 → 功能反查表
 
-最后校验：2026-11-19
+最后校验：2026-11-21
 
 > 只收录有业务含义的源文件。表格是唯一数据源；目录树由 project-atlas-write 的 render-file-map-tree.sh 生成，不要手改。
 
@@ -26,15 +26,15 @@ src/
 │   ├── MainWindow.xaml.cs — [纸堆主界面] 主窗 xaml + 自绘标题栏（WindowChrome + 动画开关）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠）+ 日历 wifi 手动刷新钮/ 页身 / 详情操作 / 双详情纸路由 / 当日纸填充（次：日历视图、画布视图、任务详情）
 │   ├── Services/
 │   │   ├── CanvasLayoutStore.cs — [画布视图] canvas-layout.json 持久化
-│   │   ├── ForegroundWatcher.cs — [桌面组件] 前台监听
+│   │   ├── ForegroundWatcher.cs — [桌面组件] 前台监听 + 桌面壳类名判定
 │   │   ├── ReminderScheduler.cs — [提醒调度与托盘常驻] 到期扫描
 │   │   ├── SettingsStore.cs — [桌面组件] settings.json
-│   │   ├── SoundService.cs — [纸堆主界面] 合成纸声 / tick / 完成音，会话级静音
 │   │   ├── ToastService.cs — [提醒调度与托盘常驻] Toast（? 降级 stub）
 │   │   ├── TombstonePruneService.cs — [局域网同步] 30 天墓碑物理清理（启动+24h）（次：提醒调度与托盘常驻）
 │   │   ├── TrayIconService.cs — [提醒调度与托盘常驻] 托盘图标
 │   │   ├── UpdateService.cs — [自动更新] 更新服务占位
-│   │   └── WidgetVisibilityService.cs — [桌面组件] 可见性策略
+│   │   ├── WidgetLog.cs — [桌面组件] 可见性/胶囊诊断日志（%APPDATA%\easyTodo\logs\widget.log，插桩）
+│   │   └── WidgetVisibilityService.cs — [桌面组件] 可见性策略 + 隐藏去抖
 │   ├── Update/
 │   │   └── VelopackWiring.cs — [自动更新] Velopack 接线
 │   ├── ViewModels/
@@ -49,7 +49,7 @@ src/
 │       ├── CanvasView.xaml.cs — [画布视图] 独立画布视图壳（占位，主窗当前代码构建）
 │       ├── ChainCanvasSheet.xaml.cs — [画布视图] 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮（次：分步任务与父子关系、任务详情）
 │       ├── DaySheet.xaml.cs — [日历视图] 当日纸控件 xaml + 纸面外观 / 收回事件（任务行由主窗 BuildItemRow 注入）（次：纸堆主界面）
-│       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口
+│       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口（行内容/分步折叠/圆圈完成/5行滚动/胶囊最小化+拖拽/DIP 换算）
 │       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行）/ ⇄画布切换钮（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
 │       ├── RecurrenceDeleteDialog.xaml.cs — [任务详情] 删除重复任务三选模态对话框（仅当前/未来所有/全部）
 │       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 应用内提醒弹窗
@@ -77,6 +77,7 @@ src/
 │   ├── Models/
 │   │   └── TodoTask.cs — [任务模型与存储] 权威模型（第 4 章）
 │   ├── Relations/
+│   │   ├── StepCurrentSelector.cs — [桌面组件] 当前步骤推导纯函数（折叠行用）（次：分步任务与父子关系）
 │   │   └── TaskRelationValidator.cs — [分步任务与父子关系] 单父 / 禁环 / 级联
 │   ├── Scheduling/
 │   │   ├── HolidayApiClient.cs — [提醒调度与托盘常驻] 官方节假日 API 客户端（apisbo 按年拉取，10 秒超时）（次：任务服务与视图）
@@ -147,7 +148,8 @@ tests/
 | `src/easyTodo.App/Views/TaskListView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 独立列表视图壳（占位，主窗当前代码构建） |
 | `src/easyTodo.App/Infrastructure/CubicBezierEase.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 纸张 / 纸条缓动曲线 |
 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs` | [纸堆主界面](features/纸堆主界面.md) | [任务详情](features/任务详情.md) | 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 便利贴磁贴 + 阴影同形烘焙 |
-| `src/easyTodo.App/Services/SoundService.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 合成纸声 / tick / 完成音，会话级静音 |
+| `src/easyTodo.Core/Relations/StepCurrentSelector.cs` | [桌面组件](features/桌面组件.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 当前步骤推导纯函数（折叠行用） |
+| `src/easyTodo.App/Services/WidgetLog.cs` | [桌面组件](features/桌面组件.md) | — | 可见性/胶囊诊断日志（%APPDATA%\easyTodo\logs\widget.log，插桩） |
 | `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 |
 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 条目 VM + 芯片 |
 | `src/easyTodo.App/ViewModels/DetailViewModel.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 详情 VM（500ms 防抖 + 回显属性 + 时间线） |
@@ -167,9 +169,9 @@ tests/
 | `src/easyTodo.App/Services/ReminderScheduler.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 到期扫描 |
 | `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 托盘图标 |
 | `src/easyTodo.App/Services/ToastService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | Toast（? 降级 stub） |
-| `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口 |
-| `src/easyTodo.App/Services/ForegroundWatcher.cs` | [桌面组件](features/桌面组件.md) | — | 前台监听 |
-| `src/easyTodo.App/Services/WidgetVisibilityService.cs` | [桌面组件](features/桌面组件.md) | — | 可见性策略 |
+| `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口（行内容/分步折叠/圆圈完成/5行滚动/胶囊最小化+拖拽/DIP 换算） |
+| `src/easyTodo.App/Services/ForegroundWatcher.cs` | [桌面组件](features/桌面组件.md) | — | 前台监听 + 桌面壳类名判定 |
+| `src/easyTodo.App/Services/WidgetVisibilityService.cs` | [桌面组件](features/桌面组件.md) | — | 可见性策略 + 隐藏去抖 |
 | `src/easyTodo.App/Services/SettingsStore.cs` | [桌面组件](features/桌面组件.md) | — | settings.json |
 | `src/easyTodo.App/Ai/ProviderModels.cs` | [AI任务生成](features/AI任务生成.md) | — | providers.json 模型 |
 | `src/easyTodo.App/Ai/ProviderCatalog.cs` | [AI任务生成](features/AI任务生成.md) | — | 收敛器 |

@@ -27,9 +27,6 @@ public sealed class AppSettings
     public double WidgetX { get; set; } = double.NaN;
     public double WidgetY { get; set; } = double.NaN;
 
-    /// <summary>交互音效静音（?7：跨会话持久化，铜牌 ♪ 按钮切换时落盘）。</summary>
-    public bool SoundMuted { get; set; }
-
     /// <summary>AI 建任务首次使用隐私确认（8.6：任务内容将发送至所选厂商）。</summary>
     public bool AiPrivacyConfirmed { get; set; }
 }
