@@ -6,7 +6,7 @@ using TaskStatus = easyTodo.Core.Models.TaskStatus;
 
 namespace easyTodo.Core.Tests;
 
-/// <summary>PrerequisiteGraph：前置要求 DAG 的写校验（九连）与传递闭包查询。</summary>
+/// <summary>PrerequisiteGraph：前置要求 DAG 的写校验（2026-11-21 放宽：不限同父/Kind/有父）与传递闭包查询。</summary>
 public class PrerequisiteGraphTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 21, 9, 0, 0, TimeSpan.FromHours(8));
@@ -85,44 +85,65 @@ public class PrerequisiteGraphTests
     }
 
     [Fact]
-    public void Cross_parent_prerequisite_rejected()
+    public void Cross_parent_prerequisite_allowed_since_canvas_relaxation()
     {
         var (_, five, _, _, four, all) = Diamond();
         var otherParent = Make("别的项目", T0.AddMinutes(1));
         var foreignStep = Make("别家步骤", T0.AddMinutes(2), otherParent.Id, TaskKind.Step);
         var withForeign = all.Append(otherParent).Append(foreignStep).ToArray();
 
+        // 2026-11-21 画布化放宽：跨父前置合法（画布是跨树 DAG 编辑面）
         PrerequisiteGraph.ValidateSetPrerequisites(withForeign, four.Id, [five.Id, foreignStep.Id])
-            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.CrossParent);
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.None);
     }
 
     [Fact]
-    public void Non_step_prerequisite_rejected()
+    public void Non_step_and_parent_prerequisites_allowed_since_canvas_relaxation()
     {
         var (one, _, _, _, four, all) = Diamond();
         var linkSibling = Make("画布链节点", T0.AddMinutes(6), one.Id, TaskKind.Link); // 同父但 Kind=Link
         var withLink = all.Append(linkSibling).ToArray();
 
-        // Kind=Link 的兄弟不能作前置
+        // Kind=Link 的兄弟可以作前置（画布卡片默认 Kind=Link）
         PrerequisiteGraph.ValidateSetPrerequisites(withLink, four.Id, [linkSibling.Id])
-            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.PrerequisiteNotStep);
-        // 父任务本身不能作前置（Kind=Link）
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.None);
+        // 父任务本身可以作前置
         PrerequisiteGraph.ValidateSetPrerequisites(withLink, four.Id, [one.Id])
-            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.PrerequisiteNotStep);
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.None);
+        // 父任务本身（Kind=Link）也可以作为目标设置前置
+        PrerequisiteGraph.ValidateSetPrerequisites(withLink, one.Id, [four.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.None);
     }
 
     [Fact]
-    public void Target_must_be_step_with_parent()
+    public void Top_level_target_without_parent_allowed()
     {
         var (_, five, _, _, _, all) = Diamond();
-        // 父任务本身不能设置前置（不是 Step）
-        PrerequisiteGraph.ValidateSetPrerequisites(all, five.ParentTaskId!.Value, [five.Id])
-            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.TargetNotStep);
-        // 顶层 Step（无父）不能设置前置
-        var rootStep = Make("顶层步骤", T0.AddMinutes(1), null, TaskKind.Step);
-        var withRootStep = all.Append(rootStep).ToArray();
-        PrerequisiteGraph.ValidateSetPrerequisites(withRootStep, rootStep.Id, [five.Id])
-            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.TargetParentMissing);
+        // 顶层任务（无父）可以设置前置——画布摆放的任务多为顶层
+        var rootTask = Make("顶层任务", T0.AddMinutes(1));
+        var withRoot = all.Append(rootTask).ToArray();
+        PrerequisiteGraph.ValidateSetPrerequisites(withRoot, rootTask.Id, [five.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.None);
+    }
+
+    [Fact]
+    public void Flat_canvas_dag_scenario_valid()
+    {
+        // 参考图场景（2026-11-21）：全顶层 Link 任务，1→{4,3,2}→5 六条前置边全部合法
+        var one = Make("1", T0.AddMinutes(1));
+        var four = Make("4", T0.AddMinutes(2), prerequisiteIds: [one.Id]);
+        var three = Make("3", T0.AddMinutes(3), prerequisiteIds: [one.Id]);
+        var two = Make("2", T0.AddMinutes(4), prerequisiteIds: [one.Id]);
+        var five = Make("5", T0.AddMinutes(5), prerequisiteIds: [four.Id, three.Id, two.Id]);
+        var all = new[] { one, four, three, two, five };
+
+        foreach (var (target, prereqs) in new[] { (four, new[] { one.Id }), (three, new[] { one.Id }), (two, new[] { one.Id }), (five, new[] { four.Id, three.Id, two.Id }) })
+            PrerequisiteGraph.ValidateSetPrerequisites(all, target.Id, prereqs)
+                .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.None);
+
+        // 反向回边 1:{5} → 成环
+        PrerequisiteGraph.ValidateSetPrerequisites(all, one.Id, [five.Id])
+            .ShouldBe(PrerequisiteGraph.SetPrerequisitesError.Cycle);
     }
 
     [Fact]
@@ -207,6 +228,81 @@ public class PrerequisiteGraphTests
         var closure = PrerequisiteGraph.TransitivePrerequisites([one, five, three], five.Id);
         closure.Count.ShouldBe(1);
         closure.ShouldContain(three.Id);
+    }
+
+    // ===== 反向后置闭包 / 就绪分层（2026-11-21 画布 DAG 投影共用：详情时间线 + 画布背纸）=====
+
+    [Fact]
+    public void Transitive_dependents_collect_reverse_closure()
+    {
+        var (one, five, three, two, four, all) = Diamond();
+        four.PrerequisiteIds = [five.Id, three.Id, two.Id]; // 4 前置 {5,3,2}
+        // 5 的后置 = {4}；1 无前置边 → 后置空；4 无后置 → 空
+        PrerequisiteGraph.TransitiveDependents(all, five.Id).ShouldBe([four.Id]);
+        PrerequisiteGraph.TransitiveDependents(all, one.Id).ShouldBe([]);
+        PrerequisiteGraph.TransitiveDependents(all, four.Id).ShouldBe([]);
+    }
+
+    [Fact]
+    public void Transitive_dependents_flat_dag_transitive()
+    {
+        var one = Make("1", T0.AddMinutes(1));
+        var four = Make("4", T0.AddMinutes(2), prerequisiteIds: [one.Id]);
+        var three = Make("3", T0.AddMinutes(3), prerequisiteIds: [one.Id]);
+        var two = Make("2", T0.AddMinutes(4), prerequisiteIds: [one.Id]);
+        var five = Make("5", T0.AddMinutes(5), prerequisiteIds: [four.Id, three.Id, two.Id]);
+        var all = new[] { one, four, three, two, five };
+
+        // 1 → {4,3,2} → 5：1 的反向闭包含直接与传递后置（5 以 4 为前置）
+        var deps = PrerequisiteGraph.TransitiveDependents(all, one.Id);
+        deps.Count.ShouldBe(4);
+        deps.ShouldContain(four.Id);
+        deps.ShouldContain(three.Id);
+        deps.ShouldContain(two.Id);
+        deps.ShouldContain(five.Id);
+        PrerequisiteGraph.TransitiveDependents(all, four.Id).ShouldBe([five.Id]);
+    }
+
+    [Fact]
+    public void Layer_topological_order_layers_by_readiness()
+    {
+        var one = Make("1", T0.AddMinutes(1));
+        var four = Make("4", T0.AddMinutes(2), prerequisiteIds: [one.Id]);
+        var three = Make("3", T0.AddMinutes(3), prerequisiteIds: [one.Id]);
+        var two = Make("2", T0.AddMinutes(4), prerequisiteIds: [one.Id]);
+        var five = Make("5", T0.AddMinutes(5), prerequisiteIds: [four.Id, three.Id, two.Id]);
+        var all = new[] { one, four, three, two, five };
+
+        var layers = PrerequisiteGraph.LayerTopologicalOrder(all);
+        layers.Count.ShouldBe(3);
+        layers[0].Select(t => t.Id).ShouldBe([one.Id]);
+        layers[1].Select(t => t.Id).ShouldBe([four.Id, three.Id, two.Id]); // 层内 UpdatedAt 升序
+        layers[2].Select(t => t.Id).ShouldBe([five.Id]);
+    }
+
+    [Fact]
+    public void Layer_topological_order_ignores_out_of_set_prerequisites()
+    {
+        // 集合只有 {4,5}：5 的前置 1 在集合外 → 不参与排序，5 与 4 同层（与 TopologicalOrderChildren.Ready 同口径）
+        var one = Make("1", T0);
+        var four = Make("4", T0.AddMinutes(1));
+        var five = Make("5", T0.AddMinutes(2), prerequisiteIds: [one.Id]);
+        var layers = PrerequisiteGraph.LayerTopologicalOrder(new[] { four, five });
+        layers.Count.ShouldBe(1);
+        layers[0].Select(t => t.Id).ShouldBe([four.Id, five.Id]);
+    }
+
+    [Fact]
+    public void Layer_topological_order_converges_on_dirty_cycle()
+    {
+        // 脏数据环（绕过校验手造）：收敛输出不崩、不死循环
+        var a = Make("A", T0.AddMinutes(1));
+        var b = Make("B", T0.AddMinutes(2));
+        a.PrerequisiteIds = [b.Id];
+        b.PrerequisiteIds = [a.Id];
+        var layers = PrerequisiteGraph.LayerTopologicalOrder(new[] { a, b });
+        layers.Count.ShouldBe(1);
+        layers[0].Count.ShouldBe(2);
     }
 
     [Fact]

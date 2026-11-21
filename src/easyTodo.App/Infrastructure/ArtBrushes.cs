@@ -348,6 +348,20 @@ public static class ArtBrushes
     /// <summary>白板马克笔连线色（蓝，微透）。</summary>
     public static readonly Brush MarkerStroke = Freeze(new SolidColorBrush(Color.FromArgb(0xB3, 0x2F, 0x5D, 0x8A)));
 
+    // ===== 画布 DAG 改版（2026-11-21 参考图：白底圆角卡片 + 浅灰前置连线）=====
+
+    /// <summary>画布卡片（DAG 版式）：普通卡片描边浅灰。</summary>
+    public static readonly Brush CanvasCardBorder = Freeze(new SolidColorBrush(Color.FromRgb(0xE1, 0xE6, 0xDF)));
+
+    /// <summary>画布卡片（DAG 版式）：可执行卡片薄荷绿底（参考图绿色节点）。</summary>
+    public static readonly Brush CanvasCardFreeFill = Freeze(new SolidColorBrush(Color.FromRgb(0xAC, 0xE8, 0xC4)));
+
+    /// <summary>画布卡片（DAG 版式）：可执行卡片描边深一号的绿。</summary>
+    public static readonly Brush CanvasCardFreeBorder = Freeze(new SolidColorBrush(Color.FromRgb(0x7F, 0xD1, 0xA2)));
+
+    /// <summary>画布前置连线色（浅灰绿，参考图箭头；树边仍用 MarkerStroke 蓝）。</summary>
+    public static readonly Brush CanvasPrereqStroke = Freeze(new SolidColorBrush(Color.FromRgb(0xC0, 0xCA, 0xC1)));
+
     /// <summary>便签微倾角（按任务 id 确定性，±1.65°）。</summary>
     public static double StickyTilt(Guid id) => (id.ToByteArray()[1] % 7 - 3) * 0.55;
 

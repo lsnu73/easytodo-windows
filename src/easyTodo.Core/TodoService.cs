@@ -169,8 +169,8 @@ public sealed class TodoService : ITodoService
         return true;
     }
 
-    /// <summary>设置分步步骤的前置要求（同父兄弟步骤 DAG）：校验失败抛 InvalidOperationException（风格同 SetParentAsync）；
-    /// 成功后去重保序写入，刷 LWW 字段、落盘、广播（INV-001）。</summary>
+    /// <summary>设置任务的前置要求（DAG，2026-11-21 起不限同父/Kind——画布跨树连线共用此写路径）：
+    /// 校验失败抛 InvalidOperationException（风格同 SetParentAsync）；成功后去重保序写入，刷 LWW 字段、落盘、广播（INV-001）。</summary>
     public async Task SetPrerequisitesAsync(Guid id, IReadOnlyList<Guid> prerequisiteIds, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
@@ -456,14 +456,10 @@ public sealed class TodoService : ITodoService
     {
         PrerequisiteGraph.SetPrerequisitesError.TargetMissing => "任务不存在",
         PrerequisiteGraph.SetPrerequisitesError.TargetDeleted => "任务已删除",
-        PrerequisiteGraph.SetPrerequisitesError.TargetNotStep => "只有分步步骤可以设置前置要求",
-        PrerequisiteGraph.SetPrerequisitesError.TargetParentMissing => "顶层任务不能设置前置要求",
         PrerequisiteGraph.SetPrerequisitesError.SelfReference => "前置要求不能包含任务自己",
         PrerequisiteGraph.SetPrerequisitesError.Duplicate => "前置要求不能重复",
         PrerequisiteGraph.SetPrerequisitesError.PrerequisiteMissing => "前置任务不存在",
         PrerequisiteGraph.SetPrerequisitesError.PrerequisiteDeleted => "前置任务已删除",
-        PrerequisiteGraph.SetPrerequisitesError.PrerequisiteNotStep => "前置要求只能是分步步骤",
-        PrerequisiteGraph.SetPrerequisitesError.CrossParent => "前置要求必须是同一父任务下的兄弟步骤",
         PrerequisiteGraph.SetPrerequisitesError.Cycle => "前置要求会形成循环",
         _ => "前置要求非法",
     };

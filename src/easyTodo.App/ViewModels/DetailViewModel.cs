@@ -105,6 +105,9 @@ public partial class DetailViewModel : ObservableObject
 
     [ObservableProperty] private ObservableCollection<TaskItemViewModel> _steps = [];
 
+    /// <summary>时间线为画布前置 DAG 平铺视图（2026-11-21，BuildDagTimeline）：提示文案与树形版式区分。</summary>
+    [ObservableProperty] private bool _isDagTimeline;
+
     public bool HasSteps => Steps.Count > 0;
 
     public bool IsStepMode => Mode == DetailMode.Step;
@@ -119,7 +122,9 @@ public partial class DetailViewModel : ObservableObject
 
     public string TimelineNote => Mode == DetailMode.Chain
         ? "画布连线决定的先后顺序 · 点节点看它的详情"
-        : "父任务在前，步骤按前置要求解锁 · 点实线圆圈=完成，虚线=后置 · 右键步骤可设前置";
+        : IsDagTimeline
+            ? "前置就绪的先浮上来 · 点实线圆圈=完成，虚线=后置 · 右键步骤可设前置"
+            : "父任务在前，步骤按前置要求解锁 · 点实线圆圈=完成，虚线=后置 · 右键步骤可设前置";
 
     public DateTimeOffset? DueAt { get; private set; }
 
@@ -352,6 +357,12 @@ public partial class DetailViewModel : ObservableObject
         Steps = [.. children.Select(c => new TaskItemViewModel(c))];
         OnPropertyChanged(nameof(HasSteps));
         OnPropertyChanged(nameof(ShowStepsList));
+
+        // 画布前置 DAG（2026-11-21）：无树子任务但参与前置边 → 平铺 DAG 视图（BuildDagTimeline），
+        // 提示文案随之切换（先设标志再通知，保证本次刷新即生效）
+        var isDag = children.Count == 0
+                    && (task.PrerequisiteIds.Count > 0 || all.Any(t => t.PrerequisiteIds.Contains(task.Id)));
+        IsDagTimeline = isDag;
         OnPropertyChanged(nameof(TimelineNote));
 
         if (Mode == DetailMode.Chain)
@@ -361,7 +372,7 @@ public partial class DetailViewModel : ObservableObject
             TimelineNodes = [.. BuildChainNodes(all)];
         }
         else
-            TimelineNodes = [.. BuildStepTimeline(task, all)];
+            TimelineNodes = [.. isDag ? BuildDagTimeline(task, all) : BuildStepTimeline(task, all)];
 
         OnPropertyChanged(nameof(IsDone));
     }
@@ -428,6 +439,60 @@ public partial class DetailViewModel : ObservableObject
                 foreach (var node2 in Walk(OrderedChildren(c, all), c, depth + 1, onLane)) yield return node2;
             }
         }
+    }
+
+    /// <summary>画布前置 DAG 平铺时间线（2026-11-21）：无树子任务、但参与前置边的任务（全局画布 DAG）。
+    /// 有后置 → 下游视图：自身 + 传递后置（沿前置边反向收集）；无后置但有前置 → 上游视图：前置闭包（源在前），
+    /// 自身殿后。两组节点统一按「前置就绪 Kahn 分层、层内 UpdatedAt」排列（环兜底收敛，与 TopologicalOrderChildren 同精神），
+    /// 车道取近似：每层首个节点走主干延续竖线，其余副车道（git-graph 图道为树形近似，平铺 DAG 的分叉/汇聚以层表达）。
+    /// TimelineEdges 登记集合内的前置边（数据面）。</summary>
+    private IEnumerable<TimelineNodeViewModel> BuildDagTimeline(TodoTask task, List<TodoTask> all)
+    {
+        var edges = new List<TimelineEdge>();
+        bool Hot(TodoTask t) => t.Status != TaskStatus.Completed;
+
+        var set = new List<TodoTask>();
+        var downstream = PrerequisiteGraph.TransitiveDependents(all, task.Id)
+            .Select(id => all.FirstOrDefault(t => t.Id == id)).Where(t => t is not null).Select(t => t!).ToList();
+        if (downstream.Count > 0)
+            set = [task, .. downstream];
+        else
+        {
+            var closure = PrerequisiteGraph.TransitivePrerequisites(all, task.Id);
+            set = [.. closure.Select(id => all.FirstOrDefault(t => t.Id == id)).Where(t => t is not null).Select(t => t!), task];
+        }
+
+        var layers = PrerequisiteGraph.LayerTopologicalOrder(set);
+        var setIds = set.Select(t => t.Id).ToHashSet();
+        foreach (var v in layers.SelectMany(l => l))
+            foreach (var pid in v.PrerequisiteIds)
+            {
+                if (!setIds.Contains(pid)) continue;
+                var pre = all.First(t => t.Id == pid);
+                edges.Add(new TimelineEdge(pid, v.Id, Hot(pre)));
+            }
+        TimelineEdges = edges;
+        OnPropertyChanged(nameof(TimelineEdges));
+
+        // 车道：每层首个节点走主干（延续竖线），其余副车道（git-graph 树形近似，平铺 DAG 的分叉/汇聚以层表达）
+        var no = 0;
+        foreach (var layer in layers)
+        {
+            var within = 0;
+            foreach (var n in layer)
+            {
+                var done = n.Status == TaskStatus.Completed;
+                var prereqOk = !PrerequisiteGraph.HasBlockingPrerequisites(all, n);
+                var free = !done && prereqOk;
+                var wait = done ? 0 : Math.Max(1, PrerequisiteGraph.IncompletePrerequisiteCount(all, n.Id));
+                yield return new TimelineNodeViewModel(n.Id, n.Title,
+                    done ? "已完成" : free ? "可执行" : $"等 {wait} 项",
+                    done ? "done" : free ? "free" : "wait",
+                    done, free, 0, false, wait, ++no, within > 0);
+                within++;
+            }
+        }
+        yield break;
     }
 
     /// <summary>顺序时间线：从当前任务上溯到根（≤50 步），再自根 DFS 先序；缩进 = depth × 14px。</summary>

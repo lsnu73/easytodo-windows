@@ -67,7 +67,8 @@
   - ⚠️ 事件挂法无编译期强制，属约定。
   - 代码索引：见 [atlas/features/任务详情.md](../atlas/features/任务详情.md)
 
-- **INV-013** 前置要求边（PrerequisiteIds）只允许「同父兄弟且双方 Kind=Step」：禁止自引用/重复/缺失或墓碑前置/跨父/非 Step/环；读写路径必须经 `PrerequisiteGraph.ValidateSetPrerequisites` 校验 + `TodoService.SetPrerequisitesAsync` 写入（服务层去重保序）。解锁判定「前置闭包 ∪ 父祖先链」的计数口径被单测钉死（PrerequisiteGraphTests），改口径先改测试。
-  - 违反代价：前置环使拓扑排序/等 N 项计数死循环或漂移；跨父前置让详情纸 DAG rail 连线跨子树、解锁语义不可解释；绕过校验手写 PrerequisiteIds 会随同步扩散到其他设备。
+- **INV-013**（2026-11-21 修订）前置要求边（PrerequisiteIds）允许「任意两个未删除任务」之间：初版限「同父兄弟且双方 Kind=Step」，随画布拖线建前置（用户口径「画布给一个代办添加多个前置代办」）放宽为不限同父/不限 Kind/顶层任务也可有前置——画布是跨树 DAG 编辑面；仍禁止自引用/重复/缺失或墓碑前置/环。读写路径必须经 `PrerequisiteGraph.ValidateSetPrerequisites` 校验 + `TodoService.SetPrerequisitesAsync` 写入（服务层去重保序）；画布连线手势经 `CanvasViewModel.ConnectAsync` 增量追加。「等 N 项」计数口径「**直接前置 ∪ 父祖先链**中未完成数」（不沿前置边传递；「连同前置一起完成」的完成集合仍用传递闭包 TransitivePrerequisites）被单测钉死（PrerequisiteGraphTests / PrerequisiteGraphQueryTests 深链用例），改口径先改测试。
+  - 违反代价：前置环使拓扑排序/等 N 项计数死循环或漂移；绕过校验手写 PrerequisiteIds 会随同步扩散到其他设备。
   - 强制点：`src/easyTodo.Core/Relations/PrerequisiteGraph.cs:35`（校验 + 深度上限防御按环拒绝）；`src/easyTodo.Core/TodoService.cs:174`（SetPrerequisitesAsync 唯一写入口，非法抛 InvalidOperationException）；`TodoService.DeleteAsync` 顺带清理树外任务对删除集的引用（删除集内部引用保留以便整树恢复）。
-  - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)
+  - 修订缘由：见 [decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)（初版口径见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)）。
+  - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)

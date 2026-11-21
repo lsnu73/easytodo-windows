@@ -38,14 +38,14 @@ public class PrerequisiteGraphQueryTests
         return (one, five, three, two, four, [one, five, three, two, four]);
     }
 
-    // ===== 「等 N 项」计数（截图用例核对）=====
+    // ===== 「等 N 项」计数（截图用例核对 + 参考图深链口径）=====
 
     [Fact]
     public void Screenshot_case_counts()
     {
         var (one, five, three, two, four, all) = Diamond();
 
-        // 4 等 4 项：5,3,2（前置闭包）+ 传递的父 1；5/3/2 各等 1（父 1）
+        // 4 等 4 项：5,3,2（直接前置）+ 父祖先链 1；5/3/2 各等 1（父 1）
         PrerequisiteGraph.IncompletePrerequisiteCount(all, four.Id).ShouldBe(4);
         PrerequisiteGraph.IncompletePrerequisiteCount(all, five.Id).ShouldBe(1);
         PrerequisiteGraph.IncompletePrerequisiteCount(all, three.Id).ShouldBe(1);
@@ -54,6 +54,30 @@ public class PrerequisiteGraphQueryTests
 
         // 1 解锁 3：直接子步骤 5,3,2 都无前置
         PrerequisiteGraph.UnlockableChildCount(one, all).ShouldBe(3);
+    }
+
+    [Fact]
+    public void Deep_chain_counts_direct_prerequisites_not_closure()
+    {
+        // 参考图场景（2026-11-21）：全顶层任务，前置边 1→{4,3,2}、{4,3,2}→5。
+        // 5 等 3 项（直接前置 4,3,2）而非 4（闭包会把 1 传递计入）——钉死「只数直接前置」口径
+        var one = Make("1", T0.AddMinutes(1));
+        var four = Make("4", T0.AddMinutes(2), prerequisiteIds: [one.Id]);
+        var three = Make("3", T0.AddMinutes(3), prerequisiteIds: [one.Id]);
+        var two = Make("2", T0.AddMinutes(4), prerequisiteIds: [one.Id]);
+        var five = Make("5", T0.AddMinutes(5), prerequisiteIds: [four.Id, three.Id, two.Id]);
+        var all = new[] { one, four, three, two, five };
+
+        PrerequisiteGraph.IncompletePrerequisiteCount(all, one.Id).ShouldBe(0);
+        PrerequisiteGraph.IncompletePrerequisiteCount(all, four.Id).ShouldBe(1);
+        PrerequisiteGraph.IncompletePrerequisiteCount(all, three.Id).ShouldBe(1);
+        PrerequisiteGraph.IncompletePrerequisiteCount(all, two.Id).ShouldBe(1);
+        PrerequisiteGraph.IncompletePrerequisiteCount(all, five.Id).ShouldBe(3);
+
+        // 完成 1 后：4/3/2 等 0，5 仍等 3（直接前置都未完成）
+        one.Status = TaskStatus.Completed;
+        PrerequisiteGraph.IncompletePrerequisiteCount(all, four.Id).ShouldBe(0);
+        PrerequisiteGraph.IncompletePrerequisiteCount(all, five.Id).ShouldBe(3);
     }
 
     [Fact]

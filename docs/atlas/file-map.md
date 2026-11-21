@@ -39,11 +39,11 @@ src/
 │   │   └── VelopackWiring.cs — [自动更新] Velopack 接线
 │   ├── ViewModels/
 │   │   ├── CalendarViewModel.cs — [日历视图] 骨架占位 VM
-│   │   ├── CanvasViewModel.cs — [画布视图] 画布投影 / 连线校验 / 放置 / 重置（次：分步任务与父子关系）
+│   │   ├── CanvasViewModel.cs — [画布视图] 画布投影（两类边）/ 连线写前置边+按边类型断开 / 放置 / 重置（次：分步任务与父子关系）
 │   │   ├── DetailViewModel.cs — [任务详情] 详情 VM（500ms 防抖 + 回显属性 + 时间线 + 车道分配）（次：分步任务与父子关系）
 │   │   ├── SettingsViewModel.cs — [AI任务生成] 设置页 VM（同步/AI/组件三节）（次：局域网同步、桌面组件）
 │   │   ├── TaskItemViewModel.cs — [纸堆主界面] 条目 VM + 芯片（次：分步任务与父子关系）
-│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue）（次：分步任务与父子关系、日历视图、任务服务与视图）
+│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 / 前置过滤（前置门控+父链门控）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue）（次：分步任务与父子关系、日历视图、任务服务与视图）
 │   └── Views/
 │       ├── CalendarView.xaml.cs — [日历视图] 独立日历视图壳（占位，主窗当前代码构建）
 │       ├── CanvasView.xaml.cs — [画布视图] 独立画布视图壳（占位，主窗当前代码构建）
@@ -80,7 +80,7 @@ src/
 │   ├── Models/
 │   │   └── TodoTask.cs — [任务模型与存储] 权威模型（第 4 章）
 │   ├── Relations/
-│   │   ├── PrerequisiteGraph.cs — [分步任务与父子关系] 前置要求 DAG 纯函数：校验 / 传递闭包 / 等 N 项 / 拓扑排序（easytodo.md 任务3）
+│   │   ├── PrerequisiteGraph.cs — [分步任务与父子关系] 前置要求 DAG 纯函数：校验(2026-11-21 放宽为任意两任务) / 传递闭包+反向后置闭包 / 就绪分层 LayerTopologicalOrder / 等 N 项(直接前置∪祖先链) / 拓扑排序
 │   │   ├── StepCurrentSelector.cs — [桌面组件] 当前步骤推导纯函数（前置感知：首个前置全完成的 Active，回退首个 Active）（次：分步任务与父子关系）
 │   │   └── TaskRelationValidator.cs — [分步任务与父子关系] 单父树校验 / 禁环 / 级联（前置 DAG 校验在 PrerequisiteGraph）
 │   ├── Scheduling/
@@ -127,7 +127,7 @@ tests/
 | `src/easyTodo.Core/Scheduling/HolidayCalendar.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 落盘缓存 + 有效期判断 + ManualRefreshAsync 手动刷新 + 假/班判定 GetKind |
 | `src/easyTodo.Core/Scheduling/HolidayApiClient.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [任务服务与视图](features/任务服务与视图.md) | 官方节假日 API 客户端（apisbo 按年拉取，10 秒超时） |
 | `src/easyTodo.Core/Relations/TaskRelationValidator.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 单父树校验 / 禁环 / 级联（前置 DAG 校验在 PrerequisiteGraph） |
-| `src/easyTodo.Core/Relations/PrerequisiteGraph.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 前置要求 DAG 纯函数：校验 / 传递闭包 / 等 N 项 / 拓扑排序（easytodo.md 任务3） |
+| `src/easyTodo.Core/Relations/PrerequisiteGraph.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 前置要求 DAG 纯函数：校验(2026-11-21 放宽为任意两任务) / 传递闭包+反向后置闭包 / 就绪分层 LayerTopologicalOrder / 等 N 项(直接前置∪祖先链) / 拓扑排序 |
 | `src/easyTodo.Core/TimeParsing/NaturalTimeParser.cs` | [中文时间解析](features/中文时间解析.md) | — | 入口纯函数（第 6 章） |
 | `src/easyTodo.Core/TimeParsing/NaturalTimeResult.cs` | [中文时间解析](features/中文时间解析.md) | — | 结果记录 + Hint |
 | `src/easyTodo.Core/TimeParsing/TimeRules.cs` | [中文时间解析](features/中文时间解析.md) | — | 规则表 |
@@ -158,13 +158,13 @@ tests/
 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs` | [纸堆主界面](features/纸堆主界面.md) | [任务详情](features/任务详情.md) | 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 便利贴磁贴 + 阴影同形烘焙 |
 | `src/easyTodo.Core/Relations/StepCurrentSelector.cs` | [桌面组件](features/桌面组件.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 当前步骤推导纯函数（前置感知：首个前置全完成的 Active，回退首个 Active） |
 | `src/easyTodo.App/Services/WidgetLog.cs` | [桌面组件](features/桌面组件.md) | — | 可见性/胶囊诊断日志（%APPDATA%\easyTodo\logs\widget.log，插桩） |
-| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue） |
+| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换 / 五视图数据 / 前置过滤（前置门控+父链门控）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue） |
 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 条目 VM + 芯片 |
 | `src/easyTodo.App/ViewModels/DetailViewModel.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 详情 VM（500ms 防抖 + 回显属性 + 时间线 + 车道分配） |
 | `src/easyTodo.App/Views/CalendarView.xaml.cs` | [日历视图](features/日历视图.md) | — | 独立日历视图壳（占位，主窗当前代码构建） |
 | `src/easyTodo.App/ViewModels/CalendarViewModel.cs` | [日历视图](features/日历视图.md) | — | 骨架占位 VM |
 | `src/easyTodo.App/Views/CanvasView.xaml.cs` | [画布视图](features/画布视图.md) | — | 独立画布视图壳（占位，主窗当前代码构建） |
-| `src/easyTodo.App/ViewModels/CanvasViewModel.cs` | [画布视图](features/画布视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 画布投影 / 连线校验 / 放置 / 重置 |
+| `src/easyTodo.App/ViewModels/CanvasViewModel.cs` | [画布视图](features/画布视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 画布投影（两类边）/ 连线写前置边+按边类型断开 / 放置 / 重置 |
 | `src/easyTodo.App/Services/CanvasLayoutStore.cs` | [画布视图](features/画布视图.md) | — | canvas-layout.json 持久化 |
 | `src/easyTodo.App/Views/StepViews/StepTimelineView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 时间线视图占位（未接线） |
 | `src/easyTodo.App/Views/StepViews/StepGraphView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 图形视图占位（由画布承载能力） |

@@ -5,7 +5,8 @@ namespace easyTodo.Core.Relations;
 
 /// <summary>
 /// 前置要求 DAG（Core 纯函数，与单父树两套边独立——INV-007 的树约束不因前置边改变）：
-/// 一个分步步骤可以有多个前置要求，必须是「同为 Kind=Step 且 ParentTaskId 相同（非空）」的兄弟；
+/// 一个任务可以有多个前置要求。2026-11-21 画布化放宽（用户口径「画布给一个代办添加多个前置代办」）：
+/// 不再限 Kind=Step / 同父兄弟 / 必须有父——任意两个未删除任务之间均可建前置边（画布是跨树 DAG 编辑面）；
 /// 禁止自引用 / 重复 / 缺失 / 已删除任务作前置；沿前置边禁止成环（含 MaxDepth 防御）。
 /// 解锁语义：全部前置（存在且未删除者）已完成才可做；前置缺失/已删除（墓碑）视为满足，不阻塞。
 /// </summary>
@@ -17,15 +18,11 @@ public static class PrerequisiteGraph
         None,
         TargetMissing,        // 目标任务不存在
         TargetDeleted,        // 目标任务已删除（墓碑）
-        TargetNotStep,        // 目标不是分步步骤（Kind=Link / 父任务本身）
-        TargetParentMissing,  // 目标无父任务（顶层任务不能有前置）
         SelfReference,        // 前置包含任务自己
         Duplicate,            // 前置重复
         PrerequisiteMissing,  // 前置任务不存在
         PrerequisiteDeleted,  // 前置任务已删除（墓碑）
-        PrerequisiteNotStep,  // 前置不是分步步骤（Kind=Link / 父任务本身作前置）
-        CrossParent,          // 前置与目标不同父（非兄弟）
-        Cycle,                // 沿前置边成环（含超长链防御性拒绝）
+        Cycle,                // 沿前置边成环（含超长链防御）
     }
 
     /// <summary>前置边最大深度防线（脏数据/超长链保护，与 TaskRelationValidator.MaxDepth 同口径）。</summary>
@@ -33,14 +30,13 @@ public static class PrerequisiteGraph
 
     /// <summary>
     /// 校验「把 targetId 的前置要求设为 prerequisiteIds」是否合法（目标的前置边按传入列表整体替换）。
+    /// 2026-11-21 放宽：目标/前置不限 Kind、不限同父、顶层任务也可有前置（画布跨树 DAG）。
     /// </summary>
     public static SetPrerequisitesError ValidateSetPrerequisites(IReadOnlyList<TodoTask> tasks, Guid id, IReadOnlyList<Guid> prerequisiteIds)
     {
         var byId = Index(tasks);
         if (!byId.TryGetValue(id, out var target)) return SetPrerequisitesError.TargetMissing;
         if (target.DeletedAt is not null) return SetPrerequisitesError.TargetDeleted;
-        if (target.Kind != TaskKind.Step) return SetPrerequisitesError.TargetNotStep;
-        if (target.ParentTaskId is null) return SetPrerequisitesError.TargetParentMissing;
 
         var seen = new HashSet<Guid>();
         foreach (var prereqId in prerequisiteIds)
@@ -49,8 +45,6 @@ public static class PrerequisiteGraph
             if (!seen.Add(prereqId)) return SetPrerequisitesError.Duplicate;
             if (!byId.TryGetValue(prereqId, out var prereq)) return SetPrerequisitesError.PrerequisiteMissing;
             if (prereq.DeletedAt is not null) return SetPrerequisitesError.PrerequisiteDeleted;
-            if (prereq.Kind != TaskKind.Step) return SetPrerequisitesError.PrerequisiteNotStep;
-            if (prereq.ParentTaskId != target.ParentTaskId) return SetPrerequisitesError.CrossParent;
         }
 
         return CreatesCycle(byId, id, prerequisiteIds)
@@ -76,6 +70,60 @@ public static class PrerequisiteGraph
     }
 
     /// <summary>
+    /// 以 id 为前置（直接或传递）的任务集合（沿前置边反向 BFS 闭包，不含 id 自身）。
+    /// includeUnavailable = false（默认）时过滤缺失/已删除的 id（与 TransitivePrerequisites 同口径）。
+    /// </summary>
+    public static IReadOnlyList<Guid> TransitiveDependents(IReadOnlyList<TodoTask> tasks, Guid id, bool includeUnavailable = false)
+    {
+        var byId = Index(tasks);
+        var result = new List<Guid>();
+        var visited = new HashSet<Guid> { id };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(id);
+        while (queue.Count > 0)
+        {
+            var cur = queue.Dequeue();
+            foreach (var t in byId.Values)
+            {
+                if (!t.PrerequisiteIds.Contains(cur) || !visited.Add(t.Id)) continue;
+                result.Add(t.Id);
+                queue.Enqueue(t.Id);
+            }
+        }
+
+        if (!includeUnavailable)
+            result.RemoveAll(did => !byId.TryGetValue(did, out var t) || t.DeletedAt is not null);
+        return result;
+    }
+
+    /// <summary>
+    /// 任意任务集合的「前置就绪」分层排序：集合内前置均已放置者先浮，层内 UpdatedAt 升序；
+    /// 集合外前置不参与排序（与 TopologicalOrderChildren.Ready 同口径）；环/脏数据兜底：剩余按
+    /// UpdatedAt 收敛输出，绝不死循环。返回按层分组（层序即展示序）——详情纸 DAG 时间线车道与
+    /// 画布背纸 DAG 自动布局共用（同一口径）。
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<TodoTask>> LayerTopologicalOrder(IReadOnlyList<TodoTask> set)
+    {
+        var inSet = set.Select(t => t.Id).ToHashSet();
+        var remaining = set.OrderBy(t => t.UpdatedAt).ToList();
+        var layers = new List<IReadOnlyList<TodoTask>>();
+        var placed = new HashSet<Guid>();
+        while (remaining.Count > 0)
+        {
+            var layer = remaining.Where(n => n.PrerequisiteIds.All(pid => !inSet.Contains(pid) || placed.Contains(pid))).ToList();
+            if (layer.Count == 0)
+            {
+                layers.Add(remaining.OrderBy(t => t.UpdatedAt).ToList()); // 环兜底：剩余全部收敛输出
+                break;
+            }
+            layers.Add(layer);
+            foreach (var n in layer) placed.Add(n.Id);
+            remaining = remaining.Where(n => !placed.Contains(n.Id)).ToList();
+        }
+        return layers;
+    }
+
+    /// <summary>
     /// id 的父任务祖先链（ParentTaskId 逐级上溯到根，不含 id 自身）。
     /// includeUnavailable = false（默认）时过滤缺失/已删除的祖先。
     /// </summary>
@@ -98,13 +146,18 @@ public static class PrerequisiteGraph
     }
 
     /// <summary>
-    /// 「等 N 项」计数：id 的前置传递闭包 ∪ 父祖先链 中未完成（Status=Active 且未删除）的个数。
-    /// 核对用例：1(Active)→5,3,2（父1的子步骤，无前置边）→4（前置边 4:{5,3,2}）——4 等 4 项（5,3,2 + 传递的父 1）；5/3/2 各等 1（父 1）。
+    /// 「等 N 项」计数：直接前置（存在且未删除）∪ 父祖先链 中未完成（Status=Active）的个数。
+    /// 2026-11-21 口径校准：只数直接前置，不沿前置边传递——参考图深链 1→{4,3,2}→5（全顶层）时
+    /// 5 等 3 项（闭包口径会误计 4）。旧截图口径不受影响：4:{5,3,2}+父1 仍等 4（直接前置与闭包在该形下相等）。
+    /// 「连同前置一起完成」的完成集合仍用传递闭包（TransitivePrerequisites），两者口径不同、各司其职。
     /// </summary>
     public static int IncompletePrerequisiteCount(IReadOnlyList<TodoTask> tasks, Guid id)
     {
         var byId = Index(tasks);
-        var ids = TransitivePrerequisites(tasks, id).Concat(AncestorIds(tasks, id)).Distinct();
+        var direct = byId.TryGetValue(id, out var self)
+            ? self.PrerequisiteIds.Where(pid => byId.TryGetValue(pid, out var p) && p.DeletedAt is null)
+            : Enumerable.Empty<Guid>();
+        var ids = direct.Concat(AncestorIds(tasks, id)).Distinct();
         var count = 0;
         foreach (var pid in ids)
             if (byId.TryGetValue(pid, out var t) && t.DeletedAt is null && t.Status == TaskStatus.Active)
@@ -159,11 +212,14 @@ public static class PrerequisiteGraph
         return result;
     }
 
-    /// <summary>任务是否存在阻塞前置：任一前置可解析到存在且未删除、Status≠Completed 的任务。</summary>
+    /// <summary>任务是否存在阻塞前置：任一前置可解析到存在且未删除、Status≠Completed 的任务（列表门控/可做判定共用）。</summary>
     public static bool HasBlockingPrerequisites(IReadOnlyList<TodoTask> tasks, TodoTask task) =>
         HasBlockingPrerequisites(Index(tasks), task);
 
-    internal static bool HasBlockingPrerequisites(IReadOnlyDictionary<Guid, TodoTask> byId, TodoTask task)
+    public static bool HasBlockingPrerequisites(IReadOnlyDictionary<Guid, TodoTask> byId, TodoTask task) =>
+        HasBlockingPrerequisitesCore(byId, task);
+
+    internal static bool HasBlockingPrerequisitesCore(IReadOnlyDictionary<Guid, TodoTask> byId, TodoTask task)
     {
         foreach (var prereqId in task.PrerequisiteIds)
             if (byId.TryGetValue(prereqId, out var prereq)
@@ -224,7 +280,7 @@ public static class PrerequisiteGraph
         return false;
     }
 
-    /// <summary>TopologicalOrderChildren 的层就绪判定：前置不在兄弟步骤集合内（缺失/已删除/跨父脏数据）→ 不参与排序，视为满足。</summary>
+    /// <summary>TopologicalOrderChildren 的层就绪判定：前置不在兄弟步骤集合内（缺失/已删除/跨父——跨父前置合法但只门控完成，不参与兄弟排序）→ 视为满足。</summary>
     private static bool Ready(TodoTask step, IReadOnlyDictionary<Guid, TodoTask> byId, HashSet<Guid> placed)
     {
         foreach (var prereqId in step.PrerequisiteIds)

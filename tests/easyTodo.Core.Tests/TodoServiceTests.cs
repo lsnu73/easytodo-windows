@@ -373,20 +373,22 @@ public class TodoServiceTests : IDisposable
         await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(four.Id, [four.Id]));
         // A→B 已存在（four:{five,three,two}），反向 three:{four} → 成环
         await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(three.Id, [four.Id]));
-        // 跨父前置
+        // 跨父前置（2026-11-21 放宽：合法，画布跨树连线共用此写路径；整体替换为 {5,他}）
         var otherParent = await _service.AddAsync("别的项目", null);
         var foreignStep = await _service.AddAsync("别家步骤", null, otherParent.Id, TaskKind.Step);
-        await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(four.Id, [five.Id, foreignStep.Id]));
+        await _service.SetPrerequisitesAsync(four.Id, [five.Id, foreignStep.Id]);
+        _service.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe(new[] { five.Id, foreignStep.Id });
         // 已删除前置
         await _service.DeleteAsync(two.Id);
         await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(four.Id, [two.Id]));
-        // 父任务本身作前置（非 Step）
-        await Should.ThrowAsync<InvalidOperationException>(() => _service.SetPrerequisitesAsync(four.Id, [one.Id]));
+        // 父任务本身作前置（非 Step）→ 放宽后合法（整体替换为 {1}）
+        await _service.SetPrerequisitesAsync(four.Id, [one.Id]);
+        _service.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe(new[] { one.Id });
         // 目标任务不存在
         await Should.ThrowAsync<KeyNotFoundException>(() => _service.SetPrerequisitesAsync(Guid.NewGuid(), []));
 
-        // 非法配置绝不落盘：four 的前置仍是 {5,3}（2 已被删除清理）
-        _service.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe(new[] { five.Id, three.Id });
+        // 非法配置绝不落盘：four 的前置仍是最后一次合法写入 {1}
+        _service.All().Single(t => t.Id == four.Id).PrerequisiteIds.ShouldBe(new[] { one.Id });
     }
 
     [Fact]

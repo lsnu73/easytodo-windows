@@ -4,7 +4,9 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using easyTodo.App.Infrastructure;
+using easyTodo.App.ViewModels;
 using easyTodo.Core.Models;
+using easyTodo.Core.Relations;
 using Path = System.Windows.Shapes.Path;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 
@@ -12,7 +14,7 @@ namespace easyTodo.App.Views;
 
 /// <summary>
 /// 时间线纸背面的「画布」纸：同一棵分步子树的卡片 + 连线投影。
-/// 卡片摆位为会话级；连线/断开经主窗路由到 CanvasViewModel（写路径仍走 TodoService）。
+/// 卡片摆位为会话级；连线（2026-11-21 起为前置边）/断开经主窗路由到 CanvasViewModel（写路径仍走 TodoService）。
 /// </summary>
 public partial class ChainCanvasSheet : UserControl
 {
@@ -21,6 +23,7 @@ public partial class ChainCanvasSheet : UserControl
     private Guid _rootId;
     private List<TodoTask> _subtree = [];
     private List<TodoTask> _all = [];
+    private bool _dagMode; // 画布前置 DAG 平铺投影（根任务无树子任务但参与前置边，2026-11-21）
     private readonly Dictionary<Guid, (double X, double Y)> _autoPos = new();
     private readonly Dictionary<Guid, (double X, double Y)> _dragPos = new();
     private readonly Dictionary<Guid, (double X, double Y)> _pos = new();
@@ -37,7 +40,7 @@ public partial class ChainCanvasSheet : UserControl
     public event Action? ExpandRequested;
     public event Action<Guid>? NodeClicked;
     public event Action<Guid, Guid>? ConnectRequested;
-    public event Action<Guid, Guid>? DisconnectRequested;
+    public event Action<Guid, Guid, CanvasEdgeKind>? DisconnectRequested;
 
     public ChainCanvasSheet()
     {
@@ -62,6 +65,7 @@ public partial class ChainCanvasSheet : UserControl
             _rootId = rootId;
             _dragPos.Clear();
         }
+        _dagMode = false;
         _all = [.. all];
         _subtree = [];
         var byId = all.ToDictionary(t => t.Id);
@@ -77,6 +81,22 @@ public partial class ChainCanvasSheet : UserControl
             _subtree.Add(node);
             var children = all.Where(t => t.ParentTaskId == node.Id).OrderBy(t => t.UpdatedAt).ToList();
             for (var i = children.Count - 1; i >= 0; i--) stack.Push(children[i]);
+        }
+
+        // 画布前置 DAG（2026-11-21）：根任务无树子任务但参与前置边 → 与详情时间线 BuildDagTimeline 同口径——
+        // 有后置 → 下游视图（自身 + 传递后置）；汇点 → 上游视图（前置闭包）。经典树形投影不受影响
+        if (_subtree.Count <= 1 && (root.PrerequisiteIds.Count > 0 || all.Any(t => t.PrerequisiteIds.Contains(rootId))))
+        {
+            var dependents = PrerequisiteGraph.TransitiveDependents(all, rootId)
+                .Select(id => all.FirstOrDefault(t => t.Id == id)).Where(t => t is not null).Select(t => t!).ToList();
+            if (dependents.Count > 0)
+                _subtree.AddRange(dependents);
+            else
+            {
+                var closure = PrerequisiteGraph.TransitivePrerequisites(all, rootId); // 默认过滤墓碑/缺失，均可在 all 解析
+                _subtree.AddRange(closure.Select(id => all.First(t => t.Id == id)));
+            }
+            _dagMode = true;
         }
         Rebuild();
     }
@@ -126,7 +146,7 @@ public partial class ChainCanvasSheet : UserControl
                 StrokeThickness = 1.5,
                 Cursor = Cursors.Cross,
                 Tag = task.Id,
-                ToolTip = "拖到子任务上建立连线",
+                ToolTip = "拖到目标卡片上设为它的前置（可多条）",
                 RenderTransformOrigin = new Point(.5, .5),
                 RenderTransform = new ScaleTransform(1, 1),
             };
@@ -152,6 +172,25 @@ public partial class ChainCanvasSheet : UserControl
         _autoPos.Clear();
         var root = _subtree.FirstOrDefault(t => t.Id == _rootId);
         if (root is null) return;
+
+        // DAG 平铺布局（2026-11-21）：前置就绪分层（LayerTopologicalOrder，与详情时间线同口径），
+        // 层内 y 步进 96，x = 16 + 层序 × 220——分叉/汇聚以层表达
+        if (_dagMode)
+        {
+            var layers = PrerequisiteGraph.LayerTopologicalOrder(_subtree);
+            var y = 16.0;
+            for (var d = 0; d < layers.Count; d++)
+            {
+                var x = 16 + d * 220;
+                foreach (var t in layers[d])
+                {
+                    _autoPos[t.Id] = (x, y);
+                    y += 96;
+                }
+            }
+            return;
+        }
+
         var nextY = 16.0;
         var placed = new HashSet<Guid>();
 
@@ -185,12 +224,24 @@ public partial class ChainCanvasSheet : UserControl
 
     private (string Status, bool Free) CardState(TodoTask task)
     {
-        var children = _all.Count(t => t.ParentTaskId == task.Id);
         if (task.Status == TaskStatus.Completed) return ("✓ 已完成", true);
-        var parent = task.ParentTaskId is { } pid ? _all.FirstOrDefault(t => t.Id == pid) : null;
-        if (parent is null || parent.Status == TaskStatus.Completed)
-            return ($"可执行 · 解锁 {children} 项", true);
-        return ($"↩ 等 1 项 · {parent.Title}", false);
+        // 2026-11-21 与全局画布/详情 rail 同口径：直接前置 ∪ 父祖先链中未完成数；解锁数 = 树子 ∪ 直接后置
+        var wait = PrerequisiteGraph.IncompletePrerequisiteCount(_all, task.Id);
+        if (wait == 0)
+            return ($"可执行 · 解锁 {UnlockedCount(task)} 项", true);
+        return ($"↳ 等 {wait} 项", false);
+    }
+
+    /// <summary>「解锁 N 项」= 树子任务 ∪ 直接后置（以它为前置的任务）去重个数（全量任务集 _all 内统计）。</summary>
+    private int UnlockedCount(TodoTask task)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var t in _all)
+        {
+            if (t.DeletedAt is not null) continue;
+            if (t.ParentTaskId == task.Id || t.PrerequisiteIds.Contains(task.Id)) ids.Add(t.Id);
+        }
+        return ids.Count;
     }
 
     private Border BuildCard(TodoTask task, string status, bool free)
@@ -244,14 +295,11 @@ public partial class ChainCanvasSheet : UserControl
     {
         LinkLayer.Children.Clear();
         if (_tempPath is { } temp) LinkLayer.Children.Add(temp);
-        var stroke = ArtBrushes.MarkerStroke;
-        foreach (var task in _subtree)
+        foreach (var (fromId, toId, kind) in SubtreeEdges())
         {
-            if (task.ParentTaskId is not { } pid || !_pos.ContainsKey(pid) || !_pos.ContainsKey(task.Id)) continue;
-            var from = _pos[pid];
-            var to = _pos[task.Id];
-            var fromH = _heights.TryGetValue(pid, out var fh) ? fh : 62;
-            var toH = _heights.TryGetValue(task.Id, out var th) ? th : 62;
+            if (!_pos.TryGetValue(fromId, out var from) || !_pos.TryGetValue(toId, out var to)) continue;
+            var fromH = _heights.TryGetValue(fromId, out var fh) ? fh : 62;
+            var toH = _heights.TryGetValue(toId, out var th) ? th : 62;
             var x1 = from.X + CardW;
             var y1 = from.Y + fromH / 2;
             var x2 = Math.Max(3, to.X - 3);
@@ -265,7 +313,7 @@ public partial class ChainCanvasSheet : UserControl
                 Stroke = Brushes.Transparent,
                 StrokeThickness = 14,
                 Cursor = Cursors.Hand,
-                Tag = (pid, task.Id),
+                Tag = (fromId, toId, kind),
                 ToolTip = "点击断开连线",
             };
             hit.MouseLeftButtonDown += OnLinkClick;
@@ -273,7 +321,7 @@ public partial class ChainCanvasSheet : UserControl
             LinkLayer.Children.Add(new Path
             {
                 Data = data,
-                Stroke = stroke,
+                Stroke = ArtBrushes.MarkerStroke,
                 StrokeThickness = 2.6,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
@@ -282,13 +330,27 @@ public partial class ChainCanvasSheet : UserControl
 
             var arrow = new Polygon
             {
-                Fill = stroke,
+                Fill = ArtBrushes.MarkerStroke,
                 IsHitTestVisible = false,
                 Points = new PointCollection { new(-7, -3.5), new(0, 0), new(-7, 3.5) },
             };
             Canvas.SetLeft(arrow, x2);
             Canvas.SetTop(arrow, y2);
             LinkLayer.Children.Add(arrow);
+        }
+    }
+
+    /// <summary>子树内两类边：树边（ParentTaskId）+ 前置边（PrerequisiteIds，2026-11-21 起连线手势写这类）。</summary>
+    private IEnumerable<(Guid From, Guid To, CanvasEdgeKind Kind)> SubtreeEdges()
+    {
+        var ids = _pos.Keys.ToHashSet();
+        foreach (var task in _subtree)
+        {
+            if (task.ParentTaskId is { } pid && ids.Contains(pid) && ids.Contains(task.Id))
+                yield return (pid, task.Id, CanvasEdgeKind.Parent);
+            foreach (var prereqId in task.PrerequisiteIds)
+                if (ids.Contains(prereqId) && ids.Contains(task.Id))
+                    yield return (prereqId, task.Id, CanvasEdgeKind.Prerequisite);
         }
     }
 
@@ -403,8 +465,8 @@ public partial class ChainCanvasSheet : UserControl
 
     private void OnLinkClick(object sender, MouseButtonEventArgs e)
     {
-        if ((sender as Path)?.Tag is not (Guid pid, Guid cid)) return;
-        DisconnectRequested?.Invoke(pid, cid);
+        if ((sender as Path)?.Tag is not (Guid fromId, Guid toId, CanvasEdgeKind kind)) return;
+        DisconnectRequested?.Invoke(fromId, toId, kind);
         e.Handled = true;
     }
 

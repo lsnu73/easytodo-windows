@@ -85,12 +85,14 @@
 - 易错点：只重排卡片不复位视口 = 「重置无效」；拿屏幕坐标当世界坐标放置 = 新卡飞出屏幕；重置后不停防抖计时器，待触发 Tick 把旧视口写回；新增画布内浮层挂视口层 `_canvasBoardHost`，除非刻意跟随世界坐标；**Save 只写盘不改内存 = ✕/重置后卡片残留**；见 [pitfalls/2026-11-19-画布重置只排卡片不复位视口.md](pitfalls/2026-11-19-画布重置只排卡片不复位视口.md)、[pitfalls/2026-11-19-布局存储只写盘不改内存.md](pitfalls/2026-11-19-布局存储只写盘不改内存.md)
 - 手势坐标空间：卡片摆位/存储用世界坐标（`GetPosition(_canvasBoard)`）；**视口平移增量、拖拽阈值用宿主屏幕坐标（`GetPosition(_canvasBoardHost)`）**——混用即反馈环漂移或按下瞬移；拖拽 grab 偏移取实时 `_cardPositions`；组移统一 dx/dy 只 clamp leader；所有按住手势 CaptureMouse + LostMouseCapture 统一清理；**收尾先清自身状态再 ReleaseMouseCapture**（释放同步触发兜底清状态，先释放致连线起点被清、松手不成立），见 [pitfalls/2026-11-19-画布手势坐标与捕获四根因.md](pitfalls/2026-11-19-画布手势坐标与捕获四根因.md)、[pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md](pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md)
 - 页眉计数：画布-only 变更（移除/放置/重置/连线）不触发 TasksChangedMessage，`RebuildCanvas` 内必须调 `UpdateHeaders` 同步「N 张」，否则计数残留
+- 连线语义（2026-11-21 起）：连线手势写**前置边**（`CanvasViewModel.ConnectAsync` 增量追加 → SetPrerequisitesAsync 整体校验），树边只读展示历史画布链；两类边分色渲染、断开按 `CanvasEdgeKind` 路由——**改连线行为勿再动 SetParentAsync**（那会回到单父树、多条前置必被替换）；卡片状态行「↳ 等 N 项」与详情 rail 同口径消费 IncompletePrerequisiteCount
 - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
+- 决策依据：见 [decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)
 
-### 分步前置 DAG 消费链（同一口径三处消费）
+### 分步前置 DAG 消费链（同一口径多处消费）
 - 职责：前置要求 DAG 的解锁判定/计数口径只有一份（PrerequisiteGraph），UI 与组件各自消费
-- 关键依赖：PrerequisiteGraph.IncompletePrerequisiteCount / TopologicalOrderChildren / UnlockableChildCount → DetailViewModel.BuildStepTimeline（时间线行序与「等 N 项」）→ DetailSheet rail/圆圈点击；→ StepCurrentSelector.Current（桌面组件折叠行「当前步骤 + 第 N/M 步」）；→ TaskRelationValidator 无耦合（两套边独立）
-- 易错点：**改计数口径/排序规则必须同步改 PrerequisiteGraphTests 的截图用例**（4 等 4 项等已被测试钉死），并检查桌面组件折叠行显示是否随之漂移；新增强制点见 invariants INV-013；两套边（树/前置）校验分开，勿把前置校验塞回 TaskRelationValidator
+- 关键依赖：PrerequisiteGraph.IncompletePrerequisiteCount / TopologicalOrderChildren / UnlockableChildCount → DetailViewModel.BuildStepTimeline（时间线行序与「等 N 项」）→ DetailSheet rail/圆圈点击；→ StepCurrentSelector.Current（桌面组件折叠行「当前步骤 + 第 N/M 步」）；→ TaskListViewModel.IsFront（**列表前置门控**：HasBlockingPrerequisites 为真 → 今日/明天/近7天/未定时纸隐藏，完成前置自动出现——2026-11-21 分步语义，含 Kind=Step）；→ CanvasViewModel.CardState（画布卡片「↳ 等 N 项」）；→ DetailViewModel.BuildDagTimeline（2026-11-21 平铺 DAG 时间线：无树关系但参与前置边的任务，LayerTopologicalOrder 就绪分层）→ ChainCanvasSheet.SetData/ComputeAutoLayout（背纸 DAG 平铺投影，同一口径——改分层规则两处同变）；→ TaskRelationValidator 无耦合（两套边独立）
+- 易错点：**改计数口径/排序规则必须同步改 PrerequisiteGraphTests 的截图用例**（4 等 4 项等已被测试钉死；2026-11-21 起口径=直接前置 ∪ 父祖先链，深链用例 Deep_chain_counts_direct_prerequisites_not_closure 钉死「不沿边传递」），并检查桌面组件折叠行显示是否随之漂移；**IsFront 门控对 Kind=Step 同样生效**——改 TD-4 可见性语义时先确认被挡步骤的隐藏去向（chainhide 尾提示计数）；当日纸/日历（TasksDueOn）刻意不做门控保持全量，勿「顺手」补上；新增强制点见 invariants INV-013；两套边（树/前置）校验分开，勿把前置校验塞回 TaskRelationValidator
 - 易错点（2026-11-21 图道版式）：`DetailSheet.RebuildRail` **不消费 `TimelineEdges`**，只按节点 `OnLane`（根/每父首个步骤=主干、其余同级=副车道）绘制——改 `BuildStepTimeline` 的排序或车道分配会同时改变图道形状，必须回看 `RebuildRail` 与 visual 渲染；图道底色必须透明（透出纸张），勿再加白卡
-- 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)
-- 决策依据：见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)、[decisions/2026-11-21-分步时间线图道版式.md](decisions/2026-11-21-分步时间线图道版式.md)
+- 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
+- 决策依据：见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)、[decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)、[decisions/2026-11-21-分步时间线图道版式.md](decisions/2026-11-21-分步时间线图道版式.md)

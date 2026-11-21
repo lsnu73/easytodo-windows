@@ -198,9 +198,9 @@ public partial class MainWindow : Window
             var ok = await _canvas.ConnectAsync(from, to);
             if (!ok) ShowSnackLocal("连线无效：" + (_canvas.LastError ?? ""));
         };
-        ChainCanvasPaper.DisconnectRequested += async (from, to) =>
+        ChainCanvasPaper.DisconnectRequested += async (from, to, kind) =>
         {
-            await _canvas.DisconnectAsync(from, to);
+            await _canvas.DisconnectAsync(from, to, kind);
         };
         _vm.ViewSwitched += (_, _) =>
         {
@@ -2316,7 +2316,7 @@ public partial class MainWindow : Window
         _canvasExpandBtn = expandBtn;
         var hint = new TextBlock
         {
-            Text = "拖卡片摆位 · 拖铜点连线定父子 · 点连线断开 · 滚轮缩放 · Alt拖平移 · 框选批量移动 · Delete移除",
+            Text = "拖卡片摆位 · 拖铜点连线设前置（可多条）· 点连线断开 · 滚轮缩放 · Alt拖平移 · 框选批量移动 · Delete移除",
             FontFamily = (FontFamily)FindResource("SerifFont"),
             FontSize = 10,
             Foreground = (Brush)FindResource("Ink2Brush"),
@@ -2432,7 +2432,7 @@ public partial class MainWindow : Window
                 StrokeThickness = 1.5,
                 Cursor = Cursors.Cross,
                 Tag = card,
-                ToolTip = "拖到子任务上建立连线",
+                ToolTip = "拖到目标卡片上设为它的前置（可多条）",
                 RenderTransformOrigin = new Point(.5, .5),
                 RenderTransform = new ScaleTransform(1, 1),
             };
@@ -2478,13 +2478,12 @@ public partial class MainWindow : Window
 
     private Brush CanvasCardBorderBrush(Guid id) =>
         _canvas.Cards.FirstOrDefault(c => c.TaskId == id) is { IsFree: true }
-            ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder;
+            ? ArtBrushes.CanvasCardFreeBorder : ArtBrushes.CanvasCardBorder;
 
     private void DrawLinks()
     {
         if (_canvasLinkLayer is null) return;
         _canvasLinkLayer.Children.Clear();
-        var stroke = ArtBrushes.MarkerStroke;
         foreach (var link in _canvas.Links)
         {
             if (!_cardPositions.TryGetValue(link.FromId, out var from) || !_cardPositions.TryGetValue(link.ToId, out var to)) continue;
@@ -2508,6 +2507,8 @@ public partial class MainWindow : Window
             hit.MouseLeftButtonDown += OnCanvasLinkClick;
             _canvasLinkLayer.Children.Add(hit);
 
+            // 2026-11-21 DAG 改版：前置边浅灰（参考图），树边仍马克笔蓝——两种边断开语义不同，视觉可辨
+            var stroke = link.Kind == CanvasEdgeKind.Prerequisite ? ArtBrushes.CanvasPrereqStroke : ArtBrushes.MarkerStroke;
             _canvasLinkLayer.Children.Add(new Path
             {
                 Data = pathData,
@@ -2534,12 +2535,13 @@ public partial class MainWindow : Window
     private Border BuildCanvasCard(CanvasCardViewModel card)
     {
         var grid = new Grid();
+        // 2026-11-21 DAG 改版（参考图）：白底/薄荷绿底圆角卡片，标题加粗，状态行「↳ 等 N 项」
         var title = new TextBlock
         {
             Text = card.Title,
-            FontFamily = (FontFamily)FindResource("HandFont"),
-            FontSize = 14,
-            LineHeight = 19,
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            LineHeight = 20,
             TextWrapping = TextWrapping.Wrap,
             Padding = new Thickness(0, 0, 14, 0),
             Foreground = (Brush)FindResource("InkBrush"),
@@ -2547,8 +2549,8 @@ public partial class MainWindow : Window
         var status = new TextBlock
         {
             Text = card.StatusText,
-            FontSize = 10,
-            Margin = new Thickness(0, 2, 0, 0),
+            FontSize = 11,
+            Margin = new Thickness(0, 3, 0, 0),
             Foreground = card.IsFree ? (Brush)FindResource("GreenBrush") : (Brush)FindResource("Ink2Brush"),
             TextWrapping = TextWrapping.Wrap,
         };
@@ -2585,22 +2587,26 @@ public partial class MainWindow : Window
         stack.Children.Add(status);
         grid.Children.Add(stack);
         grid.Children.Add(close);
-        grid.Children.Add(ArtBrushes.StickyMagnet(card.TaskId));
 
         var border = new Border
         {
             Width = CanvasCardWidth,
             MinHeight = 62,
-            Padding = new Thickness(11, 8, 11, 8),
-            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(13, 10, 13, 10),
+            CornerRadius = new CornerRadius(12),
             BorderThickness = new Thickness(1),
-            BorderBrush = card.IsFree ? (Brush)FindResource("GreenBrush") : ArtBrushes.StickyBorder,
-            Background = (Brush)FindResource(card.IsFree ? "StickyNoteFree" : "StickyNote"),
+            BorderBrush = card.IsFree ? ArtBrushes.CanvasCardFreeBorder : ArtBrushes.CanvasCardBorder,
+            Background = card.IsFree ? ArtBrushes.CanvasCardFreeFill : Brushes.White,
+            Effect = new DropShadowEffect
+            {
+                BlurRadius = 12,
+                ShadowDepth = 2,
+                Direction = 270,
+                Opacity = 0.18,
+            },
             Cursor = Cursors.Hand,
             Tag = card,
             Child = grid,
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new RotateTransform(ArtBrushes.StickyTilt(card.TaskId)),
         };
 
         Canvas.SetLeft(border, card.X);
@@ -3025,7 +3031,7 @@ public partial class MainWindow : Window
         else
         {
             var fromTask = await _canvas.GetTaskAsync(from);
-            ShowSnackLocal($"已连线：「{fromTask?.Title}」→「{hit.Title}」");
+            ShowSnackLocal($"已设前置：「{fromTask?.Title}」→「{hit.Title}」");
         }
         RebuildCanvas();
     }
@@ -3033,7 +3039,7 @@ public partial class MainWindow : Window
     private async void OnCanvasLinkClick(object sender, MouseButtonEventArgs e)
     {
         if ((sender as Path)?.Tag is not CanvasLinkViewModel link) return;
-        await _canvas.DisconnectAsync(link.FromId, link.ToId);
+        await _canvas.DisconnectAsync(link.FromId, link.ToId, link.Kind);
         RebuildCanvas();
         e.Handled = true;
     }

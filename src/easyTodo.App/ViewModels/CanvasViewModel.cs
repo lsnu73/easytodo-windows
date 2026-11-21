@@ -14,12 +14,20 @@ namespace easyTodo.App.ViewModels;
 /// <summary>画布卡片（交互模型 .card）。</summary>
 public sealed record CanvasCardViewModel(Guid TaskId, string Title, string StatusText, bool IsFree, double X, double Y);
 
-/// <summary>画布连线（父 → 子，数据源即 ParentTaskId）。</summary>
-public sealed record CanvasLinkViewModel(Guid FromId, Guid ToId, string FromTitle, string ToTitle);
+/// <summary>画布连线边类型：树边（ParentTaskId，历史画布链）或前置边（PrerequisiteIds，2026-11-21 起连线手势新建前置）。</summary>
+public enum CanvasEdgeKind
+{
+    Parent,
+    Prerequisite,
+}
+
+/// <summary>画布连线（From → To，树边来自 ParentTaskId、前置边来自 PrerequisiteIds）。</summary>
+public sealed record CanvasLinkViewModel(Guid FromId, Guid ToId, string FromTitle, string ToTitle, CanvasEdgeKind Kind);
 
 /// <summary>
-/// 画布 ViewModel（开发文档 9.2）：画布只是任务的另一种投影——标题/状态/父子全来自 TodoService，
-/// 连线即写库（SetParentAsync 经 7.1 校验）；布局坐标进 CanvasLayoutStore（不进同步）。
+/// 画布 ViewModel（开发文档 9.2）：画布只是任务的另一种投影——标题/状态/父子/前置全来自 TodoService，
+/// 2026-11-21 起连线手势写前置边（SetPrerequisitesAsync，一任务可收多条前置——用户口径
+/// 「画布给一个代办添加多个前置代办」）；树边只读展示历史画布链。布局坐标进 CanvasLayoutStore（不进同步）。
 /// </summary>
 public partial class CanvasViewModel : ObservableObject
 {
@@ -64,28 +72,43 @@ public partial class CanvasViewModel : ObservableObject
             Cards.Add(new CanvasCardViewModel(task.Id, task.Title, statusText, free, card.X, card.Y));
         }
 
-        // 连线 = ParentTaskId（父 → 子）
-        Links = tasks
-            .Where(t => t.ParentTaskId is { } pid && byId.ContainsKey(pid))
-            .Select(t => new CanvasLinkViewModel(t.ParentTaskId!.Value, t.Id,
-                byId[t.ParentTaskId.Value].Title, t.Title))
-            .ToList();
+        // 连线两类：树边（父 → 子，历史画布链）+ 前置边（前置 → 依赖，2026-11-21 起连线手势写这类）
+        var links = new List<CanvasLinkViewModel>();
+        foreach (var t in tasks)
+        {
+            if (t.ParentTaskId is { } pid && byId.TryGetValue(pid, out var parent))
+                links.Add(new CanvasLinkViewModel(pid, t.Id, parent.Title, t.Title, CanvasEdgeKind.Parent));
+            foreach (var prereqId in t.PrerequisiteIds)
+                if (byId.TryGetValue(prereqId, out var prereq))
+                    links.Add(new CanvasLinkViewModel(prereqId, t.Id, prereq.Title, t.Title, CanvasEdgeKind.Prerequisite));
+        }
+        Links = links;
         OnPropertyChanged(nameof(Links));
     }
 
-    /// <summary>卡片状态行（HTML cardState）：无父 → "可执行 · 解锁 N 项"；被阻塞 → "↩ 等 1 项 · 父标题"。</summary>
+    /// <summary>卡片状态行（2026-11-21 改前置口径）：无阻塞 → "可执行 · 解锁 N 项"；被挡 → "↳ 等 N 项"
+    /// （N = 直接前置 ∪ 父祖先链中未完成数，与详情纸 rail 同口径）。</summary>
     private (string Status, bool Free) CardState(TodoTask task, List<TodoTask> tasks)
     {
-        var children = tasks.Count(t => t.ParentTaskId == task.Id && t.DeletedAt is null);
-        if (task.ParentTaskId is not { } pid)
-            return ($"可执行 · 解锁 {children} 项", true);
+        if (task.Status == TaskStatus.Completed)
+            return ("✓ 已完成", true);
 
-        var parent = tasks.FirstOrDefault(t => t.Id == pid);
-        if (parent is null || parent.DeletedAt is not null)
-            return ("可执行 · 解锁 " + children + " 项", true);
-        if (parent.Status == TaskStatus.Completed)
-            return ("已解锁", true);
-        return ($"↩ 等 1 项 · {parent.Title}", false);
+        var wait = PrerequisiteGraph.IncompletePrerequisiteCount(tasks, task.Id);
+        if (wait == 0)
+            return ($"可执行 · 解锁 {UnlockedCount(task, tasks)} 项", true);
+        return ($"↳ 等 {wait} 项", false);
+    }
+
+    /// <summary>「解锁 N 项」= 树子任务 ∪ 直接后置（以它为前置的任务）去重个数——画布 DAG 下它挡着谁就数谁。</summary>
+    private static int UnlockedCount(TodoTask task, List<TodoTask> tasks)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var t in tasks)
+        {
+            if (t.DeletedAt is not null) continue;
+            if (t.ParentTaskId == task.Id || t.PrerequisiteIds.Contains(task.Id)) ids.Add(t.Id);
+        }
+        return ids.Count;
     }
 
     // ===== 放置 =====
@@ -119,20 +142,31 @@ public partial class CanvasViewModel : ObservableObject
         return RemoveCardsAsync([taskId]);
     }
 
-    /// <summary>批量从画布移除（任务保留，§6.3）：先解开与留在画布上的卡片之间的父子连线，再一次性落盘。</summary>
+    /// <summary>批量从画布移除（任务保留，§6.3）：先解开与留在画布上的卡片之间的父子/前置连线，再一次性落盘。</summary>
     public async Task RemoveCardsAsync(IReadOnlyList<Guid> taskIds)
     {
         if (taskIds.Count == 0) return;
         var removing = taskIds.ToHashSet();
         var onCanvas = _layout.Cards.Select(c => c.TaskId).ToHashSet();
         var staying = onCanvas.Where(id => !removing.Contains(id)).ToHashSet();
+        var all = _service.All().ToList();
         foreach (var id in taskIds)
         {
-            var task = _service.All().FirstOrDefault(t => t.Id == id);
+            var task = all.FirstOrDefault(t => t.Id == id);
             if (task?.ParentTaskId is { } parentId && staying.Contains(parentId))
                 await _service.SetParentAsync(id, null);
-            foreach (var child in _service.All().Where(t => t.ParentTaskId == id && staying.Contains(t.Id)).ToList())
+            foreach (var child in all.Where(t => t.ParentTaskId == id && staying.Contains(t.Id)).ToList())
                 await _service.SetParentAsync(child.Id, null);
+
+            // 前置边同样双向清理（只清两端都在画布上的连线，画布外关系不动）
+            if (task is { } t && t.PrerequisiteIds.Count > 0)
+            {
+                var keep = t.PrerequisiteIds.Where(p => !staying.Contains(p)).ToList();
+                if (keep.Count != t.PrerequisiteIds.Count)
+                    await _service.SetPrerequisitesAsync(id, keep);
+            }
+            foreach (var other in all.Where(t => staying.Contains(t.Id) && t.PrerequisiteIds.Contains(id)).ToList())
+                await _service.SetPrerequisitesAsync(other.Id, other.PrerequisiteIds.Where(p => p != id).ToList());
         }
 
         _layout.Save(_layout.Cards.Where(c => !removing.Contains(c.TaskId)));
@@ -152,8 +186,9 @@ public partial class CanvasViewModel : ObservableObject
         Refresh();
     }
 
-    // ===== 连线（父子） =====
-    /// <summary>连线校验（HTML validLink 同语义）：自引用/环 → 拒绝；再经 TaskRelationValidator 确认后写库。</summary>
+    // ===== 连线（前置，2026-11-21）=====
+    /// <summary>连线手势 = 建「前置边」（from 是 to 的前置要求，一任务可收多条——参考图 DAG）：
+    /// 自引用/重复/环经 PrerequisiteGraph 校验（2026-11-21 起不限同父/Kind，画布跨树连边），非法弹纸条提示。</summary>
     public async Task<bool> ConnectAsync(Guid fromId, Guid toId)
     {
         if (fromId == toId)
@@ -162,24 +197,21 @@ public partial class CanvasViewModel : ObservableObject
             return false;
         }
 
-        // 环检测：沿 to 的父链上溯遇到 from 则成环
-        var tasks = _service.All();
-        var cursor = toId;
-        var depth = 0;
-        while (cursor != Guid.Empty && depth++ < TaskRelationValidator.MaxDepth)
+        var task = _service.All().FirstOrDefault(t => t.Id == toId && t.DeletedAt is null);
+        if (task is null)
         {
-            if (cursor == fromId)
-            {
-                LastError = "会形成循环";
-                return false;
-            }
-            cursor = tasks.FirstOrDefault(t => t.Id == cursor)?.ParentTaskId ?? Guid.Empty;
+            LastError = "任务不存在";
+            return false;
+        }
+        if (task.PrerequisiteIds.Contains(fromId))
+        {
+            LastError = "这条连线已存在";
+            return false;
         }
 
-        // 一个任务已有父任务 → 替换现有父任务（9.2，仍是一棵树）
         try
         {
-            await _service.SetParentAsync(toId, fromId, TaskKind.Link); // 画布连线 = 前置顺序（TD-4）
+            await _service.SetPrerequisitesAsync(toId, task.PrerequisiteIds.Append(fromId).ToList());
             LastError = null;
             Refresh();
             return true;
@@ -191,10 +223,24 @@ public partial class CanvasViewModel : ObservableObject
         }
     }
 
-    /// <summary>断开连线 = 解除父子关系（任务不受影响）。</summary>
-    public async Task DisconnectAsync(Guid parentId, Guid childId)
+    /// <summary>断开连线（任务不受影响）：树边解父子、前置边移除该条前置要求。</summary>
+    public async Task DisconnectAsync(Guid fromId, Guid toId, CanvasEdgeKind kind)
     {
-        await _service.SetParentAsync(childId, null);
+        if (kind == CanvasEdgeKind.Parent)
+        {
+            await _service.SetParentAsync(toId, null);
+        }
+        else
+        {
+            var task = _service.All().FirstOrDefault(t => t.Id == toId);
+            if (task is not null)
+            {
+                // 顺带过滤已失效引用（缺失/墓碑），免得移除一条边被残留脏 id 卡在校验上
+                await _service.SetPrerequisitesAsync(toId, task.PrerequisiteIds
+                    .Where(p => p != fromId && _service.All().Any(t => t.Id == p && t.DeletedAt is null))
+                    .ToList());
+            }
+        }
         Refresh();
         _snack.ShowSnackManual("已断开连线（任务不受影响）");
     }
