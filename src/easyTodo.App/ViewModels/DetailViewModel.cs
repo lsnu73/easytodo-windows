@@ -11,7 +11,7 @@ using easyTodo.Core.TimeParsing;
 
 namespace easyTodo.App.ViewModels;
 
-/// <summary>时间线节点（2026-11-21 DAG 纸张改 git-graph 版式：行号 + 主干/副车道）。</summary>
+/// <summary>时间线节点（2026-11-21 DAG 纸张改 git-graph 版式：行号 + 车道列）。</summary>
 public sealed record TimelineNodeViewModel(
     Guid TargetId,
     string Label,
@@ -23,13 +23,13 @@ public sealed record TimelineNodeViewModel(
     bool IsCurrent,
     int WaitCount = 0,   // 等几项（虚线圆圈弹窗用；free/done 恒 0）
     int RowNo = 0,       // 行号（git-graph 大数字；1 起按展示顺序）
-    bool OnLane = false) // 是否在副车道（false = 主干线）
+    int RailColumn = 0)  // 圆圈所在车道列（0=主干，1/2=副车道；线路布局失败回退时仅 0/1）
 {
-    /// <summary>圆圈在图道内的横向偏移（外圈 30px）：主干中心 x=18，副车道中心 x=54（车道间距 36）。</summary>
-    public Thickness DotMargin => new(OnLane ? 39 : 3, 0, 0, 0);
+    /// <summary>圆圈在图道内的横向偏移（外圈 30px）：列 c 圆心 x = 18 + c×36（车道间距 36，RailLayout 列号）。</summary>
+    public Thickness DotMargin => new(3 + RailColumn * 36, 0, 0, 0);
 
     /// <summary>已完成节点内芯圆点偏移（外圈 30px、内芯 7px，与圆心对齐）。</summary>
-    public Thickness CoreMargin => new(OnLane ? 50.5 : 14.5, 0, 0, 0);
+    public Thickness CoreMargin => new(14.5 + RailColumn * 36, 0, 0, 0);
 }
 
 /// <summary>分步 DAG 的边记录（easytodo.md 任务4）：From→To 树边或同级前置边；Hot = 起点未完成。</summary>
@@ -102,6 +102,17 @@ public partial class DetailViewModel : ObservableObject
 
     /// <summary>分步 DAG rail 连线（easytodo.md 任务4）：仅 Timeline 形态生成，Chain 形态恒空（不画 rail）。</summary>
     [ObservableProperty] private IReadOnlyList<TimelineEdge> _timelineEdges = [];
+
+    /// <summary>git-graph 图道线路布局（2026-11-21 迁移 NextTodo rail.ts）：边 → 所走车道列；null = 布局失败
+    /// （超车道上限 / 无边），视图回退现行车道驱动画法（RailColumn 仅 0/1）。ApplyRailLayout 填充。</summary>
+    public IReadOnlyDictionary<(Guid From, Guid To), int>? RailEdgeLanes { get; private set; }
+
+    /// <summary>本次布局占用的车道数（回退时恒 2）。</summary>
+    public int RailLanes { get; private set; } = 2;
+
+    /// <summary>图道区列宽（行模板 ColumnDefinition 绑定）：车道数 &gt; 2 时加宽行号/文字区右移。
+    /// 列定义在行模板内（外层叠放 Grid 无列定义），只能走绑定不能代码直调。</summary>
+    [ObservableProperty] private GridLength _railGridWidth = new(70);
 
     [ObservableProperty] private ObservableCollection<TaskItemViewModel> _steps = [];
 
@@ -374,7 +385,29 @@ public partial class DetailViewModel : ObservableObject
         else
             TimelineNodes = [.. isDag ? BuildDagTimeline(task, all) : BuildStepTimeline(task, all)];
 
+        ApplyRailLayout();
         OnPropertyChanged(nameof(IsDone));
+    }
+
+    /// <summary>git-graph 图道车道布局（2026-11-21 迁移 NextTodo rail.ts，与行序解耦）：对行序 + TimelineEdges 跑
+    /// 线路驱动分配（扇出/扇入共享车道，4 策略取交叉最少，最多 RailLayout.DefaultMaxLanes 条）。成功 → 节点列改按
+    /// 布局（可到 2 列副车道）、RailEdgeLanes 供视图逐边画路径；失败（超上限 / 无边）→ 保留 builder 给出的近似列
+    /// （树 lane‖i&gt;0 / DAG 层内 within&gt;0，仅 0/1 列）走回退画法。先写车道数据再换集合——TimelineNodes 的
+    /// PropertyChanged 触发视图重画（Loaded 延迟一拍），读到的是终态。</summary>
+    private void ApplyRailLayout()
+    {
+        RailEdgeLanes = null;
+        RailLanes = 2;
+        RailGridWidth = new(70);
+        var ids = TimelineNodes.Select(n => n.TargetId).ToList();
+        var edges = TimelineEdges.Select(e => (e.From, e.To)).ToList();
+        var layout = RailLayout.Layout(ids, edges, RailLayout.DefaultMaxLanes);
+        if (layout is null) return;
+        RailEdgeLanes = layout.Lane;
+        RailLanes = layout.Lanes;
+        // 列宽 = 18 + (车道数-1)×36 + 18，与视图圆心公式 x = 18 + 列×36 同源（车道数 ≤ 2 时等价旧值 70±2）
+        RailGridWidth = new(18 + (layout.Lanes - 1) * 36 + 18);
+        TimelineNodes = [.. TimelineNodes.Select(n => n with { RailColumn = layout.Col.GetValueOrDefault(n.TargetId) })];
     }
 
     /// <summary>子任务有序列表：全部为 Kind=Step 时走前置 DAG 拓扑序（PrerequisiteGraph，INV-013 前置仅限 Step）；
@@ -390,9 +423,9 @@ public partial class DetailViewModel : ObservableObject
 
     /// <summary>分步时间线（easytodo.md 任务4，git-graph 版式）：父在前，整棵子树按前置 DAG 拓扑展开；
     /// 实线圆圈=当前可做（父完成 + 前置全完成），虚线=后置（等 N 项 = 前置闭包 ∪ 父祖先链中未完成数）；
-    /// 车道分配（参考 code.html git-graph）：父的第一个子步骤继承父车道（根即主干），其余同级步骤走副车道，
-    /// 分支后代跟随所在车道——主干竖线贯穿整棵树，分支只在换道处出现一次 S 弯。
-    /// TimelineEdges 仍登记树边 + 同级前置边（数据面；图道由视图按车道绘制）。</summary>
+    /// 车道列给回退近似值（线路布局由 ApplyRailLayout 统一算）：父的第一个子步骤继承父车道（根即主干），
+    /// 其余同级步骤走副车道，分支后代跟随所在车道。
+    /// TimelineEdges 仍登记树边 + 同级前置边（数据面；线路布局驱动图道绘制）。</summary>
     private IEnumerable<TimelineNodeViewModel> BuildStepTimeline(TodoTask task, List<TodoTask> all)
     {
         var edges = new List<TimelineEdge>();
@@ -402,7 +435,7 @@ public partial class DetailViewModel : ObservableObject
         yield return new TimelineNodeViewModel(task.Id, task.Title,
             task.Status == TaskStatus.Completed ? "已完成" : $"解锁 {PrerequisiteGraph.UnlockableChildCount(task, all)} 项",
             task.Status == TaskStatus.Completed ? "done" : "free",
-            task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false, 0, ++no, false);
+            task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false, 0, ++no, 0);
 
         var visited = new HashSet<Guid> { task.Id };
         foreach (var node in Walk(OrderedChildren(task, all), task, 1, false)) yield return node;
@@ -426,7 +459,7 @@ public partial class DetailViewModel : ObservableObject
                 yield return new TimelineNodeViewModel(c.Id, c.Title,
                     done ? "已完成" : free ? "可执行" : $"等 {wait} 项",  // 参考版式状态行无箭头装饰，肘形连接符由模板画
                     done ? "done" : free ? "free" : "wait",
-                    done, free, depth * 14, false, wait, ++no, onLane);
+                    done, free, depth * 14, false, wait, ++no, onLane ? 1 : 0);
 
                 // 同级前置边（虚线圆圈的「被谁挡住」连线）
                 foreach (var pre in c.PrerequisiteIds)
@@ -444,8 +477,8 @@ public partial class DetailViewModel : ObservableObject
     /// <summary>画布前置 DAG 平铺时间线（2026-11-21）：无树子任务、但参与前置边的任务（全局画布 DAG）。
     /// 有后置 → 下游视图：自身 + 传递后置（沿前置边反向收集）；无后置但有前置 → 上游视图：前置闭包（源在前），
     /// 自身殿后。两组节点统一按「前置就绪 Kahn 分层、层内 UpdatedAt」排列（环兜底收敛，与 TopologicalOrderChildren 同精神），
-    /// 车道取近似：每层首个节点走主干延续竖线，其余副车道（git-graph 图道为树形近似，平铺 DAG 的分叉/汇聚以层表达）。
-    /// TimelineEdges 登记集合内的前置边（数据面）。</summary>
+    /// 车道列给回退近似值（线路布局由 ApplyRailLayout 统一算）：每层首个节点走主干，其余副车道。
+    /// TimelineEdges 登记集合内的前置边（数据面，线路布局驱动图道绘制）。</summary>
     private IEnumerable<TimelineNodeViewModel> BuildDagTimeline(TodoTask task, List<TodoTask> all)
     {
         var edges = new List<TimelineEdge>();
@@ -474,7 +507,7 @@ public partial class DetailViewModel : ObservableObject
         TimelineEdges = edges;
         OnPropertyChanged(nameof(TimelineEdges));
 
-        // 车道：每层首个节点走主干（延续竖线），其余副车道（git-graph 树形近似，平铺 DAG 的分叉/汇聚以层表达）
+        // 车道列：每层首个节点走主干、其余副车道（回退近似；ApplyRailLayout 成功时按线路布局覆盖）
         var no = 0;
         foreach (var layer in layers)
         {
@@ -488,7 +521,7 @@ public partial class DetailViewModel : ObservableObject
                 yield return new TimelineNodeViewModel(n.Id, n.Title,
                     done ? "已完成" : free ? "可执行" : $"等 {wait} 项",
                     done ? "done" : free ? "free" : "wait",
-                    done, free, 0, false, wait, ++no, within > 0);
+                    done, free, 0, false, wait, ++no, within > 0 ? 1 : 0);
                 within++;
             }
         }
@@ -538,7 +571,7 @@ public partial class DetailViewModel : ObservableObject
             }
 
             yield return new TimelineNodeViewModel(node.Id, node.Title, status, tone,
-                done, free, depth * 14, node.Id == TaskId, 0, ++no, false);
+                done, free, depth * 14, node.Id == TaskId, 0, ++no, 0);
 
             var children = all.Where(t => t.ParentTaskId == node.Id).OrderBy(t => t.UpdatedAt).ToList();
             for (var i = children.Count - 1; i >= 0; i--)

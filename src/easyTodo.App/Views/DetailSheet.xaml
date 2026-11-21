@@ -313,7 +313,9 @@
 
                         <Border x:Name="GraphCard" Background="Transparent" CornerRadius="24" Padding="24,16,18,20">
                             <Grid>
-                                <!-- git-graph 图道（easytodo.md 任务4）：主干/副车道竖线 + 分叉汇入 S 弯，代码按节点实测圆心绘制 -->
+                                <!-- git-graph 图道（easytodo.md 任务4）：线路驱动逐边路径（2026-11-21 迁移 NextTodo rail.ts，
+                                     扇出/扇入共享车道）+ 回退车道驱动；宽度随车道数加宽（RailColumnDef/RailCanvas.Width），
+                                     代码按节点实测圆心绘制 -->
                                 <Canvas x:Name="RailCanvas" Width="70" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                                         IsHitTestVisible="False" />
 
@@ -322,7 +324,10 @@
                                         <DataTemplate>
                                             <Grid MinHeight="76">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="70" />
+                                                    <!-- 列 0 = 图道区：宽度绑定 VM 的 RailGridWidth（车道数 > 2 时加宽；
+                                                         列定义在行模板内，外层叠放 Grid 无列定义，不能代码直调） -->
+                                                    <ColumnDefinition Width="{Binding DataContext.RailGridWidth,
+                                                        RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <!-- 节点圆点击热区：青绿实环（可做/已完成）点击=完成切换；灰虚线（后置）点击=三选弹窗 -->

@@ -607,73 +607,137 @@ public partial class DetailSheet : UserControl
         RebuildRail();
     }
 
-    /// <summary>重画 git-graph 图道（easytodo.md 任务4，2026-11-21 版式重做）——参考 code.html 的绘制模型：
-    /// ① 主干（OnLane=false，根＋每个父的第一个子步骤）按行序连成连续竖线；
-    /// ② 副车道（其余同级步骤）段内竖线相连，段首从主干分叉（竖出横入 S 弯）；
-    /// ③ 两车道尾梢向下延伸一截。颜色按上端节点状态（可做/已完成=青绿 #1D6B5C，后置=浅灰 #B9C2BD）。
+    /// <summary>重画 git-graph 图道（2026-11-21 车道布局迁移 NextTodo rail.ts）：
+    /// RailEdgeLanes 非空 → 线路驱动：每条依赖边画完整路径（起点圆心 → 弯入车道 → 沿车道竖直下行 → 弯入终点圆心），
+    /// 扇出/扇入边共享车道——主干贯穿、逐个分叉弯，同级分支的并列关系由列呈现（不再像顺序链表）；
+    /// 颜色按源节点状态（可做/已完成=青绿 #1D6B5C，后置=浅灰 #B9C2BD），灰先画、青绿后画置顶。
+    /// RailEdgeLanes 空（超 RailLayout.DefaultMaxLanes 条 / 无边）→ 回退车道驱动：主干/副车道竖线 + 段首 S 弯 + 尾梢。
     /// 圆圈中心取真实布局位置（Loaded 优先级延迟一拍，等容器生成）。</summary>
     private void RebuildRail()
     {
         RailCanvas.Children.Clear();
         if (Vm is null || Vm.Mode != DetailViewModel.DetailMode.Timeline) return;
-        var nodes = Vm.TimelineNodes;
-        if (nodes.Count == 0) return;
+        if (Vm.TimelineNodes.Count == 0) return;
 
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             RailCanvas.Children.Clear();
             if (Vm is null || Vm.Mode != DetailViewModel.DetailMode.Timeline) return;
+            var nodes = Vm.TimelineNodes;
+            if (nodes.Count == 0) return;
 
-            var rows = new List<(Point C, string Tone, bool Lane)>();
+            // 实测每行圆心（id → 圆心 + 状态 tone）
+            var dots = new Dictionary<Guid, (Point C, string Tone)>();
             for (var i = 0; i < nodes.Count; i++)
             {
                 var container = TimelineList.ItemContainerGenerator.ContainerFromIndex(i) as DependencyObject;
                 var dot = FindNodeDot(container);
                 if (dot is null) continue;
                 var c = dot.TransformToVisual(RailCanvas).Transform(new Point(dot.ActualWidth / 2, dot.ActualHeight / 2));
-                rows.Add((c, nodes[i].StatusTone, nodes[i].OnLane));
+                dots[nodes[i].TargetId] = (c, nodes[i].StatusTone);
             }
-            if (rows.Count == 0) return;
+            if (dots.Count == 0) return;
 
-            const double r = 15;    // 圆圈半径（外圈 30px）
-            const double tail = 20; // 车道尾梢
-            static bool Active(string tone) => tone is "done" or "free";
-
-            Point? trunk = null;
-            var trunkTone = "wait";
-            Point? side = null;
-            var sideTone = "wait";
-
-            foreach (var (c, tone, lane) in rows)
-            {
-                if (!lane)
-                {
-                    if (trunk is { } pt)
-                        AddRailLine(new Point(pt.X, pt.Y + r), new Point(c.X, c.Y - r),
-                            GraphBrush(Active(trunkTone) ? GraphTeal : GraphGrey));
-                    trunk = c;
-                    trunkTone = tone;
-                    side = null; // 主干行结束当前副车道段，后续副车道节点重新分叉
-                }
-                else
-                {
-                    if (side is { } sp)
-                        AddRailLine(new Point(sp.X, sp.Y + r), new Point(c.X, c.Y - r),
-                            GraphBrush(Active(sideTone) ? GraphTeal : GraphGrey));
-                    else if (trunk is { } tp)
-                        AddRailFork(tp, c, r, Active(tone));
-                    side = c;
-                    sideTone = tone;
-                }
-            }
-
-            if (trunk is { } lastTrunk)
-                AddRailLine(new Point(lastTrunk.X, lastTrunk.Y + r), new Point(lastTrunk.X, lastTrunk.Y + r + tail),
-                    GraphBrush(Active(trunkTone) ? GraphTeal : GraphGrey));
-            if (side is { } lastSide)
-                AddRailLine(new Point(lastSide.X, lastSide.Y + r), new Point(lastSide.X, lastSide.Y + r + tail),
-                    GraphBrush(Active(sideTone) ? GraphTeal : GraphGrey));
+            if (Vm.RailEdgeLanes is { Count: > 0 } edgeLanes)
+                DrawRailPaths(nodes, dots, Vm.TimelineEdges, edgeLanes, Vm.RailLanes);
+            else
+                DrawRailLaneFallback(nodes, dots);
         });
+    }
+
+    // ===== 线路驱动路径（NextTodo rail.ts 生成式，行高 64→76 等比适配：缓冲 32→38、直行 12→14、控制点 20/24→24/28） =====
+    private const double RailLanePitch = 36;    // 车道间距（与 TimelineNodeViewModel.DotMargin 的 ×36 同源）
+    private const double RailFirstCenter = 18;  // 第 0 列（主干）圆心 x
+
+    private void DrawRailPaths(
+        IReadOnlyList<TimelineNodeViewModel> nodes,
+        Dictionary<Guid, (Point C, string Tone)> dots,
+        IReadOnlyList<TimelineEdge> edges,
+        IReadOnlyDictionary<(Guid From, Guid To), int> edgeLanes,
+        int railLanes)
+    {
+        const double halfRow = 38;  // 半行缓冲（行高 76）：弯只发生在圆点上下各半行内
+        static bool Active(string tone) => tone is "done" or "free";
+        double X(int col) => RailFirstCenter + col * RailLanePitch;
+        var colById = nodes.ToDictionary(n => n.TargetId, n => n.RailColumn);
+
+        RailCanvas.Width = RailFirstCenter + (railLanes - 1) * RailLanePitch + 18;  // 列宽走 VM 绑定，这里只调画线容器
+
+        // 灰线先画、活动线（青绿）后画置顶——共享车道的重叠段活动线可见（NextTodo sort by live）
+        var drawable = edges
+            .Where(e => dots.ContainsKey(e.From) && dots.ContainsKey(e.To) && edgeLanes.ContainsKey((e.From, e.To)))
+            .OrderBy(e => Active(dots[e.From].Tone) ? 1 : 0);
+        foreach (var e in drawable)
+        {
+            var (pa, toneA) = dots[e.From];
+            var (pb, _) = dots[e.To];
+            var xu = X(colById[e.From]);
+            var xl = X(edgeLanes[(e.From, e.To)]);
+            var xv = X(colById[e.To]);
+            var yu = pa.Y;
+            var yv = pb.Y;
+
+            // 与 rail.ts 同构：起点圆心 →（异列）出弯入车道 → 车道竖直下行 →（异列）入弯进终点圆心；同列直落
+            var d = $"M {xu:F1},{yu:F1} ";
+            if (Math.Abs(xl - xu) > 0.5)
+                d += $"L {xu:F1},{yu + 14:F1} C {xu:F1},{yu + 28:F1} {xl:F1},{yu + 24:F1} {xl:F1},{yu + halfRow:F1} ";
+            d += $"L {xl:F1},{yv - halfRow:F1} ";
+            if (Math.Abs(xl - xv) > 0.5)
+                d += $"C {xl:F1},{yv - 24:F1} {xv:F1},{yv - 28:F1} {xv:F1},{yv - 14:F1} ";
+            d += $"L {xv:F1},{yv:F1}";
+            AddRailCurve(d, GraphBrush(Active(toneA) ? GraphTeal : GraphGrey));
+        }
+    }
+
+    /// <summary>回退画法（超车道上限 / 无边时）：现行车道驱动——主干按行序竖连、副车道段内竖连 + 段首 S 弯分叉、双车道尾梢。</summary>
+    private void DrawRailLaneFallback(IReadOnlyList<TimelineNodeViewModel> nodes, Dictionary<Guid, (Point C, string Tone)> dots)
+    {
+        const double r = 15;    // 圆圈半径（外圈 30px）
+        const double tail = 20; // 车道尾梢
+        static bool Active(string tone) => tone is "done" or "free";
+
+        RailCanvas.Width = 70;  // 列宽走 VM 绑定（ApplyRailLayout 已复位 70），这里只调画线容器
+
+        var rows = new List<(Point C, string Tone, bool Lane)>();
+        foreach (var n in nodes)
+            if (dots.TryGetValue(n.TargetId, out var dot))
+                rows.Add((dot.C, dot.Tone, n.RailColumn > 0));
+        if (rows.Count == 0) return;
+
+        Point? trunk = null;
+        var trunkTone = "wait";
+        Point? side = null;
+        var sideTone = "wait";
+
+        foreach (var (c, tone, lane) in rows)
+        {
+            if (!lane)
+            {
+                if (trunk is { } pt)
+                    AddRailLine(new Point(pt.X, pt.Y + r), new Point(c.X, c.Y - r),
+                        GraphBrush(Active(trunkTone) ? GraphTeal : GraphGrey));
+                trunk = c;
+                trunkTone = tone;
+                side = null; // 主干行结束当前副车道段，后续副车道节点重新分叉
+            }
+            else
+            {
+                if (side is { } sp)
+                    AddRailLine(new Point(sp.X, sp.Y + r), new Point(c.X, c.Y - r),
+                        GraphBrush(Active(sideTone) ? GraphTeal : GraphGrey));
+                else if (trunk is { } tp)
+                    AddRailFork(tp, c, r, Active(tone));
+                side = c;
+                sideTone = tone;
+            }
+        }
+
+        if (trunk is { } lastTrunk)
+            AddRailLine(new Point(lastTrunk.X, lastTrunk.Y + r), new Point(lastTrunk.X, lastTrunk.Y + r + tail),
+                GraphBrush(Active(trunkTone) ? GraphTeal : GraphGrey));
+        if (side is { } lastSide)
+            AddRailLine(new Point(lastSide.X, lastSide.Y + r), new Point(lastSide.X, lastSide.Y + r + tail),
+                GraphBrush(Active(sideTone) ? GraphTeal : GraphGrey));
     }
 
     // ===== git-graph 图道配色（参考版式：deep teal / pale gray） =====
@@ -690,11 +754,14 @@ public partial class DetailSheet : UserControl
         return b;
     }
 
-    private void AddRailLine(Point a, Point b, Brush stroke)
+    private void AddRailLine(Point a, Point b, Brush stroke) =>
+        AddRailCurve($"M {a.X:F1},{a.Y:F1} L {b.X:F1},{b.Y:F1}", stroke);
+
+    private void AddRailCurve(string data, Brush stroke)
     {
         RailCanvas.Children.Add(new Path
         {
-            Data = Geometry.Parse($"M {a.X:F1},{a.Y:F1} L {b.X:F1},{b.Y:F1}"),
+            Data = Geometry.Parse(data),
             Stroke = stroke,
             StrokeThickness = 2.2,
             StrokeStartLineCap = PenLineCap.Round,

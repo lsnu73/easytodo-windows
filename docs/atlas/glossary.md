@@ -39,7 +39,7 @@
 | 重复虚拟展开（recurrence expansion） | 「日历未来日期显示重复任务」「重复的代办日历上看不到」 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs:46` 的 `OccursOn` → `src/easyTodo.App/ViewModels/TaskListViewModel.cs:351` 的 `TasksDueOn` | 日历/当日纸对未来日期按重复规则虚拟展开任务，不落库不改数据；滚动实例从当前 DueAt 起算 | 滚动实例（完成推进同一条记录）、完成历史不追溯 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
-> 复核于 2026-11-21：easytodo.md 任务1-7 批次后新增 前置要求/设置档案袋/标题搜索框/横线活页纸/记下越界飞纸条/台历站姿 6 术语；同日晚补 git-graph 图道；同日再修 连线（改前置边）/前置要求（放宽+直接口径）/便利贴（画布改 DAG 版式） 3 行。
+> 复核于 2026-11-21：easytodo.md 任务1-7 批次后新增 前置要求/设置档案袋/标题搜索框/横线活页纸/记下越界飞纸条/台历站姿 6 术语；同日晚补 git-graph 图道；同日再修 连线（改前置边）/前置要求（放宽+直接口径）/便利贴（画布改 DAG 版式） 3 行；同日再晚改 git-graph 图道行（线路驱动迁移 NextTodo + 补「泳道」「泳道线」别名）。
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -51,4 +51,4 @@
 | 横线活页纸（loose-leaf） | 「活页纸」「横格纸」「打孔纸」 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs:76` 的 `LooseLeafPitch`（壳切换 `SheetView.ApplyLooseLeafMode :237`） | 今天/明天/近7天/未定时/当日纸的纸壳（任务6）：暖白渐变 + 42px 蓝灰横格（2026-11-21 实测由 28 增大 1/2）+ 46px 朱红装订线 + 三枚打孔，四边方正；列表行一行一档坐线 | 手裁纸感（已删除纸）、台历态、白板态 |
 | 记下越界飞纸条（fly strip） | 「纸条飞过去」「代办去哪了」「记下动画」「金色柔光扫过纸张」 | `src/easyTodo.App/MainWindow.xaml.cs:3603` 的 `FlyStripToSheet`（动画本体 `:3616` FlyStripRun；到达 `src/easyTodo.App/Views/SheetView.xaml.cs:261` PlayGoldSweep；判定 `src/easyTodo.App/ViewModels/TaskListViewModel.cs:305` VisibleOnCurrentPaper） | 建任务截止时间不在当前纸显示范围时（任务7）：素纸条（宽=建任务输入框，无文字，面积随飞行距离反比收缩）飞向目标纸张 + 「已记到 X 纸」提示 → 落地金色柔光带扫过目标纸面 + 纸缘描金 | 撤销纸条（底部 snack）、解析预览芯片 |
 | 台历站姿（stand pose） | 「台历立体」「站着」「竖起来」「俯视台历」 | `src/easyTodo.App/Views/SheetView.xaml.cs:129` 的 `ApplyStandPose`（PoseRoot 内层变换） | 日历纸堆态 faux-3D **正上方俯视投影**（任务5 三次改版：立面压缩 ScaleY .55 + 背板后探 + 底座前伸，参考 A 字帐篷台历图），移到中央 300ms 归平躺 | 台历态（红底板外壳本身）、画布展开态 |
-| git-graph 图道（timeline rail） | 「时间线的展示样式」「时间线连线」「图道」「git 提交图」「时间线背景太白」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:615` 的 `RebuildRail`（车道标记 `src/easyTodo.App/ViewModels/DetailViewModel.cs:26` 的 `OnLane`） | Timeline 形态左侧 70px 图道（2026-11-21 版式重做）：根/每父首个步骤走主干、其余同级走副车道（间距 36），2.2px 竖线 + 段首 S 弯 + 尾梢；纸色透明底，30px 圆圈（青绿实环=可做/已完成、灰虚线=后置）+ 33px 行号 + 矢量肘形连接符 | 前置要求 DAG（数据语义）、经典蓝头时间线（Chain 形态）、列表连线（画布） |
+| git-graph 图道（timeline rail） | 「时间线的展示样式」「时间线连线」「图道」「泳道」「泳道线」「git 提交图」「时间线背景太白」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:616` 的 `RebuildRail`（车道列 `src/easyTodo.App/ViewModels/DetailViewModel.cs:26` 的 `RailColumn`；布局算法 `src/easyTodo.Core/Relations/RailLayout.cs` 的 `Layout`） | Timeline 形态左侧图道（2026-11-21 晚改线路驱动，迁移 NextTodo rail.ts）：每条依赖边画完整路径，扇出/扇入边共享车道——主干贯穿 + 逐个分叉弯，同级分支并列呈现；4 策略取交叉最少，上限 3 车道（rail 宽度自适应加宽，圆心 x=18+列×36），超限回退主干/副车道竖线 + 段首 S 弯 + 尾梢；2.2px，颜色按源节点状态（青绿 #1D6B5C/灰 #B9C2BD）；纸色透明底，30px 圆圈（青绿实环=可做/已完成、灰虚线=后置）+ 33px 行号 + 矢量肘形连接符 | 前置要求 DAG（数据语义）、经典蓝头时间线（Chain 形态）、画布背纸分层布局（另一套）、列表连线（画布） |
