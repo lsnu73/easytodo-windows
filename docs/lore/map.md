@@ -91,5 +91,6 @@
 - 职责：前置要求 DAG 的解锁判定/计数口径只有一份（PrerequisiteGraph），UI 与组件各自消费
 - 关键依赖：PrerequisiteGraph.IncompletePrerequisiteCount / TopologicalOrderChildren / UnlockableChildCount → DetailViewModel.BuildStepTimeline（时间线行序与「等 N 项」）→ DetailSheet rail/圆圈点击；→ StepCurrentSelector.Current（桌面组件折叠行「当前步骤 + 第 N/M 步」）；→ TaskRelationValidator 无耦合（两套边独立）
 - 易错点：**改计数口径/排序规则必须同步改 PrerequisiteGraphTests 的截图用例**（4 等 4 项等已被测试钉死），并检查桌面组件折叠行显示是否随之漂移；新增强制点见 invariants INV-013；两套边（树/前置）校验分开，勿把前置校验塞回 TaskRelationValidator
+- 易错点（2026-11-21 图道版式）：`DetailSheet.RebuildRail` **不消费 `TimelineEdges`**，只按节点 `OnLane`（根/每父首个步骤=主干、其余同级=副车道）绘制——改 `BuildStepTimeline` 的排序或车道分配会同时改变图道形状，必须回看 `RebuildRail` 与 visual 渲染；图道底色必须透明（透出纸张），勿再加白卡
 - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)
-- 决策依据：见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)
+- 决策依据：见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)、[decisions/2026-11-21-分步时间线图道版式.md](decisions/2026-11-21-分步时间线图道版式.md)

@@ -11,7 +11,7 @@ using easyTodo.Core.TimeParsing;
 
 namespace easyTodo.App.ViewModels;
 
-/// <summary>时间线节点（交互模型 图1 形态）。</summary>
+/// <summary>时间线节点（2026-11-21 DAG 纸张改 git-graph 版式：行号 + 主干/副车道）。</summary>
 public sealed record TimelineNodeViewModel(
     Guid TargetId,
     string Label,
@@ -21,12 +21,18 @@ public sealed record TimelineNodeViewModel(
     bool IsFree,
     double Indent,
     bool IsCurrent,
-    int WaitCount = 0)   // 等几项（虚线圆圈弹窗用；free/done 恒 0）
+    int WaitCount = 0,   // 等几项（虚线圆圈弹窗用；free/done 恒 0）
+    int RowNo = 0,       // 行号（git-graph 大数字；1 起按展示顺序）
+    bool OnLane = false) // 是否在副车道（false = 主干线）
 {
-    public Thickness IndentMargin => new(Indent, 0, 0, 0);
+    /// <summary>圆圈在图道内的横向偏移（外圈 30px）：主干中心 x=18，副车道中心 x=54（车道间距 36）。</summary>
+    public Thickness DotMargin => new(OnLane ? 39 : 3, 0, 0, 0);
+
+    /// <summary>已完成节点内芯圆点偏移（外圈 30px、内芯 7px，与圆心对齐）。</summary>
+    public Thickness CoreMargin => new(OnLane ? 50.5 : 14.5, 0, 0, 0);
 }
 
-/// <summary>分步 DAG rail 的连线（easytodo.md 任务4）：From→To 两个节点间一条弧；Hot = 起点可做（绿）/ 否则铅笔灰。</summary>
+/// <summary>分步 DAG 的边记录（easytodo.md 任务4）：From→To 树边或同级前置边；Hot = 起点未完成。</summary>
 public sealed record TimelineEdge(Guid From, Guid To, bool Hot);
 
 /// <summary>
@@ -341,8 +347,8 @@ public partial class DetailViewModel : ObservableObject
         if (task is null) return;
 
         // 步骤顺序改前置 DAG 拓扑序（easytodo.md 任务3/4）：前置全完成/无前置的浮前，层内按 UpdatedAt；
-        // 无前置边时与旧 UpdatedAt 序完全一致
-        var children = PrerequisiteGraph.TopologicalOrderChildren(task, all);
+        // 无前置边时与旧 UpdatedAt 序完全一致。画布链子任务（Kind=Link）不走 Step 专属拓扑序（见 OrderedChildren）
+        var children = OrderedChildren(task, all);
         Steps = [.. children.Select(c => new TaskItemViewModel(c))];
         OnPropertyChanged(nameof(HasSteps));
         OnPropertyChanged(nameof(ShowStepsList));
@@ -360,29 +366,44 @@ public partial class DetailViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDone));
     }
 
-    /// <summary>分步时间线（easytodo.md 任务4）：父在前，整棵子树按前置 DAG 拓扑展开；
+    /// <summary>子任务有序列表：全部为 Kind=Step 时走前置 DAG 拓扑序（PrerequisiteGraph，INV-013 前置仅限 Step）；
+    /// 含画布链子任务（Kind=Link，画布连线只写 ParentTaskId）退回 UpdatedAt 序——
+    /// 否则 Link 子任务会被 Step 专属拓扑序过滤掉，时间线只剩根节点（2026-11-21 实测：画布建的 开会→回家→睡觉 只显示 开会）。</summary>
+    private List<TodoTask> OrderedChildren(TodoTask parent, List<TodoTask> all)
+    {
+        var children = all.Where(t => t.ParentTaskId == parent.Id).ToList();
+        if (children.Count > 0 && children.All(c => c.Kind == TaskKind.Step))
+            return PrerequisiteGraph.TopologicalOrderChildren(parent, all).ToList();
+        return children.OrderBy(t => t.UpdatedAt).ToList();
+    }
+
+    /// <summary>分步时间线（easytodo.md 任务4，git-graph 版式）：父在前，整棵子树按前置 DAG 拓扑展开；
     /// 实线圆圈=当前可做（父完成 + 前置全完成），虚线=后置（等 N 项 = 前置闭包 ∪ 父祖先链中未完成数）；
-    /// rail 连线 = 树边 + 同级前置边。</summary>
+    /// 车道分配（参考 code.html git-graph）：父的第一个子步骤继承父车道（根即主干），其余同级步骤走副车道，
+    /// 分支后代跟随所在车道——主干竖线贯穿整棵树，分支只在换道处出现一次 S 弯。
+    /// TimelineEdges 仍登记树边 + 同级前置边（数据面；图道由视图按车道绘制）。</summary>
     private IEnumerable<TimelineNodeViewModel> BuildStepTimeline(TodoTask task, List<TodoTask> all)
     {
         var edges = new List<TimelineEdge>();
         bool Hot(TodoTask t) => t.Status != TaskStatus.Completed;
+        var no = 0;
 
         yield return new TimelineNodeViewModel(task.Id, task.Title,
             task.Status == TaskStatus.Completed ? "已完成" : $"解锁 {PrerequisiteGraph.UnlockableChildCount(task, all)} 项",
             task.Status == TaskStatus.Completed ? "done" : "free",
-            task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false, 0);
+            task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false, 0, ++no, false);
 
         var visited = new HashSet<Guid> { task.Id };
-        foreach (var node in Walk(PrerequisiteGraph.TopologicalOrderChildren(task, all), task, 1)) yield return node;
+        foreach (var node in Walk(OrderedChildren(task, all), task, 1, false)) yield return node;
         TimelineEdges = edges;
         OnPropertyChanged(nameof(TimelineEdges));
         yield break;
 
-        IEnumerable<TimelineNodeViewModel> Walk(IReadOnlyList<TodoTask> siblings, TodoTask parent, int depth)
+        IEnumerable<TimelineNodeViewModel> Walk(IReadOnlyList<TodoTask> siblings, TodoTask parent, int depth, bool lane)
         {
-            foreach (var c in siblings)
+            for (var i = 0; i < siblings.Count; i++)
             {
+                var c = siblings[i];
                 if (!visited.Add(c.Id)) continue;
                 edges.Add(new TimelineEdge(parent.Id, c.Id, Hot(parent)));
 
@@ -390,10 +411,11 @@ public partial class DetailViewModel : ObservableObject
                 var prereqOk = !PrerequisiteGraph.HasBlockingPrerequisites(all, c);
                 var free = !done && prereqOk && parent.Status == TaskStatus.Completed;
                 var wait = done ? 0 : Math.Max(1, PrerequisiteGraph.IncompletePrerequisiteCount(all, c.Id));
+                var onLane = lane || i > 0;
                 yield return new TimelineNodeViewModel(c.Id, c.Title,
-                    done ? "✓ 已完成" : free ? "↳ 可执行" : $"↩ 等 {wait} 项",
+                    done ? "已完成" : free ? "可执行" : $"等 {wait} 项",  // 参考版式状态行无箭头装饰，肘形连接符由模板画
                     done ? "done" : free ? "free" : "wait",
-                    done, free, depth * 14, false, wait);
+                    done, free, depth * 14, false, wait, ++no, onLane);
 
                 // 同级前置边（虚线圆圈的「被谁挡住」连线）
                 foreach (var pre in c.PrerequisiteIds)
@@ -403,7 +425,7 @@ public partial class DetailViewModel : ObservableObject
                         edges.Add(new TimelineEdge(pre, c.Id, Hot(preTask)));
                 }
 
-                foreach (var node2 in Walk(PrerequisiteGraph.TopologicalOrderChildren(c, all), c, depth + 1)) yield return node2;
+                foreach (var node2 in Walk(OrderedChildren(c, all), c, depth + 1, onLane)) yield return node2;
             }
         }
     }
@@ -422,6 +444,7 @@ public partial class DetailViewModel : ObservableObject
         var visited = new HashSet<Guid>();
         var stack = new Stack<(TodoTask Node, int Depth)>();
         stack.Push((root, 0));
+        var no = 0;
 
         while (stack.Count > 0)
         {
@@ -435,22 +458,22 @@ public partial class DetailViewModel : ObservableObject
             string tone;
             if (done)
             {
-                status = "✓ 已完成";
+                status = "已完成";
                 tone = "done";
             }
             else if (free)
             {
-                status = "↳ 可执行";
+                status = "可执行";
                 tone = "free";
             }
             else
             {
-                status = $"↩ 等 · {parent!.Title}";
+                status = $"等 · {parent!.Title}";
                 tone = "wait";
             }
 
             yield return new TimelineNodeViewModel(node.Id, node.Title, status, tone,
-                done, free, depth * 14, node.Id == TaskId);
+                done, free, depth * 14, node.Id == TaskId, 0, ++no, false);
 
             var children = all.Where(t => t.ParentTaskId == node.Id).OrderBy(t => t.UpdatedAt).ToList();
             for (var i = children.Count - 1; i >= 0; i--)

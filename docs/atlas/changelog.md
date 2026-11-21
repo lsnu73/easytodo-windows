@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-11-21（图道版式） | 分步时间线图道按 git-graph 参考重做：车道驱动绘制（根/每父首个步骤=主干、其余同级=副车道、分支后代跟随）、纸色透明底、30px 圆圈 + 76px 行高 + 33px 行号 + 矢量肘连接符；修订 任务详情（行为规则/已知限制/涉及文件/变更记录）、分步任务与父子关系（调用链/涉及文件/已知限制/变更记录）、file-map 两行描述 + 树重绘、glossary +1 术语（git-graph 图道）、architecture 编码约定 +1（本地值压过样式触发器） |
 | 2026-11-20（三次） | 节假日数据源改落盘缓存 + 有效期判断（API 拉取一次原子存盘 holidays-cache.json，今天 < 该年最后放假日期跨会话不拉、>= 才重拉；lore 决策就地修订）+ 日历月格右上角 wifi 手动刷新钮（ManualRefreshAsync 一天一次额度，拉取中信号循环动画，失败中央红「!」）；任务服务与视图/日历视图/glossary（+2 术语）/file-map 回写 |
 | 2026-11-20（二次） | 两项 UI 需求回写：时间线 ⇄ 画布背纸改上下重叠模型（背纸同水平位旋转 0° 只露头部条 68px，点头部交换前后，双向对称）——任务详情/纸堆主界面；删除「纸堆原型 v0.1」铜牌 + WindowChrome 自绘标题栏（左：同步时间/动画开关 AnimationsEnabled/音效/设置，右：最小化/最大化/关闭；展开态收栏联动 CaptionHeight=0）——纸堆主界面；glossary 锚点再校准 +2 术语（自绘标题栏、背纸露头重叠）；architecture 编码约定 +1（WindowChrome 参数组合与 IsHitTestVisibleInChrome/CaptionHeight 联动/动画统一入口）；file-map MainWindow 描述更新 + 树重绘 |
 | 2026-11-20 | 七项需求开发回写：已删除纸恢复按钮右缘对齐（纸堆主界面）、同步防抖 30 秒（局域网同步）、时间弹层消失修复（任务详情，弹层子树来源放行）、删除重复任务三选（任务详情 + RecurrenceDeleteDialog + Skip/Stop 写路径）、节假日官方 API 优先（任务服务与视图 + HolidayApiClient/EnsureYearAsync，10s 超时降级）、重复任务日历未来虚拟展开（OccursOn + TasksDueOn）、台历假/班角标（日历视图）；glossary 锚点全量校准 +4 术语；architecture 编码约定 +1（弹层子树路由）；file-map 新文件 2 项 + 树重绘 |

@@ -40,7 +40,7 @@ src/
 │   ├── ViewModels/
 │   │   ├── CalendarViewModel.cs — [日历视图] 骨架占位 VM
 │   │   ├── CanvasViewModel.cs — [画布视图] 画布投影 / 连线校验 / 放置 / 重置（次：分步任务与父子关系）
-│   │   ├── DetailViewModel.cs — [任务详情] 详情 VM（500ms 防抖 + 回显属性 + 时间线）（次：分步任务与父子关系）
+│   │   ├── DetailViewModel.cs — [任务详情] 详情 VM（500ms 防抖 + 回显属性 + 时间线 + 车道分配）（次：分步任务与父子关系）
 │   │   ├── SettingsViewModel.cs — [AI任务生成] 设置页 VM（同步/AI/组件三节）（次：局域网同步、桌面组件）
 │   │   ├── TaskItemViewModel.cs — [纸堆主界面] 条目 VM + 芯片（次：分步任务与父子关系）
 │   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue）（次：分步任务与父子关系、日历视图、任务服务与视图）
@@ -50,7 +50,7 @@ src/
 │       ├── ChainCanvasSheet.xaml.cs — [画布视图] 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮（次：分步任务与父子关系、任务详情）
 │       ├── DaySheet.xaml.cs — [日历视图] 当日纸控件 xaml + 活页纸壳外观 / 收回事件（任务行由主窗 BuildItemRow 注入）（次：纸堆主界面）
 │       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口（行内容/分步折叠/圆圈完成/5行滚动/胶囊最小化+拖拽/DIP 换算）
-│       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行）/ ⇄画布切换钮 / 分步 DAG rail + 圆圈点击 + 右键设前置（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
+│       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行）/ ⇄画布切换钮 / git-graph 图道（主干/副车道 + S 弯）+ 圆圈点击 + 右键设前置（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
 │       ├── EnvelopeOverlay.cs — [纸堆主界面] 绳扣封口设置档案袋：开合动画 / 资料散落与居中 / 暗化层 / 封口搜索宿主（easytodo.md 任务2）
 │       ├── RecurrenceDeleteDialog.xaml.cs — [任务详情] 删除重复任务三选模态对话框（仅当前/未来所有/全部）
 │       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 应用内提醒弹窗
@@ -148,7 +148,7 @@ tests/
 | `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md) | 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ 台历站姿 ApplyStandPose / 窄屏字号 |
 | `src/easyTodo.App/Views/EnvelopeOverlay.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 绳扣封口设置档案袋：开合动画 / 资料散落与居中 / 暗化层 / 封口搜索宿主（easytodo.md 任务2） |
 | `src/easyTodo.App/Views/TitleSearchBox.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 标题栏中央搜索框：代办/设置条目双模式检索（easytodo.md 任务1） |
-| `src/easyTodo.App/Views/DetailSheet.xaml.cs` | [任务详情](features/任务详情.md) | [纸堆主界面](features/纸堆主界面.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行）/ ⇄画布切换钮 / 分步 DAG rail + 圆圈点击 + 右键设前置（主窗实例化两张） |
+| `src/easyTodo.App/Views/DetailSheet.xaml.cs` | [任务详情](features/任务详情.md) | [纸堆主界面](features/纸堆主界面.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行）/ ⇄画布切换钮 / git-graph 图道（主干/副车道 + S 弯）+ 圆圈点击 + 右键设前置（主窗实例化两张） |
 | `src/easyTodo.App/Views/StepDependencyDialog.xaml.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 分步虚线圆圈三选弹窗（取消 / 仍要完成 / 连同前置一起完成） |
 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs` | [任务详情](features/任务详情.md) | — | 删除重复任务三选模态对话框（仅当前/未来所有/全部） |
 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs` | [画布视图](features/画布视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[任务详情](features/任务详情.md) | 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮 |
@@ -160,7 +160,7 @@ tests/
 | `src/easyTodo.App/Services/WidgetLog.cs` | [桌面组件](features/桌面组件.md) | — | 可见性/胶囊诊断日志（%APPDATA%\easyTodo\logs\widget.log，插桩） |
 | `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换 / 五视图数据 / 前置过滤 / 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue） |
 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 条目 VM + 芯片 |
-| `src/easyTodo.App/ViewModels/DetailViewModel.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 详情 VM（500ms 防抖 + 回显属性 + 时间线） |
+| `src/easyTodo.App/ViewModels/DetailViewModel.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 详情 VM（500ms 防抖 + 回显属性 + 时间线 + 车道分配） |
 | `src/easyTodo.App/Views/CalendarView.xaml.cs` | [日历视图](features/日历视图.md) | — | 独立日历视图壳（占位，主窗当前代码构建） |
 | `src/easyTodo.App/ViewModels/CalendarViewModel.cs` | [日历视图](features/日历视图.md) | — | 骨架占位 VM |
 | `src/easyTodo.App/Views/CanvasView.xaml.cs` | [画布视图](features/画布视图.md) | — | 独立画布视图壳（占位，主窗当前代码构建） |

@@ -607,47 +607,118 @@ public partial class DetailSheet : UserControl
         RebuildRail();
     }
 
-    /// <summary>重画 DAG rail：按 TimelineEdges 把相邻圆圈中心连成弧（可做节点的边=绿实线，其余铅笔灰）。
-    /// 行高随标题换行可变，圆圈中心取真实布局位置（Loaded 优先级延迟一拍，等容器生成）。</summary>
+    /// <summary>重画 git-graph 图道（easytodo.md 任务4，2026-11-21 版式重做）——参考 code.html 的绘制模型：
+    /// ① 主干（OnLane=false，根＋每个父的第一个子步骤）按行序连成连续竖线；
+    /// ② 副车道（其余同级步骤）段内竖线相连，段首从主干分叉（竖出横入 S 弯）；
+    /// ③ 两车道尾梢向下延伸一截。颜色按上端节点状态（可做/已完成=青绿 #1D6B5C，后置=浅灰 #B9C2BD）。
+    /// 圆圈中心取真实布局位置（Loaded 优先级延迟一拍，等容器生成）。</summary>
     private void RebuildRail()
     {
         RailCanvas.Children.Clear();
-        if (Vm is null || !Vm.ShowTimeline || Vm.TimelineEdges.Count == 0) return;
-        var edges = Vm.TimelineEdges;
+        if (Vm is null || Vm.Mode != DetailViewModel.DetailMode.Timeline) return;
         var nodes = Vm.TimelineNodes;
-        var byId = new Dictionary<Guid, int>();
-        for (var i = 0; i < nodes.Count; i++) byId[nodes[i].TargetId] = i;
+        if (nodes.Count == 0) return;
 
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             RailCanvas.Children.Clear();
-            if (Vm is null || !Vm.ShowTimeline) return;
-            var centers = new Dictionary<Guid, Point>();
+            if (Vm is null || Vm.Mode != DetailViewModel.DetailMode.Timeline) return;
+
+            var rows = new List<(Point C, string Tone, bool Lane)>();
             for (var i = 0; i < nodes.Count; i++)
             {
                 var container = TimelineList.ItemContainerGenerator.ContainerFromIndex(i) as DependencyObject;
                 var dot = FindNodeDot(container);
                 if (dot is null) continue;
-                centers[nodes[i].TargetId] = dot.TransformToVisual(RailCanvas).Transform(new Point(dot.ActualWidth / 2, dot.ActualHeight / 2));
+                var c = dot.TransformToVisual(RailCanvas).Transform(new Point(dot.ActualWidth / 2, dot.ActualHeight / 2));
+                rows.Add((c, nodes[i].StatusTone, nodes[i].OnLane));
+            }
+            if (rows.Count == 0) return;
+
+            const double r = 15;    // 圆圈半径（外圈 30px）
+            const double tail = 20; // 车道尾梢
+            static bool Active(string tone) => tone is "done" or "free";
+
+            Point? trunk = null;
+            var trunkTone = "wait";
+            Point? side = null;
+            var sideTone = "wait";
+
+            foreach (var (c, tone, lane) in rows)
+            {
+                if (!lane)
+                {
+                    if (trunk is { } pt)
+                        AddRailLine(new Point(pt.X, pt.Y + r), new Point(c.X, c.Y - r),
+                            GraphBrush(Active(trunkTone) ? GraphTeal : GraphGrey));
+                    trunk = c;
+                    trunkTone = tone;
+                    side = null; // 主干行结束当前副车道段，后续副车道节点重新分叉
+                }
+                else
+                {
+                    if (side is { } sp)
+                        AddRailLine(new Point(sp.X, sp.Y + r), new Point(c.X, c.Y - r),
+                            GraphBrush(Active(sideTone) ? GraphTeal : GraphGrey));
+                    else if (trunk is { } tp)
+                        AddRailFork(tp, c, r, Active(tone));
+                    side = c;
+                    sideTone = tone;
+                }
             }
 
-            var k = 0;
-            foreach (var e in edges)
-            {
-                if (!centers.TryGetValue(e.From, out var p1) || !centers.TryGetValue(e.To, out var p2)) continue;
-                // 同列圆圈间画 S 形弧，偏移交替左右让多条分支可辨
-                var mid = (p1.Y + p2.Y) / 2;
-                var off = (k++ % 2 == 0 ? 13 : -13);
-                var path = new Path
-                {
-                    Data = Geometry.Parse(
-                        $"M {p1.X:F1},{p1.Y:F1} C {p1.X + off:F1},{mid:F1} {p2.X - off:F1},{mid:F1} {p2.X:F1},{p2.Y:F1}"),
-                    Stroke = e.Hot ? (Brush)FindResource("GreenBrush") : new SolidColorBrush(Color.FromArgb(0x99, 0x9C, 0x85, 0x60)),
-                    StrokeThickness = e.Hot ? 2 : 1.4,
-                    IsHitTestVisible = false,
-                };
-                RailCanvas.Children.Add(path);
-            }
+            if (trunk is { } lastTrunk)
+                AddRailLine(new Point(lastTrunk.X, lastTrunk.Y + r), new Point(lastTrunk.X, lastTrunk.Y + r + tail),
+                    GraphBrush(Active(trunkTone) ? GraphTeal : GraphGrey));
+            if (side is { } lastSide)
+                AddRailLine(new Point(lastSide.X, lastSide.Y + r), new Point(lastSide.X, lastSide.Y + r + tail),
+                    GraphBrush(Active(sideTone) ? GraphTeal : GraphGrey));
+        });
+    }
+
+    // ===== git-graph 图道配色（参考版式：deep teal / pale gray） =====
+    private static readonly Color GraphTeal = Color.FromRgb(0x1D, 0x6B, 0x5C);
+    private static readonly Color GraphGrey = Color.FromRgb(0xB9, 0xC2, 0xBD);
+    private static readonly Dictionary<Color, SolidColorBrush> GraphBrushCache = new();
+
+    private static SolidColorBrush GraphBrush(Color c)
+    {
+        if (GraphBrushCache.TryGetValue(c, out var b)) return b;
+        b = new SolidColorBrush(c);
+        b.Freeze();
+        GraphBrushCache[c] = b;
+        return b;
+    }
+
+    private void AddRailLine(Point a, Point b, Brush stroke)
+    {
+        RailCanvas.Children.Add(new Path
+        {
+            Data = Geometry.Parse($"M {a.X:F1},{a.Y:F1} L {b.X:F1},{b.Y:F1}"),
+            Stroke = stroke,
+            StrokeThickness = 2.2,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            IsHitTestVisible = false,
+        });
+    }
+
+    /// <summary>副车道段首分叉：从主干竖线竖出、S 弯横入目标圆圈左缘（参考 code.html 的支线路径）。</summary>
+    private void AddRailFork(Point trunk, Point target, double r, bool active)
+    {
+        var y0 = Math.Clamp(target.Y - 46, trunk.Y + r + 4, target.Y - r - 4);
+        var ex = target.X - r - 2;
+        var dy = Math.Max(10, target.Y - y0);
+        var data = Geometry.Parse(
+            $"M {trunk.X:F1},{y0:F1} C {trunk.X:F1},{y0 + dy * 0.55:F1} {ex - 16:F1},{target.Y:F1} {ex:F1},{target.Y:F1}");
+        RailCanvas.Children.Add(new Path
+        {
+            Data = data,
+            Stroke = GraphBrush(active ? GraphTeal : GraphGrey),
+            StrokeThickness = 2.2,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            IsHitTestVisible = false,
         });
     }
 

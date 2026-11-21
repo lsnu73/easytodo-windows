@@ -302,109 +302,185 @@
             </StackPanel>
 
             <Grid>
-                <!-- ===== 经典页身（时间线 / 链） ===== -->
-                <ScrollViewer x:Name="ClassicBody" VerticalScrollBarVisibility="Auto" Padding="18,14,18,18">
+                <!-- ===== 经典页身（时间线 / 链）——git-graph 版式（参考 code.html）：
+                     纸色底（透明透出纸张，不用白卡），左侧主干/副车道 + 节点圆（完成=青绿实环+内芯 / 可做=青绿实环 / 后置=灰虚线），
+                     右侧行号 + 肘形连接符状态行 ===== -->
+                <ScrollViewer x:Name="ClassicBody" VerticalScrollBarVisibility="Auto" Padding="18,14,18,20">
+                    <!-- 背景透明：直接透出详情纸本身，保证与纸张颜色完全一致 -->
                     <StackPanel x:Name="TimelinePanel">
                         <TextBlock x:Name="TimelineNoteText" FontFamily="{StaticResource SerifFont}"
-                                   FontSize="10" Foreground="{StaticResource Ink3Brush}" Margin="2,0,0,8" />
+                                   FontSize="10" Foreground="{StaticResource Ink3Brush}" Margin="8,2,0,10" />
 
-                        <Grid>
-                            <!-- 分步 DAG rail（easytodo.md 任务4）：实线/虚线圆圈之间的连线弧，代码按 TimelineEdges 绘制 -->
-                            <Canvas x:Name="RailCanvas" Width="24" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                                    IsHitTestVisible="False" />
+                        <Border x:Name="GraphCard" Background="Transparent" CornerRadius="24" Padding="24,16,18,20">
+                            <Grid>
+                                <!-- git-graph 图道（easytodo.md 任务4）：主干/副车道竖线 + 分叉汇入 S 弯，代码按节点实测圆心绘制 -->
+                                <Canvas x:Name="RailCanvas" Width="70" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                        IsHitTestVisible="False" />
 
-                            <ItemsControl x:Name="TimelineList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="{Binding IndentMargin}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="24" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <!-- 圆圈点击热区：实线（可做/已完成）点击=完成切换；虚线（后置）点击=三选弹窗 -->
-                                            <Grid Grid.Column="0" Background="Transparent" Cursor="Hand"
-                                                  MouseLeftButtonDown="OnNodeDotClick" Margin="0,4,0,4">
-                                                <Ellipse x:Name="NodeDot" Width="12" Height="12" HorizontalAlignment="Center"
-                                                         VerticalAlignment="Center"
-                                                         StrokeDashArray="2 2">
-                                                    <Ellipse.Style>
-                                                        <Style TargetType="Ellipse">
-                                                            <Setter Property="Stroke" Value="{StaticResource Ink3Brush}" />
-                                                            <Setter Property="StrokeThickness" Value="2" />
-                                                            <Setter Property="Fill" Value="{StaticResource PaperBrush}" />
+                                <ItemsControl x:Name="TimelineList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid MinHeight="76">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="70" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <!-- 节点圆点击热区：青绿实环（可做/已完成）点击=完成切换；灰虚线（后置）点击=三选弹窗 -->
+                                                <Grid Grid.Column="0" Background="Transparent" Cursor="Hand"
+                                                      MouseLeftButtonDown="OnNodeDotClick">
+                                                    <!-- 守卫：StrokeDashArray 必须留在 Style 默认 Setter——写成元素本地属性会压过
+                                                         DataTrigger 的 {x:Null}，已完成节点会一直显示虚线（2026-11-21 实测） -->
+                                                    <Ellipse x:Name="NodeDot" Width="30" Height="30" HorizontalAlignment="Left"
+                                                             VerticalAlignment="Center" Margin="{Binding DotMargin}"
+                                                             StrokeDashCap="Round"
+                                                             StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Stroke" Value="#B9C2BD" />
+                                                                <Setter Property="StrokeThickness" Value="2" />
+                                                                <Setter Property="StrokeDashArray" Value="3 4" />
+                                                                <Setter Property="Fill" Value="{StaticResource PaperBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding StatusTone}" Value="done">
+                                                                        <Setter Property="Stroke" Value="#1D6B5C" />
+                                                                        <Setter Property="StrokeThickness" Value="2.4" />
+                                                                        <Setter Property="StrokeDashArray" Value="{x:Null}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding StatusTone}" Value="free">
+                                                                        <Setter Property="Stroke" Value="#1D6B5C" />
+                                                                        <Setter Property="StrokeThickness" Value="2.8" />
+                                                                        <Setter Property="StrokeDashArray" Value="{x:Null}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <!-- 已完成内芯圆点 -->
+                                                    <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                             Margin="{Binding CoreMargin}" Fill="#1D6B5C">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                </Grid>
+
+                                                <Border Grid.Column="1" Padding="8,10,10,10" CornerRadius="8" Cursor="Hand"
+                                                        MouseLeftButtonDown="OnTimelineNodeClick" BorderThickness="0"
+                                                        ContextMenuOpening="OnNodeContextMenuOpening">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="Transparent" />
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding StatusTone}" Value="done">
-                                                                    <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
-                                                                    <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
-                                                                    <Setter Property="StrokeDashArray" Value="{x:Null}" />
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding StatusTone}" Value="free">
-                                                                    <Setter Property="Stroke" Value="{StaticResource GreenBrush}" />
-                                                                    <Setter Property="StrokeDashArray" Value="{x:Null}" />
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter Property="Background" Value="#141D6B5C" />
+                                                                </Trigger>
+                                                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                    <Setter Property="Background" Value="#0F1D6B5C" />
+                                                                    <Setter Property="BorderBrush" Value="#1D6B5C" />
+                                                                    <Setter Property="BorderThickness" Value="2,0,0,0" />
+                                                                    <Setter Property="Padding" Value="4,9,8,9" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
-                                                    </Ellipse.Style>
-                                                </Ellipse>
+                                                    </Border.Style>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <!-- 行号大数字（参考 Fraunces 版式，本应用衬线体） -->
+                                                        <TextBlock Grid.Column="0" Text="{Binding RowNo}" MinWidth="42"
+                                                                   FontFamily="{StaticResource SerifFont}" FontWeight="SemiBold"
+                                                                   FontSize="33" VerticalAlignment="Center" Margin="0,0,16,0">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding StatusTone}" Value="free">
+                                                                            <Setter Property="Foreground" Value="#FF1D6B5C" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                            <Setter Property="Foreground" Value="#FF1D6B5C" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding StatusTone}" Value="done">
+                                                                            <Setter Property="Foreground" Value="#FF8B968F" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Label}" FontFamily="{StaticResource HandFont}"
+                                                                       FontSize="17" TextTrimming="CharacterEllipsis">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                                <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
+                                                                                <Setter Property="TextDecorations" Value="{StaticResource StrikeLine}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <StackPanel Orientation="Horizontal" Margin="1,5,0,0">
+                                                                <!-- 肘形连接符（矢量绘制，避免字体缺字回退成 ⌐） -->
+                                                                <Path Width="10" Height="9" Stretch="None" Margin="0,0,7,0"
+                                                                      VerticalAlignment="Center"
+                                                                      Data="M1,0 V3.2 Q1,7 4.8,7 H9.5"
+                                                                      StrokeThickness="1.6"
+                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                                                    <Path.Style>
+                                                                        <Style TargetType="Path">
+                                                                            <Setter Property="Stroke" Value="#B9C2BD" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding StatusTone}" Value="free">
+                                                                                    <Setter Property="Stroke" Value="#2F8574" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                                    <Setter Property="Stroke" Value="#2F8574" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Path.Style>
+                                                                </Path>
+                                                                <TextBlock Text="{Binding StatusText}" FontFamily="{StaticResource SerifFont}"
+                                                                           FontSize="13">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="#FF8B968F" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding StatusTone}" Value="free">
+                                                                                    <Setter Property="Foreground" Value="#FF1D6B5C" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="#FF1D6B5C" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding StatusTone}" Value="wait">
+                                                                                    <Setter Property="Foreground" Value="#FF8B968F" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
                                             </Grid>
-
-                                            <Border Grid.Column="1" Padding="12,9,6,9" CornerRadius="7" Cursor="Hand"
-                                                    MouseLeftButtonDown="OnTimelineNodeClick" BorderThickness="0"
-                                                    ContextMenuOpening="OnNodeContextMenuOpening">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="Transparent" />
-                                                        <Style.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter Property="Background" Value="#1FC9A227" />
-                                                            </Trigger>
-                                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                                <Setter Property="Background" Value="#1A2F5D8A" />
-                                                                <Setter Property="BorderBrush" Value="{StaticResource BlueBrush}" />
-                                                                <Setter Property="BorderThickness" Value="3,0,0,0" />
-                                                                <Setter Property="Padding" Value="9,9,6,9" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Label}" FontFamily="{StaticResource HandFont}"
-                                                               FontSize="16" TextWrapping="Wrap">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
-                                                                        <Setter Property="TextDecorations" Value="{StaticResource StrikeLine}" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <TextBlock Text="{Binding StatusText}" FontFamily="{StaticResource SerifFont}"
-                                                               FontSize="11" Margin="0,2,0,0">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="{StaticResource GreenBrush}" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding StatusTone}" Value="done">
-                                                                        <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding StatusTone}" Value="wait">
-                                                                        <Setter Property="Foreground" Value="{StaticResource AmberBrush}" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                </StackPanel>
-                                            </Border>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                        </Border>
 
                         <!-- 加步骤（仅 tl） -->
                         <StackPanel x:Name="AddStepPanel" Orientation="Horizontal" Margin="0,10,0,0">
