@@ -24,6 +24,8 @@ public partial class ChainCanvasSheet : UserControl
     private List<TodoTask> _subtree = [];
     private List<TodoTask> _all = [];
     private bool _dagMode; // 画布前置 DAG 平铺投影（根任务无树子任务但参与前置边，2026-11-21）
+    private readonly HashSet<Guid> _extraIds = []; // 「放置任务」手动放上的任务（会话级，不属于子树）
+    private readonly Random _rng = new();
     private readonly Dictionary<Guid, (double X, double Y)> _autoPos = new();
     private readonly Dictionary<Guid, (double X, double Y)> _dragPos = new();
     private readonly Dictionary<Guid, (double X, double Y)> _pos = new();
@@ -38,6 +40,7 @@ public partial class ChainCanvasSheet : UserControl
     public event Action? SwitchRequested;
     public event Action? CloseRequested;
     public event Action? ExpandRequested;
+    public event Action? PlaceRequested;
     public event Action<Guid>? NodeClicked;
     public event Action<Guid, Guid>? ConnectRequested;
     public event Action<Guid, Guid, CanvasEdgeKind>? DisconnectRequested;
@@ -57,13 +60,15 @@ public partial class ChainCanvasSheet : UserControl
         ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
     }
 
-    /// <summary>重建子树投影；根任务变化时清空会话级摆位。</summary>
+    /// <summary>重建子树投影；根任务变化时清空会话级摆位与手动放置的任务（并收掉放置面板）。</summary>
     public void SetData(Guid rootId, IReadOnlyList<TodoTask> all)
     {
         if (rootId != _rootId)
         {
             _rootId = rootId;
             _dragPos.Clear();
+            _extraIds.Clear();
+            ClearPicker();
         }
         _dagMode = false;
         _all = [.. all];
@@ -98,7 +103,49 @@ public partial class ChainCanvasSheet : UserControl
             }
             _dagMode = true;
         }
+
+        // 「放置任务」手动放上的任务（2026-11-22）：不属于子树也一并投影，摆位走会话级 _dragPos
+        foreach (var id in _extraIds)
+            if (!_subtree.Any(t => t.Id == id) && byId.TryGetValue(id, out var extra) && extra.DeletedAt is null)
+                _subtree.Add(extra);
         Rebuild();
+    }
+
+    /// <summary>当前投影里是否已有该任务（子树成员或手动放置），放置面板据此过滤候选。</summary>
+    public bool ContainsTask(Guid id) => _subtree.Any(t => t.Id == id);
+
+    /// <summary>把任务放上画布（「放置任务」按钮面板选中后由主窗调用）：落在当前视口中心附近，
+    /// 位置记入会话级 _dragPos，自动布局不重排。</summary>
+    public void PlaceTask(Guid id)
+    {
+        if (_subtree.Any(t => t.Id == id)) return;
+        _extraIds.Add(id);
+        var vw = BoardScroll.ViewportWidth > 1 ? BoardScroll.ViewportWidth : BoardHost.ActualWidth;
+        var vh = BoardScroll.ViewportHeight > 1 ? BoardScroll.ViewportHeight : BoardHost.ActualHeight;
+        var x = Math.Max(2, BoardScroll.HorizontalOffset + vw / 2 - CardW / 2 + _rng.Next(-25, 26));
+        var y = Math.Max(2, BoardScroll.VerticalOffset + vh / 2 - 31 + _rng.Next(-20, 21));
+        _dragPos[id] = (x, y);
+        SetData(_rootId, _all);
+    }
+
+    /// <summary>收掉放置面板（主窗在选中/Esc/详情关闭时调用）。</summary>
+    public void ClearPicker()
+    {
+        PickerHost.Children.Clear();
+        PickerHost.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>挂上放置面板（主窗装配的面板：控件不持服务，面板内容与关闭时机由主窗管理）。</summary>
+    public void HostPicker(FrameworkElement panel)
+    {
+        PickerHost.Children.Add(panel);
+        PickerHost.Visibility = Visibility.Visible;
+    }
+
+    private void OnPlaceClick(object sender, RoutedEventArgs e)
+    {
+        PlaceRequested?.Invoke();
+        e.Handled = true;
     }
 
     private void Rebuild()
@@ -484,9 +531,10 @@ public partial class ChainCanvasSheet : UserControl
 
     public void SetExpandState(bool expanded) => ExpandText.Text = expanded ? "⤡ 收起" : "⤢ 展开";
 
-    /// <summary>点击是否落在画板交互区（卡片/连线/滚动条）——展开态下这些点击不应触发折叠。</summary>
+    /// <summary>点击是否落在画板交互区（卡片/连线/滚动条/放置面板）——展开态下这些点击不应触发折叠。</summary>
     public bool IsBoardSource(DependencyObject? source) =>
-        source is not null && (ReferenceEquals(source, BoardHost) || BoardHost.IsAncestorOf(source));
+        source is not null && ((ReferenceEquals(source, BoardHost) || BoardHost.IsAncestorOf(source))
+            || (ReferenceEquals(source, PickerHost) || PickerHost.IsAncestorOf(source)));
 
     private void OnCloseClick(object sender, RoutedEventArgs e)
     {

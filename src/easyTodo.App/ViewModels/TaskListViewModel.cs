@@ -49,9 +49,6 @@ public partial class TaskListViewModel : ObservableObject
     /// <summary>今天视图中归属今天的已完成条目（「已完成」分组：未定时/今天到期/未来提前完成）。</summary>
     public ObservableCollection<TaskItemViewModel> CompletedItems { get; } = [];
 
-    /// <summary>被前置挡住的隐藏任务数（列表尾部 chainhide 用）。</summary>
-    [ObservableProperty] private int _hiddenChainedCount;
-
     // ===== 详情纸 =====
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailOpen))]
@@ -136,7 +133,6 @@ public partial class TaskListViewModel : ObservableObject
         Items.Clear();
         CompletedItems.Clear();
         var weekGroups = new Dictionary<Guid, string>();
-        var hidden = 0;
 
         if (filter is { } f)
         {
@@ -152,9 +148,6 @@ public partial class TaskListViewModel : ObservableObject
                     .ThenBy(t => t.DueAt ?? DateTimeOffset.MaxValue)
                     .ToList();
 
-            if (frontView)
-                hidden = tasks.Count - ordered.Count;
-
             if (CurrentView == SheetViewId.Week)
             {
                 foreach (var t in ordered)
@@ -164,11 +157,23 @@ public partial class TaskListViewModel : ObservableObject
             foreach (var t in ordered)
             {
                 var children = all.Where(c => c.ParentTaskId == t.Id).ToList();
+                // 分步序号（2026-11-22）：族内成员行显示「当前序号/总步数」，序与时间线一致
+                //（PrerequisiteGraph.TopologicalOrderChildren：前置就绪分层、层内 UpdatedAt）
+                int stepIndex = 0, stepCount = 0;
+                if (t.Kind == TaskKind.Step && t.ParentTaskId is { } pid && byId.TryGetValue(pid, out var stepParent))
+                {
+                    var seq = PrerequisiteGraph.TopologicalOrderChildren(stepParent, all).ToList();
+                    stepCount = seq.Count;
+                    stepIndex = seq.FindIndex(s => s.Id == t.Id) + 1;
+                    if (stepIndex == 0) { stepIndex = 0; stepCount = 0; }
+                }
                 var vm = new TaskItemViewModel(
                     t,
                     stepTotal: children.Count,
                     stepDone: children.Count(c => c.Status == TaskStatus.Completed),
-                    hasParent: t.ParentTaskId is not null)
+                    hasParent: t.ParentTaskId is not null,
+                    stepIndex: stepIndex,
+                    stepCount: stepCount)
                 { ShowRestore = trash };
                 vm.RefreshChips(now, _service.DeviceId);
                 Items.Add(vm);
@@ -187,7 +192,6 @@ public partial class TaskListViewModel : ObservableObject
             }
         }
 
-        HiddenChainedCount = hidden;
         WeekGroups = weekGroups;
         OnPropertyChanged(nameof(WeekGroups));
         OnPropertyChanged(nameof(Items));
@@ -211,9 +215,8 @@ public partial class TaskListViewModel : ObservableObject
 
     private static bool IsFront(TodoTask t, Dictionary<Guid, TodoTask> byId)
     {
-        // 前置门控（2026-11-21 画布 DAG，分步语义）：直接前置存在且未完成 → 暂不出现，
-        // 完成前置后自动出现（隐藏数计入尾部 chainhide 提示，文案即「完成前置任务后自动出现」）；
-        // 已完成任务由调用方先行放行，不走本判定
+        // 前置门控（2026-11-21 画布 DAG，分步语义）：直接前置存在且未完成 → 暂不出现，完成前置后自动出现
+        //（2026-11-22 起不再展示尾部 chainhide 提示，分步序号由行内「i/N」芯片承担）；已完成任务由调用方先行放行
         if (PrerequisiteGraph.HasBlockingPrerequisites(byId, t)) return false;
 
         if (t.ParentTaskId is not { } pid) return true;
@@ -431,7 +434,9 @@ public partial class TaskListViewModel : ObservableObject
     }
 
     // ===== 详情 =====
-    public void OpenDetail(Guid id)
+    /// <summary>打开详情纸。<paramref name="fieldsOnly"/> = 画布卡片点击（直接看任务详情，
+    /// 不路由到时间线/画布背纸——2026-11-22 用户口径）。</summary>
+    public void OpenDetail(Guid id, bool fieldsOnly = false)
     {
         var task = _service.All().FirstOrDefault(t => t.Id == id);
         if (task is null || task.DeletedAt is not null) return;
@@ -441,7 +446,9 @@ public partial class TaskListViewModel : ObservableObject
         var dependents = all.Count(t => t.PrerequisiteIds.Contains(id));
         // TD-4：画布链叶子 → 顺序视图；分步步骤叶子 → 普通详情（其顺序在父任务时间线里看）。
         // 2026-11-21 画布前置 DAG：无树关系但参与前置边（有后置 / 顶层带前置）→ 时间线（DAG 平铺视图，BuildDagTimeline）
-        var mode = children.Count > 0
+        var mode = fieldsOnly
+            ? DetailViewModel.DetailMode.TaskFields
+            : children.Count > 0
             ? DetailViewModel.DetailMode.Timeline
             : task.ParentTaskId is not null && task.Kind == TaskKind.Link
                 ? DetailViewModel.DetailMode.Chain

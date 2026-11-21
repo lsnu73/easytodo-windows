@@ -127,12 +127,90 @@ public partial class CanvasViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>批量放置（已上画布的跳过）：分步任务家族一次摆位只 Refresh 一次。</summary>
+    public void PlaceMany(IReadOnlyList<(Guid TaskId, double X, double Y)> placements)
+    {
+        var changed = false;
+        foreach (var (id, x, y) in placements)
+        {
+            if (_layout.IsPlaced(id)) continue;
+            _layout.Upsert(id, x, y);
+            changed = true;
+        }
+        if (changed) Refresh();
+    }
+
+    /// <summary>任务所在分步家族（含自身）：父子树（根先、子按 UpdatedAt）∪ **画布前置链**（传递前置 + 传递后置）。
+    /// 2026-11-22 用户实测口径「分步任务=画布前置链」：连线改前置后分步任务多为前置链、没有父子边，
+    /// 只走树会漏光前置/后置——前置链按与自身的 BFS 距离定序（远端前置在前 → 自身 → 近端后置在前），
+    /// 链 A→B→C→D→E 放置 C 时其余成员按 A,B,D,E 相邻摆开。</summary>
+    public IReadOnlyList<Guid> StepFamilyIds(Guid taskId)
+    {
+        var tasks = _service.All().Where(t => t.DeletedAt is null).ToList();
+        var byId = tasks.ToDictionary(t => t.Id);
+        if (!byId.TryGetValue(taskId, out var self)) return [taskId];
+
+        // 父子树家族：上溯到根再收整棵后代（历史「加步骤」数据仍走这里）
+        var treeOrder = new List<Guid>();
+        var seen = new HashSet<Guid>();
+        var root = self;
+        while (root.ParentTaskId is { } pid && byId.TryGetValue(pid, out var parent)) root = parent;
+        void VisitTree(TodoTask t)
+        {
+            if (!seen.Add(t.Id)) return;
+            treeOrder.Add(t.Id);
+            foreach (var child in tasks.Where(c => c.ParentTaskId == t.Id).OrderBy(c => c.UpdatedAt))
+                VisitTree(child);
+        }
+        VisitTree(root);
+
+        var order = new List<Guid>(treeOrder);
+        var merged = new HashSet<Guid>(treeOrder);
+        foreach (var id in WalkPrereqGraph(byId, taskId, downstream: false)
+                 .OrderByDescending(kv => kv.Value).Select(kv => kv.Key))
+            if (merged.Add(id)) order.Add(id);
+        if (merged.Add(self.Id)) order.Add(self.Id); // 纯前置链（无树边）时树序只含自身，链序里保持在原位
+        foreach (var id in WalkPrereqGraph(byId, taskId, downstream: true)
+                 .OrderBy(kv => kv.Value).Select(kv => kv.Key))
+            if (merged.Add(id)) order.Add(id);
+
+        WidgetLog.Write($"[family] anchor={taskId} tree={treeOrder.Count} total={order.Count} [{string.Join(",", order)}]");
+        return order;
+    }
+
+    /// <summary>沿前置边从 taskId 出发 BFS：downstream=false 走上游（PrerequisiteIds）、true 走下游（以它为前置的任务）。
+    /// 返回 (任务 Id → 与自身的距离)，不含自身；缺失/墓碑任务（不在 byId）跳过。</summary>
+    private static Dictionary<Guid, int> WalkPrereqGraph(Dictionary<Guid, TodoTask> byId, Guid taskId, bool downstream)
+    {
+        var dist = new Dictionary<Guid, int> { [taskId] = 0 };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(taskId);
+        while (queue.Count > 0)
+        {
+            var cur = queue.Dequeue();
+            var next = downstream
+                ? byId.Values.Where(t => t.PrerequisiteIds.Contains(cur)).Select(t => t.Id)
+                : byId[cur].PrerequisiteIds;
+            foreach (var id in next)
+                if (byId.ContainsKey(id) && dist.TryAdd(id, dist[cur] + 1))
+                    queue.Enqueue(id);
+        }
+        dist.Remove(taskId);
+        return dist;
+    }
+
+    /// <summary>解析中文时间并新建任务（不落画布摆位，由调用方决定放哪）。</summary>
+    public async Task<TodoTask?> CreateAsync(string rawTitle)
+    {
+        if (string.IsNullOrWhiteSpace(rawTitle)) return null;
+        var parsed = NaturalTimeParser.Parse(rawTitle, _clock.GetLocalNow());
+        return await _service.AddAsync(parsed.CleanedText.Length > 0 ? parsed.CleanedText : rawTitle, parsed.Time);
+    }
+
     public async Task CreateAndPlaceAsync(string rawTitle, double x, double y)
     {
-        if (string.IsNullOrWhiteSpace(rawTitle)) return;
-        var parsed = NaturalTimeParser.Parse(rawTitle, _clock.GetLocalNow());
-        var task = await _service.AddAsync(parsed.CleanedText.Length > 0 ? parsed.CleanedText : rawTitle, parsed.Time);
-        Place(task.Id, x, y);
+        var task = await CreateAsync(rawTitle);
+        if (task is not null) Place(task.Id, x, y);
     }
 
     public Task RemoveCardAsync(Guid taskId, double width, double height)

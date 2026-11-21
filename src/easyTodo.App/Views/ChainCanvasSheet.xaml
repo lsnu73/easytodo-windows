@@ -17,13 +17,33 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="画布 · 分步" FontFamily="{StaticResource HandFont}" FontWeight="Bold"
                                FontSize="17" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="拖卡片摆位 · 拖铜点连线 · 点连线断开 · 点卡片看详情"
                                FontFamily="{StaticResource SerifFont}" FontSize="9" Foreground="{StaticResource Ink3Brush}"
                                VerticalAlignment="Center" Margin="12,2,8,0" TextTrimming="CharacterEllipsis" />
-                    <Button x:Name="ExpandBtn" Grid.Column="2" Click="OnExpandClick" VerticalAlignment="Center" Margin="0,0,8,0"
+                    <Button x:Name="PlaceBtn" Grid.Column="2" Click="OnPlaceClick" VerticalAlignment="Center" Margin="0,0,8,0"
+                            ToolTip="把待办放上这张画布（可选现有任务或新建）" Cursor="Hand" Foreground="{StaticResource Ink2Brush}"
+                            FontFamily="{StaticResource SerifFont}" FontSize="11">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" CornerRadius="12" Padding="10,3"
+                                        BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" Background="Transparent">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BlueBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <TextBlock Text="＋ 放置任务" />
+                    </Button>
+                    <Button x:Name="ExpandBtn" Grid.Column="3" Click="OnExpandClick" VerticalAlignment="Center" Margin="0,0,8,0"
                             ToolTip="展开为窗口大小 / 折叠回纸张" Cursor="Hand" Foreground="{StaticResource Ink2Brush}"
                             FontFamily="{StaticResource SerifFont}" FontSize="11">
                         <Button.Template>
@@ -42,7 +62,7 @@
                         </Button.Template>
                         <TextBlock x:Name="ExpandText" Text="⤢ 展开" />
                     </Button>
-                    <Button x:Name="SwitchBtn" Grid.Column="3" Click="OnSwitchClick" VerticalAlignment="Center" Margin="0,0,8,0"
+                    <Button x:Name="SwitchBtn" Grid.Column="4" Click="OnSwitchClick" VerticalAlignment="Center" Margin="0,0,8,0"
                             ToolTip="切回时间线形式" Cursor="Hand" Foreground="{StaticResource Ink2Brush}"
                             FontFamily="{StaticResource SerifFont}" FontSize="11">
                         <Button.Template>
@@ -61,7 +81,7 @@
                         </Button.Template>
                         <TextBlock Text="⇄ 时间线" />
                     </Button>
-                    <Button x:Name="CloseBtn" Grid.Column="4" Width="26" Height="26" Content="✕" Click="OnCloseClick"
+                    <Button x:Name="CloseBtn" Grid.Column="5" Width="26" Height="26" Content="✕" Click="OnCloseClick"
                             Foreground="{StaticResource Ink2Brush}" Cursor="Hand" Background="Transparent" BorderThickness="0">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
@@ -82,17 +102,19 @@
 
             <Grid Margin="18,12,18,26">
                 <Border x:Name="BoardHost" CornerRadius="2" ClipToBounds="True">
-                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="BoardScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                         <Canvas x:Name="Board" ClipToBounds="False">
                             <Canvas x:Name="LinkLayer" />
                             <Canvas x:Name="CardLayer" />
                         </Canvas>
                     </ScrollViewer>
                 </Border>
-                <TextBlock x:Name="EmptyHint" Text="这条任务还没有分步&#10;到时间线纸上「加一个步骤」"
+                <TextBlock x:Name="EmptyHint" Text="这条任务还没有分步&#10;点「＋ 放置任务」把代办摆上画布"
                            FontFamily="{StaticResource SerifFont}" FontSize="12" Foreground="{StaticResource Ink3Brush}"
                            TextAlignment="Center" LineHeight="24" HorizontalAlignment="Center" VerticalAlignment="Center"
                            IsHitTestVisible="False" Visibility="Collapsed" />
+                <!-- 放置面板宿主（主窗装配，控件不持服务）：盖在画板上层 -->
+                <Grid x:Name="PickerHost" Visibility="Collapsed" />
             </Grid>
         </DockPanel>
     </Grid>
