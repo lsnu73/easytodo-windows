@@ -487,31 +487,8 @@
                             </Grid>
                         </Border>
 
-                        <!-- 加步骤（仅 tl） -->
-                        <StackPanel x:Name="AddStepPanel" Orientation="Horizontal" Margin="0,10,0,0">
-                            <Grid Width="240">
-                                <TextBox x:Name="StepInput" FontFamily="{StaticResource HandFont}" FontSize="13"
-                                         VerticalAlignment="Center" Padding="8,5"
-                                         BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" MaxLength="40"
-                                         KeyDown="OnStepInputKeyDown" Background="#99FFFFFF" />
-                                <TextBlock Text="加一个步骤…" IsHitTestVisible="False" Margin="9,0,0,0"
-                                           VerticalAlignment="Center" FontFamily="{StaticResource HandFont}"
-                                           FontSize="13" Foreground="{StaticResource Ink3Brush}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Text, ElementName=StepInput}" Value="">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </Grid>
-                            <Button Content="添加" Style="{StaticResource BrassBtn}" Margin="6,0,0,0"
-                                    Padding="12,5" FontSize="13" Click="OnAddStep" />
-                        </StackPanel>
+                        <!-- 加步骤输入框已移除（2026-11-22 用户口径：时间线下方不再放「加一个步骤」）；
+                             步骤的创建与编排走画布（放置任务 + 连线设前置） -->
 
                         <!-- 尾部提示（仅 chain） -->
                         <TextBlock x:Name="ChainTailText" Text="想改顺序？到「画布」纸上重新连线"

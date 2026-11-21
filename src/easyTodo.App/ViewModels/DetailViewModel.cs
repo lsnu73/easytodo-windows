@@ -127,8 +127,6 @@ public partial class DetailViewModel : ObservableObject
 
     public bool ShowTimeline => Mode is DetailMode.Timeline or DetailMode.Chain;
 
-    public bool ShowAddStep => Mode == DetailMode.Timeline;
-
     public bool ShowChainTail => Mode == DetailMode.Chain;
 
     public string TimelineNote => Mode == DetailMode.Chain
@@ -293,7 +291,6 @@ public partial class DetailViewModel : ObservableObject
     partial void OnModeChanged(DetailMode value)
     {
         OnPropertyChanged(nameof(ShowTimeline));
-        OnPropertyChanged(nameof(ShowAddStep));
         OnPropertyChanged(nameof(ShowChainTail));
         OnPropertyChanged(nameof(TimelineNote));
     }

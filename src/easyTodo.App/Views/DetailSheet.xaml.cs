@@ -164,7 +164,6 @@ public partial class DetailSheet : UserControl
 
         TimelineNoteText.Text = Vm.TimelineNote;
         CanvasSwitchBtn.Visibility = timeline ? Visibility.Visible : Visibility.Collapsed;
-        AddStepPanel.Visibility = Vm.ShowAddStep ? Visibility.Visible : Visibility.Collapsed;
         ChainTailText.Visibility = Vm.ShowChainTail ? Visibility.Visible : Visibility.Collapsed;
         StepsList.ItemsSource = Vm.Steps;
         StepsListPanel.Visibility = Vm.ShowStepsList ? Visibility.Visible : Visibility.Collapsed;
@@ -845,20 +844,8 @@ public partial class DetailSheet : UserControl
         border.ContextMenu = menu;
     }
 
-    private void OnAddStep(object sender, RoutedEventArgs e) => SubmitStep();
-
-    private void OnStepInputKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter) SubmitStep();
-    }
-
-    private void SubmitStep()
-    {
-        var text = StepInput.Text.Trim();
-        if (text.Length == 0) return;
-        StepInput.Clear();
-        DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.AddStep, text));
-    }
+    // 「加一个步骤」输入框与提交逻辑已移除（2026-11-22 用户口径）；步骤创建改走画布放置 + 连线。
+    // DetailActionKind.AddStep 与 DetailViewModel.AddStepAsync 保留（画布侧/后续入口复用同一写路径）。
 
     // ===== 窄屏断点（任务详情-设计文档 §10） =====
     public void ApplyMob(bool mob)
