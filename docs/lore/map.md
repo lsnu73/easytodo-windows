@@ -36,8 +36,8 @@
 
 ### 画布展开态复位点
 - 职责：`_canvasExpanded/_chainExpanded`（+ 对应 `_folding` 守卫）决定画布页/背纸是否占满窗口；标志为 true 时 ApplyLayout 走展开分支
-- 关键依赖：复位点共四处——切页（`ViewSwitched` 处理器）、关详情/切页静默隐藏（`HideDetailSilently`）、换根任务（`SyncDetailSheets` 根变化分支）、折叠动画完成（`Finish*FoldAsync`）；新增任何「离开当前画布语境」的路径都必须同步复位
-- 易错点：漏复位会留下盖住全窗的幽灵纸（z60 高于详情纸）；折叠 430ms 期间 ApplyLayout 靠 `_folding` 跳过该纸，别在守卫期内手工改它的位姿/尺寸；背纸展开时画板内点击经 `IsBoardSource` 排除，改背纸版面结构时要同步该判别；折叠收尾的尺寸恢复与缩放归一必须同帧，见 [pitfalls/2026-11-18-折叠收尾视觉凹陷.md](pitfalls/2026-11-18-折叠收尾视觉凹陷.md)
+- 关键依赖：复位点共四处——切页（`ViewSwitched` 处理器）、关详情/切页静默隐藏（`HideDetailSilently`）、换根任务（`SyncDetailSheets` 根变化分支）、折叠动画完成（`Finish*FoldAsync`）；新增任何「离开当前画布语境」的路径都必须同步复位；前三处同时清掉在飞的折叠快照幽灵（`ReleaseFoldGhost`）
+- 易错点：漏复位会留下盖住全窗的幽灵纸（z60 高于详情纸），漏清快照则留下"纸已收、快照还在收拢"的悬空画面（快照在 FlyLayer z68，压住一切纸）；折叠期（`_folding`）ApplyLayout 跳过该纸，别在守卫期内手工改它的位姿/尺寸——但快照方案下真纸在折叠首帧就已落回基础尺寸，守卫期内它不动是预期而非 bug；背纸展开时画板内点击经 `IsBoardSource` 排除，改背纸版面结构时要同步该判别；折叠收尾的尺寸恢复与缩放归一必须同帧，见 [pitfalls/2026-11-18-折叠收尾视觉凹陷.md](pitfalls/2026-11-18-折叠收尾视觉凹陷.md)；折叠时长 `FoldDurMs` 与收尾余量 `FoldSettleMs` 必须成对改（余量 < 时长 → 动画未播完就落位），见 [pitfalls/2026-11-22-折叠裁切致内容静止后瞬移.md](pitfalls/2026-11-22-折叠裁切致内容静止后瞬移.md)
 - 决策依据：见 [decisions/2026-11-18-画布展开用改尺寸而非缩放.md](decisions/2026-11-18-画布展开用改尺寸而非缩放.md)
 - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
 
