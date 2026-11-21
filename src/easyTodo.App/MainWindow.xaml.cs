@@ -1340,7 +1340,9 @@ public partial class MainWindow : Window
         row.MouseLeftButtonDown += OnItemClick;
 
         // 一行 = 一档 42px（任务6 活页纸，档距 28px 增大 1/2）：完成圆 | 标题(超长省略) | 芯片 | ✕/恢复——贴 HTML 原型 .p-row
-        var panel = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        // 行高由 MinHeight=LooseLeafPitch 撑出，子元素各自 VerticalAlignment.Center 真居中；
+        // 禁止用标题 LineHeight=Pitch 撑高——WPF 把字形按基线贴在行盒底部，行盒加大后字面偏上不居中
+        var panel = new Grid { VerticalAlignment = VerticalAlignment.Center, MinHeight = ArtBrushes.LooseLeafPitch };
         panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1383,13 +1385,12 @@ public partial class MainWindow : Window
         }
         panel.Children.Add(ck);
 
-        // 标题（单行坐线，超长省略；全文在详情纸可见）
+        // 标题（单行坐线，超长省略；全文在详情纸可见）——自然行高 + 垂直居中，不用 LineHeight 撑行高
         var title = new TextBlock
         {
             Text = item.Title,
             FontFamily = (FontFamily)FindResource("HandFont"),
             FontSize = 16,
-            LineHeight = 42,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = trash ? (Brush)FindResource("Ink2Brush") : (Brush)FindResource("InkBrush"),
@@ -1406,6 +1407,7 @@ public partial class MainWindow : Window
                 },
             };
         }
+        Grid.SetColumn(title, 1); // 四列 Grid：完成圆 | 标题 | 芯片 | ✕——漏设列号会全部叠进第 0 列
         panel.Children.Add(title);
 
         // 芯片（行右侧横排）
@@ -1419,6 +1421,7 @@ public partial class MainWindow : Window
             };
             foreach (var chip in item.Chips)
                 chips.Children.Add(BuildChip(chip));
+            Grid.SetColumn(chips, 2);
             panel.Children.Add(chips);
         }
 
