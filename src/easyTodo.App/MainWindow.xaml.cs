@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.ComponentModel;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Controls.Primitives;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using System.Windows.Media.Animation;
@@ -82,6 +83,11 @@ public partial class MainWindow : Window
 
     /// <summary>自绘标题栏高度，与 MainWindow.xaml 中 WindowChrome.CaptionHeight / TitleBar.Height 保持一致。</summary>
     private const double TitleBarHeight = 38;
+
+    /// <summary>收起画布（折叠）动画时长：快照幽灵等比收拢 + 淡出。收尾延时恒为 FoldSettleMs = 时长 + 30ms 余量，两处必须同源。</summary>
+    private const int FoldDurMs = 400;
+
+    private const int FoldSettleMs = FoldDurMs + 30;
 
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
     private readonly Dictionary<UIElement, long> _cacheEpoch = new();
@@ -181,6 +187,7 @@ public partial class MainWindow : Window
         ChainCanvasPaper.PreviewMouseLeftButtonDown += OnChainPaperFocusClick;
         ChainCanvasPaper.SwitchRequested += SwapChainSheets;
         ChainCanvasPaper.ExpandRequested += ToggleChainExpand;
+        ChainCanvasPaper.PlaceRequested += ShowChainPlacePicker;
         ChainCanvasPaper.CloseRequested += () =>
         {
             _vm.CloseDetail();
@@ -207,6 +214,7 @@ public partial class MainWindow : Window
             _canvasExpanded = false;
             _canvasFolding = false;
             _pendingCanvasToggle = false;
+            ReleaseFoldGhost(SheetCanvas);
             UpdateExpandedChrome();
             HideDetailSilently();
         };
@@ -595,6 +603,7 @@ public partial class MainWindow : Window
         _chainExpanded = false;
         _chainFolding = false;
         _pendingChainToggle = false;
+        ReleaseFoldGhost(ChainCanvasPaper);
         UpdateExpandedChrome();
     }
 
@@ -635,6 +644,8 @@ public partial class MainWindow : Window
             _chainExpanded = false;
             _chainFolding = false;
             _pendingChainToggle = false;
+            ReleaseFoldGhost(ChainCanvasPaper);
+            CloseChainPicker(); // 换根任务/关详情：背纸放置面板一并收掉（SetData 也会清宿主兜底）
             UpdateExpandedChrome();
         }
         var dual = d is not null && root is not null && !ReferenceEquals(d, root) && root.ShowTimeline;
@@ -700,6 +711,7 @@ public partial class MainWindow : Window
     /// <summary>点击背纸露出的边 = 与切换按钮同效。</summary>
     private void OnBackPaperEdgeClick(object sender, MouseButtonEventArgs e)
     {
+        if (_chainPickerOpen) return; // 放置面板开着：面板内/画板上的点击不做前后交换
         if (RootDetail(_vm.Detail) is not { ShowTimeline: true }) return;
         if (_chainExpanded)
         {
@@ -719,7 +731,7 @@ public partial class MainWindow : Window
     /// <summary>R4 级联：点击时间线纸/画布背纸纸面 = 焦点在该纸，右侧节点详情纸收回（单纸态无右侧，不动）。</summary>
     private void OnChainPaperFocusClick(object sender, MouseButtonEventArgs e)
     {
-        if (_chainExpanded || _chainFolding) return;
+        if (_chainExpanded || _chainFolding || _chainPickerOpen) return; // 放置面板开着不参与级联收回
         if (_vm.Detail is not { Back: not null }) return;
         var isBack = _chainCanvasFront
             ? ReferenceEquals(sender, DetailPaper)
@@ -764,7 +776,7 @@ public partial class MainWindow : Window
 
     private void ToggleCanvasExpand()
     {
-        // 折叠动画收尾中：排队一次切换请求，动画结束自动执行（?23：430ms 内按钮不响应）
+        // 折叠动画收尾中：排队一次切换请求，动画结束自动执行（?23：FoldSettleMs 内按钮不响应）
         if (_canvasFolding)
         {
             _pendingCanvasToggle = true;
@@ -878,35 +890,76 @@ public partial class MainWindow : Window
         _animTargets[(s, ScaleTransform.ScaleYProperty)] = 1;
     }
 
-    /// <summary>折叠：Clip 矩形从整纸平滑收拢到基础纸尺寸（中心对齐），缩放恒 1；收尾 RestoreFolded 同帧恢复尺寸并清 Clip。</summary>
+    /// <summary>折叠：截一张展开态纸面快照压在原位，真纸同帧落回基础尺寸（内容重排被快照盖住），
+    /// 快照再等比收拢并淡出交给已就位的小纸——纸面里的文字/按钮随窗口一起动，不再是裁切窗口内内容静止、收尾瞬移。</summary>
     private void StartFold(FrameworkElement paper, (RotateTransform Rot, ScaleTransform Scale) t, double restoreW, double restoreH)
     {
-        var (r, s) = t;
-        FreezeTransform(paper, r, s);
         var w = paper.Width;
         var h = paper.Height;
-        var clip = paper.Clip as RectangleGeometry ?? new RectangleGeometry(new Rect(0, 0, w, h));
-        paper.Clip = clip;
-        if (AnimationsEnabled)
+        var ghost = AnimationsEnabled ? CaptureFoldGhost(paper) : null;
+        // 同帧铁律：快照上屏与 RestoreFolded（恢复尺寸 + 清 Clip + 缩放归 1）在同一同步块，第一帧与折叠前视觉一致
+        RestoreFolded(paper, t, restoreW, restoreH);
+        if (ghost is not null) PlayFoldGhost(paper, ghost, w, h, restoreW, restoreH);
+    }
+
+    private readonly Dictionary<FrameworkElement, Image> _foldGhosts = new();
+
+    /// <summary>把展开态纸面连同内容渲染成位图，按原位置摆进不可命中的飞行层（FlyLayer 整体压在所有纸之上）。</summary>
+    private Image CaptureFoldGhost(FrameworkElement paper)
+    {
+        ReleaseFoldGhost(paper); // 同纸重入：先撤旧快照，旧动画的 Completed 回调靠身份比对不会再动新快照
+        var dpi = VisualTreeHelper.GetDpi(paper);
+        var rtb = new RenderTargetBitmap(
+            Math.Max(1, (int)Math.Ceiling(paper.ActualWidth * dpi.DpiScaleX)),
+            Math.Max(1, (int)Math.Ceiling(paper.ActualHeight * dpi.DpiScaleY)),
+            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        rtb.Render(paper);
+        var ghost = new Image
         {
-            CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
-            clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(
-                new Rect((w - restoreW) / 2, (h - restoreH) / 2, restoreW, restoreH), TimeSpan.FromMilliseconds(400))
-            {
-                EasingFunction = CubicBezierEase.Paper,
-                FillBehavior = FillBehavior.HoldEnd,
-            });
-        }
-        else
+            Source = rtb,
+            Width = paper.Width,
+            Height = paper.Height,
+            RenderTransformOrigin = new Point(.5, .5),
+        };
+        Canvas.SetLeft(ghost, Canvas.GetLeft(paper));
+        Canvas.SetTop(ghost, Canvas.GetTop(paper));
+        FlyLayer.Children.Add(ghost);
+        _foldGhosts[paper] = ghost;
+        return ghost;
+    }
+
+    /// <summary>幽灵飞回：等比收拢（非等比会压扁文字，见 lore 坑点）+ 尾段淡出。中心不动——RestoreFolded 已把小纸落在同一中心。</summary>
+    private void PlayFoldGhost(FrameworkElement paper, Image ghost, double w, double h, double restoreW, double restoreH)
+    {
+        var k = Math.Min(restoreW / w, restoreH / h);
+        var dur = TimeSpan.FromMilliseconds(FoldDurMs);
+        var scale = new ScaleTransform(1, 1);
+        ghost.RenderTransform = scale;
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(k, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(k, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
+        // 快照保持展开态长宽比，等比收拢落不进基础纸的方正比例，尾段淡出把这点差异交给已经就位的小纸
+        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(FoldDurMs * .45))
         {
-            // 动画关闭：目标值直接赋给 Clip 矩形，不播动画
-            clip.Rect = new Rect((w - restoreW) / 2, (h - restoreH) / 2, restoreW, restoreH);
+            BeginTime = TimeSpan.FromMilliseconds(FoldDurMs * .55),
+            EasingFunction = CubicBezierEase.Paper,
+        };
+        void OnDone(object? sender, EventArgs e)
+        {
+            fade.Completed -= OnDone;
+            ReleaseFoldGhost(paper, ghost);
         }
-        _animTargets[(s, ScaleTransform.ScaleXProperty)] = 1;
-        _animTargets[(s, ScaleTransform.ScaleYProperty)] = 1;
-        _animTargets[(r, RotateTransform.AngleProperty)] = r.Angle;
-        _animTargets[(paper, Canvas.LeftProperty)] = Canvas.GetLeft(paper);
-        _animTargets[(paper, Canvas.TopProperty)] = Canvas.GetTop(paper);
+        fade.Completed += OnDone;
+        ghost.BeginAnimation(UIElement.OpacityProperty, fade);
+    }
+
+    /// <summary>撤掉在飞的折叠幽灵（动画收尾，或展开标志被切页/关详情/换根复位时）。</summary>
+    private void ReleaseFoldGhost(FrameworkElement paper, Image? ghost = null)
+    {
+        if (!_foldGhosts.TryGetValue(paper, out var cur)) return;
+        if (ghost is not null && !ReferenceEquals(cur, ghost)) return;
+        _foldGhosts.Remove(paper);
+        cur.BeginAnimation(UIElement.OpacityProperty, null);
+        FlyLayer.Children.Remove(cur);
     }
 
     private void FoldAnim(DependencyObject target, DependencyProperty prop, double to, int durMs)
@@ -929,7 +982,7 @@ public partial class MainWindow : Window
 
     private async Task FinishCanvasFoldAsync(double sw, double sh)
     {
-        await Task.Delay(430);
+        await Task.Delay(FoldSettleMs);
         if (_canvasExpanded || !_canvasFolding) return;
         _canvasFolding = false;
         if (_vm.CurrentView != SheetViewId.Canvas) return;
@@ -943,7 +996,7 @@ public partial class MainWindow : Window
 
     private async Task FinishChainFoldAsync(double dw, double dh)
     {
-        await Task.Delay(430);
+        await Task.Delay(FoldSettleMs);
         if (_chainExpanded || !_chainFolding) return;
         _chainFolding = false;
         if (!_vm.DetailOpen) return;
@@ -1218,41 +1271,10 @@ public partial class MainWindow : Window
             }
         }
 
-        var chainNote = (view is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week or SheetViewId.Undated)
-                        && _vm.HiddenChainedCount > 0;
-        if (chainNote)
-        {
-            var box = new Grid
-            {
-                Height = 42,
-                Margin = new Thickness(6, 0, 6, 0),
-                Background = new SolidColorBrush(Color.FromArgb(0x12, 0xC9, 0xA2, 0x27)),
-                VerticalAlignment = VerticalAlignment.Top,
-            };
-            box.Children.Add(new System.Windows.Shapes.Rectangle
-            {
-                RadiusX = 6,
-                RadiusY = 6,
-                Stroke = new SolidColorBrush(Color.FromArgb(0x80, 0x8A, 0x6D, 0x1A)),
-                StrokeThickness = 1,
-                StrokeDashArray = new DoubleCollection { 3, 3 },
-                Margin = new Thickness(0.5),
-                IsHitTestVisible = false,
-            });
-            box.Children.Add(new TextBlock
-            {
-                Text = $"⛓ 另有 {_vm.HiddenChainedCount} 项排在后续顺序里 · 完成前置任务后自动出现",
-                Margin = new Thickness(10, 0, 10, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                FontFamily = (FontFamily)FindResource("SerifFont"),
-                FontSize = 11,
-                Foreground = (Brush)FindResource("Ink2Brush"),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            });
-            panel.Children.Add(box);
-        }
+        // 2026-11-22：列表尾部 chainhide 提示（「另有 N 项排在后续顺序里…」）按用户口径移除；
+        // 被前置挡住的任务仍隐藏，分步进度改由行内「i/N」序号芯片表达
 
-        if (items.Count == 0 && (view != SheetViewId.Today || _vm.CompletedItems.Count == 0) && !chainNote)
+        if (items.Count == 0 && (view != SheetViewId.Today || _vm.CompletedItems.Count == 0))
         {
             var (icon, text) = view switch
             {
@@ -1508,6 +1530,7 @@ public partial class MainWindow : Window
             "rem" => ((Brush)FindResource("RemBrush"), Color.FromArgb(0x80, 0xD9, 0x8E, 0x32), Color.FromArgb(0x1A, 0xD9, 0x8E, 0x32)),
             "rep" => ((Brush)FindResource("GreenBrush"), Color.FromArgb(0x66, 0x3E, 0x7A, 0x5E), Color.FromArgb(0x12, 0x3E, 0x7A, 0x5E)),
             "step" => ((Brush)FindResource("RedBrush"), Color.FromArgb(0x66, 0xB0, 0x3A, 0x3A), Color.FromArgb(0x0F, 0xB0, 0x3A, 0x3A)),
+            "stepidx" => ((Brush)FindResource("InkBrush"), Color.FromArgb(0x80, 0x5F, 0x4B, 0x10), Color.FromArgb(0x1A, 0xC9, 0xA2, 0x27)),
             "chain" => ((Brush)FindResource("ChainBrush"), Color.FromArgb(0x73, 0x6B, 0x4F, 0xA0), Color.FromArgb(0x12, 0x6B, 0x4F, 0xA0)),
             _ => ((Brush)FindResource("Ink3Brush"), Color.FromArgb(0x80, 0xA5, 0x94, 0x7C), Color.FromArgb(0x1A, 0xA5, 0x94, 0x7C)),
         };
@@ -2693,7 +2716,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            _vm.OpenDetail(id);
+            // 画布点击直接看任务详情，不路由时间线/画布背纸（2026-11-22 用户口径）
+            WidgetLog.Write($"[canvas-click] task={id} → OpenDetail(fieldsOnly:true)");
+            _vm.OpenDetail(id, fieldsOnly: true);
         }
         e.Handled = true;
     }
@@ -3079,38 +3104,12 @@ public partial class MainWindow : Window
         foreach (var t in pickable)
         {
             var id = t.Id;
-            var item = new Button
+            list.Children.Add(MakePickerItem(t.Title, () =>
             {
-                Content = "▸ " + t.Title,
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-                FontFamily = (FontFamily)FindResource("HandFont"),
-                FontSize = 13,
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Cursor = Cursors.Hand,
-                Padding = new Thickness(8, 6, 8, 6),
-            };
-            var itemTemplate = new ControlTemplate(typeof(Button));
-            var itemBorder = new FrameworkElementFactory(typeof(Border));
-            itemBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
-            itemBorder.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-            itemBorder.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
-            var itemContent = new FrameworkElementFactory(typeof(ContentPresenter));
-            itemContent.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Left);
-            itemContent.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-            itemBorder.AppendChild(itemContent);
-            itemTemplate.VisualTree = itemBorder;
-            item.Template = itemTemplate;
-            item.MouseEnter += (_, _) => item.Background = new SolidColorBrush(Color.FromArgb(0x29, 0xC9, 0xA2, 0x27));
-            item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
-            item.Click += (_, _) =>
-            {
-                var (x, y) = PlacePoint();
-                _canvas.Place(id, x, y);
+                PlaceWithStepFamily(id);
                 CloseCanvasPicker();
                 RebuildCanvas();
-            };
-            list.Children.Add(item);
+            }));
         }
         if (pickable.Count == 0)
             list.Children.Add(new TextBlock
@@ -3127,6 +3126,107 @@ public partial class MainWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         });
 
+        var (newRow, input) = MakePickerNewRow(async title =>
+        {
+            var anchor = PlacePoint(); // await 前先取落点：数据广播可能重建画布页身
+            var task = await _canvas.CreateAsync(title);
+            if (task is not null) PlaceWithStepFamily(task.Id, anchor);
+            CloseCanvasPicker();
+            RebuildCanvas();
+        });
+        stack.Children.Add(newRow);
+
+        panel.Child = stack;
+        // 挂视口层（无缩放/平移变换）：此前挂世界坐标层会被画布平移/缩放拖出视野外（2026-11-19 修复）
+        var wrap = new Grid
+        {
+            Width = Math.Max(1, _canvasBoardHost?.ActualWidth ?? _canvasBoard.ActualWidth),
+            Height = Math.Max(1, _canvasBoardHost?.ActualHeight ?? _canvasBoard.ActualHeight),
+            Background = Brushes.Transparent,
+        };
+        wrap.Children.Add(panel);
+        _canvasBoardHost?.Children.Add(wrap);
+        _canvasPicker = wrap;
+        input.Focus();
+    }
+
+    private (double X, double Y) PlacePoint()
+    {
+        // 落在「当前可见视口」中心的世界坐标（视口反变换），平移/缩放后新卡仍在屏幕中央
+        var vis = CanvasVisibleWorldRect();
+        var x = Math.Clamp(vis.X + vis.Width / 2 - CanvasCardWidth / 2 + _rng.Next(-25, 26),
+            vis.X + 4, Math.Max(vis.X + 4, vis.Right - CanvasCardWidth - 4));
+        var y = Math.Clamp(vis.Y + vis.Height / 2 - 28 + _rng.Next(-20, 21),
+            vis.Y + 4, Math.Max(vis.Y + 4, vis.Bottom - 64));
+        return (x, y);
+    }
+
+    /// <summary>放置任务并把其所在分步树家族一并摆上画布（未上画布的成员按 3 列网格排在锚点卡下方，
+    /// 全部 clamp 在当前可视世界矩形内）；已上画布的成员原地不动。新建任务路径的锚点在 await 前
+    /// 先取好——数据广播会同步重建画布页身，事后取坐标会拿到重建中的控件树。</summary>
+    private void PlaceWithStepFamily(Guid anchorId, (double X, double Y)? anchor = null)
+    {
+        var (ax, ay) = anchor ?? PlacePoint();
+        var vis = CanvasVisibleWorldRect();
+        var placements = new List<(Guid, double, double)> { (anchorId, ax, ay) };
+        var slot = 0;
+        foreach (var id in _canvas.StepFamilyIds(anchorId))
+        {
+            if (id == anchorId || _canvas.LayoutStore.IsPlaced(id)) continue;
+            var x = Math.Clamp(ax + slot % 3 * 190, vis.X + 4, Math.Max(vis.X + 4, vis.Right - CanvasCardWidth - 4));
+            var y = Math.Clamp(ay + 104 + slot / 3 * 104, vis.Y + 4, Math.Max(vis.Y + 4, vis.Bottom - 64));
+            placements.Add((id, x, y));
+            slot++;
+        }
+        _canvas.PlaceMany(placements);
+        WidgetLog.Write($"[place] anchor={anchorId} anchor=({ax:F0},{ay:F0}) familyPlaced={placements.Count - 1} (已上画布的成员跳过)");
+    }
+
+    private void CloseCanvasPicker()
+    {
+        if (_canvasPicker is not null)
+        {
+            _canvasBoard?.Children.Remove(_canvasPicker);
+            _canvasBoardHost?.Children.Remove(_canvasPicker); // 视口层挂载点（2026-11-19 起弹窗挂这里）
+        }
+        _canvasPicker = null;
+        _canvasPickerOpen = false;
+    }
+
+    /// <summary>放置面板候选项（全局画布/画布背纸共用）：hover 高亮 + 点击回调。</summary>
+    private Button MakePickerItem(string title, Action onClick)
+    {
+        var item = new Button
+        {
+            Content = "▸ " + title,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontSize = 13,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            Padding = new Thickness(8, 6, 8, 6),
+        };
+        var itemTemplate = new ControlTemplate(typeof(Button));
+        var itemBorder = new FrameworkElementFactory(typeof(Border));
+        itemBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+        itemBorder.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        itemBorder.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        var itemContent = new FrameworkElementFactory(typeof(ContentPresenter));
+        itemContent.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        itemContent.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        itemBorder.AppendChild(itemContent);
+        itemTemplate.VisualTree = itemBorder;
+        item.Template = itemTemplate;
+        item.MouseEnter += (_, _) => item.Background = new SolidColorBrush(Color.FromArgb(0x29, 0xC9, 0xA2, 0x27));
+        item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
+        item.Click += (_, _) => onClick();
+        return item;
+    }
+
+    /// <summary>放置面板「或新建一条」行（两处画布共用）：Enter/点新建触发 onCreate(title)，返回 (行, 输入框)。</summary>
+    private (StackPanel Row, TextBox Input) MakePickerNewRow(Func<string, Task> onCreate)
+    {
         var newRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
         var input = new TextBox
         {
@@ -3155,62 +3255,90 @@ public partial class MainWindow : Window
         var newBtn = new Button { Content = "新建", Style = (Style)FindResource("BrassBtn"), Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(12, 5, 12, 5) };
         newBtn.Click += async (_, _) =>
         {
-            if (input.Text.Trim().Length > 0)
-            {
-                var (x, y) = PlacePoint();
-                await _canvas.CreateAndPlaceAsync(input.Text.Trim(), x, y);
-                CloseCanvasPicker();
-                RebuildCanvas();
-            }
+            if (input.Text.Trim().Length > 0) await onCreate(input.Text.Trim());
         };
         input.KeyDown += async (_, args) =>
         {
-            if (args.Key == Key.Enter && input.Text.Trim().Length > 0)
-            {
-                var (x, y) = PlacePoint();
-                await _canvas.CreateAndPlaceAsync(input.Text.Trim(), x, y);
-                CloseCanvasPicker();
-                RebuildCanvas();
-            }
+            if (args.Key == Key.Enter && input.Text.Trim().Length > 0) await onCreate(input.Text.Trim());
         };
         newRow.Children.Add(inputHost);
         newRow.Children.Add(newBtn);
+        return (newRow, input);
+    }
+
+    // ===== 画布背纸放置面板（2026-11-22）：时间线 ⇄ 画布的背纸也有「放置任务」，面板装配与全局画布同款 =====
+    private bool _chainPickerOpen;
+
+    private void ShowChainPlacePicker()
+    {
+        if (_chainPickerOpen) return;
+        if (RootDetail(_vm.Detail) is not { ShowTimeline: true }) return;
+        _chainPickerOpen = true;
+
+        var panel = new Border
+        {
+            Width = 300,
+            Background = (Brush)FindResource("WhiteBrush"),
+            BorderBrush = (Brush)FindResource("BrassBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(11),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 12, 0, 0),
+        };
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock
+        {
+            Text = "放置到画布",
+            FontFamily = (FontFamily)FindResource("SerifFont"),
+            FontSize = 12,
+            Margin = new Thickness(0, 0, 0, 7),
+        });
+
+        var pickable = _vm.AllTasks().Where(t => !ChainCanvasPaper.ContainsTask(t.Id)).ToList();
+        var list = new StackPanel();
+        foreach (var t in pickable)
+        {
+            var id = t.Id;
+            list.Children.Add(MakePickerItem(t.Title, () =>
+            {
+                ChainCanvasPaper.PlaceTask(id);
+                CloseChainPicker();
+            }));
+        }
+        if (pickable.Count == 0)
+            list.Children.Add(new TextBlock
+            {
+                Text = "所有任务都已在画布上",
+                FontSize = 11,
+                Foreground = (Brush)FindResource("Ink3Brush"),
+                Padding = new Thickness(5),
+            });
+        stack.Children.Add(new ScrollViewer
+        {
+            Content = list,
+            MaxHeight = 132,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        });
+
+        var (newRow, input) = MakePickerNewRow(async title =>
+        {
+            var task = await _canvas.CreateAsync(title);
+            if (task is not null) ChainCanvasPaper.PlaceTask(task.Id);
+            CloseChainPicker();
+        });
         stack.Children.Add(newRow);
 
         panel.Child = stack;
-        // 挂视口层（无缩放/平移变换）：此前挂世界坐标层会被画布平移/缩放拖出视野外（2026-11-19 修复）
-        var wrap = new Grid
-        {
-            Width = Math.Max(1, _canvasBoardHost?.ActualWidth ?? _canvasBoard.ActualWidth),
-            Height = Math.Max(1, _canvasBoardHost?.ActualHeight ?? _canvasBoard.ActualHeight),
-            Background = Brushes.Transparent,
-        };
-        wrap.Children.Add(panel);
-        _canvasBoardHost?.Children.Add(wrap);
-        _canvasPicker = wrap;
+        ChainCanvasPaper.HostPicker(panel);
         input.Focus();
     }
 
-    private (double X, double Y) PlacePoint()
+    private void CloseChainPicker()
     {
-        // 落在「当前可见视口」中心的世界坐标（视口反变换），平移/缩放后新卡仍在屏幕中央
-        var vis = CanvasVisibleWorldRect();
-        var x = Math.Clamp(vis.X + vis.Width / 2 - CanvasCardWidth / 2 + _rng.Next(-25, 26),
-            vis.X + 4, Math.Max(vis.X + 4, vis.Right - CanvasCardWidth - 4));
-        var y = Math.Clamp(vis.Y + vis.Height / 2 - 28 + _rng.Next(-20, 21),
-            vis.Y + 4, Math.Max(vis.Y + 4, vis.Bottom - 64));
-        return (x, y);
-    }
-
-    private void CloseCanvasPicker()
-    {
-        if (_canvasPicker is not null)
-        {
-            _canvasBoard?.Children.Remove(_canvasPicker);
-            _canvasBoardHost?.Children.Remove(_canvasPicker); // 视口层挂载点（2026-11-19 起弹窗挂这里）
-        }
-        _canvasPicker = null;
-        _canvasPickerOpen = false;
+        _chainPickerOpen = false;
+        ChainCanvasPaper.ClearPicker();
     }
 
     private void ShowSnackLocal(string text) => _vm.ShowSnackManual(text);
@@ -3939,6 +4067,11 @@ public partial class MainWindow : Window
             else if (_canvasPickerOpen)
             {
                 CloseCanvasPicker();
+                e.Handled = true;
+            }
+            else if (_chainPickerOpen)
+            {
+                CloseChainPicker();
                 e.Handled = true;
             }
             else if (_vm.DetailOpen)
