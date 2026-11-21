@@ -35,11 +35,22 @@ public partial class SheetView : UserControl
         ["canvas"] = "画布", ["undated"] = "未定时", ["trash"] = "已删除",
     };
 
-    // ===== 台历立体站姿（任务5）：预览态 faux-3D，中央态动画归零（平躺） =====
-    /// <summary>站姿纵向压缩（俯视投影 foreshortening）；角度按视觉可调。</summary>
-    private const double StandScaleY = 0.88;
-    /// <summary>站姿侧倾（SkewX，负值 = 顶部右倾，底部锚定不离桌）。</summary>
-    private const double StandSkewX = -7.0;
+    // ===== 台历立体站姿（任务5，2026-11-21 二次改版：视角从前方 3/4 改为正上方俯视） =====
+    // 场景是俯视木桌（所有纸张平躺），台历按参考图 A 字帐篷模型立起，但投影改为**正上方往下看**：
+    // 立面强压缩（倾角≈56° 的 cos 投影）、无侧倾；背板向屏幕上方（远离观者）探出=帐篷背脸；
+    // 底座向屏幕下方（靠近观者）前伸加宽=A 字底脚。中央态动画归零（平躺可读）。
+    /// <summary>俯视投影纵向压缩（帐篷立面倾角的 cos）；角度按视觉可调。</summary>
+    private const double StandScaleY = 0.55;
+    /// <summary>正上方俯视无侧倾（旧版正前方 3/4 视角的 SkewX=-7° 已废除）。</summary>
+    private const double StandSkewX = 0.0;
+    /// <summary>站姿背板外扩（帐篷背脸向观者后方探出）；平躺态还原原值。</summary>
+    private static readonly Thickness StandBackMargin = new(-8, -16, -8, -18);
+    private static readonly Thickness FlatBackMargin = new(-8, -4, -8, -18);
+    /// <summary>站姿底座前伸（A 字底脚向观者方向加宽加厚）。</summary>
+    private const double StandBaseHeight = 22;
+    private const double FlatBaseHeight = 14;
+    private static readonly Thickness StandBaseMargin = new(0, 0, 0, -26);
+    private static readonly Thickness FlatBaseMargin = new(0, 0, 0, -16);
 
     private bool _calendar;
     private bool _whiteboard;
@@ -446,20 +457,40 @@ public partial class SheetView : UserControl
         var stand = _calendar && !IsCenter;
         var scaleY = stand ? StandScaleY : 1.0;
         var skewX = stand ? StandSkewX : 0.0;
-        if (!_shown || !animate || !MainWindow.AnimationsEnabled
-            || (_poseScale.ScaleY == scaleY && _poseSkew.AngleX == skewX))
+        var backMargin = stand ? StandBackMargin : FlatBackMargin;
+        var baseHeight = stand ? StandBaseHeight : FlatBaseHeight;
+        var baseMargin = stand ? StandBaseMargin : FlatBaseMargin;
+
+        var instant = !_shown || !animate || !MainWindow.AnimationsEnabled
+            || (_poseScale.ScaleY == scaleY && _poseSkew.AngleX == skewX
+                && CalendarBack.Margin == backMargin && CalendarBase.Height == baseHeight);
+        if (instant)
         {
             _poseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
             _poseSkew.BeginAnimation(SkewTransform.AngleXProperty, null);
+            CalendarBack.BeginAnimation(MarginProperty, null);
+            CalendarBase.BeginAnimation(MarginProperty, null);
+            CalendarBase.BeginAnimation(HeightProperty, null);
             _poseScale.ScaleY = scaleY;
             _poseSkew.AngleX = skewX;
+            CalendarBack.Margin = backMargin;
+            CalendarBase.Height = baseHeight;
+            CalendarBase.Margin = baseMargin;
             return;
         }
         var dur = new Duration(TimeSpan.FromMilliseconds(300));
+        var ease = CubicBezierEase.Paper;
         _poseScale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(scaleY, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
+            new DoubleAnimation(scaleY, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
         _poseSkew.BeginAnimation(SkewTransform.AngleXProperty,
-            new DoubleAnimation(skewX, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
+            new DoubleAnimation(skewX, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
+        // 俯视帐篷的两条辅助面同步缓动：背脸向后探出、A 字底脚向前伸（跟立面压缩同一拍）
+        CalendarBack.BeginAnimation(MarginProperty,
+            new ThicknessAnimation(backMargin, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
+        CalendarBase.BeginAnimation(MarginProperty,
+            new ThicknessAnimation(baseMargin, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
+        CalendarBase.BeginAnimation(HeightProperty,
+            new DoubleAnimation(baseHeight, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
     }
 
     private void UpdateShadow()
