@@ -221,6 +221,8 @@ public partial class MainWindow : Window
         _vm.TaskAddedOutOfRange += FlyStripToSheet;
         TitleSearch.QueryChanged += OnSearchQueryChanged;
         TitleSearch.ResultActivated += OnSearchResultActivated;
+        // 搜索弹层是独立 HWND（StaysOpen=True）：主窗一失焦立即收起，不再浮在别的软件之上（用户口径 2026-11-21）
+        Deactivated += (_, _) => TitleSearch.CloseResults();
 
         Loaded += (_, _) =>
         {
@@ -1179,7 +1181,7 @@ public partial class MainWindow : Window
             Padding = new Thickness(0, 0, 0, 0),
         };
         // 任务6 活页纸：横格挂在内容背景上随滚动走（行恒坐线）；左缘 66 让开 46px 朱红装订线，右缘 26 对齐原型 .pc；
-        // 相位 0：顶边即第一条 28px 档的起点（行高 28，线在每档最后 1px）
+        // 相位 0：顶边即第一条 42px 档的起点（行高 42，线在每档最后 1px；档距原型 28px 增大 1/2）
         var panel = new StackPanel
         {
             Margin = new Thickness(trash ? 26 : 66, 0, trash ? 16 : 26, 18),
@@ -1198,7 +1200,7 @@ public partial class MainWindow : Window
                 if (group != lastGroup)
                 {
                     lastGroup = group;
-                    panel.Children.Add(BuildGroupHeader(group ?? ""));
+                    panel.Children.Add(BuildGroupHeader(group ?? "", dateHeader: true));
                 }
                 panel.Children.Add(BuildItemRow(item, trash));
             }
@@ -1222,7 +1224,7 @@ public partial class MainWindow : Window
         {
             var box = new Grid
             {
-                Height = 28,
+                Height = 42,
                 Margin = new Thickness(6, 0, 6, 0),
                 Background = new SolidColorBrush(Color.FromArgb(0x12, 0xC9, 0xA2, 0x27)),
                 VerticalAlignment = VerticalAlignment.Top,
@@ -1278,21 +1280,24 @@ public partial class MainWindow : Window
         return scroll;
     }
 
-    private FrameworkElement BuildGroupHeader(string text)
+    /// <summary>列表分组头。dateHeader=true 为近7天日期类别头（2026-11-21 用户口径）：加粗、比代办项(16)大 1 号、
+    /// 文本冒号收尾、后面不接分隔线；其余分组头（今天纸「已完成」）保持小字+渐隐分隔线。</summary>
+    private FrameworkElement BuildGroupHeader(string text, bool dateHeader = false)
     {
-        // 任务6 活页纸：分组头恰占一档 28px，保住列表的格线节奏
-        var grid = new Grid { Height = 28, Margin = new Thickness(4, 0, 4, 0) };
+        // 任务6 活页纸：分组头恰占一档 42px，保住列表的格线节奏
+        var grid = new Grid { Height = 42, Margin = new Thickness(4, 0, 4, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var tb = new TextBlock
         {
-            Text = text,
+            Text = dateHeader ? text + ":" : text,
             FontFamily = (FontFamily)FindResource("SerifFont"),
-            FontSize = 11,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("Ink2Brush"),
+            FontSize = dateHeader ? 17 : 11,
+            FontWeight = dateHeader ? FontWeights.Bold : FontWeights.SemiBold,
+            Foreground = dateHeader ? (Brush)FindResource("InkBrush") : (Brush)FindResource("Ink2Brush"),
         };
         grid.Children.Add(tb);
+        if (dateHeader) return grid;
         var line = new Rectangle
         {
             Height = 1,
@@ -1334,7 +1339,7 @@ public partial class MainWindow : Window
         };
         row.MouseLeftButtonDown += OnItemClick;
 
-        // 一行 = 一档 28px（任务6 活页纸）：完成圆 | 标题(超长省略) | 芯片 | ✕/恢复——贴 HTML 原型 .p-row
+        // 一行 = 一档 42px（任务6 活页纸，档距 28px 增大 1/2）：完成圆 | 标题(超长省略) | 芯片 | ✕/恢复——贴 HTML 原型 .p-row
         var panel = new Grid { VerticalAlignment = VerticalAlignment.Center };
         panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1384,7 +1389,7 @@ public partial class MainWindow : Window
             Text = item.Title,
             FontFamily = (FontFamily)FindResource("HandFont"),
             FontSize = 16,
-            LineHeight = 28,
+            LineHeight = 42,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = trash ? (Brush)FindResource("Ink2Brush") : (Brush)FindResource("InkBrush"),
@@ -3591,59 +3596,84 @@ public partial class MainWindow : Window
         var sheet = SheetFor(target);
         if (sheet is null) return;
         _vm.ShowSnackManual($"已记到「{ViewTitleOf(target)}」纸");
-        if (!AnimationsEnabled || _addInputBox is null || !sheet.IsLoaded) return;
+        if (!AnimationsEnabled) return;
+        // 记下瞬间 TasksChangedMessage 同步重建建任务栏，_addInputBox 刚换成尚未 Loaded 的新实例——
+        // 此刻 TransformToVisual 与主窗「不共享共同的上级」直接抛（widget.log CRASH 实锤 2026-11-21）。
+        // 推迟到 Loaded 优先级执行：届时新输入框已完成 Loaded、布局已渲染，坐标可信。
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => FlyStripRun(target, title)));
+    }
 
-        var start = _addInputBox.TransformToVisual(this).Transform(new Point(_addInputBox.ActualWidth / 2, 0));
-        var end = sheet.TransformToVisual(this).Transform(new Point(sheet.ActualWidth / 2, sheet.ActualHeight / 2));
-
-        var strip = new Border
+    /// <summary>飞纸条动画本体（FlyStripToSheet 的 Loaded 延迟续体）；失败仅跳过动画，撤销纸条已先行出示。</summary>
+    private void FlyStripRun(SheetViewId target, string title)
+    {
+        var sheet = SheetFor(target);
+        if (sheet is null || _addInputBox is null || !sheet.IsLoaded || !_addInputBox.IsLoaded) return;
+        try
         {
-            Width = 132,
-            Height = 26,
-            CornerRadius = new CornerRadius(4),
-            Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF1, 0xE1)),
-            BorderBrush = (Brush)FindResource("BrassBrush"),
-            BorderThickness = new Thickness(1),
-            Opacity = 0.96,
-            RenderTransformOrigin = new Point(.5, .5),
-            Child = new TextBlock
+            var start = _addInputBox.TransformToVisual(this).Transform(new Point(_addInputBox.ActualWidth / 2, 0));
+            var end = sheet.TransformToVisual(this).Transform(new Point(sheet.ActualWidth / 2, sheet.ActualHeight / 2));
+
+            // 纸条宽度 = 建任务输入框宽度（2026-11-21 用户口径：与输入框一致，约为原固定 132px 的一倍）；表面不放文字，就是素纸条
+            var stripW = _addInputBox.ActualWidth;
+            var strip = new Border
             {
-                Text = "✂ " + TruncateTitle(title, 9),
-                FontSize = 11,
-                FontFamily = (FontFamily)FindResource("HandFont"),
-                Foreground = (Brush)FindResource("InkBrush"),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-        var rot = new RotateTransform(-6);
-        var scale = new ScaleTransform(1, 1);
-        strip.RenderTransform = new TransformGroup { Children = { rot, scale } };
-        FlyLayer.Children.Add(strip);
-        Canvas.SetLeft(strip, start.X - 66);
-        Canvas.SetTop(strip, start.Y - 13);
+                Width = stripW,
+                Height = 26,
+                CornerRadius = new CornerRadius(4),
+                Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF1, 0xE1)),
+                BorderBrush = (Brush)FindResource("BrassBrush"),
+                BorderThickness = new Thickness(1),
+                Opacity = 0.96,
+                RenderTransformOrigin = new Point(.5, .5),
+            };
+            var rot = new RotateTransform(-6);
+            var scale = new ScaleTransform(1, 1);
+            strip.RenderTransform = new TransformGroup { Children = { rot, scale } };
+            FlyLayer.Children.Add(strip);
+            Canvas.SetLeft(strip, start.X - stripW / 2);
+            Canvas.SetTop(strip, start.Y - 13);
 
-        var dur = TimeSpan.FromMilliseconds(560);
-        var ease = CubicBezierEase.Snack;
-        void Go(IAnimatable o, DependencyProperty p, double to)
-        {
-            o.BeginAnimation(p, null);
-            o.BeginAnimation(p, new DoubleAnimation(to, dur) { EasingFunction = ease }, HandoffBehavior.SnapshotAndReplace);
+            var dur = TimeSpan.FromMilliseconds(560);
+            var ease = CubicBezierEase.Snack;
+            void Go(IAnimatable o, DependencyProperty p, double to)
+            {
+                o.BeginAnimation(p, null);
+                o.BeginAnimation(p, new DoubleAnimation(to, dur) { EasingFunction = ease }, HandoffBehavior.SnapshotAndReplace);
+            }
+            // 面积与移动距离成反比（用户口径）：面积 = 1/(1+3p)，线性尺寸 = 1/√(1+3p)，到达时缩至 1/2（面积 1/4）；
+            // 关键帧线性取样近似反比曲线（位置走 Snack 缓动，收缩单调平滑）
+            DoubleAnimationUsingKeyFrames Shrink()
+            {
+                double[] samples = [1, 0.756, 0.632, 0.555, 0.5];
+                var kf = new DoubleAnimationUsingKeyFrames();
+                for (var i = 0; i < samples.Length; i++)
+                    kf.KeyFrames.Add(new LinearDoubleKeyFrame(samples[i],
+                        KeyTime.FromPercent(i / (samples.Length - 1.0))));
+                return kf;
+            }
+            Go(strip, Canvas.LeftProperty, end.X - stripW / 2);
+            Go(strip, Canvas.TopProperty, end.Y - 13);
+            Go(rot, RotateTransform.AngleProperty, 12);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, Shrink(), HandoffBehavior.SnapshotAndReplace);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, Shrink(), HandoffBehavior.SnapshotAndReplace);
+            Go(strip, UIElement.OpacityProperty, 0);
+
+            var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = dur + TimeSpan.FromMilliseconds(80) };
+            t.Tick += (_, _) =>
+            {
+                t.Stop();
+                FlyLayer.Children.Remove(strip);
+                sheet.PlayGoldSweep(); // 到达：金色柔光扫过目标纸张（用户口径 3）
+            };
+            t.Start();
         }
-        Go(strip, Canvas.LeftProperty, end.X - 66);
-        Go(strip, Canvas.TopProperty, end.Y - 13);
-        Go(rot, RotateTransform.AngleProperty, 12);
-        Go(scale, ScaleTransform.ScaleXProperty, .45);
-        Go(scale, ScaleTransform.ScaleYProperty, .45);
-        Go(strip, UIElement.OpacityProperty, 0);
-
-        var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = dur + TimeSpan.FromMilliseconds(80) };
-        t.Tick += (_, _) =>
+        catch (Exception ex)
         {
-            t.Stop();
-            FlyLayer.Children.Remove(strip);
-        };
-        t.Start();
+            // 兜底：坐标/挂接失败只丢动画不冒泡（App 全局 CRASH 日志同记录现场）
+            WidgetLog.Write($"fly-strip: 动画跳过 {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     private static string TruncateTitle(string title, int max)

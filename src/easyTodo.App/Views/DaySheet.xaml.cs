@@ -8,7 +8,7 @@ namespace easyTodo.App.Views;
 /// <summary>
 /// 日历选中日的「当日纸」：任务行由主窗 BuildItemRow 注入（点击/勾选行为与列表纸一致）。
 /// 控件只负责纸面外观与收回事件，不碰服务。
-/// 任务6：当日纸与四张列表纸同壳——横线活页纸（方正轮廓 + 28px 横格 + 朱红装订线 + 三枚打孔）。
+/// 任务6：当日纸与四张列表纸同壳——横线活页纸（方正轮廓 + 42px 横格 + 朱红装订线 + 三枚打孔）。
 /// </summary>
 public partial class DaySheet : UserControl
 {
@@ -56,7 +56,7 @@ public partial class DaySheet : UserControl
         ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
     }
 
-    /// <summary>活页纸横格相位：锚定页身顶（红头日期栏之下），行高对齐只需 28 的倍数偏移。</summary>
+    /// <summary>活页纸横格相位：锚定页身顶（红头日期栏之下），行高对齐只需 LooseLeafPitch 的倍数偏移。</summary>
     private void UpdateLooseLeafPhase()
     {
         LooseLeafRules.Margin = new Thickness(0, ContentPanel.Margin.Top + DayHeader.ActualHeight, 0, 0);

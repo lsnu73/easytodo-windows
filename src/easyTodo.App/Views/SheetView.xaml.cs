@@ -233,7 +233,7 @@ public partial class SheetView : UserControl
     }
 
     /// <summary>横线活页纸形态（任务6）：today/tomorrow/week/undated 四张列表纸（当日纸由 DaySheet 自带同壳）。
-    /// 方正轮廓 + 28px 横格 + 朱红装订线 + 三枚打孔；无折角/撕边胶带/老化暗角，噪点保留。由 ApplyTone 按 ViewKey 判定。</summary>
+    /// 方正轮廓 + 42px 横格 + 朱红装订线 + 三枚打孔；无折角/撕边胶带/老化暗角，噪点保留。由 ApplyTone 按 ViewKey 判定。</summary>
     public void ApplyLooseLeafMode(bool on)
     {
         _looseLeaf = on;
@@ -253,6 +253,59 @@ public partial class SheetView : UserControl
     {
         _trashTone = viewKey == "trash";
         ApplyLooseLeafMode(viewKey is "today" or "tomorrow" or "week" or "undated");
+    }
+
+    /// <summary>金色柔光扫过纸面（记下飞纸条到达的落点反馈，2026-11-21）：扫光形状复用纸面轮廓 PaperBorder.Data
+    /// （手裁/台历圆角/活页纸方正同形同源），金色窄带沿 X 相对包围盒平移一次扫过，纸缘同时描金发亮；
+    /// 挂 PoseRoot 顶层随站姿/纸影位姿一起走，IsHitTestVisible=false 不拦交互；AnimationsEnabled=false 不播。</summary>
+    public void PlayGoldSweep()
+    {
+        if (!MainWindow.AnimationsEnabled || PaperBorder.Data is null) return;
+        var gold = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(1, 0), // MappingMode 默认 RelativeToBoundingBox：窄带居中，两侧透明
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(0x00, 0xF5, 0xD9, 0x8A), 0),
+                new GradientStop(Color.FromArgb(0x00, 0xF5, 0xD9, 0x8A), 0.32),
+                new GradientStop(Color.FromArgb(0xB0, 0xFF, 0xE3, 0xA3), 0.5),
+                new GradientStop(Color.FromArgb(0x00, 0xF5, 0xD9, 0x8A), 0.68),
+                new GradientStop(Color.FromArgb(0x00, 0xF5, 0xD9, 0x8A), 1),
+            },
+        };
+        var slide = new TranslateTransform(-1, 0);
+        gold.RelativeTransform = slide; // X: -1→1 即窄带从纸左缘外扫到右缘外，恰好一次
+        var sweep = new System.Windows.Shapes.Path
+        {
+            Data = PaperBorder.Data,
+            Fill = gold,
+            Stroke = new SolidColorBrush(Color.FromArgb(0xB8, 0xD9, 0xB1, 0x5C)), // 边框描金
+            StrokeThickness = 1.2,
+            IsHitTestVisible = false,
+        };
+        PoseRoot.Children.Add(sweep);
+
+        var dur = TimeSpan.FromMilliseconds(680);
+        var ease = CubicBezierEase.Snack;
+        slide.BeginAnimation(TranslateTransform.XProperty, null);
+        slide.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(-1, 1, dur) { EasingFunction = ease }, HandoffBehavior.SnapshotAndReplace);
+        var fade = new DoubleAnimationUsingKeyFrames();
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0.18)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0.72)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
+        sweep.BeginAnimation(OpacityProperty, fade, HandoffBehavior.SnapshotAndReplace);
+
+        var t = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+            { Interval = dur + TimeSpan.FromMilliseconds(80) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            PoseRoot.Children.Remove(sweep);
+        };
+        t.Start();
     }
 
     private void ApplySurface()
@@ -335,7 +388,7 @@ public partial class SheetView : UserControl
         UpdateShadow();
     }
 
-    /// <summary>活页纸横格相位：锚定页身顶（中央态头部之下），行高对齐只需 28 的倍数偏移；
+    /// <summary>活页纸横格相位：锚定页身顶（中央态头部之下），行高对齐只需 LooseLeafPitch 的倍数偏移；
     /// 预览态无头部，横格从纸顶铺起。头部高度动态（文案/字号变化），挂 SizeChanged 跟随。</summary>
     private void UpdateLooseLeafPhase()
     {

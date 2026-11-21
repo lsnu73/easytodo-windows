@@ -34,7 +34,7 @@
             <Rectangle x:Name="PaperShade" IsHitTestVisible="False" />
 
             <!-- 横线活页纸面层（任务6，today/tomorrow/week/undated 四张列表纸）：
-                 斜向高光 + 28px 横格（ArtBrushes.LooseLeafPitch，相位锚定页身顶）+ 朱红装订线（左 46px）+ 三枚打孔；
+                 斜向高光 + 42px 横格（ArtBrushes.LooseLeafPitch，相位锚定页身顶）+ 朱红装订线（左 46px）+ 三枚打孔；
                  画刷与打孔代码注入，横格矩形上缘随中央头部高度下移做行对齐 -->
             <Grid x:Name="LooseLeafOverlay" IsHitTestVisible="False" Visibility="Collapsed">
                 <Rectangle x:Name="LooseLeafSheen" />

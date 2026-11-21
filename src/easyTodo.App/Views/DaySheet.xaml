@@ -48,7 +48,7 @@
                 </Grid>
             </Border>
 
-            <!-- 上缘不留空：行高 28px 时首行底像素即压在第一条格线上（ArtBrushes.LooseLeafPitch） -->
+            <!-- 上缘不留空：行高 42px 时首行底像素即压在第一条格线上（ArtBrushes.LooseLeafPitch） -->
             <ScrollViewer x:Name="ScrollHost" Margin="66,0,26,18" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="BodyHost" />
             </ScrollViewer>

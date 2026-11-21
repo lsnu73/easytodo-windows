@@ -71,9 +71,9 @@ public static class ArtBrushes
         },
     });
 
-    /// <summary>活页纸横格档距（任务6）：28px 一档。BuildItemRow 行高对齐以该常量为准——行高应设 28，
-    /// 线画在每档最后 1px（档内 y=27），行底像素恰好压在格线上。</summary>
-    public const double LooseLeafPitch = 28.0;
+    /// <summary>活页纸横格档距（任务6）：42px 一档（2026-11-21 用户实测后由 28px 增大 1/2）。BuildItemRow 行高
+    /// 对齐以该常量为准——行高应设 42，线画在每档最后 1px（档内 y=41），行底像素恰好压在格线上。</summary>
+    public const double LooseLeafPitch = 42.0;
 
     private static Brush? _looseLeafSurface;
     private static Brush? _looseLeafRuling;
@@ -91,7 +91,7 @@ public static class ArtBrushes
         },
     });
 
-    /// <summary>活页纸横格：每 28px（LooseLeafPitch）一条 1px 蓝灰线 rgba(88,120,152,.34)，线在档底（原型 repeating 27px 透明 + 1px 线）。</summary>
+    /// <summary>活页纸横格：每 42px（LooseLeafPitch）一条 1px 蓝灰线 rgba(88,120,152,.34)，线在档底（档距原型 28px 增大 1/2 后的口径）。</summary>
     public static Brush LooseLeafRuling => _looseLeafRuling ??= Freeze(new DrawingBrush
     {
         TileMode = TileMode.Tile,

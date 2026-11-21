@@ -33,6 +33,17 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // 全局异常日志（安全网，保留）：UI 线程与 AppDomain 级未捕获异常全量落盘 widget.log
+        // （复用组件诊断通道）。Handled=true 记录后保活——曾实锤定位「记下飞纸条 TransformToVisual
+        // 不共享共同的上级」崩溃（2026-11-21），保留兜底防止未捕获异常静默杀进程。
+        DispatcherUnhandledException += (_, e) =>
+        {
+            WidgetLog.Write($"CRASH(UI) {e.Exception.GetType().Name}: {e.Exception.Message}\n{e.Exception.StackTrace}");
+            e.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            WidgetLog.Write($"CRASH(AppDomain, terminating={e.IsTerminating}) {e.ExceptionObject}");
+
         // 单实例保护：数据目录共用同一份 json，双开会双写竞态（TD-3）
         _singleInstanceMutex = new Mutex(true, @"Local\easyTodo-single-instance", out var isNew);
         if (!isNew)

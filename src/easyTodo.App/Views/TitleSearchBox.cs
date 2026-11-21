@@ -167,6 +167,8 @@ public sealed class TitleSearchBox : Border
                 Opacity = 0.4,
             },
         };
+        // 弹层宽度与搜索框一致（320/212 随宿主自动跟）：绑 ActualWidth，移宿改宽后弹层同宽
+        popupBorder.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = this });
         _popup = new Popup
         {
             Child = popupBorder,
