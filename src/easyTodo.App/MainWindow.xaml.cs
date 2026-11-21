@@ -1265,7 +1265,8 @@ public partial class MainWindow : Window
 
             if (view == SheetViewId.Today && _vm.CompletedItems.Count > 0)
             {
-                panel.Children.Add(BuildGroupHeader("已完成"));
+                // 「已完成」组头（2026-11-22 用户口径）：与近7天日期头同款——冒号收尾、加粗、比代办项大 1 号，无分隔线
+                panel.Children.Add(BuildGroupHeader("已完成", dateHeader: true));
                 foreach (var item in _vm.CompletedItems)
                     panel.Children.Add(BuildItemRow(item, trash: false));
             }

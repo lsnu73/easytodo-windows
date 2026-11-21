@@ -157,8 +157,10 @@ public partial class TaskListViewModel : ObservableObject
             foreach (var t in ordered)
             {
                 var children = all.Where(c => c.ParentTaskId == t.Id).ToList();
-                // 分步序号（2026-11-22）：族内成员行显示「当前序号/总步数」，序与时间线一致
-                //（PrerequisiteGraph.TopologicalOrderChildren：前置就绪分层、层内 UpdatedAt）
+                // 分步序号（2026-11-22，实测两轮校准）：族内成员行显示「当前序号/总数」，序与时间线行序同源。
+                // ① 父子树步骤（历史「加步骤」数据）：族=同父兄弟，序=TopologicalOrderChildren（前置就绪分层、层内 UpdatedAt）；
+                // ② 画布前置链分步任务（现主形态，链成员全为顶层任务）：族=前置连通闭包（双向），
+                //    序=LayerTopologicalOrder 展开序（层内 UpdatedAt）——链首也编 1/N（N=整条链，含被门控隐藏的成员）
                 int stepIndex = 0, stepCount = 0;
                 if (t.Kind == TaskKind.Step && t.ParentTaskId is { } pid && byId.TryGetValue(pid, out var stepParent))
                 {
@@ -166,6 +168,14 @@ public partial class TaskListViewModel : ObservableObject
                     stepCount = seq.Count;
                     stepIndex = seq.FindIndex(s => s.Id == t.Id) + 1;
                     if (stepIndex == 0) { stepIndex = 0; stepCount = 0; }
+                }
+                else if (t.ParentTaskId is null &&
+                         (t.PrerequisiteIds.Count > 0 || all.Any(x => x.PrerequisiteIds.Contains(t.Id))))
+                {
+                    var flat = PrerequisiteGraph.LayerTopologicalOrder(PrereqComponent(all, t.Id))
+                        .SelectMany(l => l).ToList();
+                    stepCount = flat.Count;
+                    stepIndex = flat.FindIndex(s => s.Id == t.Id) + 1;
                 }
                 var vm = new TaskItemViewModel(
                     t,
@@ -223,6 +233,25 @@ public partial class TaskListViewModel : ObservableObject
         if (t.Kind == TaskKind.Step) return true; // 分步步骤正常出现在列表（TD-4 拆分）
         if (!byId.TryGetValue(pid, out var parent) || parent.DeletedAt is not null) return true;
         return parent.Status == TaskStatus.Completed;
+    }
+
+    /// <summary>前置连通闭包（双向，2026-11-22 分步序号用）：从起点沿 PrerequisiteIds 与「以其为前置的边」
+    /// 收整族（画布前置链分步任务的家族口径，与 CanvasViewModel.StepFamilyIds 同语义）；all 已滤墓碑。</summary>
+    private static List<TodoTask> PrereqComponent(List<TodoTask> all, Guid id)
+    {
+        var byId = all.ToDictionary(t => t.Id);
+        var set = new HashSet<Guid> { id };
+        var stack = new Stack<Guid>();
+        stack.Push(id);
+        while (stack.Count > 0)
+        {
+            var cur = stack.Pop();
+            foreach (var next in byId[cur].PrerequisiteIds)
+                if (byId.ContainsKey(next) && set.Add(next)) stack.Push(next);
+            foreach (var t in all)
+                if (t.PrerequisiteIds.Contains(cur) && set.Add(t.Id)) stack.Push(t.Id);
+        }
+        return set.Select(g => byId[g]).ToList();
     }
 
     private static bool SameDay(DateTimeOffset a, DateTimeOffset b) => a.LocalDateTime.Date == b.LocalDateTime.Date;
