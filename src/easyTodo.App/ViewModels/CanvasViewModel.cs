@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using System.Collections.ObjectModel;
+using System.Windows;
 using CommunityToolkit.Mvvm.Messaging;
 using easyTodo.Core;
 using easyTodo.Core.Models;
@@ -287,6 +288,19 @@ public partial class CanvasViewModel : ObservableObject
             return false;
         }
 
+        // 时间顺序校验（2026-11-22 用户口径扩展到连线）：连线建前置时后置(to)时间原则上必须晚于前置(from)——
+        // 任一侧未定时不约束；冲突弹窗由用户裁决（取消连线 / 强制执行）。取消 = 主动放弃：LastError 置空，
+        // 主窗据此跳过「连线无效」纸条（与校验失败弹纸条区分）
+        var fromTask = _service.All().FirstOrDefault(t => t.Id == fromId && t.DeletedAt is null);
+        if (fromTask?.DueAt is { } fromDue && task.DueAt is { } toDue && toDue <= fromDue)
+        {
+            if (!ConfirmConnectTimeOrder(fromTask, task, fromDue, toDue))
+            {
+                LastError = null;
+                return false;
+            }
+        }
+
         try
         {
             await _service.SetPrerequisitesAsync(toId, task.PrerequisiteIds.Append(fromId).ToList());
@@ -321,6 +335,28 @@ public partial class CanvasViewModel : ObservableObject
         }
         Refresh();
         _snack.ShowSnackManual("已断开连线（任务不受影响）");
+    }
+
+    /// <summary>连线建前置的时间顺序冲突弹窗（2026-11-22）：true = 强制执行仍建边；调用方在 UI 线程上
+    /// （全局画布/背纸的 async void 处理器），已在该线程时直调、否则 Invoke 转发；弹窗失败默认放行。</summary>
+    private bool ConfirmConnectTimeOrder(TodoTask fromTask, TodoTask toTask, DateTimeOffset fromDue, DateTimeOffset toDue)
+    {
+        try
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null) return true;
+            bool result = true;
+            if (dispatcher.CheckAccess())
+                result = Views.TimeConflictDialog.ShowConnect(Application.Current.MainWindow, fromTask.Title, toTask.Title, fromDue, toDue);
+            else
+                result = dispatcher.Invoke(() =>
+                    Views.TimeConflictDialog.ShowConnect(Application.Current.MainWindow, fromTask.Title, toTask.Title, fromDue, toDue));
+            return result;
+        }
+        catch
+        {
+            return true; // 弹窗失败不拦连线（宁可少拦不可误拦）
+        }
     }
 
     public Task<TodoTask?> GetTaskAsync(Guid id) => Task.FromResult(_service.All().FirstOrDefault(t => t.Id == id));

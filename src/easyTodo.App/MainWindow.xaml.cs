@@ -203,7 +203,8 @@ public partial class MainWindow : Window
         ChainCanvasPaper.ConnectRequested += async (from, to) =>
         {
             var ok = await _canvas.ConnectAsync(from, to);
-            if (!ok) ShowSnackLocal("连线无效：" + (_canvas.LastError ?? ""));
+            if (!ok && !string.IsNullOrEmpty(_canvas.LastError))
+                ShowSnackLocal("连线无效：" + _canvas.LastError); // 用户主动取消（时间顺序冲突选了取消连线）不算无效
         };
         ChainCanvasPaper.DisconnectRequested += async (from, to, kind) =>
         {
@@ -3052,8 +3053,8 @@ public partial class MainWindow : Window
         if (hit is null) return;
 
         var ok = await _canvas.ConnectAsync(from, toId);
-        if (!ok)
-            ShowSnackLocal("连线无效：" + (_canvas.LastError ?? ""));
+        if (!ok && !string.IsNullOrEmpty(_canvas.LastError))
+            ShowSnackLocal("连线无效：" + _canvas.LastError); // 用户主动取消（时间顺序冲突选了取消连线）不算无效，不弹纸条
         else
         {
             var fromTask = await _canvas.GetTaskAsync(from);
