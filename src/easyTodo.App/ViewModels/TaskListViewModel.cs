@@ -235,24 +235,10 @@ public partial class TaskListViewModel : ObservableObject
         return parent.Status == TaskStatus.Completed;
     }
 
-    /// <summary>前置连通闭包（双向，2026-11-22 分步序号用）：从起点沿 PrerequisiteIds 与「以其为前置的边」
-    /// 收整族（画布前置链分步任务的家族口径，与 CanvasViewModel.StepFamilyIds 同语义）；all 已滤墓碑。</summary>
-    private static List<TodoTask> PrereqComponent(List<TodoTask> all, Guid id)
-    {
-        var byId = all.ToDictionary(t => t.Id);
-        var set = new HashSet<Guid> { id };
-        var stack = new Stack<Guid>();
-        stack.Push(id);
-        while (stack.Count > 0)
-        {
-            var cur = stack.Pop();
-            foreach (var next in byId[cur].PrerequisiteIds)
-                if (byId.ContainsKey(next) && set.Add(next)) stack.Push(next);
-            foreach (var t in all)
-                if (t.PrerequisiteIds.Contains(cur) && set.Add(t.Id)) stack.Push(t.Id);
-        }
-        return set.Select(g => byId[g]).ToList();
-    }
+    /// <summary>前置连通闭包（双向，2026-11-22 分步序号用）：收分步家族（与 CanvasViewModel.StepFamilyIds /
+    /// DetailViewModel DAG 时间线同一口径，实现下沉 Core PrerequisiteGraph.ConnectedComponent）。</summary>
+    private static List<TodoTask> PrereqComponent(List<TodoTask> all, Guid id) =>
+        PrerequisiteGraph.ConnectedComponent(all, id).Select(g => all.First(t => t.Id == g)).ToList();
 
     private static bool SameDay(DateTimeOffset a, DateTimeOffset b) => a.LocalDateTime.Date == b.LocalDateTime.Date;
 

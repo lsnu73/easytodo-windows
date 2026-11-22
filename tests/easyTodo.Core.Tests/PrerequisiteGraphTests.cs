@@ -306,6 +306,48 @@ public class PrerequisiteGraphTests
     }
 
     [Fact]
+    public void Connected_component_collects_both_directions()
+    {
+        // 线性链 A→B→C→D：从任一成员出发都收整族（2026-11-22 详情 DAG 时间线/列表序号/画布放置共用口径）
+        var a = Make("A", T0.AddMinutes(1));
+        var b = Make("B", T0.AddMinutes(2));
+        var c = Make("C", T0.AddMinutes(3));
+        var d = Make("D", T0.AddMinutes(4));
+        a.PrerequisiteIds = [];
+        b.PrerequisiteIds = [a.Id];
+        c.PrerequisiteIds = [b.Id];
+        d.PrerequisiteIds = [c.Id];
+        var outsider = Make("无关", T0.AddMinutes(5));
+        var tasks = new[] { a, b, c, d, outsider };
+
+        foreach (var seed in new[] { a.Id, b.Id, c.Id, d.Id })
+        {
+            var comp = PrerequisiteGraph.ConnectedComponent(tasks, seed);
+            comp.Count.ShouldBe(4);
+            comp.ShouldContain(a.Id);
+            comp.ShouldContain(b.Id);
+            comp.ShouldContain(c.Id);
+            comp.ShouldContain(d.Id);
+            comp.ShouldNotContain(outsider.Id);
+        }
+    }
+
+    [Fact]
+    public void Connected_component_skips_tombstones_and_singletons()
+    {
+        // 墓碑/缺失前置不进族；无任何前置边的任务族=自身
+        var a = Make("A", T0);
+        var dead = Make("墓碑", T0);
+        dead.DeletedAt = T0;
+        a.PrerequisiteIds = [dead.Id];
+        var solo = Make("孤立", T0);
+        var tasks = new[] { a, dead, solo };
+
+        PrerequisiteGraph.ConnectedComponent(tasks, a.Id).ShouldBe([a.Id]);
+        PrerequisiteGraph.ConnectedComponent(tasks, solo.Id).ShouldBe([solo.Id]);
+    }
+
+    [Fact]
     public void Ancestor_chain_walks_to_root()
     {
         var (one, five, _, _, _, _) = Diamond();

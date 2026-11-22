@@ -422,20 +422,43 @@
                                                             </TextBlock.Style>
                                                         </TextBlock>
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Label}" FontFamily="{StaticResource HandFont}"
-                                                                       FontSize="17" TextTrimming="CharacterEllipsis">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
-                                                                                <Setter Property="TextDecorations" Value="{StaticResource StrikeLine}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
+                                                            <!-- 代办项 + 时间（2026-11-22 用户口径：代办项后面显示时间；右侧对齐防长标题挤压，空则不占位） -->
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Label}" FontFamily="{StaticResource HandFont}"
+                                                                           FontSize="17" TextTrimming="CharacterEllipsis">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
+                                                                                    <Setter Property="TextDecorations" Value="{StaticResource StrikeLine}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                                <TextBlock Grid.Column="1" Text="{Binding TimeText}" FontFamily="{StaticResource SerifFont}"
+                                                                           FontSize="12" VerticalAlignment="Center" Margin="10,1,2,0">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding TimeText}" Value="">
+                                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{StaticResource Ink3Brush}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Grid>
                                                             <StackPanel Orientation="Horizontal" Margin="1,5,0,0">
                                                                 <!-- 肘形连接符（矢量绘制，避免字体缺字回退成 ⌐） -->
                                                                 <Path Width="10" Height="9" Stretch="None" Margin="0,0,7,0"

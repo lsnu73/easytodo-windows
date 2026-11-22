@@ -1,0 +1,35 @@
+<Window x:Class="easyTodo.App.Views.TimeConflictDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="时间顺序提醒" Width="430"
+        SizeToContent="Height" MaxHeight="460"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{StaticResource WhiteBrush}">
+    <!--
+      分步任务时间顺序校验（2026-11-22 用户口径）：后置代办的时间原则上必须晚于前置代办，
+      保存时发现冲突（改的截止时间早于/同时于直接前置，或晚于/同时于直接后置的截止时间）→
+      弹窗列明冲突让用户裁决：取消时间修改（默认，Esc）/ 强制执行。
+    -->
+    <Border Margin="14" Padding="18,14" CornerRadius="10"
+            Background="{StaticResource WhiteBrush}"
+            BorderBrush="{StaticResource BrassBrush}" BorderThickness="1">
+        <StackPanel>
+            <TextBlock x:Name="TitleText" Style="{StaticResource HandText}"
+                       FontSize="20" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="PromptText" Style="{StaticResource SerifText}"
+                       FontSize="12" Foreground="{StaticResource Ink2Brush}" Margin="0,4,0,8"
+                       Text="分步任务里，后置代办的时间原则上要晚于前置代办。本次保存存在以下冲突：" />
+            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10">
+                <StackPanel x:Name="ConflictList" />
+            </ScrollViewer>
+            <TextBlock Style="{StaticResource SerifText}"
+                       FontSize="12" Foreground="{StaticResource Ink2Brush}" Margin="0,0,0,10"
+                       Text="仍要保存这次时间修改吗？" />
+            <Button x:Name="ForceButton" Style="{StaticResource BrassBtn}"
+                    HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnForceClick" />
+            <Button x:Name="CancelButton" Content="取消时间修改" Style="{StaticResource GhostBtn}" IsCancel="True"
+                    HorizontalAlignment="Stretch" Click="OnCancelClick" />
+        </StackPanel>
+    </Border>
+</Window>

@@ -124,6 +124,30 @@ public static class PrerequisiteGraph
     }
 
     /// <summary>
+    /// 前置连通闭包（双向，2026-11-22）：从 id 沿 PrerequisiteIds 与「以其为前置的边」双向扩散，
+    /// 收与 id 连通的整族（含 id 自身）；缺失/墓碑任务跳过。分步家族的统一口径——画布放置带出
+    /// （CanvasViewModel.StepFamilyIds）、列表「i/N」序号（TaskListViewModel）、详情 DAG 时间线节点集
+    /// （DetailViewModel.BuildDagTimeline：已完成的远方前置也要可见，不隐藏）共用。
+    /// </summary>
+    public static IReadOnlyList<Guid> ConnectedComponent(IReadOnlyList<TodoTask> tasks, Guid id)
+    {
+        var byId = tasks.Where(t => t.DeletedAt is null).ToDictionary(t => t.Id);
+        if (!byId.ContainsKey(id)) return [id];
+        var seen = new HashSet<Guid> { id };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(id);
+        while (queue.Count > 0)
+        {
+            var cur = queue.Dequeue();
+            foreach (var next in byId[cur].PrerequisiteIds)
+                if (byId.ContainsKey(next) && seen.Add(next)) queue.Enqueue(next);
+            foreach (var t in byId.Values)
+                if (t.PrerequisiteIds.Contains(cur) && seen.Add(t.Id)) queue.Enqueue(t.Id);
+        }
+        return [.. seen];
+    }
+
+    /// <summary>
     /// id 的父任务祖先链（ParentTaskId 逐级上溯到根，不含 id 自身）。
     /// includeUnavailable = false（默认）时过滤缺失/已删除的祖先。
     /// </summary>

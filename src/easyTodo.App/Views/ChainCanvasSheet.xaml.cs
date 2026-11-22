@@ -88,19 +88,12 @@ public partial class ChainCanvasSheet : UserControl
             for (var i = children.Count - 1; i >= 0; i--) stack.Push(children[i]);
         }
 
-        // 画布前置 DAG（2026-11-21）：根任务无树子任务但参与前置边 → 与详情时间线 BuildDagTimeline 同口径——
-        // 有后置 → 下游视图（自身 + 传递后置）；汇点 → 上游视图（前置闭包）。经典树形投影不受影响
+        // 画布前置 DAG（2026-11-21；2026-11-22 节点集改前置连通闭包，与详情时间线 BuildDagTimeline 同口径）：
+        // 根任务无树子任务但参与前置边 → 整族可见（旧方向视图把已完成的前置隐藏，A→B→C→D 点 B 只剩 B→C→D）。经典树形投影不受影响
         if (_subtree.Count <= 1 && (root.PrerequisiteIds.Count > 0 || all.Any(t => t.PrerequisiteIds.Contains(rootId))))
         {
-            var dependents = PrerequisiteGraph.TransitiveDependents(all, rootId)
-                .Select(id => all.FirstOrDefault(t => t.Id == id)).Where(t => t is not null).Select(t => t!).ToList();
-            if (dependents.Count > 0)
-                _subtree.AddRange(dependents);
-            else
-            {
-                var closure = PrerequisiteGraph.TransitivePrerequisites(all, rootId); // 默认过滤墓碑/缺失，均可在 all 解析
-                _subtree.AddRange(closure.Select(id => all.First(t => t.Id == id)));
-            }
+            _subtree.AddRange(PrerequisiteGraph.ConnectedComponent(all, rootId)
+                .Where(id => id != rootId).Select(id => all.First(t => t.Id == id)));
             _dagMode = true;
         }
 

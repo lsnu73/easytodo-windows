@@ -23,7 +23,8 @@ public sealed record TimelineNodeViewModel(
     bool IsCurrent,
     int WaitCount = 0,   // 等几项（虚线圆圈弹窗用；free/done 恒 0）
     int RowNo = 0,       // 行号（git-graph 大数字；1 起按展示顺序）
-    int RailColumn = 0)  // 圆圈所在车道列（0=主干，1/2=副车道；线路布局失败回退时仅 0/1）
+    int RailColumn = 0,  // 圆圈所在车道列（0=主干，1/2=副车道；线路布局失败回退时仅 0/1）
+    string TimeText = "") // 行内时间（2026-11-22 用户口径：代办项后面显示；未定时为空）
 {
     /// <summary>圆圈在图道内的横向偏移（外圈 30px）：列 c 圆心 x = 18 + c×36（车道间距 36，RailLayout 列号）。</summary>
     public Thickness DotMargin => new(3 + RailColumn * 36, 0, 0, 0);
@@ -57,9 +58,14 @@ public partial class DetailViewModel : ObservableObject
         Back = back;
         LoadFromTask();
 
-        // 任务集广播 → 仅重建时间线/步骤集合（RefreshCollections 不动标题/备注 TextBox，焦点保留，?22）；
+        // 任务集广播 → 重建时间线/步骤集合（RefreshCollections 不动标题/备注 TextBox，焦点保留，?22）
+        // + 回读本纸字段（ReloadExternalFields，2026-11-22 用户口径：他纸/他端改动跨纸实时渲染，不等聚焦）；
         // 画布连线改父子、他纸删除/完成等改动由此即时反映到节点状态
-        WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) => RefreshCollections());
+        WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) =>
+        {
+            RefreshCollections();
+            ReloadExternalFields();
+        });
     }
 
     public enum DetailMode
@@ -244,6 +250,68 @@ public partial class DetailViewModel : ObservableObject
         RefreshCollections();
     }
 
+    /// <summary>外部改动回读字段（2026-11-22 用户口径「跨纸实时渲染」）：时间线圆圈完成/其他纸张/列表/同步端
+    /// 修改同一代办后，本纸字段（标题/备注/时间/提醒/重复）立即回读服务端值，不等用户聚焦换纸触发重建。
+    /// 防抖挂起（用户刚在本纸敲过字、尚未落库）时整段跳过——回读会把未保存的输入冲掉，等防抖广播后自然一致；
+    /// 完成态不走这里（RefreshCollections 的 IsDone 通知已实时驱动按钮/打分动画）。_loading 守卫防回写循环。</summary>
+    private void ReloadExternalFields()
+    {
+        if (_debounce is { IsCancellationRequested: false }) return;
+        var target = Target;
+        if (target is null) return;
+        _loading = true;
+        try
+        {
+            if (Title != target.Title) Title = target.Title;
+            if (Note != target.Note) Note = target.Note;
+            var newDate = target.DueAt?.LocalDateTime.Date;
+            var newTime = target.DueAt is { } d ? d.LocalDateTime.TimeOfDay : new TimeSpan(9, 0, 0);
+            if (DatePart != newDate) DatePart = newDate;
+            if (TimePart != newTime) TimePart = newTime;
+            ReminderKey = target.Reminder?.Mode switch
+            {
+                ReminderMode.OnTime => "ontime",
+                ReminderMode.Before5Minutes => "5m",
+                ReminderMode.Before1Hour => "1h",
+                ReminderMode.Custom when target.Reminder.CustomOffset == TimeSpan.FromDays(1) => "1d",
+                ReminderMode.Custom => "custom",
+                _ => "none",
+            };
+            if (target.Reminder?.Mode == ReminderMode.Custom && target.Reminder.CustomOffset is { } off)
+            {
+                if (off.TotalMinutes < 60)
+                {
+                    CustomReminderAmount = (int)off.TotalMinutes;
+                    CustomReminderUnit = "分钟";
+                }
+                else if (off.TotalHours < 24)
+                {
+                    CustomReminderAmount = (int)off.TotalHours;
+                    CustomReminderUnit = "小时";
+                }
+                else
+                {
+                    CustomReminderAmount = (int)off.TotalDays;
+                    CustomReminderUnit = "天";
+                }
+            }
+            RecurrenceKey = target.Recurrence switch
+            {
+                RecurrenceRule.Daily => "daily",
+                RecurrenceRule.Weekly => "weekly",
+                RecurrenceRule.Monthly => "monthly",
+                RecurrenceRule.Yearly => "yearly",
+                RecurrenceRule.WorkdaysOnly => "workdays",
+                RecurrenceRule.HolidaysOnly => "holidays",
+                _ => "none",
+            };
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
     partial void OnTitleChanged(string value) { if (!_loading) ScheduleSave(); }
 
     partial void OnDatePartChanged(DateTime? value)
@@ -301,7 +369,8 @@ public partial class DetailViewModel : ObservableObject
         _debounce?.Cancel();
         _debounce = new CancellationTokenSource();
         _debounceTargetId = TargetId;
-        var token = _debounce.Token;
+        var cts = _debounce;
+        var token = cts.Token;
         var snapshot = (Title, DatePart, TimePart, ReminderKey, CustomReminderAmount, CustomReminderUnit, RecurrenceKey, Note);
         _ = Task.Run(async () =>
         {
@@ -337,6 +406,21 @@ public partial class DetailViewModel : ObservableObject
                     ? new DateTimeOffset(date.Year, date.Month, date.Day, snapshot.TimePart.Hours, snapshot.TimePart.Minutes, 0, _clock.GetLocalNow().Offset)
                     : null;
 
+                // 时间顺序校验（2026-11-22 用户口径）：分步任务中后置时间原则上必须晚于前置——仅当本次实际
+                // 修改了截止时间时校验（存量冲突不拦备注等无关编辑）；冲突弹窗由用户裁决：取消时间修改 / 强制执行。
+                // 取消 → 放弃本次保存并回读字段复位 UI（防抖已解除，ReloadExternalFields 守卫放行）
+                var current = _service.All().FirstOrDefault(t => t.Id == _debounceTargetId);
+                if (current is not null && due != current.DueAt)
+                {
+                    var conflicts = CollectTimeOrderConflicts(_debounceTargetId, due);
+                    if (conflicts.Count > 0 && !ConfirmTimeOrder(conflicts))
+                    {
+                        cts.Cancel();
+                        Application.Current?.Dispatcher.BeginInvoke(() => ReloadExternalFields());
+                        return;
+                    }
+                }
+
                 await _service.UpdateAsync(_debounceTargetId, t =>
                 {
                     t.Title = snapshot.Title;
@@ -345,11 +429,53 @@ public partial class DetailViewModel : ObservableObject
                     t.Recurrence = recurrence;
                     t.Note = snapshot.Note;
                 });
+                cts.Cancel(); // 本轮编辑已落库：解除 ReloadExternalFields 的「正在编辑」守卫，此后外部回读放行
             }
             catch (OperationCanceledException)
             {
             }
         }, token);
+    }
+
+    /// <summary>后置时间必须晚于前置（2026-11-22）：收集新截止时间与直接前置/直接后置的冲突描述
+    ///（两个方向都查——被编辑任务是后置时对照前置，是前置时对照后置）；无时间一侧不约束，未定时（null）不校验。</summary>
+    private List<string> CollectTimeOrderConflicts(Guid taskId, DateTimeOffset? due)
+    {
+        if (due is null) return [];
+        var all = _service.All().Where(t => t.DeletedAt is null).ToList();
+        var self = all.FirstOrDefault(t => t.Id == taskId);
+        if (self is null) return [];
+        var list = new List<string>();
+        foreach (var pid in self.PrerequisiteIds)
+            if (all.FirstOrDefault(t => t.Id == pid) is { } p && p.DueAt is { } pd && due.Value <= pd)
+                list.Add($"「{self.Title}」({due.Value:MM/dd HH:mm}) 早于/同时于前置「{p.Title}」({pd:MM/dd HH:mm})");
+        foreach (var dep in all.Where(t => t.PrerequisiteIds.Contains(taskId)))
+            if (dep.DueAt is { } dd && dd <= due.Value)
+                list.Add($"后置「{dep.Title}」({dd:MM/dd HH:mm}) 早于/同时于前置「{self.Title}」({due.Value:MM/dd HH:mm})");
+        return list;
+    }
+
+    /// <summary>时间顺序冲突弹窗（UI 线程模态）：true = 强制执行；无宿主（测试/无窗环境）或弹窗失败默认放行。</summary>
+    private bool ConfirmTimeOrder(IReadOnlyList<string> conflicts)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null) return true;
+        var result = true;
+        dispatcher.Invoke(() =>
+        {
+            try
+            {
+                result = Views.TimeConflictDialog.Show(
+                    Application.Current.MainWindow,
+                    _service.All().FirstOrDefault(t => t.Id == _debounceTargetId)?.Title ?? "该代办",
+                    conflicts);
+            }
+            catch
+            {
+                result = true; // 弹窗失败不拦保存（宁可少拦不可误拦）
+            }
+        });
+        return result;
     }
 
     /// <summary>写盘后重建时间线与步骤集合。</summary>
@@ -432,7 +558,7 @@ public partial class DetailViewModel : ObservableObject
         yield return new TimelineNodeViewModel(task.Id, task.Title,
             task.Status == TaskStatus.Completed ? "已完成" : $"解锁 {PrerequisiteGraph.UnlockableChildCount(task, all)} 项",
             task.Status == TaskStatus.Completed ? "done" : "free",
-            task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false, 0, ++no, 0);
+            task.Status == TaskStatus.Completed, task.Status != TaskStatus.Completed, 0, false, 0, ++no, 0, NodeTimeText(task));
 
         var visited = new HashSet<Guid> { task.Id };
         foreach (var node in Walk(OrderedChildren(task, all), task, 1, false)) yield return node;
@@ -456,7 +582,7 @@ public partial class DetailViewModel : ObservableObject
                 yield return new TimelineNodeViewModel(c.Id, c.Title,
                     done ? "已完成" : free ? "可执行" : $"等 {wait} 项",  // 参考版式状态行无箭头装饰，肘形连接符由模板画
                     done ? "done" : free ? "free" : "wait",
-                    done, free, depth * 14, false, wait, ++no, onLane ? 1 : 0);
+                    done, free, depth * 14, false, wait, ++no, onLane ? 1 : 0, NodeTimeText(c));
 
                 // 同级前置边（虚线圆圈的「被谁挡住」连线）
                 foreach (var pre in c.PrerequisiteIds)
@@ -471,9 +597,10 @@ public partial class DetailViewModel : ObservableObject
         }
     }
 
-    /// <summary>画布前置 DAG 平铺时间线（2026-11-21）：无树子任务、但参与前置边的任务（全局画布 DAG）。
-    /// 有后置 → 下游视图：自身 + 传递后置（沿前置边反向收集）；无后置但有前置 → 上游视图：前置闭包（源在前），
-    /// 自身殿后。两组节点统一按「前置就绪 Kahn 分层、层内 UpdatedAt」排列（环兜底收敛，与 TopologicalOrderChildren 同精神），
+    /// <summary>画布前置 DAG 平铺时间线（2026-11-21；2026-11-22 节点集改前置连通闭包）：无树子任务、但参与前置边的任务
+    /// （全局画布 DAG）。节点集 = ConnectedComponent 双向整族——旧「有后置看下游 / 汇点看上游」的方向视图会把已完成的
+    /// 远方前置隐藏（A→B→C→D 点 B 只剩 B→C→D，用户口径：已完成的前置不隐藏），改后点任一成员都渲染整条链。
+    /// 统一按「前置就绪 Kahn 分层、层内 UpdatedAt」排列（环兜底收敛，与 TopologicalOrderChildren 同精神），
     /// 车道列给回退近似值（线路布局由 ApplyRailLayout 统一算）：每层首个节点走主干，其余副车道。
     /// TimelineEdges 登记集合内的前置边（数据面，线路布局驱动图道绘制）。</summary>
     private IEnumerable<TimelineNodeViewModel> BuildDagTimeline(TodoTask task, List<TodoTask> all)
@@ -481,16 +608,10 @@ public partial class DetailViewModel : ObservableObject
         var edges = new List<TimelineEdge>();
         bool Hot(TodoTask t) => t.Status != TaskStatus.Completed;
 
-        var set = new List<TodoTask>();
-        var downstream = PrerequisiteGraph.TransitiveDependents(all, task.Id)
-            .Select(id => all.FirstOrDefault(t => t.Id == id)).Where(t => t is not null).Select(t => t!).ToList();
-        if (downstream.Count > 0)
-            set = [task, .. downstream];
-        else
-        {
-            var closure = PrerequisiteGraph.TransitivePrerequisites(all, task.Id);
-            set = [.. closure.Select(id => all.FirstOrDefault(t => t.Id == id)).Where(t => t is not null).Select(t => t!), task];
-        }
+        // 节点集 = 前置连通闭包（双向整族，2026-11-22 用户口径）：有后置看下游、汇点看上游的旧方向视图
+        // 会把已完成的前置隐藏（A→B→C→D 点 B 只剩 B→C→D）——改为整族可见，已完成前置照常渲染（青绿线）
+        var set = PrerequisiteGraph.ConnectedComponent(all, task.Id)
+            .Select(id => all.First(t => t.Id == id)).ToList();
 
         var layers = PrerequisiteGraph.LayerTopologicalOrder(set);
         var setIds = set.Select(t => t.Id).ToHashSet();
@@ -518,12 +639,19 @@ public partial class DetailViewModel : ObservableObject
                 yield return new TimelineNodeViewModel(n.Id, n.Title,
                     done ? "已完成" : free ? "可执行" : $"等 {wait} 项",
                     done ? "done" : free ? "free" : "wait",
-                    done, free, 0, false, wait, ++no, within > 0 ? 1 : 0);
+                    done, free, 0, false, wait, ++no, within > 0 ? 1 : 0, NodeTimeText(n));
                 within++;
             }
         }
         yield break;
     }
+
+    /// <summary>git-graph 行内时间文本（2026-11-22 用户口径：代办项后面显示时间）：当天 HH:mm、跨天 M/d HH:mm、未定时为空。</summary>
+    private string NodeTimeText(TodoTask t) => t.DueAt is { } d
+        ? d.LocalDateTime.Date == _clock.GetLocalNow().LocalDateTime.Date
+            ? d.ToString("HH:mm")
+            : d.ToString("M/d HH:mm")
+        : "";
 
     /// <summary>顺序时间线：从当前任务上溯到根（≤50 步），再自根 DFS 先序；缩进 = depth × 14px。</summary>
     private IEnumerable<TimelineNodeViewModel> BuildChainNodes(List<TodoTask> all)
@@ -568,7 +696,7 @@ public partial class DetailViewModel : ObservableObject
             }
 
             yield return new TimelineNodeViewModel(node.Id, node.Title, status, tone,
-                done, free, depth * 14, node.Id == TaskId, 0, ++no, 0);
+                done, free, depth * 14, node.Id == TaskId, 0, ++no, 0, NodeTimeText(node));
 
             var children = all.Where(t => t.ParentTaskId == node.Id).OrderBy(t => t.UpdatedAt).ToList();
             for (var i = children.Count - 1; i >= 0; i--)
