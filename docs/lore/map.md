@@ -5,7 +5,7 @@
 ### 任务变更广播链 `TasksChangedMessage`
 - 职责：任务写盘后的唯一变更通知，五处消费方靠它保持一致
 - 关键依赖：`TodoService`（发送方）→ `TaskListViewModel` / `SyncClientHostedService(IRecipient)` / `SyncTrigger` / `DesktopWidgetWindow`（消费方）
-- 易错点：新增任务视图/消费方时必须注册 Messenger，否则静默不刷新；`DetailViewModel` 故意**不**整体重建（保输入焦点），只调 `RefreshCollections` + `ReloadExternalFields`（2026-11-22 跨纸实时渲染：回读字段差异赋值，防抖挂起时整段跳过防冲字、_loading 守卫防回写循环——别"顺手"改成全量重建，也别去掉守卫，否则用户敲字会被广播冲掉/回读触发二次保存）
+- 易错点：新增任务视图/消费方时必须注册 Messenger，否则静默不刷新；`DetailViewModel` 故意**不**整体重建（保输入焦点），只调 `RefreshCollections` + `ReloadExternalFields`（2026-11-22 跨纸实时渲染：回读字段差异赋值，防抖挂起时整段跳过防冲字、_loading 守卫防回写循环——别"顺手"改成全量重建，也别去掉守卫，否则用户敲字会被广播冲掉/回读触发二次保存）；**集合重建后视图必须重挂 ItemsSource**（2026-11-22 新增）：`RefreshCollections` 每次广播都换新集合实例，`DetailSheet` 的 TimelineList/StepsList 是命令式挂载（非 XAML Binding），`OnVmPropertyChanged` 里漏重挂 = 行容器停留旧集合（时间线完成代办圆圈不更新而 rail 连线颜色是对的——连线读 VM 新数据、行渲染旧集合，见 [pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md](pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md)）
 - 易错点（2026-11-21 新增）：广播是**同步**的——发送方调用栈内主窗就完成页身重建，刚换上的新元素（如建任务栏输入框）要等一轮 dispatcher 才 Loaded；广播后立刻对页身新元素做 `TransformToVisual` 等坐标计算必抛「不共享共同的上级」（记下飞纸条崩溃实锤）。坐标类动画一律延迟 `DispatcherPriority.Loaded` 并判 `IsLoaded`，见 [pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)
 - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
 
@@ -30,7 +30,7 @@
 ### 详情纸 DataContext 统一路由
 - 职责：主窗有两张 DetailSheet（DetailPaper/NodePaper），谁显示哪个 DetailViewModel 只由 `MainWindow.SyncDetailSheets` 决定
 - 关键依赖：`TaskListViewModel.Detail` PropertyChanged → `SyncDetailSheets`（Back 栈根 ShowTimeline 且当前≠根 → 双纸）→ `ApplyLayout`；`ChainCanvasPaper.SetData` 必须在 `SyncDetailSheets` 与 `RefreshAllSheets` 两处都刷新
-- 易错点：在别处手工给 `DetailPaper.DataContext` 赋值会静默破坏双纸路由（本次已清除全部散落赋值）；Esc/撤销要同时处理两张纸的弹层与划掉态；`DetailViewModel` 不订阅 TasksChangedMessage，连线改父子后时间线节点状态需重开详情才刷新
+- 易错点：在别处手工给 `DetailPaper.DataContext` 赋值会静默破坏双纸路由（本次已清除全部散落赋值）；Esc/撤销要同时处理两张纸的弹层与划掉态；`DetailViewModel` 订阅 TasksChangedMessage（?22 起已解决：RefreshCollections + ReloadExternalFields，2026-11-22 起行容器随 OnVmPropertyChanged 重挂 ItemsSource），连线改父子/他纸完成后时间线即时刷新，勿再按「需重开详情」的旧认知排查
 - 决策依据：见 [decisions/2026-11-18-双详情纸与画布背纸.md](decisions/2026-11-18-双详情纸与画布背纸.md)
 - 代码索引：见 [atlas/features/任务详情.md](../atlas/features/任务详情.md)
 
@@ -62,9 +62,9 @@
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
 ### 节假日日历单例共享 `HolidayCalendar`
-- 职责：法定节假日/调休数据（官方 API 按年拉取 + 内置兜底）是三处消费的同一份事实：重复推进（CompleteAsync/Skip 的 WorkdaysOnly/HolidaysOnly）、日历未来虚拟展开（TasksDueOn → OccursOn）、台历假/班角标（BuildCalendarBody → GetKind）
+- 职责：法定节假日/调休数据（官方 API 按年拉取 + 内置兜底）是三处消费的同一份事实：重复推进（CompleteAsync/Skip 的 WorkdaysOnly/HolidaysOnly）、重复任务未来虚拟展开（日历/当日纸 `TasksDueOn` + 今天/明天/近7天列表纸 `TaskListViewModel.Refresh`，2026-11-22 起双消费 → OccursOn）、台历假/班角标（BuildCalendarBody → GetKind）
 - 关键依赖：DI 单例（App.xaml.cs 工厂：用户 holidays.json 优先，否则 Builtin）→ `TodoService.Calendar`（只读暴露）与 `MainWindow._holidays` 必须是**同一个实例**——API 拉取结果写入实例内部字典，单例才能一侧拉取双侧生效
-- 易错点：新消费方自己 `new HolidayCalendar()` 会拿到一份永远缺 API 数据的静态副本（内置年份看起来"正常"更难发现）；写路径预热（EnsureRecurrenceYearAsync）只在该年完全无兜底数据时拉 API——别"顺手"改成每次都拉，离线时每次完成都白等 10 秒超时；数据源决策见 [decisions/2026-11-20-节假日数据源API优先三级降级.md](decisions/2026-11-20-节假日数据源API优先三级降级.md)
+- 易错点：新消费方自己 `new HolidayCalendar()` 会拿到一份永远缺 API 数据的静态副本（内置年份看起来"正常"更难发现）；写路径预热（EnsureRecurrenceYearAsync）只在该年完全无兜底数据时拉 API——别"顺手"改成每次都拉，离线时每次完成都白等 10 秒超时；**列表展开与日历展开必须同源 OccursOn**（2026-11-22 新增：Refresh 的直接行/展开行互斥靠「OccursOn 只认发生日 > 记录日」保证，复制一份本地判定迟早漂移；新增日视图消费 OccursOn 时预览计数要同口径计入展开实例——决策见 [decisions/2026-11-22-列表纸重复任务虚拟展开.md](decisions/2026-11-22-列表纸重复任务虚拟展开.md)）；数据源决策见 [decisions/2026-11-20-节假日数据源API优先三级降级.md](decisions/2026-11-20-节假日数据源API优先三级降级.md)
 - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)、[atlas/features/日历视图.md](../atlas/features/日历视图.md)
 
 ### 桌面组件可见性链 `WidgetVisibilityService → ForegroundWatcher → DesktopWidgetWindow`
