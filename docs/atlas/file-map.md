@@ -62,6 +62,7 @@ src/
 │       │   ├── StepGraphView.xaml.cs — [分步任务与父子关系] 图形视图占位（由画布承载能力）
 │       │   └── StepTimelineView.xaml.cs — [分步任务与父子关系] 时间线视图占位（未接线）
 │       ├── TaskListView.xaml.cs — [纸堆主界面] 独立列表视图壳（占位，主窗当前代码构建）
+│       ├── TimeConflictDialog.xaml.cs — [任务详情] 时间顺序冲突弹窗（Show 时间修改 / ShowConnect 画布连线：取消[默认]/强制执行，2026-11-22）（次：画布视图、分步任务与父子关系）
 │       └── TitleSearchBox.cs — [纸堆主界面] 标题栏中央搜索框：代办/设置条目双模式检索（easytodo.md 任务1）
 ├── easyTodo.Client/
 │   ├── Discovery/
@@ -154,6 +155,7 @@ tests/
 | `src/easyTodo.App/Views/TitleSearchBox.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 标题栏中央搜索框：代办/设置条目双模式检索（easytodo.md 任务1） |
 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | [任务详情](features/任务详情.md) | [纸堆主界面](features/纸堆主界面.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行）/ ⇄画布切换钮 / git-graph 图道（线路驱动逐边路径 DrawRailPaths + 回退车道驱动，rail 列宽随车道数加宽）+ 圆圈点击 + 右键设前置（主窗实例化两张） |
 | `src/easyTodo.App/Views/StepDependencyDialog.xaml.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 分步虚线圆圈三选弹窗（取消 / 仍要完成 / 连同前置一起完成） |
+| `src/easyTodo.App/Views/TimeConflictDialog.xaml.cs` | [任务详情](features/任务详情.md) | [画布视图](features/画布视图.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 时间顺序冲突弹窗（Show 时间修改 / ShowConnect 画布连线：取消[默认]/强制执行，2026-11-22） |
 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs` | [任务详情](features/任务详情.md) | — | 删除重复任务三选模态对话框（仅当前/未来所有/全部） |
 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs` | [画布视图](features/画布视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[任务详情](features/任务详情.md) | 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮 / 「＋ 放置任务」+ PlaceTask 手动放置（会话级 _extraIds，2026-11-22） |
 | `src/easyTodo.App/Views/DaySheet.xaml.cs` | [日历视图](features/日历视图.md) | [纸堆主界面](features/纸堆主界面.md) | 当日纸控件 xaml + 活页纸壳外观 / 收回事件（任务行由主窗 BuildItemRow 注入） |

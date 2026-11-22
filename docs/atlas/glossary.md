@@ -19,7 +19,7 @@
 | 打分（grade） | 「图3」「100分」「完成打分」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:203` 的 `ApplyGrade` | 完成时红笔「100」+ 双波浪线过冲弹入，可撤销 | 列表完成印章 |
 | 划掉态（struck） | 「图4」「删除划线」「划掉的纸」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:262` 的 `EnterStruck` | 删除后的会话级状态：4 红线划全文 + 文字褪灰，撤销复原 | 墓碑（数据层软删除） |
 | 撤销纸条（snack） | 「底部提示条」 | `src/easyTodo.App/ViewModels/TaskListViewModel.cs` 的 `ShowSnack` | 操作后底部弹出 4.2s 的提示与撤销入口 | Toast |
-| 连线（link） | 「画布上的线」「前置连线」「父子线」 | `src/easyTodo.App/ViewModels/CanvasViewModel.cs:270` 的 `ConnectAsync`（断开 `:305` DisconnectAsync 按边类型路由） | 画布上用铜点拖出的连线，两类分色（2026-11-21 起手势写**前置边** PrerequisiteIds 浅灰、一任务可收多条；树边 ParentTaskId 马克笔蓝只读展示历史画布链） | 分步时间线 rail、父子树（单父 INV-007） |
+| 连线（link） | 「画布上的线」「前置连线」「父子线」 | `src/easyTodo.App/ViewModels/CanvasViewModel.cs:270` 的 `ConnectAsync`（断开 `:305` DisconnectAsync 按边类型路由） | 画布上用铜点拖出的连线，两类分色（2026-11-21 起手势写**前置边** PrerequisiteIds 浅灰、一任务可收多条；树边 ParentTaskId 马克笔蓝只读展示历史画布链；2026-11-22 起连线建前置有时间顺序校验，冲突弹窗裁决） | 分步时间线 rail、父子树（单父 INV-007） |
 | 墓碑（tombstone） | 「已删除」「回收站里的」 | `src/easyTodo.Core/Models/TodoTask.cs` | DeletedAt 非 null 的软删除标记，参与同步，30 天后物理清理 | 物理删除 |
 | LWW（Last-Write-Wins） | 「冲突裁决」「谁后改听谁的」 | `src/easyTodo.Core/Sync/LastWriteWinsResolver.cs` | 记录级裁决：UpdatedAt 新者胜，平局 DeviceId 字典序 | 字段级合并 |
 | revision 游标 | 「同步进度」「增量位置」 | `src/easyTodo.Core/Sync/SyncContracts.cs` | 主机单调递增版本号，客户端据此拉增量 | 时间戳 |
@@ -40,6 +40,7 @@
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
 > 复核于 2026-11-21：easytodo.md 任务1-7 批次后新增 前置要求/设置档案袋/标题搜索框/横线活页纸/记下越界飞纸条/台历站姿 6 术语；同日晚补 git-graph 图道；同日再修 连线（改前置边）/前置要求（放宽+直接口径）/便利贴（画布改 DAG 版式） 3 行；同日再晚改 git-graph 图道行（线路驱动迁移 NextTodo + 补「泳道」「泳道线」别名）。
+> 复核于 2026-11-22（二次）：新增 时间顺序校验 术语（四项口径批次）；连线行补校验。
 > 复核于 2026-11-22：新增 分步序号芯片 术语（用户口径「当前代办序号/分步任务总代办数」）；画布背纸行补「＋ 放置任务」；锚点全量校准（MainWindow 折叠快照与放置家族改动整体偏移、ChainCanvasSheet SetData :64、CanvasViewModel ConnectAsync :270/DisconnectAsync :305、DetailSheet RebuildRail :615、OnToggleClick :3374 等）。
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
@@ -54,3 +55,4 @@
 | 台历站姿（stand pose） | 「台历立体」「站着」「竖起来」「俯视台历」 | `src/easyTodo.App/Views/SheetView.xaml.cs:129` 的 `ApplyStandPose`（PoseRoot 内层变换） | 日历纸堆态 faux-3D **正上方俯视投影**（任务5 三次改版：立面压缩 ScaleY .55 + 背板后探 + 底座前伸，参考 A 字帐篷台历图），移到中央 300ms 归平躺 | 台历态（红底板外壳本身）、画布展开态 |
 | git-graph 图道（timeline rail） | 「时间线的展示样式」「时间线连线」「图道」「泳道」「泳道线」「git 提交图」「时间线背景太白」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:615` 的 `RebuildRail`（车道列 `src/easyTodo.App/ViewModels/DetailViewModel.cs:26` 的 `RailColumn`；布局算法 `src/easyTodo.Core/Relations/RailLayout.cs` 的 `Layout`） | Timeline 形态左侧图道（2026-11-21 晚改线路驱动，迁移 NextTodo rail.ts）：每条依赖边画完整路径，扇出/扇入边共享车道——主干贯穿 + 逐个分叉弯，同级分支并列呈现；4 策略取交叉最少，上限 3 车道（rail 宽度自适应加宽，圆心 x=18+列×36），超限回退主干/副车道竖线 + 段首 S 弯 + 尾梢；2.2px，颜色按源节点状态（青绿 #1D6B5C/灰 #B9C2BD）；纸色透明底，30px 圆圈（青绿实环=可做/已完成、灰虚线=后置）+ 33px 行号 + 矢量肘形连接符 | 前置要求 DAG（数据语义）、经典蓝头时间线（Chain 形态）、画布背纸分层布局（另一套）、列表连线（画布） |
 | 分步序号芯片（step index chip） | 「当前代办序号/分步任务总代办数」「i/N」「分步任务序号」 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` 的 `RefreshChips`（stepIndex/stepCount；样式 `src/easyTodo.App/MainWindow.xaml.cs:1524` 的 `BuildChip` stepidx） | 列表中分步任务成员行在「重复」芯片后显示族内序号/总步数（1 起步）；序与时间线行序同源——父子树步骤=同父兄弟 TopologicalOrderChildren，画布前置链成员=连通闭包×LayerTopologicalOrder 展开序（链首也编 1/N，N=整链含被门控隐藏成员） | 前置要求「等 N 项」、桌面组件折叠行「第 N/M 步」 |
+| 时间顺序校验（time order check） | 「后置时间必须晚于前置」「时间冲突弹窗」「强制执行」「取消时间修改」「取消连线」 | `src/easyTodo.App/ViewModels/DetailViewModel.cs:442` 的 `CollectTimeOrderConflicts`（详情保存）/ `src/easyTodo.App/ViewModels/CanvasViewModel.cs:271` 的 `ConnectAsync`（连线）/ `src/easyTodo.App/Views/TimeConflictDialog.xaml.cs` 的 `Show`/`ShowConnect` | 分步任务中后置代办时间原则上必须晚于前置（软约束）：详情改时间、画布连线建前置两个入口冲突时弹窗裁决（取消[默认，Esc]/强制执行）；仅改时间时校验、无时间一侧不约束、存量冲突不拦 | 前置要求（数据语义）、链式先后顺序 |
