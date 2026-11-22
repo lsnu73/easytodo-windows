@@ -57,8 +57,8 @@
 
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）
-- 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）
-- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略
+- 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）；ReminderDue 事件 → ToastService + ReminderPopupWindow 双通道（弹窗队列展示，动作回写走同一 SnoozeAsync/CompleteAsync）
+- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；托盘「测试提醒」的演示任务不落库，别把它当真实任务调试写路径；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
 ### 节假日日历单例共享 `HolidayCalendar`

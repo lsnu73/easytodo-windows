@@ -1,6 +1,6 @@
 # 文件 → 功能反查表
 
-最后校验：2026-11-21
+最后校验：2026-11-22
 
 > 只收录有业务含义的源文件。表格是唯一数据源；目录树由 project-atlas-write 的 render-file-map-tree.sh 生成，不要手改。
 
@@ -19,7 +19,7 @@ src/
 │   │   ├── ProviderCatalog.cs — [AI任务生成] 收敛器
 │   │   ├── ProviderModels.cs — [AI任务生成] providers.json 模型
 │   │   └── RequestBodyComposer.cs — [AI任务生成] 请求体合并纯函数
-│   ├── App.xaml.cs — [纸堆主界面] 色板/字体资源（App.xaml）+ Host 组装
+│   ├── App.xaml.cs — [纸堆主界面] 色板/字体资源（App.xaml）+ Host 组装；提醒→弹窗/Toast 接线、托盘测试提醒
 │   ├── Infrastructure/
 │   │   ├── ArtBrushes.cs — [纸堆主界面] 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 便利贴磁贴 + 阴影同形烘焙（次：任务详情）
 │   │   └── CubicBezierEase.cs — [纸堆主界面] 纸张 / 纸条缓动曲线
@@ -31,7 +31,7 @@ src/
 │   │   ├── SettingsStore.cs — [桌面组件] settings.json
 │   │   ├── ToastService.cs — [提醒调度与托盘常驻] Toast（? 降级 stub）
 │   │   ├── TombstonePruneService.cs — [局域网同步] 30 天墓碑物理清理（启动+24h）（次：提醒调度与托盘常驻）
-│   │   ├── TrayIconService.cs — [提醒调度与托盘常驻] 托盘图标
+│   │   ├── TrayIconService.cs — [提醒调度与托盘常驻] 托盘图标 + 菜单（显示主窗/测试提醒/退出）
 │   │   ├── UpdateService.cs — [自动更新] 更新服务占位
 │   │   ├── WidgetLog.cs — [桌面组件] 可见性/胶囊诊断日志（%APPDATA%\easyTodo\logs\widget.log，插桩）
 │   │   └── WidgetVisibilityService.cs — [桌面组件] 可见性策略 + 隐藏去抖
@@ -53,7 +53,7 @@ src/
 │       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行；时间格 2026-11-22 起选择式 PopCalendar+时分列表无输入框）/ 集合重建重挂 ItemsSource（行容器跟随广播刷新）/ ⇄画布切换钮 / git-graph 图道（线路驱动逐边路径 DrawRailPaths + 回退车道驱动，rail 列宽随车道数加宽）+ 圆圈点击 + 右键设前置（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
 │       ├── EnvelopeOverlay.cs — [纸堆主界面] 绳扣封口设置档案袋：开合动画 / 资料散落与居中 / 暗化层 / 封口搜索宿主（easytodo.md 任务2）
 │       ├── RecurrenceDeleteDialog.xaml.cs — [任务详情] 删除重复任务三选模态对话框（仅当前/未来所有/全部）
-│       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 应用内提醒弹窗
+│       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 航空信封提醒弹窗（队列/盖章/滑入滑出）
 │       ├── SettingsView.xaml.cs — [AI任务生成] 设置页表单（次：局域网同步、桌面组件）
 │       ├── SettingsWindow.xaml.cs — [AI任务生成] 设置窗（铜牌「设置」打开）（次：局域网同步、桌面组件）
 │       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ 窄屏字号与预览标题字距（次：日历视图）
@@ -148,7 +148,7 @@ tests/
 | `src/easyTodo.Client/Discovery/MdnsDiscovery.cs` | [局域网同步](features/局域网同步.md) | — | 客户端发现 |
 | `src/easyTodo.Client/Pairing/PairingService.cs` | [局域网同步](features/局域网同步.md) | — | 配对换 token |
 | `src/easyTodo.Client/ServiceCollectionExtensions.cs` | [局域网同步](features/局域网同步.md) | — | AddTodoSyncClient |
-| `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 色板/字体资源（App.xaml）+ Host 组装 |
+| `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 色板/字体资源（App.xaml）+ Host 组装；提醒→弹窗/Toast 接线、托盘测试提醒 |
 | `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md) | 主窗 xaml + 自绘标题栏（中央搜索框 + 动画开关 + 设置钮=开合档案袋 + 2026-11-22 随窗口宽度自适应收纳/搜索框伸缩 UpdateTitleBarLayout）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠快照幽灵）+ 搜索接线 / 档案袋装配 / 记下越界飞纸条 / 42px 单行列表构建 / 分步序号芯片样式 + 逾期红芯片样式（timeod）/ 画布放置带出分步家族 + 背纸放置面板 + 画布点击直开详情 / 日历 wifi 手动刷新钮 / 页身 / 详情操作（DAG 完成与前置路由）/ 双详情纸路由 / 当日纸填充 |
 | `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md) | 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ 窄屏字号与预览标题字距 |
 | `src/easyTodo.App/Views/EnvelopeOverlay.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 绳扣封口设置档案袋：开合动画 / 资料散落与居中 / 暗化层 / 封口搜索宿主（easytodo.md 任务2） |
@@ -174,7 +174,7 @@ tests/
 | `src/easyTodo.App/Services/CanvasLayoutStore.cs` | [画布视图](features/画布视图.md) | — | canvas-layout.json 持久化 |
 | `src/easyTodo.App/Views/StepViews/StepTimelineView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 时间线视图占位（未接线） |
 | `src/easyTodo.App/Views/StepViews/StepGraphView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 图形视图占位（由画布承载能力） |
-| `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 应用内提醒弹窗 |
+| `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 航空信封提醒弹窗（队列/盖章/滑入滑出） |
 | `src/easyTodo.App/Views/SettingsWindow.xaml.cs` | [AI任务生成](features/AI任务生成.md) | [局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | 设置窗（铜牌「设置」打开） |
 | `src/easyTodo.App/Views/SettingsView.xaml.cs` | [AI任务生成](features/AI任务生成.md) | [局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | 设置页表单 |
 | `src/easyTodo.App/ViewModels/SettingsViewModel.cs` | [AI任务生成](features/AI任务生成.md) | [局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | 设置页 VM（同步/AI/组件三节） |
@@ -182,7 +182,7 @@ tests/
 | `tests/easyTodo.Sync.Tests/SyncServerIntegrationTests.cs` | [局域网同步](features/局域网同步.md) | — | 进程内 Kestrel 集成测试（5 用例） |
 | `tests/easyTodo.Core.Tests/RailLayoutTests.cs` | [任务详情](features/任务详情.md) | — | 图道线路布局 9 用例（镜像 NextTodo rail.test.ts：链 1 车道/扇出 2/扇入 2/汇入 3/宁多车道不交叉/超限剪枝/车道不穿无关节点列/无边 null/反序边跳过） |
 | `src/easyTodo.App/Services/ReminderScheduler.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 到期扫描 |
-| `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 托盘图标 |
+| `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 托盘图标 + 菜单（显示主窗/测试提醒/退出） |
 | `src/easyTodo.App/Services/ToastService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | Toast（? 降级 stub） |
 | `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口（行内容/分步折叠/圆圈完成/5行滚动/胶囊最小化+拖拽/DIP 换算） |
 | `src/easyTodo.App/Services/ForegroundWatcher.cs` | [桌面组件](features/桌面组件.md) | — | 前台监听 + 桌面壳类名判定 |

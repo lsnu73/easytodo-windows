@@ -39,10 +39,12 @@
 | 重复虚拟展开（recurrence expansion） | 「日历未来日期显示重复任务」「重复的代办日历上看不到」「明天/近7天看不到每天重复的代办」「正常情况需要显示」 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs:46` 的 `OccursOn` → `src/easyTodo.App/ViewModels/TaskListViewModel.cs:431` 的 `TasksDueOn`（日历/当日纸）+ `:114` 的 `Refresh`（今天/明天/近7天列表纸，2026-11-22 起同口径展开） | 日历/当日纸/列表纸对未来日期按重复规则虚拟展开任务（同任务可按发生日多行各归组），不落库不改数据；滚动实例从当前 DueAt 起算 | 滚动实例（完成推进同一条记录）、完成历史不追溯 |
 | 逾期红（overdue chip） | 「时间过时了变红」「时间颜色改红」「过期的红字」 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs:52` 的 `RefreshChips`（kind=timeod）→ `src/easyTodo.App/MainWindow.xaml.cs:1529` 的 `BuildChip` 红色样式 | 未完成代办的截止时间已过 → 列表时间芯片转红色；已完成与未来虚拟实例不染红；随刷新重算（非秒级计时） | 节点详情「已完成」褪灰、AI 红头台历 |
 | 时间选择弹层（time picker popup） | 「设置时间弹窗」「日期选择框」「选时间」 | `src/easyTodo.App/Views/DetailSheet.xaml:775` 的 `TimePop`（打开 `src/easyTodo.App/Views/DetailSheet.xaml.cs:453` OnTimeFieldClick） | 详情纸「时间」格就地弹层（2026-11-22 起选择式）：月历 PopCalendar + 时/分两列选择列表，选中即应用（500ms 防抖落库），**无文本输入框**；「未定时」按钮清空日期 | 提醒/重复弹层（选项清单）、解析预览芯片 |
+| 航空信封通知（airmail reminder） | 「通知」「提醒弹窗」「测试提醒」 | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:21` 的 `ReminderPopupWindow`（AddRange :78 队列入口；滑入 :211/滑出 :229/盖章 :240；托盘测试提醒 `src/easyTodo.App/Services/TrayIconService.cs:35`） | 到期提醒的信封式弹窗（360×180，右下滑入不随失焦关闭）：完成 / 延期15分钟（箭头下拉 30分钟·1小时·2小时·1天）/ 关闭，动作盖红章（DELAY·+N MIN 与所选分钟一致）后 1.5s 滑出，多任务队列逐封；托盘「测试提醒」用未落库演示任务手动预览 | 系统通知（ToastService，另一条通道）、撤销纸条（snack） |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
 > 复核于 2026-11-21：easytodo.md 任务1-7 批次后新增 前置要求/设置档案袋/标题搜索框/横线活页纸/记下越界飞纸条/台历站姿 6 术语；同日晚补 git-graph 图道；同日再修 连线（改前置边）/前置要求（放宽+直接口径）/便利贴（画布改 DAG 版式） 3 行；同日再晚改 git-graph 图道行（线路驱动迁移 NextTodo + 补「泳道」「泳道线」别名）。
 > 复核于 2026-11-22（四次，六项口径批次）：新增 逾期红、时间选择弹层 2 术语；重复虚拟展开行扩列表纸口径（同任务按发生日多行各归组）+ 别名；标题搜索框行补自适应宽度；锚点校准（TasksDueOn :431、Refresh :114、CollectTimeOrderConflicts :433、BuildChip :1529、OnSearchQueryChanged :3675）。
+> 复核于 2026-11-22（五次，提醒通知批次）：新增 航空信封通知 1 术语（别名「通知」「提醒弹窗」「测试提醒」）。
 > 复核于 2026-11-22（三次）：台历立体方案删除——「台历站姿」行移除，别名「台历立体」「俯视台历」合并进「台历」行并注明已废弃；台历行锚点 SetCalendarMode :119→:160。
 > 复核于 2026-11-22（二次）：新增 时间顺序校验 术语（四项口径批次）；连线行补校验。
 > 复核于 2026-11-22：新增 分步序号芯片 术语（用户口径「当前代办序号/分步任务总代办数」）；画布背纸行补「＋ 放置任务」；锚点全量校准（MainWindow 折叠快照与放置家族改动整体偏移、ChainCanvasSheet SetData :64、CanvasViewModel ConnectAsync :270/DisconnectAsync :305、DetailSheet RebuildRail :615、OnToggleClick :3374 等）。
