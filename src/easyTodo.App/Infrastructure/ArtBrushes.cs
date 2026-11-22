@@ -474,8 +474,6 @@ public static class ArtBrushes
         var (blur, depth, opacity) = variant switch
         {
             "sheet" => (50.0, 24.0, 0.55),
-            "stand" => (30.0, 18.0, 0.52), // 任务5：台历站姿下投影，比纸堆 pile 稍强更深
-            "standHover" => (38.0, 24.0, 0.56),
             "pileHover" => (26.0, 14.0, 0.5),
             "detail" => (44.0, 22.0, 0.5),
             _ => (18.0, 8.0, 0.4),

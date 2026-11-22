@@ -4,6 +4,8 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using easyTodo.App.Infrastructure;
 using easyTodo.App.ViewModels;
+// 预览标题的字距要用 System.Windows.Documents.Run；它与 XAML 里的 Run 类型名相同但此处按别名引用避免歧义
+using TextRun = System.Windows.Documents.Run;
 
 namespace easyTodo.App.Views;
 
@@ -35,35 +37,15 @@ public partial class SheetView : UserControl
         ["canvas"] = "画布", ["undated"] = "未定时", ["trash"] = "已删除",
     };
 
-    // ===== 台历立体站姿（任务5，2026-11-21 二次改版：视角从前方 3/4 改为正上方俯视） =====
-    // 场景是俯视木桌（所有纸张平躺），台历按参考图 A 字帐篷模型立起，但投影改为**正上方往下看**：
-    // 立面强压缩（倾角≈56° 的 cos 投影）、无侧倾；背板向屏幕上方（远离观者）探出=帐篷背脸；
-    // 底座向屏幕下方（靠近观者）前伸加宽=A 字底脚。中央态动画归零（平躺可读）。
-    /// <summary>俯视投影纵向压缩（帐篷立面倾角的 cos）；角度按视觉可调。</summary>
-    private const double StandScaleY = 0.55;
-    /// <summary>正上方俯视无侧倾（旧版正前方 3/4 视角的 SkewX=-7° 已废除）。</summary>
-    private const double StandSkewX = 0.0;
-    /// <summary>站姿背板外扩（帐篷背脸向观者后方探出）；平躺态还原原值。</summary>
-    private static readonly Thickness StandBackMargin = new(-8, -16, -8, -18);
-    private static readonly Thickness FlatBackMargin = new(-8, -4, -8, -18);
-    /// <summary>站姿底座前伸（A 字底脚向观者方向加宽加厚）。</summary>
-    private const double StandBaseHeight = 22;
-    private const double FlatBaseHeight = 14;
-    private static readonly Thickness StandBaseMargin = new(0, 0, 0, -26);
-    private static readonly Thickness FlatBaseMargin = new(0, 0, 0, -16);
-
     private bool _calendar;
     private bool _whiteboard;
     private bool _looseLeaf;
     private bool _trashTone;
     private bool _mob;
     private bool _mobSet;
-    private bool _shown; // 首次显示（Loaded）前一律直接落位站姿，不播动画
     private string _shadowVariant = "pile";
     private Geometry? _paperGeo;
     private string _shadowShapeKey = ""; // 轮廓身份指纹（形态/种子/裁角，不含尺寸）——缓存键不能用 Geometry 实例（泄漏）
-    private readonly ScaleTransform _poseScale;
-    private readonly SkewTransform _poseSkew;
 
     public SheetView()
     {
@@ -87,22 +69,11 @@ public partial class SheetView : UserControl
             Canvas.SetLeft(hole, 16);
             LooseLeafHoles.Children.Add(hole);
         }
-        // 任务5：台历立体站姿走内层变换（SheetView 自身 RenderTransform 被布局引擎占用，禁碰）；
-        // 原点取纸底中点——站姿压缩/侧倾时底座贴桌不动
-        _poseScale = new ScaleTransform(1, 1);
-        _poseSkew = new SkewTransform(0, 0);
-        PoseRoot.RenderTransform = new TransformGroup { Children = { _poseScale, _poseSkew } };
-        PoseRoot.RenderTransformOrigin = new Point(0.5, 1.0);
         SizeChanged += (_, _) => { UpdatePreviewLines(); RebuildPaperShape(); UpdateLooseLeafPhase(); };
         // 中央态头部高度变化时横格相位跟随（锚定页身顶）；预览态由 UpdateMode 归零
         HeaderBand.SizeChanged += (_, _) => UpdateLooseLeafPhase();
         MouseEnter += OnHoverEnter;
         MouseLeave += OnHoverLeave;
-        Loaded += (_, _) =>
-        {
-            _shown = true;
-            ApplyStandPose(false); // 首次显示直接落位：取消 Loaded 前可能已挂上的动画
-        };
         // 显式初始化纸面模式：IsCenter 默认值 false 与 ApplyLayout 赋值相同，DP 变化回调不触发，
         // 否则启动时非中央纸 PreviewPanel/FullPanel 双双保持 Collapsed → 空白纸壳（2026-11-19 修复）
         UpdateMode();
@@ -130,19 +101,18 @@ public partial class SheetView : UserControl
         FullPanel.Visibility = center ? Visibility.Visible : Visibility.Collapsed;
         PreviewPanel.Visibility = center ? Visibility.Collapsed : Visibility.Visible;
         Tape.Visibility = center && !_calendar && !_whiteboard && !_looseLeaf ? Visibility.Visible : Visibility.Collapsed;
-        _shadowVariant = center ? "sheet" : _calendar ? "stand" : "pile";
+        _shadowVariant = center ? "sheet" : "pile";
         UpdateLooseLeafPhase();
         UpdateShadow();
         if (center) HoverRing.Visibility = Visibility.Collapsed;
         Cursor = center ? null : System.Windows.Input.Cursors.Hand;
-        ApplyStandPose(true); // 任务5 翻转触发点：IsCenter 变化处——中央平躺 / 纸堆站立
     }
 
     /// <summary>设置预览与头部文案（MainWindow 调用）。</summary>
     public void ApplyTexts(int count, string countSuffix, (string Num, string Title, string Sub, string Count)? head, bool greenNum)
     {
         PreviewIndex.Text = $" {ViewIndex:00}";
-        PreviewTitle.Text = Labels.GetValueOrDefault(ViewKey, ViewKey);
+        ApplyPreviewTitle();
         PreviewCount.Text = $"{count} {countSuffix}";
         PreviewScribble.Text = Scribbles.GetValueOrDefault(ViewKey, "");
         UpdatePreviewLines();
@@ -157,6 +127,26 @@ public partial class SheetView : UserControl
                 HeadNum.Foreground = greenNum
                     ? (Brush)Application.Current.Resources["GreenBrush"]
                     : (Brush)Application.Current.Resources["RedBrush"];
+        }
+    }
+
+    /// <summary>预览标题字号与字距：日历纸的两字比其余纸大一号并拉开字距。
+    /// WPF 的 TextBlock 没有 CharacterSpacing，字距用一小段降号的空格 Run 撑开，间隙随字号等比走。</summary>
+    private void ApplyPreviewTitle()
+    {
+        var label = Labels.GetValueOrDefault(ViewKey, ViewKey);
+        PreviewTitle.Text = label;
+        if (ViewKey != "calendar")
+        {
+            PreviewTitle.FontSize = _mob ? 30 : 44;
+            return;
+        }
+        PreviewTitle.FontSize = _mob ? 34 : 48;
+        PreviewTitle.Inlines.Clear();
+        for (var i = 0; i < label.Length; i++)
+        {
+            if (i > 0) PreviewTitle.Inlines.Add(new TextRun(" ") { FontSize = PreviewTitle.FontSize * 0.3 });
+            PreviewTitle.Inlines.Add(new TextRun(label[i].ToString()));
         }
     }
 
@@ -217,10 +207,9 @@ public partial class SheetView : UserControl
             HeadRightHost.Visibility = Visibility.Collapsed;
         }
         Tape.Visibility = IsCenter && !on && !_whiteboard && !_looseLeaf ? Visibility.Visible : Visibility.Collapsed;
-        _shadowVariant = IsCenter ? "sheet" : on ? "stand" : "pile";
+        _shadowVariant = IsCenter ? "sheet" : "pile";
         ApplySurface();
         RebuildPaperShape();
-        ApplyStandPose(false); // 形态切换直接落位（出现即站好/躺平），不播动画
     }
 
     /// <summary>白板形态：铝框白面、无胶带无横线，页头马克笔蓝字。</summary>
@@ -268,7 +257,7 @@ public partial class SheetView : UserControl
 
     /// <summary>金色柔光扫过纸面（记下飞纸条到达的落点反馈，2026-11-21）：扫光形状复用纸面轮廓 PaperBorder.Data
     /// （手裁/台历圆角/活页纸方正同形同源），金色窄带沿 X 相对包围盒平移一次扫过，纸缘同时描金发亮；
-    /// 挂 PoseRoot 顶层随站姿/纸影位姿一起走，IsHitTestVisible=false 不拦交互；AnimationsEnabled=false 不播。</summary>
+    /// 挂 Root 顶层盖在所有纸部件之上，IsHitTestVisible=false 不拦交互；AnimationsEnabled=false 不播。</summary>
     public void PlayGoldSweep()
     {
         if (!MainWindow.AnimationsEnabled || PaperBorder.Data is null) return;
@@ -295,7 +284,7 @@ public partial class SheetView : UserControl
             StrokeThickness = 1.2,
             IsHitTestVisible = false,
         };
-        PoseRoot.Children.Add(sweep);
+        Root.Children.Add(sweep);
 
         var dur = TimeSpan.FromMilliseconds(680);
         var ease = CubicBezierEase.Snack;
@@ -314,7 +303,7 @@ public partial class SheetView : UserControl
         t.Tick += (_, _) =>
         {
             t.Stop();
-            PoseRoot.Children.Remove(sweep);
+            Root.Children.Remove(sweep);
         };
         t.Start();
     }
@@ -412,7 +401,7 @@ public partial class SheetView : UserControl
         if (_mobSet && _mob == mob) return;
         _mobSet = true;
         _mob = mob;
-        PreviewTitle.FontSize = mob ? 30 : 44;
+        ApplyPreviewTitle();
         PreviewScribble.FontSize = mob ? 12 : 15;
         HeadNum.FontSize = mob ? 34 : 46;
     }
@@ -435,7 +424,7 @@ public partial class SheetView : UserControl
     {
         if (IsCenter) return;
         HoverRing.Visibility = Visibility.Visible;
-        _shadowVariant = _calendar ? "standHover" : "pileHover";
+        _shadowVariant = "pileHover";
         UpdateShadow();
     }
 
@@ -444,53 +433,9 @@ public partial class SheetView : UserControl
         HoverRing.Visibility = Visibility.Collapsed;
         if (!IsCenter)
         {
-            _shadowVariant = _calendar ? "stand" : "pile";
+            _shadowVariant = "pile";
             UpdateShadow();
         }
-    }
-
-    /// <summary>台历立体（任务5）：日历态纸堆预览（IsCenter=false）呈现 faux-3D 站姿，中央态动画归零平躺。
-    /// 走内层变换（PoseRoot），不碰 SheetView 自身 RenderTransform；时长/缓动与 MainWindow.Choreograph 同款（300ms Paper）；
-    /// AnimationsEnabled 关闭或首次显示（Loaded 前）直接落位，不播动画。</summary>
-    private void ApplyStandPose(bool animate)
-    {
-        var stand = _calendar && !IsCenter;
-        var scaleY = stand ? StandScaleY : 1.0;
-        var skewX = stand ? StandSkewX : 0.0;
-        var backMargin = stand ? StandBackMargin : FlatBackMargin;
-        var baseHeight = stand ? StandBaseHeight : FlatBaseHeight;
-        var baseMargin = stand ? StandBaseMargin : FlatBaseMargin;
-
-        var instant = !_shown || !animate || !MainWindow.AnimationsEnabled
-            || (_poseScale.ScaleY == scaleY && _poseSkew.AngleX == skewX
-                && CalendarBack.Margin == backMargin && CalendarBase.Height == baseHeight);
-        if (instant)
-        {
-            _poseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            _poseSkew.BeginAnimation(SkewTransform.AngleXProperty, null);
-            CalendarBack.BeginAnimation(MarginProperty, null);
-            CalendarBase.BeginAnimation(MarginProperty, null);
-            CalendarBase.BeginAnimation(HeightProperty, null);
-            _poseScale.ScaleY = scaleY;
-            _poseSkew.AngleX = skewX;
-            CalendarBack.Margin = backMargin;
-            CalendarBase.Height = baseHeight;
-            CalendarBase.Margin = baseMargin;
-            return;
-        }
-        var dur = new Duration(TimeSpan.FromMilliseconds(300));
-        var ease = CubicBezierEase.Paper;
-        _poseScale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(scaleY, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-        _poseSkew.BeginAnimation(SkewTransform.AngleXProperty,
-            new DoubleAnimation(skewX, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-        // 俯视帐篷的两条辅助面同步缓动：背脸向后探出、A 字底脚向前伸（跟立面压缩同一拍）
-        CalendarBack.BeginAnimation(MarginProperty,
-            new ThicknessAnimation(backMargin, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-        CalendarBase.BeginAnimation(MarginProperty,
-            new ThicknessAnimation(baseMargin, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-        CalendarBase.BeginAnimation(HeightProperty,
-            new DoubleAnimation(baseHeight, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
     }
 
     private void UpdateShadow()

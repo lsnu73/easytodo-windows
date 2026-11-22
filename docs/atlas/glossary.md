@@ -1,6 +1,6 @@
 # 术语表
 
-最后校验：2026-11-21
+最后校验：2026-11-22
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -25,7 +25,7 @@
 | revision 游标 | 「同步进度」「增量位置」 | `src/easyTodo.Core/Sync/SyncContracts.cs` | 主机单调递增版本号，客户端据此拉增量 | 时间戳 |
 | 思考阶梯（ladder） | 「AI 强度」「推理档位」 | `src/easyTodo.App/Ai/RequestBodyComposer.cs` | 同一参数名按档位取值（关闭=整键不发） | 静态参数 |
 | 收敛加载 | 「坏文件不崩」「容错加载」 | `src/easyTodo.Core/Storage/LoadConvergence.cs` | 只丢弃、不抛错、逐条 warning 的加载策略 | 严格解析 |
-| 台历（desk calendar） | 「台式日历」「日历那张板」「红底板」 | `src/easyTodo.App/Views/SheetView.xaml.cs:119` 的 `SetCalendarMode` | 日历视图外壳：红底板+底座+叠页+双线圈，纸面圆角矩形 | 日历页身（月格 calBody） |
+| 台历（desk calendar） | 「台式日历」「日历那张板」「红底板」「台历立体」「俯视台历」（后两个指已废弃的立体方案，现均为二维平面） | `src/easyTodo.App/Views/SheetView.xaml.cs:160` 的 `SetCalendarMode` | 日历视图外壳：红底板+底座+叠页+双线圈，纸面圆角矩形；2026-11-22 起立体投影方案已删除，堆态与中央态同为平面 | 日历页身（月格 calBody）、画布展开态 |
 | 白板（whiteboard） | 「画布改白板」「白板那张纸」「铝框」 | `src/easyTodo.App/Views/SheetView.xaml.cs:169` 的 `SetWhiteboardMode` | 画布视图/画布背纸外壳：铝框+点阵板面，无噪点无横线（2026-11-19 移除笔槽） | 全局画布页身（board） |
 | 手裁轮廓（paper outline） | 「纸太端正」「波浪纸边」「纸感」「折角」 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs:125` 的 `PaperOutline` | 列表纸/当日纸的手裁波浪四边形+右下折角切口（seed 逐纸确定） | 圆角矩形（台历/白板态） |
 | 便利贴（sticky note） | 「贴纸」「便签」「磁贴」 | `src/easyTodo.App/MainWindow.xaml.cs:2558` 的 `BuildCanvasCard`（磁贴/倾角 `src/easyTodo.App/Infrastructure/ArtBrushes.cs` 的 StickyMagnet/StickyTilt，画布 2026-11-21 起停用） | 画布卡片旧外观（v1.3-2026-11-20）：黄/绿贴+逐贴倾角+顶部磁贴；2026-11-21 改 DAG 白底圆角版式，磁贴/倾角仅画布背纸仍在用 | DAG 卡片（现行）、详情纸 |
@@ -40,6 +40,7 @@
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
 > 复核于 2026-11-21：easytodo.md 任务1-7 批次后新增 前置要求/设置档案袋/标题搜索框/横线活页纸/记下越界飞纸条/台历站姿 6 术语；同日晚补 git-graph 图道；同日再修 连线（改前置边）/前置要求（放宽+直接口径）/便利贴（画布改 DAG 版式） 3 行；同日再晚改 git-graph 图道行（线路驱动迁移 NextTodo + 补「泳道」「泳道线」别名）。
+> 复核于 2026-11-22（三次）：台历立体方案删除——「台历站姿」行移除，别名「台历立体」「俯视台历」合并进「台历」行并注明已废弃；台历行锚点 SetCalendarMode :119→:160。
 > 复核于 2026-11-22（二次）：新增 时间顺序校验 术语（四项口径批次）；连线行补校验。
 > 复核于 2026-11-22：新增 分步序号芯片 术语（用户口径「当前代办序号/分步任务总代办数」）；画布背纸行补「＋ 放置任务」；锚点全量校准（MainWindow 折叠快照与放置家族改动整体偏移、ChainCanvasSheet SetData :64、CanvasViewModel ConnectAsync :270/DisconnectAsync :305、DetailSheet RebuildRail :615、OnToggleClick :3374 等）。
 
@@ -52,7 +53,6 @@
 | 标题搜索框（title search） | 「搜索框」「顶部搜索」「搜设置」 | `src/easyTodo.App/Views/TitleSearchBox.cs:21` 的 `TitleSearchBox`（检索接线 `src/easyTodo.App/MainWindow.xaml.cs:3662` OnSearchQueryChanged） | 标题栏中央常驻（任务1）：代办清单态搜代办项（跳归属纸抽详情），档案袋态移宿封口处搜设置条目（点击该设置项居中）；弹层宽随搜索框（320/212），主窗失焦弹层即收 | 解析预览芯片（建任务输入）、撤销纸条 |
 | 横线活页纸（loose-leaf） | 「活页纸」「横格纸」「打孔纸」 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs:76` 的 `LooseLeafPitch`（壳切换 `SheetView.ApplyLooseLeafMode :237`） | 今天/明天/近7天/未定时/当日纸的纸壳（任务6）：暖白渐变 + 42px 蓝灰横格（2026-11-21 实测由 28 增大 1/2）+ 46px 朱红装订线 + 三枚打孔，四边方正；列表行一行一档坐线 | 手裁纸感（已删除纸）、台历态、白板态 |
 | 记下越界飞纸条（fly strip） | 「纸条飞过去」「代办去哪了」「记下动画」「金色柔光扫过纸张」 | `src/easyTodo.App/MainWindow.xaml.cs:3731` 的 `FlyStripToSheet`（动画本体 `:3744` FlyStripRun；到达 `src/easyTodo.App/Views/SheetView.xaml.cs:261` PlayGoldSweep；判定 `src/easyTodo.App/ViewModels/TaskListViewModel.cs:314` VisibleOnCurrentPaper） | 建任务截止时间不在当前纸显示范围时（任务7）：素纸条（宽=建任务输入框，无文字，面积随飞行距离反比收缩）飞向目标纸张 + 「已记到 X 纸」提示 → 落地金色柔光带扫过目标纸面 + 纸缘描金 | 撤销纸条（底部 snack）、解析预览芯片 |
-| 台历站姿（stand pose） | 「台历立体」「站着」「竖起来」「俯视台历」 | `src/easyTodo.App/Views/SheetView.xaml.cs:129` 的 `ApplyStandPose`（PoseRoot 内层变换） | 日历纸堆态 faux-3D **正上方俯视投影**（任务5 三次改版：立面压缩 ScaleY .55 + 背板后探 + 底座前伸，参考 A 字帐篷台历图），移到中央 300ms 归平躺 | 台历态（红底板外壳本身）、画布展开态 |
 | git-graph 图道（timeline rail） | 「时间线的展示样式」「时间线连线」「图道」「泳道」「泳道线」「git 提交图」「时间线背景太白」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:615` 的 `RebuildRail`（车道列 `src/easyTodo.App/ViewModels/DetailViewModel.cs:26` 的 `RailColumn`；布局算法 `src/easyTodo.Core/Relations/RailLayout.cs` 的 `Layout`） | Timeline 形态左侧图道（2026-11-21 晚改线路驱动，迁移 NextTodo rail.ts）：每条依赖边画完整路径，扇出/扇入边共享车道——主干贯穿 + 逐个分叉弯，同级分支并列呈现；4 策略取交叉最少，上限 3 车道（rail 宽度自适应加宽，圆心 x=18+列×36），超限回退主干/副车道竖线 + 段首 S 弯 + 尾梢；2.2px，颜色按源节点状态（青绿 #1D6B5C/灰 #B9C2BD）；纸色透明底，30px 圆圈（青绿实环=可做/已完成、灰虚线=后置）+ 33px 行号 + 矢量肘形连接符 | 前置要求 DAG（数据语义）、经典蓝头时间线（Chain 形态）、画布背纸分层布局（另一套）、列表连线（画布） |
 | 分步序号芯片（step index chip） | 「当前代办序号/分步任务总代办数」「i/N」「分步任务序号」 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` 的 `RefreshChips`（stepIndex/stepCount；样式 `src/easyTodo.App/MainWindow.xaml.cs:1524` 的 `BuildChip` stepidx） | 列表中分步任务成员行在「重复」芯片后显示族内序号/总步数（1 起步）；序与时间线行序同源——父子树步骤=同父兄弟 TopologicalOrderChildren，画布前置链成员=连通闭包×LayerTopologicalOrder 展开序（链首也编 1/N，N=整链含被门控隐藏成员） | 前置要求「等 N 项」、桌面组件折叠行「第 N/M 步」 |
 | 时间顺序校验（time order check） | 「后置时间必须晚于前置」「时间冲突弹窗」「强制执行」「取消时间修改」「取消连线」 | `src/easyTodo.App/ViewModels/DetailViewModel.cs:442` 的 `CollectTimeOrderConflicts`（详情保存）/ `src/easyTodo.App/ViewModels/CanvasViewModel.cs:271` 的 `ConnectAsync`（连线）/ `src/easyTodo.App/Views/TimeConflictDialog.xaml.cs` 的 `Show`/`ShowConnect` | 分步任务中后置代办时间原则上必须晚于前置（软约束）：详情改时间、画布连线建前置两个入口冲突时弹窗裁决（取消[默认，Esc]/强制执行）；仅改时间时校验、无时间一侧不约束、存量冲突不拦 | 前置要求（数据语义）、链式先后顺序 |

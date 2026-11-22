@@ -4,150 +4,145 @@
              Width="620" Height="640">
     <!-- 一张纸（交互模型 .sheet）：纸堆态露预览，中央态展示完整视图。 -->
     <Grid x:Name="Root">
-        <!-- 内层位姿容器（任务5）：台历预览态的 faux-3D 站姿 TransformGroup 由代码挂在这里。
-             SheetView 自身 RenderTransform 被布局引擎（Rotate/Scale 动画）占用，禁碰；
-             烘焙纸影一并放进位姿容器随站姿压缩，避免纸影白底露出站姿上缘（INV-008 同理）。 -->
-        <Grid x:Name="PoseRoot">
-            <!-- 纸面（设计文档 §5.1）；阴影为烘焙位图，见 ArtBrushes.PaperShadow -->
-            <Image x:Name="ShadowImage" Stretch="Fill" IsHitTestVisible="False" />
+        <!-- 纸面（设计文档 §5.1）；阴影为烘焙位图，见 ArtBrushes.PaperShadow -->
+        <Image x:Name="ShadowImage" Stretch="Fill" IsHitTestVisible="False" />
 
-            <!-- 台历底板 / 底座 / 叠页（日历视图启用） -->
-            <Border x:Name="CalendarBack" Visibility="Collapsed" Margin="-8,-4,-8,-18" CornerRadius="6"
-                    Background="{StaticResource CalendarBoard}" BorderBrush="#5e1b1d" BorderThickness="1" />
-            <Border x:Name="CalendarBase" Visibility="Collapsed" Height="14" VerticalAlignment="Bottom" Margin="0,0,0,-16"
-                    CornerRadius="0,0,6,6" Background="{StaticResource CalendarBase}" BorderBrush="#c96a5e" BorderThickness="0,1,0,0" />
-            <Border x:Name="CalendarPages" Visibility="Collapsed" Height="6" VerticalAlignment="Bottom" Margin="3,0,3,-6"
-                    CornerRadius="0,0,3,3" Background="#efe6cf" BorderBrush="#d8ccb0" BorderThickness="0.5" />
+        <!-- 台历底板 / 底座 / 叠页（日历视图启用） -->
+        <Border x:Name="CalendarBack" Visibility="Collapsed" Margin="-8,-4,-8,-18" CornerRadius="6"
+                Background="{StaticResource CalendarBoard}" BorderBrush="#5e1b1d" BorderThickness="1" />
+        <Border x:Name="CalendarBase" Visibility="Collapsed" Height="14" VerticalAlignment="Bottom" Margin="0,0,0,-16"
+                CornerRadius="0,0,6,6" Background="{StaticResource CalendarBase}" BorderBrush="#c96a5e" BorderThickness="0,1,0,0" />
+        <Border x:Name="CalendarPages" Visibility="Collapsed" Height="6" VerticalAlignment="Bottom" Margin="3,0,3,-6"
+                CornerRadius="0,0,3,3" Background="#efe6cf" BorderBrush="#d8ccb0" BorderThickness="0.5" />
 
-            <!-- 白板铝框（白板视图启用；独立边框带，避免大板面上渐变拉伸发白） -->
-            <Border x:Name="BoardFrame" Visibility="Collapsed" Margin="-7" CornerRadius="6"
-                    Background="{StaticResource AluminumFrame}" BorderBrush="#6f777f" BorderThickness="1" />
+        <!-- 白板铝框（白板视图启用；独立边框带，避免大板面上渐变拉伸发白） -->
+        <Border x:Name="BoardFrame" Visibility="Collapsed" Margin="-7" CornerRadius="6"
+                Background="{StaticResource AluminumFrame}" BorderBrush="#6f777f" BorderThickness="1" />
 
-            <!-- 纸面：手裁波浪轮廓（代码注入 Data）；日历/白板态为圆角矩形；活页纸态为方正矩形 -->
-            <Path x:Name="PaperBorder" Fill="{StaticResource PaperGradient}" Stroke="#d8ccb0" StrokeThickness="0.5" />
+        <!-- 纸面：手裁波浪轮廓（代码注入 Data）；日历/白板态为圆角矩形；活页纸态为方正矩形 -->
+        <Path x:Name="PaperBorder" Fill="{StaticResource PaperGradient}" Stroke="#d8ccb0" StrokeThickness="0.5" />
 
-            <!-- 台历纸面（日历视图启用） -->
-            <Rectangle x:Name="PaperTint" RadiusX="3" RadiusY="5" Opacity="0"
-                       Fill="{StaticResource CalendarPaperGradient}" />
+        <!-- 台历纸面（日历视图启用） -->
+        <Rectangle x:Name="PaperTint" RadiusX="3" RadiusY="5" Opacity="0"
+                   Fill="{StaticResource CalendarPaperGradient}" />
 
-            <!-- 纸缘老化暗角 -->
-            <Rectangle x:Name="PaperShade" IsHitTestVisible="False" />
+        <!-- 纸缘老化暗角 -->
+        <Rectangle x:Name="PaperShade" IsHitTestVisible="False" />
 
-            <!-- 横线活页纸面层（任务6，today/tomorrow/week/undated 四张列表纸）：
-                 斜向高光 + 42px 横格（ArtBrushes.LooseLeafPitch，相位锚定页身顶）+ 朱红装订线（左 46px）+ 三枚打孔；
-                 画刷与打孔代码注入，横格矩形上缘随中央头部高度下移做行对齐 -->
-            <Grid x:Name="LooseLeafOverlay" IsHitTestVisible="False" Visibility="Collapsed">
-                <Rectangle x:Name="LooseLeafSheen" />
-                <Rectangle x:Name="LooseLeafRules" />
-                <Rectangle x:Name="LooseLeafMarginLine" Width="1.5" HorizontalAlignment="Left" Margin="46,0,0,0" />
-                <Canvas x:Name="LooseLeafHoles" />
-            </Grid>
-
-            <!-- 台历双线圈（突出纸面顶部） -->
-            <Border x:Name="CalendarRings" Height="26" VerticalAlignment="Top" Margin="16,-13,16,0"
-                    HorizontalAlignment="Stretch" IsHitTestVisible="False" Visibility="Collapsed" />
-
-            <!-- 撕边胶带（中央态、非日历/白板/活页纸） -->
-            <Path x:Name="Tape" Height="24" Width="96" VerticalAlignment="Top" Margin="0,-11,0,0"
-                  HorizontalAlignment="Center" Fill="#8CDEC48A" Stroke="#578A6D19" StrokeThickness="1"
-                  IsHitTestVisible="False" Visibility="Collapsed">
-                <Path.LayoutTransform>
-                    <RotateTransform Angle="-2" />
-                </Path.LayoutTransform>
-            </Path>
-
-            <!-- ===== 纸堆态预览（.preview） ===== -->
-            <Grid x:Name="PreviewPanel" Visibility="Collapsed">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="24,22,22,8"
-                            TextOptions.TextFormattingMode="Ideal">
-                    <TextBlock FontFamily="{StaticResource SerifFont}" FontSize="10" Foreground="{StaticResource Ink3Brush}"
-                               HorizontalAlignment="Center">
-                        <Run Text="EASYTODO · 纸页" /><Run x:Name="PreviewIndex" Text=" 01" />
-                    </TextBlock>
-                    <TextBlock x:Name="PreviewTitle" FontFamily="{StaticResource HandFont}" FontSize="44" LineHeight="50"
-                               HorizontalAlignment="Center" Margin="0,6,0,2" Foreground="{StaticResource InkBrush}" />
-                    <TextBlock x:Name="PreviewCount" FontFamily="{StaticResource SerifFont}" FontSize="12"
-                               Foreground="{StaticResource RedBrush}" HorizontalAlignment="Center" />
-                    <StackPanel x:Name="PreviewLines" HorizontalAlignment="Center" Margin="0,14,0,0">
-                        <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" />
-                        <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="360" HorizontalAlignment="Center" Margin="0,9,0,0" />
-                        <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="282" HorizontalAlignment="Center" Margin="0,9,0,0" />
-                        <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="321" HorizontalAlignment="Center" Margin="0,9,0,0" />
-                    </StackPanel>
-                </StackPanel>
-                <TextBlock x:Name="PreviewScribble" Grid.Row="1" FontFamily="{StaticResource HandFont}" FontSize="15"
-                           Foreground="{StaticResource Ink2Brush}" HorizontalAlignment="Center" Margin="24,0,22,20"
-                           TextAlignment="Center" TextWrapping="Wrap">
-                    <TextBlock.RenderTransform>
-                        <RotateTransform Angle="-1.5" />
-                    </TextBlock.RenderTransform>
-                </TextBlock>
-            </Grid>
-
-            <!-- ===== 中央态（.full） ===== -->
-            <DockPanel x:Name="FullPanel" Visibility="Collapsed" LastChildFill="True">
-                <!-- 页眉（.fhead；日历视图变红色台历头） -->
-                <Border DockPanel.Dock="Top" x:Name="HeaderBand" BorderBrush="#73B03A3A" BorderThickness="0,0,0,2">
-                    <Grid>
-                        <Border x:Name="HeaderRule" Width="1" Background="#4DB03A3A" HorizontalAlignment="Left" Margin="14,0,0,0" />
-                        <Grid x:Name="HeaderGrid" Margin="22,16,22,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Border x:Name="NumChip" Grid.Column="0" VerticalAlignment="Center">
-                                <TextBlock x:Name="HeadNum" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="46"
-                                           LineHeight="41" Foreground="{StaticResource RedBrush}" VerticalAlignment="Center" />
-                            </Border>
-                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="HeadTitle" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="18"
-                                           Foreground="{StaticResource InkBrush}" />
-                                <TextBlock x:Name="HeadSub" FontSize="11" Foreground="{StaticResource Ink2Brush}" Margin="0,3,0,0" />
-                            </StackPanel>
-                            <TextBlock x:Name="HeadCount" Grid.Column="2" FontFamily="{StaticResource SerifFont}" FontSize="11"
-                                       Foreground="{StaticResource Ink3Brush}" Margin="0,0,0,4"
-                                       HorizontalAlignment="Right" VerticalAlignment="Bottom" />
-                            <!-- 台历态右上角槽位：MainWindow 挂 wifi 手动刷新钮（任务9，替代代办数量） -->
-                            <ContentControl x:Name="HeadRightHost" Grid.Column="2" Visibility="Collapsed"
-                                            VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,2,2" />
-                        </Grid>
-                    </Grid>
-                </Border>
-
-                <!-- 页脚（addbar，由外部注入） -->
-                <ContentControl x:Name="FooterHost" DockPanel.Dock="Bottom" HorizontalContentAlignment="Stretch" VerticalAlignment="Bottom" />
-
-                <!-- 页身（视图内容由外部注入；横线纸底纹；填充剩余高度） -->
-                <ContentControl x:Name="BodyHost" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" />
-            </DockPanel>
-
-            <!-- 折角 flap（右下角，代码注入 Data） -->
-            <Path x:Name="DogEarShadow" IsHitTestVisible="False" Visibility="Collapsed" Fill="#2E140A04">
-                <Path.RenderTransform>
-                    <TranslateTransform X="1.5" Y="2" />
-                </Path.RenderTransform>
-            </Path>
-            <Path x:Name="DogEar" IsHitTestVisible="False" Visibility="Collapsed" Stroke="#b3a17c" StrokeThickness="0.6">
-                <Path.Fill>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#f5eeda" Offset="0" />
-                        <GradientStop Color="#e2d5b6" Offset="0.5" />
-                        <GradientStop Color="#b7a47c" Offset="1" />
-                    </LinearGradientBrush>
-                </Path.Fill>
-            </Path>
-
-            <!-- 纸面噪点（内容之上，命中关闭） -->
-            <Rectangle x:Name="NoiseLayer" RadiusX="3" RadiusY="5" IsHitTestVisible="False" />
-
-            <!-- 纸堆态 hover 环（设计文档 §5.1） -->
-            <Border x:Name="HoverRing" CornerRadius="3,5,4,6" BorderBrush="#73C9A227" BorderThickness="3"
-                    IsHitTestVisible="False" Visibility="Collapsed" />
+        <!-- 横线活页纸面层（任务6，today/tomorrow/week/undated 四张列表纸）：
+             斜向高光 + 42px 横格（ArtBrushes.LooseLeafPitch，相位锚定页身顶）+ 朱红装订线（左 46px）+ 三枚打孔；
+             画刷与打孔代码注入，横格矩形上缘随中央头部高度下移做行对齐 -->
+        <Grid x:Name="LooseLeafOverlay" IsHitTestVisible="False" Visibility="Collapsed">
+            <Rectangle x:Name="LooseLeafSheen" />
+            <Rectangle x:Name="LooseLeafRules" />
+            <Rectangle x:Name="LooseLeafMarginLine" Width="1.5" HorizontalAlignment="Left" Margin="46,0,0,0" />
+            <Canvas x:Name="LooseLeafHoles" />
         </Grid>
+
+        <!-- 台历双线圈（突出纸面顶部） -->
+        <Border x:Name="CalendarRings" Height="26" VerticalAlignment="Top" Margin="16,-13,16,0"
+                HorizontalAlignment="Stretch" IsHitTestVisible="False" Visibility="Collapsed" />
+
+        <!-- 撕边胶带（中央态、非日历/白板/活页纸） -->
+        <Path x:Name="Tape" Height="24" Width="96" VerticalAlignment="Top" Margin="0,-11,0,0"
+              HorizontalAlignment="Center" Fill="#8CDEC48A" Stroke="#578A6D19" StrokeThickness="1"
+              IsHitTestVisible="False" Visibility="Collapsed">
+            <Path.LayoutTransform>
+                <RotateTransform Angle="-2" />
+            </Path.LayoutTransform>
+        </Path>
+
+        <!-- ===== 纸堆态预览（.preview） ===== -->
+        <Grid x:Name="PreviewPanel" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="24,22,22,8"
+                        TextOptions.TextFormattingMode="Ideal">
+                <TextBlock FontFamily="{StaticResource SerifFont}" FontSize="10" Foreground="{StaticResource Ink3Brush}"
+                           HorizontalAlignment="Center">
+                    <Run Text="EASYTODO · 纸页" /><Run x:Name="PreviewIndex" Text=" 01" />
+                </TextBlock>
+                <TextBlock x:Name="PreviewTitle" FontFamily="{StaticResource HandFont}" FontSize="44" LineHeight="50"
+                           HorizontalAlignment="Center" Margin="0,6,0,2" Foreground="{StaticResource InkBrush}" />
+                <TextBlock x:Name="PreviewCount" FontFamily="{StaticResource SerifFont}" FontSize="12"
+                           Foreground="{StaticResource RedBrush}" HorizontalAlignment="Center" />
+                <StackPanel x:Name="PreviewLines" HorizontalAlignment="Center" Margin="0,14,0,0">
+                    <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" />
+                    <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="360" HorizontalAlignment="Center" Margin="0,9,0,0" />
+                    <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="282" HorizontalAlignment="Center" Margin="0,9,0,0" />
+                    <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="321" HorizontalAlignment="Center" Margin="0,9,0,0" />
+                </StackPanel>
+            </StackPanel>
+            <TextBlock x:Name="PreviewScribble" Grid.Row="1" FontFamily="{StaticResource HandFont}" FontSize="15"
+                       Foreground="{StaticResource Ink2Brush}" HorizontalAlignment="Center" Margin="24,0,22,20"
+                       TextAlignment="Center" TextWrapping="Wrap">
+                <TextBlock.RenderTransform>
+                    <RotateTransform Angle="-1.5" />
+                </TextBlock.RenderTransform>
+            </TextBlock>
+        </Grid>
+
+        <!-- ===== 中央态（.full） ===== -->
+        <DockPanel x:Name="FullPanel" Visibility="Collapsed" LastChildFill="True">
+            <!-- 页眉（.fhead；日历视图变红色台历头） -->
+            <Border DockPanel.Dock="Top" x:Name="HeaderBand" BorderBrush="#73B03A3A" BorderThickness="0,0,0,2">
+                <Grid>
+                    <Border x:Name="HeaderRule" Width="1" Background="#4DB03A3A" HorizontalAlignment="Left" Margin="14,0,0,0" />
+                    <Grid x:Name="HeaderGrid" Margin="22,16,22,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="NumChip" Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock x:Name="HeadNum" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="46"
+                                       LineHeight="41" Foreground="{StaticResource RedBrush}" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="HeadTitle" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="18"
+                                       Foreground="{StaticResource InkBrush}" />
+                            <TextBlock x:Name="HeadSub" FontSize="11" Foreground="{StaticResource Ink2Brush}" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <TextBlock x:Name="HeadCount" Grid.Column="2" FontFamily="{StaticResource SerifFont}" FontSize="11"
+                                   Foreground="{StaticResource Ink3Brush}" Margin="0,0,0,4"
+                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                        <!-- 台历态右上角槽位：MainWindow 挂 wifi 手动刷新钮（任务9，替代代办数量） -->
+                        <ContentControl x:Name="HeadRightHost" Grid.Column="2" Visibility="Collapsed"
+                                        VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,2,2" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- 页脚（addbar，由外部注入） -->
+            <ContentControl x:Name="FooterHost" DockPanel.Dock="Bottom" HorizontalContentAlignment="Stretch" VerticalAlignment="Bottom" />
+
+            <!-- 页身（视图内容由外部注入；横线纸底纹；填充剩余高度） -->
+            <ContentControl x:Name="BodyHost" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" />
+        </DockPanel>
+
+        <!-- 折角 flap（右下角，代码注入 Data） -->
+        <Path x:Name="DogEarShadow" IsHitTestVisible="False" Visibility="Collapsed" Fill="#2E140A04">
+            <Path.RenderTransform>
+                <TranslateTransform X="1.5" Y="2" />
+            </Path.RenderTransform>
+        </Path>
+        <Path x:Name="DogEar" IsHitTestVisible="False" Visibility="Collapsed" Stroke="#b3a17c" StrokeThickness="0.6">
+            <Path.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#f5eeda" Offset="0" />
+                    <GradientStop Color="#e2d5b6" Offset="0.5" />
+                    <GradientStop Color="#b7a47c" Offset="1" />
+                </LinearGradientBrush>
+            </Path.Fill>
+        </Path>
+
+        <!-- 纸面噪点（内容之上，命中关闭） -->
+        <Rectangle x:Name="NoiseLayer" RadiusX="3" RadiusY="5" IsHitTestVisible="False" />
+
+        <!-- 纸堆态 hover 环（设计文档 §5.1） -->
+        <Border x:Name="HoverRing" CornerRadius="3,5,4,6" BorderBrush="#73C9A227" BorderThickness="3"
+                IsHitTestVisible="False" Visibility="Collapsed" />
     </Grid>
 </UserControl>
