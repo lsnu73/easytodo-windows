@@ -135,7 +135,7 @@ public partial class App : Application
             if (mainWindow.WindowState == WindowState.Minimized)
                 mainWindow.WindowState = WindowState.Normal;
             mainWindow.Activate();
-        }, syncServer?.PairingCode);
+        }, syncServer?.PairingCode, ShowTestReminder);
 
         // mDNS（12.2-1）：主机注册广告；客户端扫描自动填默认地址（未手编 SyncHostUrl 时）
         if (syncServer is not null)
@@ -174,6 +174,23 @@ public partial class App : Application
             _host!.Services.GetRequiredService<TodoService>(),
             _host.Services.GetRequiredService<ReminderScheduler>());
         return _popup;
+    }
+
+    /// <summary>托盘「测试提醒」：用未落库的演示任务手动弹一封信封通知（预览版式与交互；
+    /// 演示任务不进存储，对它点 完成/延期 只有动画反馈，不写数据）。</summary>
+    private void ShowTestReminder()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            var demo = new Core.Models.TodoTask
+            {
+                Id = Guid.NewGuid(),
+                Title = "测试提醒（预览信封通知）",
+                DeviceId = Environment.MachineName,
+                ReminderAt = TimeProvider.System.GetLocalNow(),
+            };
+            GetPopup().AddRange([demo]);
+        });
     }
 
     protected override async void OnExit(ExitEventArgs e)
