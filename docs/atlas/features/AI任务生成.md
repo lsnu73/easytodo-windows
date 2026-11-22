@@ -18,7 +18,8 @@
         ├─ HttpClient POST {baseUrl}/chat/completions
         │     body = 受保护键(model/messages/stream/response_format) + RequestBodyComposer.ComposeUserLayer
         ├─ CreateFromAiJsonAsync（title 必填 / dueAt ISO8601 / steps 一层）
-        └─ 失败 → LocalFallbackAsync（NaturalTimeParser）→ 无时间裸任务
+        └─ 失败 → LocalFallbackAsync（NaturalTimeParser；2026-11-22 起重复词也自动设重复类型——
+              parsed.Recurrence.ToRule() 与列表加栏/画布新建同映射，仅识别到重复词无时间时降级级别按 Local 计）
 ```
 
 ## 涉及文件
