@@ -1,5 +1,7 @@
 namespace easyTodo.Core.TimeParsing;
 
+using easyTodo.Core.Models;
+
 /// <summary>解析状态（开发文档 6.1）。</summary>
 public enum NaturalTimeStatus
 {
@@ -62,4 +64,33 @@ public enum RecurrenceHint
     Yearly,
     WorkdaysOnly,
     HolidaysOnly,
+}
+
+/// <summary>重复词识别结果 → 任务字段/展示文本的统一映射（2026-11-22 用户口径「自动设置重复类型」）：
+/// 建任务的各入口（列表加栏 / 画布放置 / AI 本地降级）共用同一映射，避免各写一份 switch 漂移。</summary>
+public static class RecurrenceHintMapper
+{
+    /// <summary>识别提示 → 落库的重复规则；None → RecurrenceRule.None。</summary>
+    public static RecurrenceRule ToRule(this RecurrenceHint hint) => hint switch
+    {
+        RecurrenceHint.Daily => RecurrenceRule.Daily,
+        RecurrenceHint.Weekly => RecurrenceRule.Weekly,
+        RecurrenceHint.Monthly => RecurrenceRule.Monthly,
+        RecurrenceHint.Yearly => RecurrenceRule.Yearly,
+        RecurrenceHint.WorkdaysOnly => RecurrenceRule.WorkdaysOnly,
+        RecurrenceHint.HolidaysOnly => RecurrenceRule.HolidaysOnly,
+        _ => RecurrenceRule.None,
+    };
+
+    /// <summary>识别提示 → 中文标签（预览芯片用；None → 空串）。</summary>
+    public static string ToLabel(this RecurrenceHint hint) => hint switch
+    {
+        RecurrenceHint.Daily => "每天",
+        RecurrenceHint.Weekly => "每周",
+        RecurrenceHint.Monthly => "每月",
+        RecurrenceHint.Yearly => "每年",
+        RecurrenceHint.WorkdaysOnly => "只工作日",
+        RecurrenceHint.HolidaysOnly => "只节假日",
+        _ => "",
+    };
 }

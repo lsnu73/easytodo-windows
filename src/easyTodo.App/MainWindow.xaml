@@ -151,11 +151,11 @@
                 <DropShadowEffect BlurRadius="8" ShadowDepth="3" Direction="270" Opacity="0.4" />
             </Border.Effect>
             <Grid Margin="14,0,0,0">
-                <!-- 左侧：标题 + 同步状态 + 动画开关 + 设置 -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <!-- 左侧：标题 + 同步状态 + 动画开关 + 设置（窄窗按阈值收纳：先收同步芯片再收动画开关，见 UpdateTitleBarLayout） -->
+                <StackPanel x:Name="TitleLeftStack" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <TextBlock Text="easyTodo" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="14"
                                Foreground="#e8c95a" VerticalAlignment="Center" />
-                    <Border Background="#59000000" BorderBrush="#55432a" BorderThickness="1" CornerRadius="12"
+                    <Border x:Name="SyncChip" Background="#59000000" BorderBrush="#55432a" BorderThickness="1" CornerRadius="12"
                             Padding="9,3" Margin="12,0,0,0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse x:Name="SyncDot" Width="6" Height="6" Fill="#5ba382" VerticalAlignment="Center"

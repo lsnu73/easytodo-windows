@@ -144,14 +144,16 @@ public sealed class AiTaskGenerator
         return count;
     }
 
-    /// <summary>降级链第 2/3 级：本地规则解析单条任务。</summary>
+    /// <summary>降级链第 2/3 级：本地规则解析单条任务。重复词自动设重复类型（2026-11-22，与列表加栏同映射）。</summary>
     private async Task<FallbackLevel> LocalFallbackAsync(string userInput, string message)
     {
         Notify?.Invoke(message);
         var parsed = NaturalTimeParser.Parse(userInput, _clock.GetLocalNow());
         var title = parsed.CleanedText.Length > 0 ? parsed.CleanedText : userInput.Trim();
-        await _service.AddAsync(title, parsed.Time);
-        return parsed.Time is null ? FallbackLevel.Bare : FallbackLevel.Local;
+        var task = await _service.AddAsync(title, parsed.Time);
+        if (parsed.Recurrence != RecurrenceHint.None)
+            await _service.UpdateAsync(task.Id, t => t.Recurrence = parsed.Recurrence.ToRule());
+        return parsed.Time is null && parsed.Recurrence == RecurrenceHint.None ? FallbackLevel.Bare : FallbackLevel.Local;
     }
 }
 

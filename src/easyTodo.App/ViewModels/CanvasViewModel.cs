@@ -200,12 +200,16 @@ public partial class CanvasViewModel : ObservableObject
         return dist;
     }
 
-    /// <summary>解析中文时间并新建任务（不落画布摆位，由调用方决定放哪）。</summary>
+    /// <summary>解析中文时间并新建任务（不落画布摆位，由调用方决定放哪）。
+    /// 重复词（每天/每周X/每月/每年…）同样自动设置重复类型（2026-11-22，与列表加栏同映射）。</summary>
     public async Task<TodoTask?> CreateAsync(string rawTitle)
     {
         if (string.IsNullOrWhiteSpace(rawTitle)) return null;
         var parsed = NaturalTimeParser.Parse(rawTitle, _clock.GetLocalNow());
-        return await _service.AddAsync(parsed.CleanedText.Length > 0 ? parsed.CleanedText : rawTitle, parsed.Time);
+        var task = await _service.AddAsync(parsed.CleanedText.Length > 0 ? parsed.CleanedText : rawTitle, parsed.Time);
+        if (parsed.Recurrence != RecurrenceHint.None)
+            await _service.UpdateAsync(task.Id, t => t.Recurrence = parsed.Recurrence.ToRule());
+        return task;
     }
 
     public async Task CreateAndPlaceAsync(string rawTitle, double x, double y)

@@ -237,8 +237,11 @@ public partial class MainWindow : Window
         {
             ApplyLayout(false);
             RefreshAllSheets();
+            UpdateTitleBarLayout(); // 首帧算一次标题栏自适应宽度（左侧元素实测宽要等布局）
         };
-        SizeChanged += (_, _) => ApplyLayout();
+        SizeChanged += (_, _) => { ApplyLayout(); UpdateTitleBarLayout(); };
+        // 收纳/展开改变左组实测宽后重算一次（ActualWidth 在下一布局轮才更新，靠自身的 SizeChanged 追平）
+        TitleLeftStack.SizeChanged += (_, _) => UpdateTitleBarLayout();
         RefreshAllSheets();
     }
 
@@ -1250,7 +1253,7 @@ public partial class MainWindow : Window
             string? lastGroup = null;
             foreach (var item in items)
             {
-                var group = _vm.WeekGroups.GetValueOrDefault(item.Id);
+                var group = item.WeekGroup; // 组标签按行设置（2026-11-22 重复任务虚拟展开：同任务多行各有发生日组）
                 if (group != lastGroup)
                 {
                     lastGroup = group;
@@ -1528,6 +1531,7 @@ public partial class MainWindow : Window
         var (foreground, border, background) = chip.Kind switch
         {
             "time" => ((Brush)FindResource("BlueBrush"), Color.FromArgb(0x66, 0x2F, 0x5D, 0x8A), Color.FromArgb(0x12, 0x2F, 0x5D, 0x8A)),
+            "timeod" => ((Brush)FindResource("RedBrush"), Color.FromArgb(0x8C, 0xB0, 0x3A, 0x3A), Color.FromArgb(0x1A, 0xB0, 0x3A, 0x3A)), // 逾期红（2026-11-22：设置时间已过且未完成）
             "nd" => ((Brush)FindResource("Ink3Brush"), Color.FromArgb(0x80, 0xA5, 0x94, 0x7C), Color.FromArgb(0x1A, 0xA5, 0x94, 0x7C)),
             "rem" => ((Brush)FindResource("RemBrush"), Color.FromArgb(0x80, 0xD9, 0x8E, 0x32), Color.FromArgb(0x1A, 0xD9, 0x8E, 0x32)),
             "rep" => ((Brush)FindResource("GreenBrush"), Color.FromArgb(0x66, 0x3E, 0x7A, 0x5E), Color.FromArgb(0x12, 0x3E, 0x7A, 0x5E)),
@@ -3520,23 +3524,15 @@ public partial class MainWindow : Window
                 ReminderHint { CustomAmount: 1, Unit: CustomUnit.Hour } => "提前 1 小时",
                 _ => "准时提醒",
             });
-            if (p.Recurrence != RecurrenceHint.None)
-                bits.Add(p.Recurrence switch
-                {
-                    RecurrenceHint.Daily => "每天",
-                    RecurrenceHint.Weekly => "每周",
-                    RecurrenceHint.Monthly => "每月",
-                    RecurrenceHint.Yearly => "每年",
-                    RecurrenceHint.WorkdaysOnly => "只工作日",
-                    RecurrenceHint.HolidaysOnly => "只节假日",
-                    _ => "",
-                });
             text = "📅 " + string.Join(" · ", bits);
         }
         else
         {
             text = "未识别到时间 → 未定时";
         }
+        // 重复词无论有无具体时间都回显（2026-11-22 用户口径：每天/每周X/每月/每年 也算识别到）
+        if (p.Recurrence != RecurrenceHint.None)
+            text += " · ↻ " + p.Recurrence.ToLabel();
 
         _previewChipText.Text = text;
         ShowPreviewChip();
@@ -3643,7 +3639,6 @@ public partial class MainWindow : Window
     private void MoveSearchToSeal()
     {
         SearchHostBar.Child = null;
-        _searchWidthInTitleBar = TitleSearch.Width;
         TitleSearch.Width = 212; // 封口处比标题栏窄，贴合袋口
         _envelope.SealHost.Child = TitleSearch;
         TitleSearch.FocusSelectAll();
@@ -3652,12 +3647,28 @@ public partial class MainWindow : Window
     private void MoveSearchBackToTitleBar()
     {
         _envelope.SealHost.Child = null;
-        TitleSearch.Width = _searchWidthInTitleBar;
         SearchHostBar.Child = TitleSearch;
         TitleSearch.ClearQuery();
+        UpdateTitleBarLayout(); // 宽度随窗口现算（2026-11-22 标题栏自适应），不再回放移出时的旧值
     }
 
-    private double _searchWidthInTitleBar = 320;
+    // ===== 标题栏随窗口宽度自适应（2026-11-22 用户口径：搜索框与左侧设置等元素同步变化） =====
+
+    private const double TitleBarRightWidth = 132; // 右侧 最小化/最大化/关闭 44×3
+
+    /// <summary>窄窗收纳 + 搜索框宽度自适应：窗口变窄先收同步状态芯片、再收动画开关（阈值只依赖窗口宽，
+    /// 收纳态稳定不抖动）；搜索框宽度 = 中央剩余空间 clamp 到 [180, 320]，变宽自动恢复 320。
+    /// 档案袋打开时搜索框已移宿封口处（宽度 212 由封口管理），标题栏这侧不动。</summary>
+    private void UpdateTitleBarLayout()
+    {
+        if (SearchHostBar.Child is null) return;
+
+        SyncChip.Visibility = ActualWidth < 940 ? Visibility.Collapsed : Visibility.Visible;
+        AnimButton.Visibility = ActualWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
+
+        var available = ActualWidth - TitleLeftStack.ActualWidth - TitleBarRightWidth - 48;
+        TitleSearch.Width = Math.Clamp(available, 180, 320);
+    }
 
     // ===== 搜索（任务1）：代办清单态搜代办项，档案袋态搜设置条目 =====
 

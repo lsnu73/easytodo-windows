@@ -106,6 +106,32 @@
             </Setter>
         </Style>
 
+        <!-- 时/分选择列表的条目（2026-11-22 时间弹层改选择式：选中红笔高亮，不再提供文本输入框） -->
+        <Style x:Key="PopPickItem" TargetType="ListBoxItem">
+            <Setter Property="FontFamily" Value="{StaticResource HandFont}" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+            <Setter Property="Padding" Value="2,4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" CornerRadius="5" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#29C9A227" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#33C9A227" />
+                                <Setter Property="Foreground" Value="{StaticResource RedBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="BackPill" TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -744,21 +770,38 @@
         </DockPanel>
 
         <!-- ===== 字段就地弹层 ===== -->
+        <!-- 时间弹层（2026-11-22 用户口径：直接弹日期选择框，选日期 + 选时/分，不再提供文本输入框）——
+             选中即应用（防抖落库），未定时按钮清空日期；预览行走 VM TimeDisplay 回显 -->
         <Popup x:Name="TimePop" PlacementTarget="{Binding ElementName=TimeValue}" Placement="Bottom"
                StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6" Closed="OnPopClosed">
             <Border Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
-                    CornerRadius="8" Padding="8" MinWidth="172">
+                    CornerRadius="8" Padding="8" MinWidth="204">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="26" ShadowDepth="12" Direction="270" Opacity="0.3" />
                 </Border.Effect>
                 <StackPanel>
-                    <DatePicker x:Name="PopDate" FontFamily="{StaticResource SerifFont}" FontSize="12"
-                                BorderBrush="{StaticResource Ink3Brush}" />
-                    <TextBox x:Name="PopTime" FontFamily="{StaticResource SerifFont}" FontSize="12" Margin="0,6,0,0"
-                             Padding="6,4" BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" />
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="应用" Style="{StaticResource PopSmallBtn}" Click="OnApplyTime" />
-                        <Button Content="未定时" Style="{StaticResource PopSmallBtn}" Margin="6,0,0,0" Click="OnClearTime" />
+                    <Calendar x:Name="PopCalendar" FontFamily="{StaticResource SerifFont}"
+                              SelectionMode="SingleDate" SelectedDatesChanged="OnPopDateChanged" />
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ListBox x:Name="PopHours" Height="128" BorderBrush="{StaticResource Ink3Brush}"
+                                 BorderThickness="1" ItemContainerStyle="{StaticResource PopPickItem}"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 SelectionChanged="OnPopHourChanged" />
+                        <ListBox x:Name="PopMinutes" Grid.Column="1" Margin="6,0,0,0" Height="128"
+                                 BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1"
+                                 ItemContainerStyle="{StaticResource PopPickItem}"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 SelectionChanged="OnPopMinuteChanged" />
+                    </Grid>
+                    <TextBlock Text="{Binding TimeDisplay, Mode=OneWay}" FontFamily="{StaticResource HandFont}"
+                               FontSize="13" Foreground="{StaticResource Ink2Brush}" HorizontalAlignment="Center"
+                               Margin="0,6,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0" HorizontalAlignment="Center">
+                        <Button Content="未定时" Style="{StaticResource PopSmallBtn}" Click="OnClearTime" />
                     </StackPanel>
                 </StackPanel>
             </Border>

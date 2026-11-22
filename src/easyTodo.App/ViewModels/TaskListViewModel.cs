@@ -43,9 +43,6 @@ public partial class TaskListViewModel : ObservableObject
     public IReadOnlyDictionary<SheetViewId, int> PreviewCounts { get; private set; } =
         new Dictionary<SheetViewId, int>();
 
-    /// <summary>近 7 天视图按日期分组键（任务 Id → 组标题）。</summary>
-    public IReadOnlyDictionary<Guid, string> WeekGroups { get; private set; } = new Dictionary<Guid, string>();
-
     /// <summary>今天视图中归属今天的已完成条目（「已完成」分组：未定时/今天到期/未来提前完成）。</summary>
     public ObservableCollection<TaskItemViewModel> CompletedItems { get; } = [];
 
@@ -132,29 +129,60 @@ public partial class TaskListViewModel : ObservableObject
 
         Items.Clear();
         CompletedItems.Clear();
-        var weekGroups = new Dictionary<Guid, string>();
 
         if (filter is { } f)
         {
             var tasks = _service.Query(f).ToList();
             var frontView = CurrentView is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week or SheetViewId.Undated;
-            var ordered = frontView
-                ? tasks.Where(t => t.Status == TaskStatus.Completed || IsFront(t, byId)).ToList()
-                : tasks;
-            // 列表按截止时间从早到晚（R2）；无时间的（未定时/回收站）保持原次序（新任务置顶）不参与排序
-            if (CurrentView is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week)
-                ordered = ordered
-                    .OrderBy(t => t.Status) // 活动任务在前（今天纸已完成组随后单独拆出）
-                    .ThenBy(t => t.DueAt ?? DateTimeOffset.MaxValue)
-                    .ToList();
+            var dayView = CurrentView is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week;
+            List<(TodoTask Task, DateTimeOffset? EffDue)> rows;
 
-            if (CurrentView == SheetViewId.Week)
+            if (dayView)
             {
-                foreach (var t in ordered)
-                    weekGroups[t.Id] = GroupLabel(t.DueAt!.Value, now);
+                // 直接行：Query 命中的任务按记录 DueAt 归位
+                rows = [.. tasks.Select(t => (t, t.DueAt))];
+
+                // 重复任务未来虚拟展开（2026-11-22 用户口径「正常情况需要显示」）：每天/每周/每月/每年…的代办
+                // 不再只挂在记录 DueAt 那一天——明天纸/近7天未来日按 RecurrenceCalculator.OccursOn 逐规则展开
+                // 实例行（与当日纸/日历落格同一判定，纯视图层不落库不改数据；滚动模型从当前实例向后展开）。
+                // 展开行与直接行互斥：OccursOn 只认发生日 > 记录日，记录日当天由直接行承担；同任务可在不同日各占一行。
+                var days = CurrentView == SheetViewId.Week
+                    ? Enumerable.Range(0, 7).Select(i => now.LocalDateTime.Date.AddDays(i)).ToList()
+                    : [now.LocalDateTime.Date.AddDays(CurrentView == SheetViewId.Tomorrow ? 1 : 0)];
+                foreach (var t in all)
+                {
+                    if (t.Status != TaskStatus.Active || t.Recurrence == RecurrenceRule.None) continue;
+                    var baseDue = t.StartAt ?? t.DueAt;
+                    if (baseDue is not { } baseAt) continue;
+                    var baseDate = baseAt.LocalDateTime.Date;
+                    foreach (var day in days)
+                    {
+                        if (day <= baseDate) continue;
+                        if (!RecurrenceCalculator.OccursOn(baseAt, t.Recurrence, DateOnly.FromDateTime(day), _service.Calendar))
+                            continue;
+                        var local = baseAt.LocalDateTime;
+                        rows.Add((t, new DateTimeOffset(day.Year, day.Month, day.Day, local.Hour, local.Minute, 0, baseAt.Offset)));
+                    }
+                }
+            }
+            else
+            {
+                rows = [.. tasks.Select(t => (t, t.DueAt))];
             }
 
-            foreach (var t in ordered)
+            // 前台过滤（已完成行放行）；列表按展示时间从早到晚（虚拟实例按发生日时间参与排序）；无时间的保持原次序
+            var orderedRows = (frontView
+                    ? rows.Where(r => r.Task.Status == TaskStatus.Completed || IsFront(r.Task, byId))
+                    : rows)
+                .ToList();
+            if (dayView)
+                orderedRows = orderedRows
+                    .OrderBy(r => r.Task.Status) // 活动任务在前（今天纸已完成组随后单独拆出）
+                    .ThenBy(r => r.EffDue ?? DateTimeOffset.MaxValue)
+                    .ThenBy(r => r.Task.UpdatedAt)
+                    .ToList();
+
+            foreach (var (t, eff) in orderedRows)
             {
                 var children = all.Where(c => c.ParentTaskId == t.Id).ToList();
                 // 分步序号（2026-11-22，实测两轮校准）：族内成员行显示「当前序号/总数」，序与时间线行序同源。
@@ -183,8 +211,11 @@ public partial class TaskListViewModel : ObservableObject
                     stepDone: children.Count(c => c.Status == TaskStatus.Completed),
                     hasParent: t.ParentTaskId is not null,
                     stepIndex: stepIndex,
-                    stepCount: stepCount)
+                    stepCount: stepCount,
+                    dueOverride: dayView ? eff : null)
                 { ShowRestore = trash };
+                if (CurrentView == SheetViewId.Week && eff is { } weekDue)
+                    vm.WeekGroup = GroupLabel(weekDue, now); // 虚拟展开实例按发生日分组（同任务多行各有组标签）
                 vm.RefreshChips(now, _service.DeviceId);
                 Items.Add(vm);
             }
@@ -202,17 +233,20 @@ public partial class TaskListViewModel : ObservableObject
             }
         }
 
-        WeekGroups = weekGroups;
-        OnPropertyChanged(nameof(WeekGroups));
         OnPropertyChanged(nameof(Items));
 
         var front = all.Where(t => IsFront(t, byId)).ToList();
+        // 重复任务未来虚拟展开的可见实例数（与列表行同一 OccursOn 判定；直接命中日不算——OccursOn 只认记录日之后）
+        int Virtual(DateTimeOffset day) => front.Count(t =>
+            t.Status == TaskStatus.Active && t.Recurrence != RecurrenceRule.None && t.DueAt is { } d &&
+            RecurrenceCalculator.OccursOn(t.StartAt ?? d, t.Recurrence, DateOnly.FromDateTime(day.LocalDateTime.Date), _service.Calendar));
         PreviewCounts = new Dictionary<SheetViewId, int>
         {
-            [SheetViewId.Today] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is { } td && SameDay(td, now))
+            [SheetViewId.Today] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is { } td && SameDay(td, now)) + Virtual(now)
                 + all.Count(t => t.Status == TaskStatus.Completed && (t.DueAt is null || t.DueAt.Value.LocalDateTime.Date >= now.LocalDateTime.Date)),
-            [SheetViewId.Tomorrow] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is { } d && SameDay(d, now.AddDays(1))),
-            [SheetViewId.Week] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is { } d && InRange(d, now, now.AddDays(7))),
+            [SheetViewId.Tomorrow] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is { } d && SameDay(d, now.AddDays(1))) + Virtual(now.AddDays(1)),
+            [SheetViewId.Week] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is { } d && InRange(d, now, now.AddDays(7)))
+                + Enumerable.Range(0, 7).Sum(i => Virtual(now.AddDays(i))),
             [SheetViewId.Calendar] = all.Count(t => t.DueAt is not null),
             [SheetViewId.Canvas] = 0,
             [SheetViewId.Undated] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is null),
@@ -300,16 +334,7 @@ public partial class TaskListViewModel : ObservableObject
                 })),
                 _ => new ReminderRule(ReminderMode.OnTime),
             };
-        var recurrence = parsed.Recurrence switch
-        {
-            RecurrenceHint.Daily => RecurrenceRule.Daily,
-            RecurrenceHint.Weekly => RecurrenceRule.Weekly,
-            RecurrenceHint.Monthly => RecurrenceRule.Monthly,
-            RecurrenceHint.Yearly => RecurrenceRule.Yearly,
-            RecurrenceHint.WorkdaysOnly => RecurrenceRule.WorkdaysOnly,
-            RecurrenceHint.HolidaysOnly => RecurrenceRule.HolidaysOnly,
-            _ => RecurrenceRule.None,
-        };
+        var recurrence = parsed.Recurrence.ToRule();
         await _service.UpdateAsync(task.Id, t =>
         {
             t.Reminder = reminderRule;

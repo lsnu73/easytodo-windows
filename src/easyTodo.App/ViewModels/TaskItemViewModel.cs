@@ -25,12 +25,21 @@ public sealed record ChipViewModel(string Text, string Kind);
 /// <paramref name="stepIndex"/>/​<paramref name="stepCount"/> = 该条目在分步任务族内的序号与族内总步数
 ///（序号 1 起步，0 = 不显示；2026-11-22 用户口径「重复」属性后显示 当前代办序号/分步任务总代办数，
 /// 序与时间线一致：前置就绪分层、层内 UpdatedAt）。
+/// <paramref name="dueOverride"/> = 重复任务虚拟展开实例的显示时间（2026-11-22：明天/近7天纸按发生日展开，
+/// 同一任务可出现多行，时间芯片/逾期判定用实例时间而非任务记录的 DueAt；null = 用 Task.DueAt）。
 /// </summary>
-public partial class TaskItemViewModel(TodoTask task, int stepTotal = 0, int stepDone = 0, bool hasParent = false, int stepIndex = 0, int stepCount = 0) : ObservableObject
+public partial class TaskItemViewModel(TodoTask task, int stepTotal = 0, int stepDone = 0, bool hasParent = false,
+    int stepIndex = 0, int stepCount = 0, DateTimeOffset? dueOverride = null) : ObservableObject
 {
     public TodoTask Task { get; } = task;
 
     public Guid Id => Task.Id;
+
+    /// <summary>条目实际展示的截止时间（虚拟展开实例 = 发生日 + 原时刻；普通行 = Task.DueAt）。</summary>
+    public DateTimeOffset? EffectiveDue { get; } = dueOverride ?? task.DueAt;
+
+    /// <summary>近 7 天视图的日期分组标签（按行设置；2026-11-22 起虚拟展开实例同任务多行各有组标签）。</summary>
+    public string? WeekGroup { get; set; }
 
     [ObservableProperty] private string _title = task.Title;
 
@@ -43,10 +52,13 @@ public partial class TaskItemViewModel(TodoTask task, int stepTotal = 0, int ste
     public void RefreshChips(DateTimeOffset now, string deviceId)
     {
         var chips = new ObservableCollection<ChipViewModel>();
-        if (Task.DueAt is { } due)
+        if (EffectiveDue is { } due)
         {
             var sameDay = due.LocalDateTime.Date == now.LocalDateTime.Date;
-            chips.Add(new ChipViewModel((sameDay ? "" : $"{due.Month}/{due.Day} ") + due.ToString("HH:mm"), "time"));
+            // 逾期红色（2026-11-22 用户口径）：设置的时间已过且未完成 → 时间芯片转红；已完成不染红
+            var overdue = Task.Status == TaskStatus.Active && due < now;
+            chips.Add(new ChipViewModel((sameDay ? "" : $"{due.Month}/{due.Day} ") + due.ToString("HH:mm"),
+                overdue ? "timeod" : "time"));
         }
         else
         {

@@ -56,6 +56,8 @@ public partial class DetailSheet : UserControl
         InitDash(DelStrike, 130);
         InitDash(GradeLine1, 95);
         InitDash(GradeLine2, 95);
+        for (var h = 0; h < 24; h++) PopHours.Items.Add($"{h:00} 时");
+        for (var m = 0; m < 60; m++) PopMinutes.Items.Add($"{m:00} 分");
         SizeChanged += (_, _) =>
         {
             UpdateShadow();
@@ -144,7 +146,17 @@ public partial class DetailSheet : UserControl
             ApplyGrade(animate: true);
         }
         if (e.PropertyName is nameof(DetailViewModel.TimelineNodes) or nameof(DetailViewModel.Steps))
+        {
+            // 集合重建后必须重挂 ItemsSource（2026-11-22 实测：只 RebuildRail 不重挂，行容器还是旧集合——
+            // 时间线里完成一个代办，圆圈/状态行停在旧渲染，只有线路重画颜色变了）
+            if (Vm is not null)
+            {
+                TimelineList.ItemsSource = Vm.TimelineNodes;
+                StepsList.ItemsSource = Vm.Steps;
+                StepsListPanel.Visibility = Vm.ShowStepsList ? Visibility.Visible : Visibility.Collapsed;
+            }
             OnVmTimelineChanged();
+        }
     }
 
     private void ApplyMode()
@@ -436,11 +448,26 @@ public partial class DetailSheet : UserControl
     }
 
     // ===== 字段就地弹层（互斥，外部点击关闭） =====
+    private bool _popTimeSyncing;
+
     private void OnTimeFieldClick(object sender, MouseButtonEventArgs e)
     {
         if (_struck || Vm is null) return;
-        PopDate.SelectedDate = Vm.DatePart;
-        PopTime.Text = Vm.TimePartText;
+        // 程序化同步当前日期/时/分到选择器（不触发 SelectionChanged 回写）；选中即应用，无输入框
+        _popTimeSyncing = true;
+        try
+        {
+            PopCalendar.DisplayDate = Vm.DatePart ?? DateTime.Today;
+            PopCalendar.SelectedDate = Vm.DatePart;
+            PopHours.SelectedIndex = Vm.TimePart.Hours;
+            PopMinutes.SelectedIndex = Vm.TimePart.Minutes;
+            PopHours.ScrollIntoView(PopHours.SelectedItem);
+            PopMinutes.ScrollIntoView(PopMinutes.SelectedItem);
+        }
+        finally
+        {
+            _popTimeSyncing = false;
+        }
         OpenPop(TimePop, TimeValue);
     }
 
@@ -516,15 +543,24 @@ public partial class DetailSheet : UserControl
         return true;
     }
 
-    private void OnApplyTime(object sender, RoutedEventArgs e)
+    /// <summary>选日期即应用（2026-11-22 选择式时间弹层）：写入 VM DatePart 走既有防抖落库；取消选择（再次点击
+    /// 选中日）忽略，不清空日期——清空走「未定时」按钮，防误触。</summary>
+    private void OnPopDateChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (Vm is null) return;
-        if (PopDate.SelectedDate is { } d)
-        {
-            Vm.DatePart = d;
-            if (TimeSpan.TryParse(PopTime.Text, out var t)) Vm.TimePart = t;
-        }
-        ClosePopups();
+        if (_popTimeSyncing || Vm is null) return;
+        if (PopCalendar.SelectedDate is { } d) Vm.DatePart = d.Date;
+    }
+
+    private void OnPopHourChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_popTimeSyncing || Vm is null) return;
+        Vm.TimePart = new TimeSpan(Math.Max(0, PopHours.SelectedIndex), Vm.TimePart.Minutes, 0);
+    }
+
+    private void OnPopMinuteChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_popTimeSyncing || Vm is null) return;
+        Vm.TimePart = new TimeSpan(Vm.TimePart.Hours, Math.Max(0, PopMinutes.SelectedIndex), 0);
     }
 
     private void OnClearTime(object sender, RoutedEventArgs e)

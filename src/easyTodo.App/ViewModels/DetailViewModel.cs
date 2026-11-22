@@ -148,15 +148,6 @@ public partial class DetailViewModel : ObservableObject
     /// <summary>当前目标是否已被删除（已删除纸重开时详情纸按划掉态还原，?19）。</summary>
     public bool IsDeleted => Target?.DeletedAt is not null;
 
-    public string TimePartText
-    {
-        get => TimePart.ToString(@"hh\:mm");
-        set
-        {
-            if (TimeSpan.TryParse(value, out var t)) TimePart = t;
-        }
-    }
-
     public Guid TargetId => Mode == DetailMode.Step ? StepId ?? TaskId : TaskId;
 
     // ===== 作文式字段回显（任务详情-设计文档 §4.2） =====
