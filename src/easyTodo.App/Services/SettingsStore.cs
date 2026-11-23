@@ -29,6 +29,9 @@ public sealed class AppSettings
 
     /// <summary>AI 建任务首次使用隐私确认（8.6：任务内容将发送至所选厂商）。</summary>
     public bool AiPrivacyConfirmed { get; set; }
+
+    /// <summary>快捷键覆盖表（动作 Id → 键位文本，如 "Ctrl+Alt+S"）；缺项用 HotkeyService 默认键位。</summary>
+    public Dictionary<string, string> Hotkeys { get; set; } = [];
 }
 
 public sealed class SettingsStore
