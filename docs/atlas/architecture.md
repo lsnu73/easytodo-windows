@@ -1,6 +1,6 @@
 # 技术架构
 
-最后校验：2026-11-21
+最后校验：2026-11-24
 
 ## 技术栈
 
@@ -70,8 +70,9 @@ easyTodo.App ──→ easyTodo.Client
 - 活页纸列表行距对齐（任务6，2026-11-21 实测增距）：列表行（BuildItemRow）一行恒 **42px** = `ArtBrushes.LooseLeafPitch`（单行标题省略号，芯片右移），分组头/chainhide 同取 42px（原 28px，用户口径「行高增加 1/2」，行数增减只动该常量）；横格画在**滚动内容背景**（`StackPanel.Background = LooseLeafRuling`）随内容走，行恒坐线——新增列表类纸面照此办理，禁止再叠静态横格层（双层画重）；列表内容左缘 ≥66 让开 46px 朱红装订线、右缘 26（原型 .pc）
 - 对「刚被同步重建、尚未完成 Loaded」的元素禁做坐标计算（`TransformToVisual` 等）：数据广播（TasksChangedMessage）会在记下/更新瞬间同步重建控件树，新元素未挂入呈现树时与主窗「不共享共同的上级」直接抛 InvalidOperationException——此类坐标动画一律延迟 `DispatcherPriority.Loaded` 执行并判 `IsLoaded`，见 [../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)
 - 全局异常日志安全网：App.OnStartup 挂 `DispatcherUnhandledException` + `AppDomain.UnhandledException`，CRASH 全量落盘 `widget.log`（复用组件诊断通道）并 `Handled=true` 保活——未捕获异常不再静默杀进程；诊断日志行豁免 TimeProvider 约定（同 WidgetLog）
-- 纯代码控件（`EnvelopeOverlay` / `TitleSearchBox`，无 XAML）跨宿主搬移必须 INV-009 先断旧宿主再挂新宿主（搜索框在标题栏 ⇄ 档案袋封口间移宿）；它们引用的资源只允许 App.xaml 应用级键（StaticResource 跨作用域坑同前）
-- 前置要求 DAG（任务3）：前置边只允许「同父兄弟且双方 Kind=Step」，读写路径经 `PrerequisiteGraph.ValidateSetPrerequisites` / `TodoService.SetPrerequisitesAsync`（INV-013）；解锁计数口径「前置闭包 ∪ 父祖先链」被测试钉死（PrerequisiteGraphTests 截图用例），改口径先改测试
+- 纯代码控件（`SettingsDocumentsOverlay` / `TitleSearchBox` / `EnvelopeOverlay`(已删)，无 XAML）跨宿主搬移必须 INV-009 先断旧宿主再挂新宿主（2026-11-23 起搜索框常驻标题栏、不再与档案袋封口移宿，该场景随资料卷改版终结，规则仍适用于新浮层）；它们引用的资源只允许 App.xaml 应用级键（StaticResource 跨作用域坑同前）
+- 键盘链路两条硬规则（2026-11-24，见 [features/快捷键.md](features/快捷键.md)）：① 带 Alt 的组合 WPF 把实体键报成 `Key.System`，判定与录入都必须 `e.Key == Key.System ? e.SystemKey : e.Key` 还原；② `Popup` 是独立 HWND，窗级 `PreviewKeyDown` 隧道够不到弹层内部——需要在弹层打开时可键盘操作的控件，必须同时挂窗级隧道与弹层根元素隧道（`TitleSearchBox.HandleNavKey` 双入口模式）；上层浮层要吞背景交互时用透明命中遮罩（`Background=Transparent`，非 `null`）并同时挂左右键处理
+- 前置要求 DAG（任务3）：2026-11-21 起前置边放宽为任意两任务（画布跨树连线可建，禁自引用/重复/缺失/墓碑/环），读写路径经 `PrerequisiteGraph.ValidateSetPrerequisites` / `TodoService.SetPrerequisitesAsync`（INV-013）；解锁计数口径「直接前置 ∪ 父祖先链」被测试钉死（PrerequisiteGraphTests 截图用例），改口径先改测试
 - Style/DataTrigger 会改写的依赖属性禁止再在元素上写本地属性值：本地值优先级最高，会静默压过触发器 Setter（时间线圆点时 `StrokeDashArray` 写成 XML 属性导致 DataTrigger 的 `{x:Null}` 永不生效、已完成节点仍显示虚线——2026-11-21 实测）；这类属性一律只放 Style 默认 Setter，见 [../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md](../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md)
 
 ## 配置项
