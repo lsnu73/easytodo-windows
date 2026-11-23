@@ -46,13 +46,16 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _syncToken;
 
     [RelayCommand]
-    private void SaveSync()
+    private void SaveSync() => SaveSync(notify: true);
+
+    /// <summary>notify=false：资料卷内联防抖存档用，静默落盘不弹轻提示。</summary>
+    public void SaveSync(bool notify)
     {
         _settings.Settings.Role = SyncRole is "host" ? "host" : "client";
         _settings.Settings.SyncHostUrl = SyncHostUrl.Trim();
         _settings.Settings.SyncToken = SyncToken.Trim();
         _settings.Save();
-        Notify?.Invoke("同步设置已保存（重启应用后生效）");
+        if (notify) Notify?.Invoke("同步设置已保存（重启应用后生效）");
     }
 
     // ===== AI（第 8 章） =====
@@ -82,7 +85,10 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SaveProvider()
+    private void SaveProvider() => SaveProvider(notify: true);
+
+    /// <summary>notify=false：资料卷内联防抖存档用，静默落盘（密钥仍即时加密）。</summary>
+    public void SaveProvider(bool notify)
     {
         var config = _aiConfig.Config;
         var provider = config.Providers.FirstOrDefault(p => p.Id == AiProviderId);
@@ -118,7 +124,7 @@ public partial class SettingsViewModel : ObservableObject
         config.ActiveProviderId = provider.Id;
         if (SelectedLevel is { } level) provider.ActiveLevelId = level;
         _aiConfig.Save();
-        Notify?.Invoke($"AI 厂商「{provider.Label}」已保存（密文落盘 providers.json）");
+        if (notify) Notify?.Invoke($"AI 厂商「{provider.Label}」已保存（密文落盘 providers.json）");
     }
 
     [RelayCommand]
@@ -182,12 +188,15 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _widgetHideWhenOtherAppActive;
 
     [RelayCommand]
-    private void SaveWidget()
+    private void SaveWidget() => SaveWidget(notify: true);
+
+    /// <summary>notify=false：资料卷内联开关存档用，静默落盘（组件刷新照常生效）。</summary>
+    public void SaveWidget(bool notify)
     {
         _settings.Settings.WidgetPinned = WidgetPinned;
         _settings.Settings.WidgetHideWhenOtherAppActive = WidgetHideWhenOtherAppActive;
         _settings.Save();
         _widgetService?.Refresh();
-        Notify?.Invoke("桌面组件设置已保存");
+        if (notify) Notify?.Invoke("桌面组件设置已保存");
     }
 }

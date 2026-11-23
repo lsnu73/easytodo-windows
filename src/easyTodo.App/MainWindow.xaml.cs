@@ -64,7 +64,8 @@ public partial class MainWindow : Window
     private (RotateTransform Rot, ScaleTransform Scale) _nodeTransform;
     private (RotateTransform Rot, ScaleTransform Scale) _chainTransform;
     private (RotateTransform Rot, ScaleTransform Scale) _dayTransform;
-    private readonly EnvelopeOverlay _envelope;                       // 档案袋（设置隐喻，任务2）
+    private readonly SettingsDocumentsOverlay _settingsDocs;          // 设置资料卷（设置隐喻 2026-11-23 重构，取代档案袋）
+    private readonly Services.HotkeyService _hotkeys;                 // 可自定义快捷键（含 Ctrl+Alt+A 全局唤回）
     private List<Guid> _searchTaskIds = [];                           // 搜索结果（代办模式）并行 id 列表
     private List<string> _searchCatKeys = [];                         // 搜索结果（档案袋模式）并行分类 Key 列表
     private bool _chainCanvasFront;
@@ -220,13 +221,20 @@ public partial class MainWindow : Window
             HideDetailSilently();
         };
 
-        // ===== 档案袋（easytodo.md 任务2）+ 标题栏搜索框（任务1）+ 记下越界小纸条（任务7） =====
-        _envelope = new EnvelopeOverlay();
-        Panel.SetZIndex(_envelope, 62); // 压过画布展开态(60)，低于标题栏(70)与撤销纸条(90)
-        RootGrid.Children.Add(_envelope);
-        _envelope.FullSettingsRequested += _ => OpenSettingsWindow();
-        _envelope.Opened += MoveSearchToSeal;   // 搜索框移宿封口处（同一实例搬移，INV-009 先断旧宿主）
-        _envelope.Closed += MoveSearchBackToTitleBar;
+        // ===== 设置资料卷（2026-11-23 重构：资料=纸张模型大小卷宗直接摊桌、内联编辑，档案袋退场）+ 标题栏搜索框 + 记下越界小纸条 =====
+        var settingsVm = App.Services.GetRequiredService<ViewModels.SettingsViewModel>();
+        settingsVm.Notify += m => _vm.ShowSnackManual(m); // 显式操作（轮换主密钥等）的轻提示；资料卷内联防抖存档走静默重载
+        _hotkeys = App.Services.GetRequiredService<Services.HotkeyService>();
+        // 系统级热键（默认 Ctrl+Alt+A）：主窗收进托盘、没有焦点也能唤回，走托盘同一套恢复逻辑
+        _hotkeys.GlobalRaised += id =>
+        {
+            if (id == "app.show") (App.Current as App)?.ShowMainWindow();
+        };
+        _settingsDocs = new SettingsDocumentsOverlay(settingsVm, _hotkeys);
+        Panel.SetZIndex(_settingsDocs, 62); // 压过画布展开态(60)，低于标题栏(70)与撤销纸条(90)
+        RootGrid.Children.Add(_settingsDocs);
+        _settingsDocs.Opened += OnSettingsOpened;   // 搜索框常驻标题栏（不再移宿）：设置打开时切换为搜设置条目
+        _settingsDocs.Closed += OnSettingsClosed;
         _vm.TaskAddedOutOfRange += FlyStripToSheet;
         TitleSearch.QueryChanged += OnSearchQueryChanged;
         TitleSearch.ResultActivated += OnSearchResultActivated;
@@ -255,6 +263,13 @@ public partial class MainWindow : Window
             return;
         }
         base.OnClosing(e);
+    }
+
+    /// <summary>全局热键需要一个常驻 HWND（隐藏到托盘时句柄仍在），所以在这里注册。</summary>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hotkeys.Attach(this);
     }
 
     private void InitDesk()
@@ -2987,6 +3002,23 @@ public partial class MainWindow : Window
         RebuildCanvas();
     }
 
+    /// <summary>Shift+Delete（可自定义）：删除选中卡片对应的代办任务本体（墓碑 → 「已删除」纸，可在该纸恢复），
+    /// 与「移除卡片」的区别是任务真的从清单消失；卡片连线随任务一起撤下。</summary>
+    private async Task HardDeleteSelectedCardsAsync()
+    {
+        var ids = _canvasSelection.ToList();
+        if (ids.Count == 0) return;
+        _canvasSelection.Clear();
+        foreach (var id in ids)
+        {
+            _lastDeletedId = id; // 撤销纸条沿用列表删除同一套（多张时撤销最后一项）
+            await _vm.DeleteAsync(id);
+        }
+        await _canvas.RemoveCardsAsync(ids);
+        RebuildCanvas();
+        ShowSnackLocal($"已删除 {ids.Count} 项代办（进「已删除」纸）");
+    }
+
     private async void OnCanvasCardRemove(object sender, RoutedEventArgs e)
     {
         if ((sender as Button)?.Tag is not CanvasCardViewModel card) return;
@@ -3620,36 +3652,34 @@ public partial class MainWindow : Window
         SyncDot.Opacity = _syncBlinkOn ? 0.25 : 1;
     }
 
-    private void OnSettingsClick(object sender, RoutedEventArgs e) => _envelope.Toggle();
+    private void OnSettingsClick(object sender, RoutedEventArgs e) => ToggleSettings();
 
-    /// <summary>完整设置窗（档案袋中央卡片「打开完整设置」入口；标题栏「设置」钮 2026-11-21 起改为开合档案袋）。
-    /// 先收档案袋再弹窗，避免模态对话框压在散落资料上。</summary>
-    private void OpenSettingsWindow()
+    /// <summary>开合设置资料卷（「设置」按钮与自定义快捷键同一入口）：资料卷的抛出/收回以按钮中心为起点。</summary>
+    private void ToggleSettings()
     {
-        _envelope.Close();
-        var window = new Views.SettingsWindow(
-            App.Services.GetRequiredService<ViewModels.SettingsViewModel>(),
-            message => _vm.ShowSnackManual(message));
-        window.Owner = this;
-        window.ShowDialog();
+        var origin = SettingsButton.TranslatePoint(
+            new Point(SettingsButton.ActualWidth / 2, SettingsButton.ActualHeight / 2), RootGrid);
+        _settingsDocs.Toggle(origin);
     }
 
-    // ===== 档案袋 ⇄ 标题栏：搜索框移宿（任务1 + 任务2） =====
-
-    private void MoveSearchToSeal()
+    /// <summary>快捷键命中：Alt 组合下 WPF 把实体键报成 Key.System，真键在 SystemKey，这里还原。</summary>
+    private bool HotkeyHit(string actionId, KeyEventArgs e, bool textInputFocused = false)
     {
-        SearchHostBar.Child = null;
-        TitleSearch.Width = 212; // 封口处比标题栏窄，贴合袋口
-        _envelope.SealHost.Child = TitleSearch;
-        TitleSearch.FocusSelectAll();
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        return _hotkeys.Matches(actionId, key, Keyboard.Modifiers, textInputFocused);
     }
 
-    private void MoveSearchBackToTitleBar()
+    /// <summary>资料卷摊开：搜索框常驻标题栏不移宿（2026-11-23 重构），只清残留查询并切换占位提示为搜设置条目。</summary>
+    private void OnSettingsOpened()
     {
-        _envelope.SealHost.Child = null;
-        SearchHostBar.Child = TitleSearch;
         TitleSearch.ClearQuery();
-        UpdateTitleBarLayout(); // 宽度随窗口现算（2026-11-22 标题栏自适应），不再回放移出时的旧值
+        TitleSearch.SetPlaceholder("搜索设置项…");
+    }
+
+    private void OnSettingsClosed()
+    {
+        TitleSearch.ClearQuery();
+        TitleSearch.SetPlaceholder("搜索代办或设置…");
     }
 
     // ===== 标题栏随窗口宽度自适应（2026-11-22 用户口径：搜索框与左侧设置等元素同步变化） =====
@@ -3658,11 +3688,9 @@ public partial class MainWindow : Window
 
     /// <summary>窄窗收纳 + 搜索框宽度自适应：窗口变窄先收同步状态芯片、再收动画开关（阈值只依赖窗口宽，
     /// 收纳态稳定不抖动）；搜索框宽度 = 中央剩余空间 clamp 到 [180, 320]，变宽自动恢复 320。
-    /// 档案袋打开时搜索框已移宿封口处（宽度 212 由封口管理），标题栏这侧不动。</summary>
+    /// 搜索框常驻标题栏（2026-11-23 资料卷重构后不再移宿封口）。</summary>
     private void UpdateTitleBarLayout()
     {
-        if (SearchHostBar.Child is null) return;
-
         SyncChip.Visibility = ActualWidth < 940 ? Visibility.Collapsed : Visibility.Visible;
         AnimButton.Visibility = ActualWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
 
@@ -3670,7 +3698,7 @@ public partial class MainWindow : Window
         TitleSearch.Width = Math.Clamp(available, 180, 320);
     }
 
-    // ===== 搜索（任务1）：代办清单态搜代办项，档案袋态搜设置条目 =====
+    // ===== 搜索（任务1）：代办清单态搜代办项，资料卷开着时搜设置条目 =====
 
     private void OnSearchQueryChanged(string query)
     {
@@ -3679,10 +3707,10 @@ public partial class MainWindow : Window
             TitleSearch.CloseResults();
             return;
         }
-        if (_envelope.IsOpen)
+        if (_settingsDocs.IsOpen)
         {
-            // 档案袋态：设置条目检索，结果按设置项分类分组，点击把该设置项移到中央
-            var matches = _envelope.MatchEntries(query).Take(8).ToList();
+            // 资料卷态：设置条目检索，结果按设置项分类分组，点击把该资料换到中央
+            var matches = _settingsDocs.MatchEntries(query).Take(8).ToList();
             _searchCatKeys = matches.Select(m => m.Key).ToList();
             _searchTaskIds.Clear();
             TitleSearch.SetResults(matches.Select(m => new SearchRow(m.Category, m.Entry, "设置项")).ToList());
@@ -3703,9 +3731,9 @@ public partial class MainWindow : Window
     private void OnSearchResultActivated(int index)
     {
         TitleSearch.CloseResults();
-        if (_envelope.IsOpen)
+        if (_settingsDocs.IsOpen)
         {
-            if (index < _searchCatKeys.Count) _envelope.CenterCategory(_searchCatKeys[index]);
+            if (index < _searchCatKeys.Count) _settingsDocs.ShowCategory(_searchCatKeys[index]);
             return;
         }
         if (index >= _searchTaskIds.Count) return;
@@ -4034,17 +4062,54 @@ public partial class MainWindow : Window
         detail.RefreshCollections();
     }
 
-    // ===== 键盘（设计文档 §8.2） =====
+    // ===== 键盘（设计文档 §8.2；可自定义键位走 HotkeyService，Esc/Enter/←→/空格 固定） =====
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Delete && _vm.CurrentView == SheetViewId.Canvas &&
-            Keyboard.FocusedElement is not System.Windows.Controls.TextBox)
+        // 设置页录键位期间：按键全部归录入器（窗级隧道在此不拦会先收纸/切纸）
+        if (_settingsDocs.IsCapturingHotkey)
         {
-            // 画布 Delete 键批量移除卡片（TD-5；无选中时不动）
-            var before = _canvas.Cards.Count;
-            TryDeleteCanvasSelection();
-            if (_canvas.Cards.Count != before) e.Handled = true;
+            e.Handled = true;
             return;
+        }
+
+        // 搜索弹层导航（↑/↓ 高亮、Enter 激活）：窗级兜底，焦点不在输入框里也能选结果
+        if (TitleSearch.PopupOpen && TitleSearch.HandleNavKey(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        // 自定义快捷键：不带 Ctrl/Alt 的键位（Delete / Shift+Delete）只在非文本输入态生效，不打断打字
+        var textFocus = IsTextInputFocused();
+        if (HotkeyHit("search.focus", e, textFocus))
+        {
+            TitleSearch.FocusSelectAll();
+            e.Handled = true;
+            return;
+        }
+        if (HotkeyHit("settings.toggle", e, textFocus))
+        {
+            ToggleSettings();
+            e.Handled = true;
+            return;
+        }
+        if (_vm.CurrentView == SheetViewId.Canvas)
+        {
+            if (HotkeyHit("canvas.delete", e, textFocus) && _canvasSelection.Count > 0)
+            {
+                // Shift+Delete：删掉卡片对应的代办任务本身（墓碑进「已删除」纸），不是只摘卡片
+                _ = HardDeleteSelectedCardsAsync();
+                e.Handled = true;
+                return;
+            }
+            if (HotkeyHit("canvas.remove", e, textFocus))
+            {
+                // 画布移除卡片（TD-5；无选中时不动）
+                var before = _canvas.Cards.Count;
+                TryDeleteCanvasSelection();
+                if (_canvas.Cards.Count != before) e.Handled = true;
+                return;
+            }
         }
         if (e.Key == Key.Escape)
         {
@@ -4055,10 +4120,9 @@ public partial class MainWindow : Window
                 else TitleSearch.CloseResults();
                 e.Handled = true;
             }
-            else if (_envelope.IsOpen)
+            else if (_settingsDocs.IsOpen)
             {
-                // 档案袋开着：先收档案袋（资料收回 + 暗化退去），再轮到纸面链
-                _envelope.Close();
+                // 资料卷开着：Esc 既不收资料（开合只认「设置」按钮），也不穿透去收背后看不见的纸
                 e.Handled = true;
             }
             else if (_vm.CurrentView == SheetViewId.Canvas && _canvasSelection.Count > 0 && !_canvasExpanded)

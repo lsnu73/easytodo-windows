@@ -1,0 +1,1245 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using easyTodo.App.Infrastructure;
+using easyTodo.App.Services;
+using easyTodo.App.ViewModels;
+using Path = System.IO.Path;
+
+namespace easyTodo.App.Views;
+
+/// <summary>一袋资料 = 一个设置项（分类）。Entries 供标题搜索（条目文本）；编辑器按分类内联构建。</summary>
+public sealed record SettingsCategory(string Key, string Title, string[] Entries, string Hint);
+
+/// <summary>
+/// 设置资料卷（2026-11-23 重构，取代绳扣档案袋）：设置 = 五张「资料」卷宗文档直接摊在桌面上。
+/// - 点标题栏「设置」→ 五张资料从设置按钮处被「扔」到桌上散开（打开动画），其中一张（上次浏览优先）
+///   以纸张模型大小居中可编辑，其余四张歪斜错落压在它左右空档（倾角、大小、高低都不一致，不与台面代办纸槽位对齐；
+///   窗口缩到左右放不下才改压上下两侧），预览只露纸心标题，点击即换到中央、原中央资料退回自己的槽位（每张有固定卷号槽位，其余资料纹丝不动）。
+/// - 不压暗背景：命中遮罩透明，只吞点击，保留「一层纸堆在另一层纸上」的桌面观感。
+/// - 资料直接改写设置项：同步 / AI / 桌面组件为内联表单（文本防抖 500ms 自动存档、胶囊与开关即时存档），
+///   快捷键 / 关于为静态资料页；存档在页眉右侧盖「已存档 HH:mm」渐隐注记。
+/// - 没有档案袋本体与封口搜索宿主：标题搜索框常驻标题栏，设置打开时由主窗切换为搜设置条目。
+/// - 开合只认标题栏「设置」按钮（Ctrl+Alt+S 同一路径）：点空白与 Esc 都不再收回资料，Esc 在开卷期间被吞掉。
+/// 全部动画遵守 MainWindow.AnimationsEnabled：关闭时直接落位不播放。
+/// </summary>
+public sealed class SettingsDocumentsOverlay : Grid
+{
+    private static readonly SettingsCategory[] Categories =
+    [
+        new("sync", "同步", ["角色（主机 / 客户端）", "主机地址", "配对令牌", "局域网增量同步"], "两台设备互为备份，改动互通"),
+        new("ai", "AI 任务生成", ["厂商名称", "Base URL", "API Key（加密落盘）", "默认模型", "阶梯档位"], "把一句话拆成分步任务"),
+        new("widget", "桌面组件", ["钉住（置顶常显）", "其他应用前台时隐藏", "胶囊最小化"], "桌面常显的迷你清单"),
+        new("hotkey", "快捷键", ["打开搜索", "打开/收起设置", "唤回软件页面", "画布移除卡片", "画布删除代办", "恢复默认键位", "Esc：逐张收纸 / 折叠画布", "← →：切换纸张", "Enter：记下 / 确认", "空格：画布放置面板"], "键位可自定义"),
+        new("about", "关于", ["easyTodo · 纸堆原型", "数据目录 %APPDATA%\\easyTodo", "木纹桌面 + 七张纸 + 详情作文纸"], "一张木桌，一叠纸"),
+    ];
+
+    /// <summary>散落态槽位（窗口够宽时用，按资料卷号一一对应，换位时其余资料不动）：
+    /// Dx = 纸心相对中央纸左/右缘的偏移（负=靠左缘向外，正=靠右缘向外，单位为预览宽），
+    /// Dy = 纸心相对中央纸上缘的偏移（单位为中央纸高），Rot/Scale 每张自定。
+    /// 左右深浅、高低、倾角、大小都不一致，故意不与台面代办纸的槽位对齐；纸心都落在空档里，标题不被中央纸盖住。</summary>
+    private static readonly (double Dx, double Dy, double Rot, double Scale)[] ScatterSlots =
+    [
+        (-.52, .13, -12.5, .60),
+        (.46, .06, 8.5, .53),
+        (-.40, .88, 5.5, .49),
+        (.55, .94, -10.5, .62),
+        (.48, .44, -9, .56),
+    ];
+
+    /// <summary>条带态槽位（窗口缩窄、左右放不下预览时退回，同样按卷号对应）：fx = 相对窗口中心的横向比例，fy = 条带内微调，rot = 倾角。
+    /// 0/1 压中央纸上缘、2/3/4 压下缘，纸面跨骑所在条带中线，被窗口缘与中央纸各遮一头，露出的中段就是标题。</summary>
+    private static readonly (double Fx, double Fy, double Rot)[] SideSlots =
+    [
+        (-.30, -.012, -7),
+        (.29, .010, 6),
+        (-.34, .012, 5),
+        (.31, -.010, -6.5),
+        (0, .020, -3),
+    ];
+
+    private const double SideGutter = 20;  // 中央纸左右保留
+    private const double BandMin = 30;     // 条带态下上/下预览带的最小高度：窗口再矮就带动中央纸同步缩小
+    private const double TitleBarSafe = 38;
+    private const double PreviewScaleDefault = .58;
+    private const int SwitchDurMs = 300; // 与主窗纸张切换（PlaceSheet）同速
+
+    private readonly SettingsViewModel _vm;
+    private readonly HotkeyService _hotkeys;
+    private readonly Rectangle _dim;
+    private readonly Canvas _docsCanvas;
+    private readonly TextBlock _hint;
+    private readonly List<DocSheet> _docs = [];
+    private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = [];
+    private DocSheet? _frontDoc;
+    private string? _lastFrontKey;
+    private HotkeyAction? _capturing;          // 快捷键录入中：下一次完整按键（修饰键+实体键）即为新键位
+    private KeyEventHandler? _captureHandler;
+    private Button? _capturingTag;
+    private TextBlock? _hotkeyNote;
+    private readonly Dictionary<string, Button> _hotkeyTags = [];
+    private bool _busy; // 开合动画进行中防重入
+    private Point _origin = new(120, 20); // 「设置」按钮中心（资料抛出/收回的起点）
+    private double _paperW = 620, _paperH = 640;
+    private readonly DispatcherTimer _saveTimer;
+    private Action? _pendingSave;
+    private int _suppress; // 程序化回写编辑器时抑制 TextChanged → 存档链路
+
+    public bool IsOpen { get; private set; }
+
+    /// <summary>快捷键录入中：主窗要让路——录入期间任何按键都归录入器，不再触发收纸/切纸/开设置。</summary>
+    public bool IsCapturingHotkey => _capturing is not null;
+
+    /// <summary>资料摊开（动画启动后）；主窗把标题搜索框切到「搜设置条目」模式。</summary>
+    public event Action? Opened;
+
+    /// <summary>资料收回开始；主窗把搜索框切回「搜代办」模式。</summary>
+    public event Action? Closed;
+
+    public SettingsDocumentsOverlay(SettingsViewModel vm, HotkeyService hotkeys)
+    {
+        _vm = vm;
+        _hotkeys = hotkeys;
+        IsHitTestVisible = false;
+        Visibility = Visibility.Collapsed;
+
+        // 命中遮罩：透明铺满窗口，只吞点击不压暗（2026-11-23 用户口径：底部纸堆保持原亮度作衬底）。
+        // 点它不再收回资料——开/合只认标题栏「设置」按钮（2026-11-24 用户口径），所以这里只 e.Handled 吞掉。
+        _dim = new Rectangle { Fill = Brushes.Transparent };
+        _dim.MouseLeftButtonDown += (_, e) => e.Handled = true;
+        _dim.MouseRightButtonDown += (_, e) => e.Handled = true;
+        SetZIndex(_dim, 0);
+        Children.Add(_dim);
+
+        // 资料层
+        _docsCanvas = new Canvas { ClipToBounds = false };
+        SetZIndex(_docsCanvas, 1);
+        Children.Add(_docsCanvas);
+
+        // 底部提示条（不参与命中，点击落到命中遮罩 = 收回；bottom 40 避开主窗桌面提示行）
+        _hint = new TextBlock
+        {
+            Text = "点击资料换到中央 · 直接改写即自动存档 · 收卷请再点「设置」",
+            FontSize = 12,
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xC9, 0x5A)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 40),
+            IsHitTestVisible = false,
+        };
+        SetZIndex(_hint, 2);
+        Children.Add(_hint);
+
+        // 文本防抖存档（与详情纸 500ms 防抖同口径）：只保留最后一次待存动作
+        _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _saveTimer.Tick += (_, _) =>
+        {
+            _saveTimer.Stop();
+            RunPendingSave();
+        };
+
+        for (var i = 0; i < Categories.Length; i++)
+        {
+            var doc = new DocSheet(Categories[i]) { Index = i, Host = this };
+            _docs.Add(BuildSheet(doc));
+            _docsCanvas.Children.Add(doc);
+        }
+
+        SizeChanged += (_, _) => { if (IsOpen && !_busy) ApplyLayout(animate: false); };
+    }
+
+    // ===== 开合 =====
+
+    public void Toggle(Point origin)
+    {
+        if (IsOpen) Close();
+        else Open(origin);
+    }
+
+    /// <summary>摊开资料：从 <paramref name="origin"/>（设置按钮中心）把整摞资料抛到桌上散开。</summary>
+    public void Open(Point origin)
+    {
+        if (IsOpen || _busy) return;
+        _origin = origin;
+        IsOpen = true;
+        IsHitTestVisible = true;
+        Visibility = Visibility.Visible;
+        UpdateLayout(); // 立即完成一次布局：Collapsed 期间 ActualWidth=0，不先铺开资料坐标全错
+
+        ApplyLayout(animate: false); // 先把最终位姿（Canvas.Left/Top / 倾角 / 缩放）算好
+
+        var animate = MainWindow.AnimationsEnabled;
+        if (!animate)
+        {
+            _hint.Opacity = 1;
+            Opened?.Invoke();
+            return;
+        }
+
+        _busy = true;
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+        t.Tick += (_, _) => { t.Stop(); _busy = false; };
+        t.Start();
+
+        // 提示条晚一拍淡入，不抢纸张飞出的注意力
+        _hint.Opacity = 0;
+        Choreograph(_hint, OpacityProperty, 1, animate: true, TimeSpan.FromMilliseconds(220), TimeSpan.FromMilliseconds(460));
+
+        // 所有资料从按钮处的一小摞纸起飞：位移带轻微过冲（Snack 曲线）、倾角从歪斜回正到各自槽位
+        for (var i = 0; i < _docs.Count; i++)
+        {
+            var doc = _docs[i];
+            var dx = _origin.X + Jitter(i, 16) - (CanvasLeft(doc) + _paperW / 2);
+            var dy = _origin.Y + Jitter(i + 7, 12) - (CanvasTop(doc) + _paperH / 2);
+            var delay = TimeSpan.FromMilliseconds(30 + i * 55);
+            const double dur = 500;
+
+            doc.Trans.X = dx;
+            doc.Trans.Y = dy;
+            doc.Rot.Angle = doc.SlotRot + (i % 2 == 0 ? -18 : 16);
+            doc.Scale.ScaleX = doc.Scale.ScaleY = .1;
+            doc.Opacity = 0;
+
+            Animate(doc.Trans, TranslateTransform.XProperty, 0, dur, delay, CubicBezierEase.Snack);
+            Animate(doc.Trans, TranslateTransform.YProperty, 0, dur, delay, CubicBezierEase.Snack);
+            Animate(doc.Rot, RotateTransform.AngleProperty, doc.SlotRot, dur, delay, CubicBezierEase.Paper);
+            Animate(doc.Scale, ScaleTransform.ScaleXProperty, doc.SlotScale, dur, delay, CubicBezierEase.Snack);
+            Animate(doc.Scale, ScaleTransform.ScaleYProperty, doc.SlotScale, dur, delay, CubicBezierEase.Snack);
+            Animate(doc, OpacityProperty, doc.SlotOpacity, 220, delay, CubicBezierEase.Paper);
+        }
+        Opened?.Invoke();
+    }
+
+    public void Close()
+    {
+        if (!IsOpen || _busy) return;
+        IsOpen = false;
+        EndCapture(); // 录键位中途收卷也要摘掉窗级钩子
+        FlushSave();
+        Closed?.Invoke();
+        var animate = MainWindow.AnimationsEnabled;
+        if (animate)
+        {
+            _busy = true;
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(640) };
+            t.Tick += (_, _) =>
+            {
+                t.Stop();
+                _busy = false;
+                Visibility = Visibility.Collapsed;
+                IsHitTestVisible = false;
+            };
+            t.Start();
+            Choreograph(_hint, OpacityProperty, 0, animate: true, TimeSpan.FromMilliseconds(160), TimeSpan.Zero);
+
+            // 反向播放（后飞出的先收回）：逐张飞回设置按钮处重新叠成一摞
+            for (var i = 0; i < _docs.Count; i++)
+            {
+                var doc = _docs[i];
+                var dx = _origin.X + Jitter(i, 16) - (CanvasLeft(doc) + _paperW / 2);
+                var dy = _origin.Y + Jitter(i + 7, 12) - (CanvasTop(doc) + _paperH / 2);
+                var delay = TimeSpan.FromMilliseconds((_docs.Count - 1 - i) * 35);
+                const double dur = 340;
+
+                Animate(doc.Trans, TranslateTransform.XProperty, dx, dur, delay, CubicBezierEase.Paper);
+                Animate(doc.Trans, TranslateTransform.YProperty, dy, dur, delay, CubicBezierEase.Paper);
+                Animate(doc.Rot, RotateTransform.AngleProperty, doc.SlotRot + (i % 2 == 0 ? -14 : 12), dur, delay, CubicBezierEase.Paper);
+                Animate(doc.Scale, ScaleTransform.ScaleXProperty, .1, dur, delay, CubicBezierEase.Paper);
+                Animate(doc.Scale, ScaleTransform.ScaleYProperty, .1, dur, delay, CubicBezierEase.Paper);
+                Animate(doc, OpacityProperty, 0, 240, delay, CubicBezierEase.Paper);
+            }
+        }
+        else
+        {
+            Visibility = Visibility.Collapsed;
+            IsHitTestVisible = false;
+            _hint.Opacity = 0;
+        }
+    }
+
+    private static double CanvasLeft(DocSheet doc) => double.IsNaN(Canvas.GetLeft(doc)) ? 0 : Canvas.GetLeft(doc);
+    private static double CanvasTop(DocSheet doc) => double.IsNaN(Canvas.GetTop(doc)) ? 0 : Canvas.GetTop(doc);
+
+    /// <summary>确定性的小抖动（同一张纸每次落点一致），让纸摞起点不齐。</summary>
+    private static double Jitter(int seed, double amp) => Math.Sin(seed * 1.7) * amp;
+
+    /// <summary>资料落位：当前资料居中可编辑（纸张模型大小），其余四张按窗口宽裕度选排法——
+    /// 左右空档够放纸心 = 散落态（高低错落、倾角与大小各异）；空档不够 = 条带态（压到中央纸上下两侧）。</summary>
+    private void ApplyLayout(bool animate)
+    {
+        var w = ActualWidth;
+        var h = ActualHeight;
+        if (w <= 10 || h <= 10) return;
+
+        // 纸张模型大小（与主窗中央纸同基准 620×640）：窗口大于「纸张 + 边距」时恒为模型尺寸，
+        // 只有窗口小到装不下时才随窗口同步缩小（用户口径：全屏缩小不改变中央纸大小）。
+        var topSafe = TitleBarSafe + 8; // 让出标题栏
+        var bottomSafe = 58;            // 让出资料卷提示行与窗口下缘
+        var usableH = Math.Max(140, h - topSafe - bottomSafe);
+        _paperW = Math.Min(620, Math.Max(240, w - 2 * SideGutter));
+        _paperH = Math.Min(640, Math.Max(140, usableH - 2 * BandMin));
+
+        // 中央纸可视框：水平居中、垂直在可用区内居中
+        var cLeft = Math.Clamp(w / 2 - _paperW / 2, 10, Math.Max(10, w - _paperW - 10));
+        var cTop = topSafe + Math.Max(0, (usableH - _paperH) / 2);
+        var bandTopMid = (topSafe + cTop) / 2;                     // 上条带中线（条带态预览跨骑它）
+        var bandBottomMid = (cTop + _paperH + h - bottomSafe) / 2; // 下条带中线
+        var bandH = Math.Max(24, Math.Min(cTop - topSafe, h - bottomSafe - cTop - _paperH));
+        // 左右空档放得下一张预览的纸心（含一点余量）才敢散落；否则退回上下条带，保证每张都能点到
+        var sideRoom = (w - _paperW) / 2;
+        var scatter = sideRoom >= _paperW * PreviewScaleDefault * .55 + 24;
+        var previewScale = Math.Min(PreviewScaleDefault, Math.Max(.3, (w - 24) / (3 * _paperW))); // 条带态下缘并排三张，按最窄的算
+
+        _frontDoc ??= _docs.Find(d => d.Category.Key == _lastFrontKey) ?? _docs[0];
+
+        foreach (var doc in _docs)
+        {
+            var front = ReferenceEquals(doc, _frontDoc);
+            double scale, cx, cy, rot, font;
+            var home = doc.Index; // 每张资料的常驻槽位：换到中央才让位，其余资料因此完全不动
+            if (front)
+            {
+                (scale, cx, cy, rot, font) = (1, cLeft + _paperW / 2, cTop + _paperH / 2, 0d, 34d);
+            }
+            else if (scatter)
+            {
+                var s = ScatterSlots[Math.Min(home, ScatterSlots.Length - 1)];
+                scale = s.Scale;
+                var sw = _paperW * scale;
+                cx = s.Dx < 0 ? cLeft + s.Dx * sw : cLeft + _paperW + s.Dx * sw;
+                cy = cTop + s.Dy * _paperH;
+                rot = s.Rot;
+                font = 32 / scale; // 预览整张基本露出，标题按渲染 32px 反推字号
+            }
+            else
+            {
+                var s = SideSlots[Math.Min(home, SideSlots.Length - 1)];
+                scale = previewScale;
+                var sw = _paperW * scale;
+                var bandMid = home <= 1 ? bandTopMid : bandBottomMid; // 前两张压上缘，后三张压下缘
+                cx = Math.Clamp(w / 2 + s.Fx * w, 10 + sw / 2, Math.Max(10 + sw / 2, w - 10 - sw / 2));
+                cy = bandMid + s.Fy * h;
+                rot = s.Rot;
+                font = Math.Clamp(bandH * .58, 12, 34) / scale; // 标题只能占可见条带那么高
+            }
+            ApplyModeTo(doc, front, _paperW, _paperH, font);
+
+            var sw2 = _paperW * scale;
+            var sh2 = _paperH * scale;
+            // 纸心不许顶进标题栏/提示行/窗口缘（否则标题看不见）
+            cx = Math.Clamp(cx, 16, Math.Max(16, w - 16));
+            cy = Math.Clamp(cy, topSafe + 22, Math.Max(topSafe + 22, h - bottomSafe - 22));
+            Panel.SetZIndex(doc, front ? 60 : 10 + home);
+
+            // 变换以纸张中心为原点：由可视框反推未缩放布局框的 Canvas 左上角
+            var x = cx - sw2 / 2 - (_paperW - sw2) / 2;
+            var y = cy - sh2 / 2 - (_paperH - sh2) / 2;
+            doc.SlotRot = rot;
+            doc.SlotScale = scale;
+            doc.SlotOpacity = front ? 1 : .94;
+            FlyDoc(doc, x, y, rot, scale, doc.SlotOpacity, animate, TimeSpan.FromMilliseconds(SwitchDurMs), TimeSpan.Zero);
+        }
+    }
+
+    /// <summary>换位：点击的预览资料移到中央可编辑，原当前资料退回自己的常驻槽位，其余资料不动。换位前先落盘未存档的防抖编辑。</summary>
+    private void BringToFront(DocSheet doc)
+    {
+        if (!IsOpen || _busy || ReferenceEquals(doc, _frontDoc)) return;
+        FlushSave();
+        EndCapture(); // 换页时结束录键位，钩子与按钮文案不留到下一页
+        _frontDoc = doc;
+        _lastFrontKey = doc.Category.Key;
+        ApplyLayout(animate: MainWindow.AnimationsEnabled);
+    }
+
+    /// <summary>把指定分类的资料换到中央（标题搜索命中设置条目时用）；未开卷或未命中返回 false。</summary>
+    public bool ShowCategory(string key)
+    {
+        var doc = _docs.Find(d => d.Category.Key == key);
+        if (doc is null || !IsOpen) return false;
+        BringToFront(doc);
+        return true;
+    }
+
+    private void FlyDoc(DocSheet doc, double x, double y, double rot, double scale, double opacity, bool animate, TimeSpan dur, TimeSpan delay)
+    {
+        Choreograph(doc, Canvas.LeftProperty, x, animate, dur, delay);
+        Choreograph(doc, Canvas.TopProperty, y, animate, dur, delay);
+        Choreograph(doc.Trans, TranslateTransform.XProperty, 0, animate, dur, delay);
+        Choreograph(doc.Trans, TranslateTransform.YProperty, 0, animate, dur, delay);
+        Choreograph(doc.Rot, RotateTransform.AngleProperty, rot, animate, dur, delay);
+        Choreograph(doc.Scale, ScaleTransform.ScaleXProperty, scale, animate, dur, delay);
+        Choreograph(doc.Scale, ScaleTransform.ScaleYProperty, scale, animate, dur, delay);
+        Choreograph(doc, OpacityProperty, opacity, animate, dur, delay);
+    }
+
+    // ===== 搜索（设置打开时主窗把设置条目结果喂给标题搜索框） =====
+
+    /// <summary>按关键字匹配设置条目（条目文本或分类名包含即命中，忽略大小写）。空查询返回空。
+    /// 返回（分类 Key, 分类标题, 条目文本）：主窗按分类分组喂给搜索框，点击按 Key 换到中央。</summary>
+    public IReadOnlyList<(string Key, string Category, string Entry)> MatchEntries(string query)
+    {
+        var result = new List<(string, string, string)>();
+        if (string.IsNullOrWhiteSpace(query)) return result;
+        foreach (var cat in Categories)
+        {
+            var hitCat = cat.Title.Contains(query, StringComparison.OrdinalIgnoreCase);
+            foreach (var entry in cat.Entries)
+                if (hitCat || entry.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    result.Add((cat.Key, cat.Title, entry));
+        }
+        return result;
+    }
+
+    // ===== 资料页构建 =====
+
+    private DocSheet BuildSheet(DocSheet doc)
+    {
+        var cat = doc.Category;
+        doc.Background = KraftBrush(0xEA, 0xDB, 0xBA, 0xDA, 0xC5, 0x9C);
+        doc.BorderBrush = new SolidColorBrush(Brown);
+        doc.BorderThickness = new Thickness(1.2);
+        doc.CornerRadius = new CornerRadius(10);
+        // 先缩放/旋转、最后平移：开合动画的位移量在最外层，不会被缩小倍数吃掉
+        doc.RenderTransform = new TransformGroup { Children = { doc.Scale, doc.Rot, doc.Trans } };
+        doc.RenderTransformOrigin = new Point(.5, .5);
+
+        var root = new Grid();
+
+        // 内框线（卷宗感；不参与命中）
+        root.Children.Add(new Border
+        {
+            Margin = new Thickness(6),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x59, 0x8A, 0x6A, 0x3F)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(7),
+            IsHitTestVisible = false,
+        });
+
+        var layout = new Grid { Margin = new Thickness(26, 18, 26, 20) };
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        // 页眉第 0 行：资料标签 + 标题 …… 右侧卷号 + 存档注记
+        var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var headLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var chip = new Border
+        {
+            Background = new SolidColorBrush(Brown),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(9, 3, 9, 4),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = doc.ChipText,
+        };
+        doc.ChipText.Text = "资 料";
+        headLeft.Children.Add(chip);
+        doc.TitleText.Text = cat.Title;
+        doc.TitleText.Margin = new Thickness(12, 0, 0, 0);
+        doc.TitleText.VerticalAlignment = VerticalAlignment.Center;
+        headLeft.Children.Add(doc.TitleText);
+        Grid.SetColumn(headLeft, 0);
+        head.Children.Add(headLeft);
+
+        var headRight = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        doc.IndexText.Text = $"{doc.Index + 1:00} / {Categories.Length:00}";
+        headRight.Children.Add(doc.IndexText);
+        doc.SavedNote.HorizontalAlignment = HorizontalAlignment.Right;
+        doc.SavedNote.Margin = new Thickness(0, 3, 0, 0);
+        headRight.Children.Add(doc.SavedNote);
+        Grid.SetColumn(headRight, 2);
+        head.Children.Add(headRight);
+
+        Grid.SetRow(head, 0);
+        layout.Children.Add(head);
+
+        // 页眉第 1 行：分类提示语
+        doc.HintText.Text = cat.Hint;
+        doc.HintText.Margin = new Thickness(0, 7, 0, 0);
+        Grid.SetRow(doc.HintText, 1);
+        layout.Children.Add(doc.HintText);
+
+        // 页眉第 2 行：双细线（公文分隔）
+        var rule = new StackPanel { Margin = new Thickness(0, 9, 0, 0) };
+        rule.Children.Add(new Border { Height = 1.6, Background = new SolidColorBrush(Color.FromArgb(0xD9, 0x8A, 0x6A, 0x3F)) });
+        rule.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x59, 0x8A, 0x6A, 0x3F)), Margin = new Thickness(0, 2.5, 0, 0) });
+        Grid.SetRow(rule, 2);
+        layout.Children.Add(rule);
+        doc.RulePanel = rule;
+
+        // 第 3 行：正文（表单 / 预览）
+        Grid.SetRow(doc.BodyHost, 3);
+        layout.Children.Add(doc.BodyHost);
+
+        // 预览态封面：标题正好压在纸张几何中心——上下两侧的预览纸被窗口缘和中央纸各遮一头，
+        // 露出的条带以纸心中线为基准，标题因此始终可见（具体设置项留到居中可编辑时再展开）
+        doc.PreviewTitle.Text = cat.Title;
+        doc.PreviewTitle.HorizontalAlignment = HorizontalAlignment.Center;
+        doc.PreviewTitle.VerticalAlignment = VerticalAlignment.Center;
+        doc.PreviewTitle.TextAlignment = TextAlignment.Center;
+        doc.PreviewTitle.TextWrapping = TextWrapping.Wrap;
+        doc.PreviewTitle.Margin = new Thickness(18, 6, 18, 6);
+        doc.PreviewTitle.Visibility = Visibility.Collapsed;
+        Grid.SetRow(doc.PreviewTitle, 0);
+        Grid.SetRowSpan(doc.PreviewTitle, 4);
+        layout.Children.Add(doc.PreviewTitle);
+
+        root.Children.Add(layout);
+
+        // 预览态的换位命中层：盖住整张资料（当前资料收起它，表单才可编辑）
+        doc.SwapCatcher.Background = Brushes.Transparent;
+        doc.SwapCatcher.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            if (IsOpen && !_busy) BringToFront(doc);
+        };
+        root.Children.Add(doc.SwapCatcher);
+
+        doc.Child = root;
+        return doc;
+    }
+
+    /// <summary>资料态切换：当前资料 = 纸张模型大小 + 内联表单；预览资料 = 同尺寸纸张经缩放变换缩小、只在纸心显示标题。
+    /// 形态没变则不重建正文（保留滚动位与输入焦点），换位时无关资料完全不动。</summary>
+    private void ApplyModeTo(DocSheet doc, bool front, double paperW, double paperH, double previewFont)
+    {
+        var changed = doc.IsFront != front || doc.BodyHost.Content is null;
+        doc.IsFront = front;
+        doc.Width = paperW;
+        doc.Height = paperH;
+        doc.SwapCatcher.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
+        doc.ChipText.FontSize = front ? 11 : 15;
+        doc.TitleText.FontSize = front ? 25 : 16.5;
+        doc.TitleText.FontWeight = front ? FontWeights.Bold : FontWeights.Normal;
+        doc.HintText.FontSize = front ? 11 : 9;
+        doc.IndexText.FontSize = front ? 10.5 : 13;
+        doc.SavedNote.FontSize = front ? 10.5 : 8.5;
+
+        // 预览资料只留「资料」标签 + 卷号 + 居中标题：具体设置项折叠到换到中央后再显示
+        doc.TitleText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.HintText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.RulePanel.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.BodyHost.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.SavedNote.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.PreviewTitle.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
+        doc.PreviewTitle.FontSize = previewFont;
+
+        if (changed || doc.BodyHost.Content is null)
+            doc.BodyHost.Content = front ? BuildFrontBody(doc) : null;
+    }
+
+    /// <summary>当前资料的内联编辑正文（按分类）。文本改动防抖存档；胶囊/开关即时存档。</summary>
+    private FrameworkElement BuildFrontBody(DocSheet doc)
+    {
+        return doc.Category.Key switch
+        {
+            "sync" => BuildSyncBody(),
+            "ai" => BuildAiBody(doc),
+            "widget" => BuildWidgetBody(),
+            "hotkey" => BuildHotkeyBody(),
+            _ => BuildAboutBody(),
+        };
+    }
+
+    private FrameworkElement BuildSyncBody()
+    {
+        Action saveQuiet = () => _vm.SaveSync(notify: false);
+        var stack = new StackPanel();
+
+        stack.Children.Add(FieldRow("角色", PillGroup(
+            [("主机", "host"), ("客户端", "client")], _vm.SyncRole,
+            v =>
+            {
+                _vm.SyncRole = v;
+                saveQuiet();
+                ShowSaved(_frontDoc, "角色已改，重启应用后生效");
+            }), "主机 = 其他设备连进来；客户端 = 连接主机。修改重启应用后生效"));
+
+        stack.Children.Add(FieldRow("主机地址", FieldBox(_vm.SyncHostUrl, t =>
+        {
+            _vm.SyncHostUrl = t;
+            ScheduleSave(saveQuiet);
+        })));
+
+        stack.Children.Add(FieldRow("配对令牌", FieldBox(_vm.SyncToken, t =>
+        {
+            _vm.SyncToken = t;
+            ScheduleSave(saveQuiet);
+        })));
+
+        stack.Children.Add(NoteLine("两台设备互为备份，改动互通；主机托盘「显示配对码」→ 客户端配对获取令牌。", top: 14));
+        return stack;
+    }
+
+    private FrameworkElement BuildAiBody(DocSheet doc)
+    {
+        TextBox keyBox = null!; // 密钥框在 saveAi 闭包之后创建（闭包仅在防抖到期后运行）
+        Action saveAi = () =>
+        {
+            var hadKey = _vm.AiApiKey.Trim().Length > 0;
+            _vm.SaveProvider(notify: false);
+            Suppress(() => keyBox.Text = _vm.AiApiKey); // 存档后密钥清空不回显（8.3）
+            ShowSaved(doc, hadKey ? "密钥已加密落盘" : null);
+        };
+
+        var stack = new StackPanel();
+
+        stack.Children.Add(FieldRow("名称", FieldBox(_vm.AiLabel, t =>
+        {
+            _vm.AiLabel = t;
+            ScheduleSave(saveAi);
+        })));
+
+        stack.Children.Add(FieldRow("Base URL", FieldBox(_vm.AiBaseUrl, t =>
+        {
+            _vm.AiBaseUrl = t;
+            ScheduleSave(saveAi);
+        })));
+
+        stack.Children.Add(FieldRow("鉴权类型", PillGroup(
+            [("Bearer", "bearer"), ("X-Api-Key", "x-api-key"), ("无鉴权", "none")], _vm.AiAuthType,
+            v =>
+            {
+                _vm.AiAuthType = v;
+                saveAi();
+            })));
+
+        stack.Children.Add(FieldRow("API Key", keyBox = FieldBox(_vm.AiApiKey, t =>
+        {
+            _vm.AiApiKey = t;
+            ScheduleSave(saveAi);
+        }), "输入即加密落盘，存档后清空不回显"));
+
+        stack.Children.Add(FieldRow("默认模型", FieldBox(_vm.AiDefaultModelId, t =>
+        {
+            _vm.AiDefaultModelId = t;
+            ScheduleSave(saveAi);
+        })));
+
+        stack.Children.Add(FieldRow("阶梯档位", LevelsCombo(saveAi), "providers.json 预置的降级档位"));
+
+        var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+        var previewBtn = GhostButton("参数预览");
+        var previewBox = new TextBox
+        {
+            Text = _vm.AiParamsPreview,
+            IsReadOnly = true,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 10.5,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            MinHeight = 56,
+            MaxHeight = 150,
+            Background = new SolidColorBrush(Color.FromArgb(0xC8, 0xFF, 0xFD, 0xF6)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xB4, 0x9A, 0x6A)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(8, 5, 8, 5),
+            Margin = new Thickness(0, 8, 0, 0),
+            Visibility = Visibility.Collapsed,
+        };
+        previewBtn.Click += (_, e) =>
+        {
+            e.Handled = true;
+            _vm.PreviewParamsCommand.Execute(null);
+            previewBox.Text = _vm.AiParamsPreview;
+            previewBox.Visibility = Visibility.Visible;
+        };
+        var rotateBtn = GhostButton("轮换主密钥");
+        rotateBtn.Margin = new Thickness(10, 0, 0, 0);
+        rotateBtn.Click += (_, e) =>
+        {
+            e.Handled = true;
+            _vm.RotateMasterKeyCommand.Execute(null);
+        };
+        btnRow.Children.Add(previewBtn);
+        btnRow.Children.Add(rotateBtn);
+        stack.Children.Add(btnRow);
+        stack.Children.Add(previewBox);
+
+        stack.Children.Add(NoteLine("任务内容将发送至所选厂商；首次使用建任务 AI 入口时会再确认一次。", top: 12));
+        return stack;
+    }
+
+    private FrameworkElement BuildWidgetBody()
+    {
+        Action saveQuiet = () => _vm.SaveWidget(notify: false);
+        var stack = new StackPanel();
+
+        stack.Children.Add(FieldRow("钉住", ToggleSwitch(_vm.WidgetPinned, v =>
+        {
+            _vm.WidgetPinned = v;
+            saveQuiet();
+        }), "置顶常显，覆盖自动隐藏"));
+
+        stack.Children.Add(FieldRow("自动隐藏", ToggleSwitch(_vm.WidgetHideWhenOtherAppActive, v =>
+        {
+            _vm.WidgetHideWhenOtherAppActive = v;
+            saveQuiet();
+        }), "其他应用在前台时隐藏组件"));
+
+        stack.Children.Add(NoteLine("桌面常显的迷你清单，改动即时生效。", top: 14));
+        return stack;
+    }
+
+    /// <summary>快捷键卷宗：可自定义动作 = 键位按钮（点一下进入录入，按下新组合即改绑）；
+    /// Esc/←→/Enter/空格 属通用取消·确认链路，保持固定只列静态行。</summary>
+    private FrameworkElement BuildHotkeyBody()
+    {
+        _hotkeyTags.Clear();
+        _hotkeyNote = null;
+        var stack = new StackPanel();
+
+        foreach (var action in HotkeyService.Actions)
+            stack.Children.Add(HotkeyRow(action));
+
+        foreach (var (key, desc) in new[]
+        {
+            ("Esc", "逐张收纸 / 折叠画布（固定键位）"),
+            ("← →", "切换纸张（固定键位）"),
+            ("Enter", "记下 / 确认（固定键位）"),
+            ("空格", "画布放置面板（固定键位）"),
+        })
+        {
+            stack.Children.Add(StaticRow(key, desc));
+        }
+
+        _hotkeyNote = NoteLine("", top: 10);
+        stack.Children.Add(_hotkeyNote);
+
+        var reset = GhostButton("全部恢复默认键位");
+        reset.HorizontalAlignment = HorizontalAlignment.Left;
+        reset.Margin = new Thickness(0, 10, 0, 0);
+        reset.Click += (_, _) =>
+        {
+            EndCapture();
+            _hotkeys.ResetAll();
+            RefreshHotkeyTags();
+            SetHotkeyNote("已恢复默认键位");
+            ShowSaved(_frontDoc, "键位已存档");
+        };
+        stack.Children.Add(reset);
+
+        stack.Children.Add(NoteLine(
+            "点键位按钮后按下新组合（Ctrl / Alt / Shift + 键）即改绑，单按 Esc 取消录入；" +
+            "「唤回软件页面」是系统级热键，主窗收进托盘也认，键位被其他程序占用时会在上面提示。", top: 12));
+        return stack;
+    }
+
+    private FrameworkElement HotkeyRow(HotkeyAction action)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var tag = GhostButton(_hotkeys.GestureFor(action.Id));
+        tag.MinWidth = 92;
+        tag.VerticalAlignment = VerticalAlignment.Top;
+        tag.HorizontalAlignment = HorizontalAlignment.Left;
+        tag.ToolTip = $"点击后按下新键位（默认 {action.DefaultGesture}）";
+        tag.Click += (_, _) => BeginCapture(action, tag);
+        _hotkeyTags[action.Id] = tag;
+        Grid.SetColumn(tag, 0);
+        grid.Children.Add(tag);
+
+        var text = new TextBlock
+        {
+            Text = action.Title + (action.Global ? "（系统级）" : ""),
+            FontSize = 12.5,
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Body),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(14, 0, 0, 0),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+        return grid;
+    }
+
+    /// <summary>录入：接住窗级隧道（handledEventsToo，录入期间任何控件都不许先把键吃掉）。</summary>
+    private void BeginCapture(HotkeyAction action, Button tag)
+    {
+        EndCapture();
+        _capturing = action;
+        _capturingTag = tag;
+        tag.Content = "按下键位…";
+        SetHotkeyNote($"正在给「{action.Title}」录键位，按 Esc 取消");
+        var window = Window.GetWindow(this);
+        if (window is null) return;
+        _captureHandler = (_, e) => OnCaptureKey(e);
+        window.AddHandler(UIElement.PreviewKeyDownEvent, _captureHandler, handledEventsToo: true);
+    }
+
+    private void OnCaptureKey(KeyEventArgs e)
+    {
+        if (_capturing is not { } action || _capturingTag is null) return;
+        e.Handled = true; // 录入态吞掉所有按键，免得顺手触发收纸/切纸
+        if (e.Key == Key.Escape)
+        {
+            SetHotkeyNote("录入已取消");
+            EndCapture();
+            return;
+        }
+        // 带 Alt 的组合，WPF 把实体键报成 Key.System、真键在 SystemKey，不还原会录成「Alt+System」
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (HotkeyService.IsModifierKey(key)) return; // 只按下修饰键 → 继续等实体键
+
+        var gesture = HotkeyService.Format(Keyboard.Modifiers, key);
+        if (_hotkeys.Bind(action.Id, gesture, out var message))
+        {
+            SetHotkeyNote($"「{action.Title}」已绑到 {gesture}" + (message is null ? "" : $"（{message}）"));
+            ShowSaved(_frontDoc, "键位已存档");
+        }
+        else
+        {
+            SetHotkeyNote($"改绑失败：{message}，仍为 {_hotkeys.GestureFor(action.Id)}");
+        }
+        EndCapture();
+        RefreshHotkeyTags();
+    }
+
+    private void EndCapture()
+    {
+        if (_captureHandler is not null)
+        {
+            Window.GetWindow(this)?.RemoveHandler(UIElement.PreviewKeyDownEvent, _captureHandler);
+            _captureHandler = null;
+        }
+        if (_capturing is not null && _capturingTag is not null)
+            _capturingTag.Content = _hotkeys.GestureFor(_capturing.Id);
+        _capturing = null;
+        _capturingTag = null;
+    }
+
+    private void RefreshHotkeyTags()
+    {
+        foreach (var (id, tag) in _hotkeyTags)
+            tag.Content = _hotkeys.GestureFor(id);
+    }
+
+    private void SetHotkeyNote(string text)
+    {
+        if (_hotkeyNote is not null) _hotkeyNote.Text = text;
+    }
+
+    private FrameworkElement BuildAboutBody()
+    {
+        var version = GetType().Assembly.GetName().Version;
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo");
+        var stack = new StackPanel();
+        stack.Children.Add(StaticRow("应用", "easyTodo · 纸堆原型"));
+        stack.Children.Add(StaticRow("版本", "v" + (version is null ? "0.1" : version.ToString(3))));
+        stack.Children.Add(StaticRow("数据目录", dataDir));
+        stack.Children.Add(StaticRow("构成", "木纹桌面 + 七张纸 + 详情作文纸"));
+        stack.Children.Add(NoteLine("一张木桌，一叠纸。", top: 14));
+        return stack;
+    }
+
+    // ===== 编辑器小件 =====
+
+    /// <summary>表单行：左标签 + 右编辑器（可选注释行）。</summary>
+    private static FrameworkElement FieldRow(string label, FrameworkElement editor, string? note = null)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var lab = new TextBlock
+        {
+            Text = label,
+            FontSize = 13,
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Body),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 14, 0),
+            MinWidth = 88,
+        };
+        Grid.SetColumn(lab, 0);
+        Grid.SetColumn(editor, 1);
+        grid.Children.Add(lab);
+        grid.Children.Add(editor);
+        stack.Children.Add(grid);
+        if (note is not null)
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = note,
+                FontSize = 10.5,
+                FontFamily = Serif(),
+                Foreground = new SolidColorBrush(Muted),
+                Margin = new Thickness(0, 4, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+        }
+        return stack;
+    }
+
+    /// <summary>资料文本框（暖白纸片嵌在牛皮纸上）；改动即提交 VM + 防抖存档。</summary>
+    private TextBox FieldBox(string initial, Action<string> commit)
+    {
+        var box = new TextBox
+        {
+            Text = initial,
+            Height = 32,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            FontSize = 13,
+            Background = new SolidColorBrush(Color.FromArgb(0xC8, 0xFF, 0xFD, 0xF6)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xB4, 0x9A, 0x6A)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(8, 4, 8, 4),
+            CaretBrush = new SolidColorBrush(Color.FromRgb(0x6B, 0x54, 0x33)),
+        };
+        box.TextChanged += (_, _) =>
+        {
+            if (_suppress > 0) return;
+            commit(box.Text);
+        };
+        return box;
+    }
+
+    /// <summary>胶囊选择组（角色 / 鉴权类型）：选中 = 黄铜底，点击即提交 + 即时存档。</summary>
+    private FrameworkElement PillGroup((string Label, string Value)[] options, string current, Action<string> onPick)
+    {
+        var selected = current;
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var pills = new List<(Border B, TextBlock T, string V)>();
+        var brass = TryRes<Brush>("BrassButton") ?? new SolidColorBrush(Brass);
+        foreach (var (label, value) in options)
+        {
+            var b = new Border
+            {
+                CornerRadius = new CornerRadius(13),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(13, 4, 13, 5),
+                Margin = new Thickness(0, 0, 8, 0),
+                Cursor = Cursors.Hand,
+            };
+            var t = new TextBlock { Text = label, FontSize = 11.5, FontFamily = Serif() };
+            b.Child = t;
+            b.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                if (selected == value) return;
+                selected = value;
+                Paint();
+                onPick(value);
+            };
+            pills.Add((b, t, value));
+            panel.Children.Add(b);
+        }
+        void Paint()
+        {
+            foreach (var (b, t, v) in pills)
+            {
+                var on = v == selected;
+                b.Background = on ? brass : new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFD, 0xF6));
+                b.BorderBrush = new SolidColorBrush(on ? Color.FromRgb(0x5F, 0x4B, 0x10) : Brown);
+                t.Foreground = new SolidColorBrush(on ? Color.FromRgb(0x3A, 0x2C, 0x10) : Body);
+                t.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
+            }
+        }
+        Paint();
+        return panel;
+    }
+
+    /// <summary>开关（桌面组件）：轨道 + 旋钮，点击即切换 + 即时存档。</summary>
+    private FrameworkElement ToggleSwitch(bool isOn, Action<bool> onChanged)
+    {
+        var on = isOn;
+        var knob = new Ellipse
+        {
+            Width = 16,
+            Height = 16,
+            Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xFD, 0xF6)),
+            Stroke = new SolidColorBrush(Color.FromRgb(0x8A, 0x6A, 0x3F)),
+            StrokeThickness = 1,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var track = new Border
+        {
+            Width = 44,
+            Height = 22,
+            CornerRadius = new CornerRadius(11),
+            Cursor = Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = knob,
+        };
+        void Paint()
+        {
+            track.Background = new SolidColorBrush(on ? Brass : Color.FromRgb(0xC2, 0xB2, 0x8D));
+            knob.Fill = new SolidColorBrush(on ? Color.FromRgb(0xFF, 0xFD, 0xF6) : Color.FromRgb(0xEA, 0xDB, 0xBA));
+            knob.HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            knob.Margin = new Thickness(3, 0, 3, 0);
+        }
+        track.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            on = !on;
+            Paint();
+            onChanged(on);
+        };
+        Paint();
+        return track;
+    }
+
+    /// <summary>阶梯档位下拉（providers.json 预置，档位数不定）：选择即存档。</summary>
+    private FrameworkElement LevelsCombo(Action save)
+    {
+        var combo = new ComboBox
+        {
+            Width = 200,
+            Height = 30,
+            FontSize = 12.5,
+            ItemsSource = _vm.LadderLevels,
+            SelectedItem = _vm.SelectedLevel,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (_suppress > 0) return;
+            _vm.SelectedLevel = combo.SelectedItem as string;
+            save();
+        };
+        return combo;
+    }
+
+    /// <summary>静态资料行（快捷键 / 关于）：键位小签 + 说明。</summary>
+    private static FrameworkElement StaticRow(string key, string desc)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var tag = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0x55, 0x8A, 0x6A, 0x3F)),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(10, 3, 10, 4),
+            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            MinWidth = 62,
+            Child = new TextBlock
+            {
+                Text = key,
+                FontSize = 11,
+                FontFamily = Serif(),
+                Foreground = new SolidColorBrush(Color.FromRgb(0x3A, 0x2C, 0x10)),
+                FontWeight = FontWeights.Bold,
+                TextAlignment = TextAlignment.Center,
+            },
+        };
+        Grid.SetColumn(tag, 0);
+        grid.Children.Add(tag);
+        var text = new TextBlock
+        {
+            Text = desc,
+            FontSize = 12.5,
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Body),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(14, 0, 0, 0),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+        return grid;
+    }
+
+    private static TextBlock NoteLine(string text, double top = 10)
+        => new()
+        {
+            Text = text,
+            FontSize = 11,
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Muted),
+            Margin = new Thickness(0, top, 0, 0),
+            TextWrapping = TextWrapping.Wrap,
+        };
+
+    private Button GhostButton(string text)
+    {
+        var btn = new Button { Content = text, Cursor = Cursors.Hand };
+        if (TryRes<Style>("GhostBtn") is { } style) btn.Style = style;
+        return btn;
+    }
+
+    // ===== 存档注记与防抖 =====
+
+    /// <summary>页眉右侧盖「已存档 HH:mm」注记（可覆盖文案），停留后渐隐；动画关闭时定时收。</summary>
+    private void ShowSaved(DocSheet? doc, string? text = null)
+    {
+        if (doc is null) return;
+        doc.SavedNote.Text = text ?? $"已存档 {DateTime.Now:HH:mm}";
+        doc.SavedNote.BeginAnimation(OpacityProperty, null);
+        doc.SavedNote.Opacity = 1;
+        if (MainWindow.AnimationsEnabled)
+        {
+            var anim = new DoubleAnimation(0, TimeSpan.FromMilliseconds(1400)) { BeginTime = TimeSpan.FromMilliseconds(1100) };
+            doc.SavedNote.BeginAnimation(OpacityProperty, anim, HandoffBehavior.SnapshotAndReplace);
+        }
+        else
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
+            t.Tick += (_, _) =>
+            {
+                t.Stop();
+                doc.SavedNote.Opacity = 0;
+            };
+            t.Start();
+        }
+    }
+
+    private void ScheduleSave(Action save)
+    {
+        _pendingSave = save;
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    /// <summary>立即落盘未保存的防抖编辑（换位 / 收卷前调用）。</summary>
+    private void FlushSave()
+    {
+        if (!_saveTimer.IsEnabled) return;
+        _saveTimer.Stop();
+        RunPendingSave();
+    }
+
+    private void RunPendingSave()
+    {
+        var save = _pendingSave;
+        _pendingSave = null;
+        save?.Invoke();
+    }
+
+    private void Suppress(Action action)
+    {
+        _suppress++;
+        try { action(); }
+        finally { _suppress--; }
+    }
+
+    // ===== 动画助手（与 MainWindow.Choreograph 同策略：目标未变不重启动画时钟；开关关闭直接落位） =====
+
+    private void Choreograph(DependencyObject target, DependencyProperty prop, double to, bool animate,
+        TimeSpan dur, TimeSpan delay)
+    {
+        if (!animate || !MainWindow.AnimationsEnabled)
+        {
+            _animTargets.Remove((target, prop));
+            (target as IAnimatable)?.BeginAnimation(prop, null);
+            target.SetValue(prop, to);
+            return;
+        }
+
+        // 目标值未变时不重启动画：换位/窗口事件会重复跑布局，重启时钟会让无关资料抖一下
+        if (_animTargets.TryGetValue((target, prop), out var last) && Math.Abs(last - to) < .001) return;
+        _animTargets[(target, prop)] = to;
+
+        Animate(target, prop, to, dur.TotalMilliseconds, delay, CubicBezierEase.Paper);
+    }
+
+    private static void Animate(DependencyObject target, DependencyProperty prop, double to, double durMs,
+        TimeSpan delay, EasingFunctionBase ease)
+    {
+        var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(durMs))
+        {
+            EasingFunction = ease,
+            BeginTime = delay,
+            FillBehavior = FillBehavior.HoldEnd,
+        };
+        (target as IAnimatable)?.BeginAnimation(prop, anim, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    // ===== 资料纸张本体 =====
+
+    private sealed class DocSheet : Border
+    {
+        public readonly SettingsCategory Category;
+        public readonly TranslateTransform Trans = new();
+        public readonly RotateTransform Rot = new();
+        public readonly TextBlock ChipText = new()
+        {
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xE0)),
+        };
+        public readonly TextBlock TitleText = new()
+        {
+            FontFamily = Hand(),
+            Foreground = new SolidColorBrush(Ink),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        public readonly TextBlock IndexText = new()
+        {
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Muted),
+        };
+        public readonly TextBlock SavedNote = new()
+        {
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x6D, 0x1A)),
+            Opacity = 0,
+        };
+        public readonly TextBlock HintText = new()
+        {
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Muted),
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        public readonly ContentControl BodyHost = new();
+        public readonly Border SwapCatcher = new();
+        public readonly ScaleTransform Scale = new(1, 1);
+        public readonly TextBlock PreviewTitle = new()
+        {
+            FontFamily = Hand(),
+            Foreground = new SolidColorBrush(Ink),
+        };
+        public StackPanel RulePanel = null!;
+        public bool IsFront;
+        public int Index;
+        public SettingsDocumentsOverlay? Host;
+        // 当前布局目标（开合动画据此从设置按钮起飞/收回）
+        public double SlotRot;
+        public double SlotScale = 1;
+        public double SlotOpacity = 1;
+
+        public DocSheet(SettingsCategory category) => Category = category;
+    }
+
+    // ===== 静态资源 =====
+
+    private static Color Ink => Color.FromRgb(0x33, 0x29, 0x1F);
+    private static Color Body => Color.FromRgb(0x5C, 0x4F, 0x3C);
+    private static Color Muted => Color.FromRgb(0x9C, 0x85, 0x60);
+    private static Color Brown => Color.FromRgb(0x8A, 0x6A, 0x3F);
+    private static Color Brass => Color.FromRgb(0xC9, 0xA2, 0x27);
+
+    private static LinearGradientBrush KraftBrush(byte r1, byte g1, byte b1, byte r2, byte g2, byte b2)
+        => new()
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0.15, 1),
+            GradientStops =
+            {
+                new GradientStop(Color.FromRgb(r1, g1, b1), 0),
+                new GradientStop(Color.FromRgb(r2, g2, b2), 1),
+            },
+        };
+
+    private static T? TryRes<T>(string key) where T : class => Application.Current?.TryFindResource(key) as T;
+
+    private static FontFamily Hand() => TryRes<FontFamily>("HandFont") ?? new FontFamily("KaiTi");
+
+    private static FontFamily Serif() => TryRes<FontFamily>("SerifFont") ?? new FontFamily("SimSun");
+}

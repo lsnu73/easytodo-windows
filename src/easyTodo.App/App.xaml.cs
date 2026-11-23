@@ -102,6 +102,7 @@ public partial class App : Application
                 services.AddSingleton<ReminderScheduler>();
                 services.AddHostedService(sp => sp.GetRequiredService<ReminderScheduler>());
                 services.AddSingleton<TrayIconService>();
+                services.AddSingleton<HotkeyService>();
                 services.AddSingleton<SettingsStore>();
                 services.AddSingleton<CanvasLayoutStore>();
                 services.AddSingleton<ForegroundWatcher>();
@@ -128,14 +129,7 @@ public partial class App : Application
 
         // 托盘常驻（关主窗 = 隐藏，托盘「退出」才结束进程）；主机角色附配对码菜单（12.2-3）
         var syncServer = _host.Services.GetServices<IHostedService>().OfType<SyncServerHostedService>().FirstOrDefault();
-        _host.Services.GetRequiredService<TrayIconService>().Initialize(() =>
-        {
-            mainWindow.Show();
-            // 任务11：全屏（最大化）关窗进托盘后恢复须保持最大化；仅最小化态抬回 Normal
-            if (mainWindow.WindowState == WindowState.Minimized)
-                mainWindow.WindowState = WindowState.Normal;
-            mainWindow.Activate();
-        }, syncServer?.PairingCode, ShowTestReminder);
+        _host.Services.GetRequiredService<TrayIconService>().Initialize(ShowMainWindow, syncServer?.PairingCode, ShowTestReminder);
 
         // mDNS（12.2-1）：主机注册广告；客户端扫描自动填默认地址（未手编 SyncHostUrl 时）
         if (syncServer is not null)
@@ -174,6 +168,15 @@ public partial class App : Application
             _host!.Services.GetRequiredService<TodoService>(),
             _host.Services.GetRequiredService<ReminderScheduler>());
         return _popup;
+    }
+
+    /// <summary>唤回主窗（托盘菜单与全局热键「唤回软件页面」共用）：最小化态抬回 Normal，最大化态保持（任务11）。</summary>
+    public void ShowMainWindow()
+    {
+        if (MainWindow is not { } window) return;
+        window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
     }
 
     /// <summary>托盘「测试提醒」：用未落库的演示任务手动弹一封信封通知（预览版式与交互；

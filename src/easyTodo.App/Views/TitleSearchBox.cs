@@ -14,9 +14,11 @@ public sealed record SearchRow(string Group, string Title, string Detail);
 
 /// <summary>
 /// 标题栏中央搜索框（easytodo.md 任务1）：纯代码构建（无 XAML，避免视图私有资源作用域坑）。
-/// 平时驻留自绘标题栏中央；档案袋打开时由主窗移宿到封口处（同一实例，INV-009 先断旧宿主再挂新宿主）。
-/// 行为分模式：代办清单态搜代办项、档案袋态搜设置条目——检索逻辑在 MainWindow，本控件只负责输入/结果列表/键盘。
+/// 常驻标题栏（2026-11-23 设置资料卷重构后不再移宿封口）。
+/// 行为分模式：代办清单态搜代办项、设置资料卷摊开时搜设置条目——检索逻辑在 MainWindow，本控件只负责输入/结果列表/键盘。
 /// 结果弹层 StaysOpen=True + 外部点击自收：按「可视树根非 Window」放行弹层子树（同 INV-012 模式，判定在 MainWindow）。
+/// 键盘：↑/↓ 逐条移动高亮、Enter 激活当前高亮项（点击与鼠标悬停同步高亮）——导航键统一走 HandleNavKey，
+/// 主窗窗级隧道与弹层隧道都调它，因此焦点不在输入框里也能选；Esc 仍由输入框自己处理（先清字再收弹层）。
 /// </summary>
 public sealed class TitleSearchBox : Border
 {
@@ -25,7 +27,11 @@ public sealed class TitleSearchBox : Border
     private readonly Button _clearBtn;
     private readonly Popup _popup;
     private readonly StackPanel _resultsHost;
+    private readonly ScrollViewer _resultsScroll;
     private readonly TextBlock _emptyHint;
+    private readonly List<Border> _rowViews = [];
+    private int _selectedIndex = -1;
+    private static readonly Brush SelectedRowBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xC9, 0xA2, 0x27));
 
     /// <summary>输入变化（已 trim，可为空串 = 清空）。</summary>
     public event Action<string>? QueryChanged;
@@ -112,15 +118,7 @@ public sealed class TitleSearchBox : Border
                 EscapePressed?.Invoke();
                 e.Handled = true;
             }
-            else if (e.Key == Key.Enter && HasResults)
-            {
-                ResultActivated?.Invoke(0);
-                e.Handled = true;
-            }
-            else if (e.Key is Key.Down or Key.Up)
-            {
-                e.Handled = true; // 预留：多行键盘导航，当前 Enter=首条
-            }
+            // ↑/↓ 与 Enter 走 HandleNavKey（窗级隧道 + 弹层隧道），不在这里重复处理
         };
         _input.PreviewMouseLeftButtonDown += (_, e) => e.Handled = false;
         grid.Children.Add(_input);
@@ -151,6 +149,11 @@ public sealed class TitleSearchBox : Border
             Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x9C, 0x85, 0x60)),
             Margin = new Thickness(10, 8, 10, 8),
         };
+        _resultsScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new StackPanel { Children = { _resultsHost } },
+        };
         var popupBorder = new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(0xFF, 0xFB, 0xF6, 0xE8)),
@@ -158,7 +161,7 @@ public sealed class TitleSearchBox : Border
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             MaxHeight = 340,
-            Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = new StackPanel { Children = { _resultsHost } } },
+            Child = _resultsScroll,
             Effect = new System.Windows.Media.Effects.DropShadowEffect
             {
                 BlurRadius = 16,
@@ -178,9 +181,39 @@ public sealed class TitleSearchBox : Border
             AllowsTransparency = true,
             PopupAnimation = PopupAnimation.Fade,
         };
+        // 弹层是独立 HWND：键盘焦点一旦落进弹层，主窗的窗级隧道就够不到，这里自挂一份导航处理
+        popupBorder.PreviewKeyDown += (_, e) =>
+        {
+            if (HandleNavKey(e.Key)) e.Handled = true;
+        };
+    }
+
+    /// <summary>↑/↓ 逐条移动高亮、Enter 激活当前高亮项；命中返回 true。
+    /// 由主窗窗级 PreviewKeyDown 与弹层隧道共同调用，所以焦点在输入框、弹层或别处都能导航。</summary>
+    public bool HandleNavKey(Key key)
+    {
+        if (!_popup.IsOpen || _rowViews.Count == 0) return false;
+        if (key is Key.Down or Key.Up)
+        {
+            var dir = key == Key.Down ? 1 : -1;
+            _selectedIndex = _selectedIndex < 0
+                ? (dir > 0 ? 0 : _rowViews.Count - 1)
+                : Math.Clamp(_selectedIndex + dir, 0, _rowViews.Count - 1);
+            RepaintSelection();
+            return true;
+        }
+        if (key == Key.Enter)
+        {
+            ResultActivated?.Invoke(Math.Clamp(_selectedIndex, 0, _rowViews.Count - 1));
+            return true;
+        }
+        return false;
     }
 
     private static T? TryRes<T>(string key) where T : class => Application.Current?.TryFindResource(key) as T;
+
+    /// <summary>切换占位文案（设置资料卷打开时主窗把提示切为「搜设置项…」）。</summary>
+    public void SetPlaceholder(string text) => _placeholder.Text = text;
 
     public TextBox InputBox => _input;
 
@@ -201,17 +234,31 @@ public sealed class TitleSearchBox : Border
     public void SetResults(IReadOnlyList<SearchRow> rows)
     {
         _resultsHost.Children.Clear();
+        _rowViews.Clear();
         for (var i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
             var index = i;
-            _resultsHost.Children.Add(BuildRow(row, index));
+            var view = BuildRow(row, index);
+            _rowViews.Add(view);
+            _resultsHost.Children.Add(view);
         }
         if (rows.Count == 0)
         {
             _resultsHost.Children.Add(_emptyHint);
         }
+        _selectedIndex = rows.Count > 0 ? 0 : -1;
+        RepaintSelection();
         if (!_popup.IsOpen) OpenResults();
+    }
+
+    /// <summary>高亮当前选中行并滚到可视区（↑/↓ 与鼠标悬停共用）。</summary>
+    private void RepaintSelection()
+    {
+        for (var i = 0; i < _rowViews.Count; i++)
+            _rowViews[i].Background = i == _selectedIndex ? SelectedRowBrush : Brushes.Transparent;
+        if (_selectedIndex >= 0 && _selectedIndex < _rowViews.Count)
+            _rowViews[_selectedIndex].BringIntoView();
     }
 
     private Border BuildRow(SearchRow row, int index)
@@ -272,8 +319,12 @@ public sealed class TitleSearchBox : Border
             Cursor = Cursors.Hand,
             Tag = index,
         };
-        border.MouseEnter += (_, _) => border.Background = new SolidColorBrush(Color.FromArgb(0x55, 0xC9, 0xA2, 0x27));
-        border.MouseLeave += (_, _) => border.Background = Brushes.Transparent;
+        border.MouseEnter += (_, _) =>
+        {
+            if (!_popup.IsOpen) return;
+            _selectedIndex = index;
+            RepaintSelection();
+        };
         border.MouseLeftButtonDown += (_, e) =>
         {
             e.Handled = true;
