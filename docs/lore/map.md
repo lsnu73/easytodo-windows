@@ -98,3 +98,24 @@
 - 易错点（2026-11-22）：**「i/N」分步序号芯片与时间线行序同源（双家族）**——父子树步骤消费 `TopologicalOrderChildren`、前置链成员消费 `PrereqComponent`（双向连通闭包）×`LayerTopologicalOrder` 展开序；改分层/层内排序会同时改变时间线行序、列表序号芯片、桌面组件折叠行三处，勿只改一处；**chainhide 尾提示已移除**（HiddenChainedCount 删除，IsFront 前置门控保留）——被挡任务仍隐藏但列表无计数提示，别再找「另有 N 项」的 UI 挂点；**画布放置家族是双图闭包**（StepFamilyIds = 父子树 ∪ 传递前置/后置双向 BFS）——改连线语义或家族口径先看 [decisions/2026-11-22-画布放置带出分步家族与点击直开详情.md](decisions/2026-11-22-画布放置带出分步家族与点击直开详情.md)；画布卡片点击恒开 TaskFields（fieldsOnly），别「顺手」恢复 Mode 路由
 - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
 - 决策依据：见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)、[decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)、[decisions/2026-11-21-分步时间线图道版式.md](decisions/2026-11-21-分步时间线图道版式.md)（已被修订）、[decisions/2026-11-21-图道车道改线路驱动迁移NextTodo.md](decisions/2026-11-21-图道车道改线路驱动迁移NextTodo.md)
+
+
+### 设置入口链（标题栏钮 → 资料卷 → 三节存档）
+- 职责：设置只有一个入口——标题栏「设置」钮 / Ctrl+Alt+S，二者必须同路径
+- 关键依赖：`MainWindow.OnSettingsClick :3655` → `ToggleSettings :3658`（算按钮中心 = 抛出起点）→ `SettingsDocumentsOverlay.Toggle :158`；`HotkeyHit("settings.toggle") :4090` 也调 `ToggleSettings`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
+- 易错点：新增设置项要改**三处**——`SettingsDocumentsOverlay.Categories :32`（卷与条目清单，供搜索）、`BuildFrontBody :542` 里对应 `BuildXxxBody`（真实表单）、以及 `SettingsStore` 字段；只加表单不加 Categories 条目 → 搜不到该项；只加条目不加表单 → 中央页显示空。`notify:false` 是资料卷内联专用静默重载，误传 true 会在每次敲字后弹底部撤销纸条（存档反馈走 `ShowSaved :1080` 页眉注记）。SettingsWindow 已无入口（TD-10），别把新设置项只加到那边
+- 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)
+- 决策依据：见 [decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md](decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md)（修订同日之前的档案袋决策）
+
+### 快捷键三处同步（动作表 ↔ 分发 ↔ 设置页清单）
+- 职责：可改绑键位只有一份真源 `HotkeyService.Actions :21`
+- 关键依赖：`Actions` 表（Id/标题/默认键/是否系统级）→ `Matches :59` 被 `MainWindow.HotkeyHit :3666` 消费 → `Bind :69` 落 `SettingsStore.Hotkeys :35` 并 `RegisterGlobals :122` → 设置页 `BuildHotkeyBody :696` 遍历同一张表渲染行；系统级 `GlobalRaised` → `App.ShowMainWindow :174`（与托盘「显示主窗」共用）
+- 易错点：新增动作要改**四处**——`Actions` 加一行 + `MainWindow.OnPreviewKeyDown` 里加命中分支 + 设置页说明（若属固定键位则改 `StaticRow :1019` 清单）+ 默认键位文案；表里有但分发没接 = 用户能改绑但按了没反应（静默）；分发有但表里没有 = `Matches` 永远不命中且设置页看不见。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4069` 必须整段让路（判 `IsCapturingHotkey`），否则按第一个键就把资料卷/纸堆收掉了，录入器永远等不到实体键
+- 代码索引：见 [atlas/features/快捷键.md](../atlas/features/快捷键.md)
+- 决策依据：见 [decisions/2026-11-24-快捷键固定链与可改绑动作分层.md](decisions/2026-11-24-快捷键固定链与可改绑动作分层.md)
+
+### 浮层键盘与命中遮罩（独立 HWND 的两条连带约束）
+- 职责：凡 `Popup`/顶层浮层参与交互，输入路由与点击穿透都要显式安排
+- 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4076` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞左右键盖住背景纸堆；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
+- 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4123`），否则会穿透去收背后看不见的详情纸/当日纸
+- 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
