@@ -103,19 +103,19 @@
 ### 设置入口链（标题栏钮 → 资料卷 → 三节存档）
 - 职责：设置只有一个入口——标题栏「设置」钮 / Ctrl+Alt+S，二者必须同路径
 - 关键依赖：`MainWindow.OnSettingsClick :3655` → `ToggleSettings :3658`（算按钮中心 = 抛出起点）→ `SettingsDocumentsOverlay.Toggle :158`；`HotkeyHit("settings.toggle") :4090` 也调 `ToggleSettings`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
-- 易错点：新增设置项要改**三处**——`SettingsDocumentsOverlay.Categories :32`（卷与条目清单，供搜索）、`BuildFrontBody :542` 里对应 `BuildXxxBody`（真实表单）、以及 `SettingsStore` 字段；只加表单不加 Categories 条目 → 搜不到该项；只加条目不加表单 → 中央页显示空。`notify:false` 是资料卷内联专用静默重载，误传 true 会在每次敲字后弹底部撤销纸条（存档反馈走 `ShowSaved :1080` 页眉注记）。SettingsWindow 已无入口（TD-10），别把新设置项只加到那边
+- 易错点：新增设置项要改**三处**——`SettingsDocumentsOverlay.Categories :77`（卷与条目清单，供搜索）、`BuildFrontBody :622` 里对应 `BuildXxxBody`（真实表单）、以及 `SettingsStore` 字段；只加表单不加 Categories 条目 → 搜不到该项；只加条目不加表单 → 中央页显示空。`notify:false` 是资料卷内联专用静默重载，误传 true 会在每次敲字后弹底部撤销纸条（存档反馈走 `ShowSaved :1392` 页眉注记）。SettingsWindow 已无入口（TD-10），别把新设置项只加到那边
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)
 - 决策依据：见 [decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md](decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md)（修订同日之前的档案袋决策）
 
 ### 快捷键三处同步（动作表 ↔ 分发 ↔ 设置页清单）
 - 职责：可改绑键位只有一份真源 `HotkeyService.Actions :21`
-- 关键依赖：`Actions` 表（Id/标题/默认键/是否系统级）→ `Matches :59` 被 `MainWindow.HotkeyHit :3666` 消费 → `Bind :69` 落 `SettingsStore.Hotkeys :35` 并 `RegisterGlobals :122` → 设置页 `BuildHotkeyBody :696` 遍历同一张表渲染行；系统级 `GlobalRaised` → `App.ShowMainWindow :174`（与托盘「显示主窗」共用）
-- 易错点：新增动作要改**四处**——`Actions` 加一行 + `MainWindow.OnPreviewKeyDown` 里加命中分支 + 设置页说明（若属固定键位则改 `StaticRow :1019` 清单）+ 默认键位文案；表里有但分发没接 = 用户能改绑但按了没反应（静默）；分发有但表里没有 = `Matches` 永远不命中且设置页看不见。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4069` 必须整段让路（判 `IsCapturingHotkey`），否则按第一个键就把资料卷/纸堆收掉了，录入器永远等不到实体键
+- 关键依赖：`Actions` 表（Id/标题/默认键/是否系统级）→ `Matches :59` 被 `MainWindow.HotkeyHit :3666` 消费 → `Bind :69` 落 `SettingsStore.Hotkeys :35` 并 `RegisterGlobals :122` → 设置页 `BuildHotkeyBody :777` 从同一张表渲染可改绑行；系统级 `GlobalRaised` → `App.ShowMainWindow :174`（与托盘「显示主窗」共用）
+- 易错点：新增动作要改**四处**——`Actions` 加一行 + `MainWindow.OnPreviewKeyDown` 里加命中分支 + `SettingsDocumentsOverlay.HotkeyGroups :35` 加入对应功能块（页面文案与搜索条目都由它/动作表反推）+ 默认键位文案；表里有但分发没接 = 用户能改绑但按了没反应（静默）；分发有但表里没有 = `Matches` 永远不命中且设置页看不见。固定键位不抄进 Actions，改用途要同步 HotkeyGroups 与页尾说明。新增块会自动参与分页，但同功能块不会拆页；改分页规则须保留 resize 前 EndCapture、当前页夹取和搜索/文本框/录入优先级。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4069` 必须整段让路（判 `IsCapturingHotkey`），否则按第一个键就把资料卷/纸堆收掉了，录入器永远等不到实体键。固定 `←/→` 还跨主窗与资料卷两层，必须在 `MainWindow :4185` 按 `_settingsDocs.IsOpen` 分发，否则切背景代办纸（见 [pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md)）
 - 代码索引：见 [atlas/features/快捷键.md](../atlas/features/快捷键.md)
-- 决策依据：见 [decisions/2026-11-24-快捷键固定链与可改绑动作分层.md](decisions/2026-11-24-快捷键固定链与可改绑动作分层.md)
+- 决策依据：见 [decisions/2026-11-24-快捷键固定链与可改绑动作分层.md](decisions/2026-11-24-快捷键固定链与可改绑动作分层.md)、[decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md](decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md)
 
 ### 浮层键盘与命中遮罩（独立 HWND 的两条连带约束）
 - 职责：凡 `Popup`/顶层浮层参与交互，输入路由与点击穿透都要显式安排
-- 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4076` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞左右键盖住背景纸堆；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
-- 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4123`），否则会穿透去收背后看不见的详情纸/当日纸
+- 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4076` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞点击盖住背景纸堆；左右键由主窗按当前顶层路由（设置层 → `CycleDocuments :416`，否则 → `CycleView`），不能只靠遮罩；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
+- 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4123`），否则会穿透去收背后看不见的详情纸/当日纸；`←/→` 若在主窗隧道里无条件调 `CycleView`，会先切背景纸（见 [pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md)）
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
