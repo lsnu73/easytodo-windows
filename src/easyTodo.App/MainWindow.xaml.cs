@@ -4185,7 +4185,14 @@ public partial class MainWindow : Window
         else if (e.Key is Key.Left or Key.Right)
         {
             if (IsTextInputFocused()) return;
-            _vm.CycleView(e.Key == Key.Right ? 1 : -1);
+            var delta = e.Key == Key.Right ? 1 : -1;
+            if (_settingsDocs.IsOpen)
+            {
+                _settingsDocs.CycleDocuments(delta); // 顶层是资料卷时切资料，不再切背后代办纸
+                e.Handled = true;
+                return;
+            }
+            _vm.CycleView(delta);
             e.Handled = true;
         }
         else if (e.Key == Key.Space && _vm.CurrentView == SheetViewId.Canvas && !IsTextInputFocused())
