@@ -32,6 +32,9 @@ public sealed class AppSettings
 
     /// <summary>快捷键覆盖表（动作 Id → 键位文本，如 "Ctrl+Alt+S"）；缺项用 HotkeyService 默认键位。</summary>
     public Dictionary<string, string> Hotkeys { get; set; } = [];
+
+    /// <summary>页面数字直达（todo.* / settings.* → 顶部数字行或小键盘数字）；同层唯一，跨层可重复。</summary>
+    public Dictionary<string, int> PageHotkeys { get; set; } = [];
 }
 
 public sealed class SettingsStore
