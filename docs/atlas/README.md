@@ -20,7 +20,7 @@
 | 改主窗纸堆 UI / 列表交互 | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改标题栏搜索框（含 ↑/↓ 导航） | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改设置入口 / 设置资料卷五页与内联编辑 | [features/设置资料卷.md](features/设置资料卷.md) |
-| 改快捷键（可改绑动作 / 系统级热键 / 固定键位链） | [features/快捷键.md](features/快捷键.md) |
+| 改快捷键（可改绑动作 / 系统级热键 / 固定键位链 / 页面数字直达） | [features/快捷键.md](features/快捷键.md) |
 | 改任务详情纸（字段弹层/完成打分/删除划线/DAG rail） | [features/任务详情.md](features/任务详情.md) |
 | 改分步任务/父子关系/前置要求/链式顺序 | [features/分步任务与父子关系.md](features/分步任务与父子关系.md) |
 | 改多纸级联布局 / 时间线⇄画布背纸切换 | [features/任务详情.md](features/任务详情.md)、[features/纸堆主界面.md](features/纸堆主界面.md) |
