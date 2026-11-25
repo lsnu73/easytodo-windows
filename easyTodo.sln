@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "easyTodo.Ai.Tests", "tests\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "easyTodo.Sync.Tests", "tests\easyTodo.Sync.Tests\easyTodo.Sync.Tests.csproj", "{022E8BC1-D426-4609-A540-F6304AF21F4C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "easyTodo.App.Tests", "tests\easyTodo.App.Tests\easyTodo.App.Tests.csproj", "{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -115,6 +117,18 @@ Global
 		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Release|x64.Build.0 = Release|Any CPU
 		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Release|x86.ActiveCfg = Release|Any CPU
 		{022E8BC1-D426-4609-A540-F6304AF21F4C}.Release|x86.Build.0 = Release|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Debug|x64.Build.0 = Debug|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Debug|x86.Build.0 = Debug|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Release|x64.ActiveCfg = Release|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Release|x64.Build.0 = Release|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Release|x86.ActiveCfg = Release|Any CPU
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -127,5 +141,6 @@ Global
 		{EA890974-18BA-4BAF-BFB4-D67B444219B8} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{B1948F85-6DC8-4353-B272-D0780CC48504} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{022E8BC1-D426-4609-A540-F6304AF21F4C} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{55049CAE-81CD-4B7C-A316-D3EDE3B9040A} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

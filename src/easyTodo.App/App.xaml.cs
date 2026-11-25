@@ -103,6 +103,7 @@ public partial class App : Application
                 services.AddHostedService(sp => sp.GetRequiredService<ReminderScheduler>());
                 services.AddSingleton<TrayIconService>();
                 services.AddSingleton<HotkeyService>();
+                services.AddSingleton<PageNavigationService>();
                 services.AddSingleton<SettingsStore>();
                 services.AddSingleton<CanvasLayoutStore>();
                 services.AddSingleton<ForegroundWatcher>();
@@ -170,7 +171,15 @@ public partial class App : Application
         return _popup;
     }
 
-    /// <summary>唤回主窗（托盘菜单与全局热键「唤回软件页面」共用）：最小化态抬回 Normal，最大化态保持（任务11）。</summary>
+    /// <summary>显示/隐藏主窗（窗口内与全局 app.show 热键）：隐藏或最小化时恢复，页面可见时收进托盘。</summary>
+    public void ToggleMainWindow()
+    {
+        if (MainWindow is not { } window) return;
+        if (!window.IsVisible || window.WindowState == WindowState.Minimized) ShowMainWindow();
+        else window.Close();
+    }
+
+    /// <summary>唤回主窗（托盘菜单使用）：最小化态抬回 Normal，最大化态保持。</summary>
     public void ShowMainWindow()
     {
         if (MainWindow is not { } window) return;

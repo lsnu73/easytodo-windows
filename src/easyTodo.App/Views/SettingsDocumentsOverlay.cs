@@ -53,9 +53,30 @@ public sealed class SettingsDocumentsOverlay : Grid
         (
             "通用", "G E N E R A L",
             [
-                (null, "← →", "切换纸张 / 资料卷"),
                 (null, "Enter", "记下 / 确认"),
                 (null, "Esc", "逐层收纸 / 取消"),
+            ]
+        ),
+        (
+            "代办纸直达", "D I G I T S",
+            [
+                ("page.todo.today", null, null),
+                ("page.todo.tomorrow", null, null),
+                ("page.todo.week", null, null),
+                ("page.todo.calendar", null, null),
+                ("page.todo.canvas", null, null),
+                ("page.todo.undated", null, null),
+                ("page.todo.trash", null, null),
+            ]
+        ),
+        (
+            "设置资料直达", "D I G I T S",
+            [
+                ("page.settings.sync", null, null),
+                ("page.settings.ai", null, null),
+                ("page.settings.widget", null, null),
+                ("page.settings.hotkey", null, null),
+                ("page.settings.about", null, null),
             ]
         ),
     ];
@@ -68,7 +89,13 @@ public sealed class SettingsDocumentsOverlay : Grid
         {
             list.Add(title);
             foreach (var (actionId, key, label) in items)
-                list.Add(actionId is null ? $"{key}：{label}" : HotkeyService.Find(actionId)?.Title ?? actionId);
+            {
+                if (actionId is null) list.Add($"{key}：{label}");
+                else if (actionId.StartsWith("page.", StringComparison.Ordinal) &&
+                         PageNavigationService.Find(actionId["page.".Length..]) is { } page)
+                    list.Add(page.Title);
+                else list.Add(HotkeyService.Find(actionId)?.Title ?? actionId);
+            }
         }
         list.Add("全部恢复默认键位");
         return [.. list];
@@ -115,6 +142,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private readonly SettingsViewModel _vm;
     private readonly HotkeyService _hotkeys;
+    private readonly PageNavigationService _pageNavigation;
     private readonly Rectangle _dim;
     private readonly Canvas _docsCanvas;
     private readonly TextBlock _hint;
@@ -123,10 +151,13 @@ public sealed class SettingsDocumentsOverlay : Grid
     private DocSheet? _frontDoc;
     private string? _lastFrontKey;
     private HotkeyAction? _capturing;          // 快捷键录入中：下一次完整按键（修饰键+实体键）即为新键位
+    private PageNavigationTarget? _capturingPage;
     private KeyEventHandler? _captureHandler;
     private Button? _capturingTag;
+    private Button? _capturingPageTag;
     private TextBlock? _hotkeyNote;
     private readonly Dictionary<string, Button> _hotkeyTags = [];
+    private readonly Dictionary<string, Button> _pageTags = [];
     private readonly List<FrameworkElement> _hotkeyPages = []; // 快捷键页分页正文（每页一个双列 Grid，块整块装箱）
     private bool _busy; // 开合动画进行中防重入
     private Point _origin = new(120, 20); // 「设置」按钮中心（资料抛出/收回的起点）
@@ -138,7 +169,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     public bool IsOpen { get; private set; }
 
     /// <summary>快捷键录入中：主窗要让路——录入期间任何按键都归录入器，不再触发收纸/切纸/开设置。</summary>
-    public bool IsCapturingHotkey => _capturing is not null;
+    public bool IsCapturingHotkey => _capturing is not null || _capturingPage is not null;
 
     /// <summary>资料摊开（动画启动后）；主窗把标题搜索框切到「搜设置条目」模式。</summary>
     public event Action? Opened;
@@ -146,10 +177,11 @@ public sealed class SettingsDocumentsOverlay : Grid
     /// <summary>资料收回开始；主窗把搜索框切回「搜代办」模式。</summary>
     public event Action? Closed;
 
-    public SettingsDocumentsOverlay(SettingsViewModel vm, HotkeyService hotkeys)
+    public SettingsDocumentsOverlay(SettingsViewModel vm, HotkeyService hotkeys, PageNavigationService pageNavigation)
     {
         _vm = vm;
         _hotkeys = hotkeys;
+        _pageNavigation = pageNavigation;
         IsHitTestVisible = false;
         Visibility = Visibility.Collapsed;
 
@@ -410,16 +442,6 @@ public sealed class SettingsDocumentsOverlay : Grid
         if (doc is null || !IsOpen) return false;
         BringToFront(doc);
         return true;
-    }
-
-    /// <summary>左右键切资料卷（与代办层 CycleView 同语义：首尾环绕）。资料卷打开时，主窗把 ←/→ 交给这里，不再切背后代办纸。</summary>
-    public void CycleDocuments(int delta)
-    {
-        if (!IsOpen || _docs.Count == 0) return;
-        _frontDoc ??= _docs.Find(d => d.Category.Key == _lastFrontKey) ?? _docs[0];
-        var index = ((_frontDoc.Index + delta + _docs.Count) % _docs.Count);
-        var doc = _docs.Find(d => d.Index == index);
-        if (doc is not null) BringToFront(doc);
     }
 
     private void FlyDoc(DocSheet doc, double x, double y, double rot, double scale, double opacity, bool animate, TimeSpan dur, TimeSpan delay)
@@ -772,11 +794,12 @@ public sealed class SettingsDocumentsOverlay : Grid
     }
 
     /// <summary>快捷键卷宗：双列键位索引（左=动作名，虚线引导，右=键位签），同功能键位在同一块里。</summary>
-    /// <remarks>块按列实测高装箱：先填当前页最矮的列，本页列都放不下才整块挪到下一页（同功能键位不拆开）；
-    /// 超过一页时在纸右缘挂一张便签作翻页开关。可改绑动作点键位签进录入，固定键位（牛皮色签）只列不改。</remarks>
+    /// <remarks>功能块按列实测高装箱，同功能键位不拆开；恢复默认与说明常驻页尾，不参与跳页。
+    /// 超过一页时在纸右缘挂一张彩色索引贴作翻页开关。可改绑动作点键位签进录入，固定键位只列不改。</remarks>
     private FrameworkElement BuildHotkeyBody(DocSheet doc)
     {
         _hotkeyTags.Clear();
+        _pageTags.Clear();
         _hotkeyPages.Clear();
         _hotkeyNote = null;
 
@@ -797,13 +820,17 @@ public sealed class SettingsDocumentsOverlay : Grid
             foreach (var (actionId, key, label) in items)
             {
                 if (actionId is null) rows.Add(HotkeyRow(label!, key!, null));
+                else if (actionId.StartsWith("page.", StringComparison.Ordinal) &&
+                         PageNavigationService.Find(actionId["page.".Length..]) is { } page)
+                    rows.Add(HotkeyRow(page.Title, null, null, page));
                 else if (HotkeyService.Find(actionId) is { } action)
                     rows.Add(HotkeyRow(TrimGroup(action.Title, title) + (action.Global ? "（系统级）" : ""), null, action));
             }
             AddBlock(HotkeyBlock(title, sub, rows));
         }
-        AddBlock(HotkeyResetBlock());
-        AddBlock(HotkeyNotesBlock());
+        var footer = HotkeyFooter();
+        footer.Measure(new Size(doc.BodyW, double.PositiveInfinity));
+        var contentH = Math.Max(80, doc.BodyH - footer.DesiredSize.Height - 6); // 页尾先占位，功能块不能把页尾整块挤到下一页
 
         var pages = new List<List<List<FrameworkElement>>>();
         var usedH = new List<List<double>>();
@@ -823,7 +850,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         {
             var pick = -1;
             for (var i = 0; i < used.Count; i++)
-                if (used[i] + h <= doc.BodyH && (pick < 0 || used[i] < used[pick])) pick = i;
+                if (used[i] + h <= contentH && (pick < 0 || used[i] < used[pick])) pick = i;
             return pick;
         }
 
@@ -879,6 +906,8 @@ public sealed class SettingsDocumentsOverlay : Grid
         var dock = new DockPanel();
         DockPanel.SetDock(_hotkeyNote, Dock.Bottom);
         dock.Children.Add(_hotkeyNote);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        dock.Children.Add(footer);
         dock.Children.Add(root);
         return dock;
     }
@@ -887,62 +916,46 @@ public sealed class SettingsDocumentsOverlay : Grid
     private static string TrimGroup(string title, string group)
         => title.StartsWith(group, StringComparison.Ordinal) ? title[group.Length..] : title;
 
-    /// <summary>纸右缘的翻页便签：探出纸外一截，点一下翻到下一页，最后一页翻回第一页。</summary>
+    /// <summary>纸右缘的索引贴：显示当前页，点一下翻到下一页，最后一页翻回第一页。</summary>
     private FrameworkElement HotkeyTab(DocSheet doc, ContentControl host, int pageCount)
     {
         var label = new TextBlock
         {
-            FontFamily = Hand(),
-            FontSize = 12,
-            Foreground = new SolidColorBrush(Color.FromRgb(0x5A, 0x46, 0x14)),
+            FontFamily = Serif(),
+            FontSize = 11,
+            FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xE6)),
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
         var tab = new Border
         {
-            Width = 54,
-            Height = 60,
-            Background = TryRes<Brush>("StickyNote") ?? new SolidColorBrush(Color.FromRgb(0xF7, 0xEC, 0xAE)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0xC9, 0xB4, 0x58)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(2, 2, 2, 10),
+            Width = 74,
+            Height = 30,
+            Background = new SolidColorBrush(Color.FromRgb(0x7D, 0x8C, 0x6A)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x58, 0x64, 0x49)),
+            BorderThickness = new Thickness(2, 1, 1, 1),
+            CornerRadius = new CornerRadius(2, 0, 0, 2),
             Cursor = Cursors.Hand,
+            ToolTip = "索引标记 · 点击切换快捷键页",
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 44, -34, 0),
-            RenderTransform = new RotateTransform(-3.5),
-            RenderTransformOrigin = new Point(.5, .5),
-            Child = new Grid
-            {
-                Children =
-                {
-                    label,
-                    new System.Windows.Shapes.Path
-                    {
-                        Data = Geometry.Parse("M 0,11 L 11,0 L 11,11 Z"),
-                        Fill = new SolidColorBrush(Color.FromArgb(0x4D, 0x8A, 0x6A, 0x3F)),
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        VerticalAlignment = VerticalAlignment.Bottom,
-                    },
-                },
-            },
+            Margin = new Thickness(0, 44, -62, 0),
+            Padding = new Thickness(4, 0, 8, 0),
+            Child = label,
         };
 
-        void ShowTarget()
-        {
-            var target = (doc.BodyPage + 1) % pageCount;
-            label.Text = (target == 0 ? "首页" : "续页") + $"\n{target + 1} / {pageCount}";
-        }
+        void ShowPage() => label.Text = $"◆ {doc.BodyPage + 1:00} / {pageCount:00}";
 
-        ShowTarget();
+        ShowPage();
         tab.MouseLeftButtonDown += (_, e) =>
         {
             e.Handled = true;
             EndCapture(); // 翻页时结束录入，钩子与「按下键位…」文案不留到下一页
             doc.BodyPage = (doc.BodyPage + 1) % pageCount;
             host.Content = _hotkeyPages[doc.BodyPage];
-            ShowTarget();
+            ShowPage();
         };
         return tab;
     }
@@ -980,7 +993,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     }
 
     /// <summary>键位索引行：左动作名、中虚线引导、右键位签。action 非空 = 可改绑（点签录键），否则固定键位签。</summary>
-    private FrameworkElement HotkeyRow(string label, string? fixedKey, HotkeyAction? action)
+    private FrameworkElement HotkeyRow(string label, string? fixedKey, HotkeyAction? action, PageNavigationTarget? page = null)
     {
         var grid = new Grid { Margin = new Thickness(0, 5, 0, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1010,7 +1023,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         Grid.SetColumn(leader, 1);
         grid.Children.Add(leader);
 
-        UIElement tag = action is null ? FixedKeyChip(fixedKey!) : RebindKeyChip(action);
+        UIElement tag = page is not null ? PageKeyChip(page) : action is null ? FixedKeyChip(fixedKey!) : RebindKeyChip(action);
         Grid.SetColumn(tag, 2);
         grid.Children.Add(tag);
         return grid;
@@ -1028,6 +1041,18 @@ public sealed class SettingsDocumentsOverlay : Grid
         return tag;
     }
 
+    private Button PageKeyChip(PageNavigationTarget page)
+    {
+        var tag = GhostButton(_pageNavigation.LabelFor(page.Id));
+        tag.MinWidth = 82;
+        tag.VerticalAlignment = VerticalAlignment.Center;
+        tag.HorizontalAlignment = HorizontalAlignment.Right;
+        tag.ToolTip = "点击后按下数字键 0–9；同层编号不能重复，代办纸与设置资料可共用";
+        tag.Click += (_, _) => BeginPageCapture(page, tag);
+        _pageTags[page.Id] = tag;
+        return tag;
+    }
+
     private static Border FixedKeyChip(string key) => new()
     {
         Background = new SolidColorBrush(Color.FromArgb(0x55, 0x8A, 0x6A, 0x3F)),
@@ -1036,7 +1061,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         MinWidth = 56,
         VerticalAlignment = VerticalAlignment.Center,
         HorizontalAlignment = HorizontalAlignment.Right,
-        ToolTip = "固定键位：多功能入口、逐层链路或成对键，不开放改绑",
+        ToolTip = "固定键位：承担入口或逐层链路，不开放改绑",
         Child = new TextBlock
         {
             Text = key,
@@ -1048,19 +1073,28 @@ public sealed class SettingsDocumentsOverlay : Grid
         },
     };
 
-    // 恢复默认钮与改绑说明各自成块，参与同一轮装箱。
-    /// <summary>页尾拆两块（恢复默认钮 / 改绑口径），跟着功能列一起装箱，免得一段长说明独占半页。</summary>
+    private FrameworkElement HotkeyFooter()
+    {
+        var reset = HotkeyResetBlock();
+        DockPanel.SetDock(reset, Dock.Left);
+        var dock = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        dock.Children.Add(reset);
+        dock.Children.Add(HotkeyNotesBlock());
+        return dock;
+    }
+
     private FrameworkElement HotkeyResetBlock()
     {
         var btn = GhostButton("全部恢复默认键位");
         btn.HorizontalAlignment = HorizontalAlignment.Left;
-        btn.Margin = new Thickness(0, 14, 0, 0);
+        btn.Margin = new Thickness(0, 8, 0, 0);
         btn.Click += (_, _) =>
         {
             EndCapture();
             _hotkeys.ResetAll();
+            _pageNavigation.ResetAll();
             RefreshHotkeyTags();
-            SetHotkeyNote("已恢复默认键位");
+            SetHotkeyNote("已恢复默认键位与页面数字");
             ShowSaved(_frontDoc, "键位已存档");
         };
         return btn;
@@ -1068,13 +1102,11 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static FrameworkElement HotkeyNotesBlock()
     {
-        var stack = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
-        stack.Children.Add(NoteLine(
-            "点键位签后按下新组合（Ctrl / Alt / Shift + 键）即改绑，单按 Esc 取消录入。", top: 0));
-        stack.Children.Add(NoteLine(
-            "「唤回软件页面」是系统级热键，主窗收进托盘也认；键位被其他程序占用时在上面提示。", top: 4));
-        stack.Children.Add(NoteLine(
-            "牛皮色键位签是固定键位（空格 / ← → / Enter / Esc）：它们承担多功能入口、逐层链路或成对切换，开放改绑会改变整套交互口径，所以不开放改绑。", top: 4));
+        var stack = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+        stack.Children.Add(NoteLine("点键位签后按新组合改绑，Esc 取消。", top: 0));
+        stack.Children.Add(NoteLine("牛皮色签为固定键位，不可改绑。", top: 3));
+        stack.Children.Add(NoteLine("数字直达支持顶部数字行与小键盘；文本框输入优先。", top: 3));
+        stack.Children.Add(NoteLine("系统级热键收进托盘后仍有效。", top: 3));
         return stack;
     }
 
@@ -1092,9 +1124,23 @@ public sealed class SettingsDocumentsOverlay : Grid
         window.AddHandler(UIElement.PreviewKeyDownEvent, _captureHandler, handledEventsToo: true);
     }
 
+    private void BeginPageCapture(PageNavigationTarget page, Button tag)
+    {
+        EndCapture();
+        _capturingPage = page;
+        _capturingPageTag = tag;
+        tag.Content = "按下数字…";
+        SetHotkeyNote($"正在给「{page.Title}」设置页面数字，按数字键 0–9，Esc 取消");
+        var window = Window.GetWindow(this);
+        if (window is null) return;
+        _captureHandler = (_, e) => OnCaptureKey(e);
+        window.AddHandler(UIElement.PreviewKeyDownEvent, _captureHandler, handledEventsToo: true);
+    }
+
     private void OnCaptureKey(KeyEventArgs e)
     {
-        if (_capturing is not { } action || _capturingTag is null) return;
+        if (_capturing is null && _capturingPage is null) return;
+        if (_capturingTag is null && _capturingPageTag is null) return;
         e.Handled = true; // 录入态吞掉所有按键，免得顺手触发收纸/切纸
         if (e.Key == Key.Escape)
         {
@@ -1106,6 +1152,22 @@ public sealed class SettingsDocumentsOverlay : Grid
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (HotkeyService.IsModifierKey(key)) return; // 只按下修饰键 → 继续等实体键
 
+        if (_capturingPage is { } page && _capturingPageTag is not null)
+        {
+            if (Keyboard.Modifiers != ModifierKeys.None)
+                SetHotkeyNote("页面数字不能带修饰键，请直接按数字键 0–9");
+            else if (_pageNavigation.Bind(page.Id, key, out var pageMessage))
+            {
+                SetHotkeyNote($"「{page.Title}」已设为 {_pageNavigation.LabelFor(page.Id)}");
+                ShowSaved(_frontDoc, "键位已存档");
+            }
+            else SetHotkeyNote($"设置失败：{pageMessage}，仍为 {_pageNavigation.LabelFor(page.Id)}");
+            EndCapture();
+            RefreshHotkeyTags();
+            return;
+        }
+
+        if (_capturing is not { } action || _capturingTag is null) return;
         var gesture = HotkeyService.Format(Keyboard.Modifiers, key);
         if (_hotkeys.Bind(action.Id, gesture, out var message))
         {
@@ -1129,14 +1191,20 @@ public sealed class SettingsDocumentsOverlay : Grid
         }
         if (_capturing is not null && _capturingTag is not null)
             _capturingTag.Content = _hotkeys.GestureFor(_capturing.Id);
+        if (_capturingPage is not null && _capturingPageTag is not null)
+            _capturingPageTag.Content = _pageNavigation.LabelFor(_capturingPage.Id);
         _capturing = null;
         _capturingTag = null;
+        _capturingPage = null;
+        _capturingPageTag = null;
     }
 
     private void RefreshHotkeyTags()
     {
         foreach (var (id, tag) in _hotkeyTags)
             tag.Content = _hotkeys.GestureFor(id);
+        foreach (var (id, tag) in _pageTags)
+            tag.Content = _pageNavigation.LabelFor(id);
     }
 
     private void SetHotkeyNote(string text)

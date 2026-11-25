@@ -65,7 +65,8 @@ public partial class MainWindow : Window
     private (RotateTransform Rot, ScaleTransform Scale) _chainTransform;
     private (RotateTransform Rot, ScaleTransform Scale) _dayTransform;
     private readonly SettingsDocumentsOverlay _settingsDocs;          // 设置资料卷（设置隐喻 2026-11-23 重构，取代档案袋）
-    private readonly Services.HotkeyService _hotkeys;                 // 可自定义快捷键（含 Ctrl+Alt+A 全局唤回）
+    private readonly Services.HotkeyService _hotkeys;                 // 可自定义快捷键（含 Ctrl+Alt+A 全局显隐）
+    private readonly Services.PageNavigationService _pageNavigation; // 数字键直达当前层页面
     private List<Guid> _searchTaskIds = [];                           // 搜索结果（代办模式）并行 id 列表
     private List<string> _searchCatKeys = [];                         // 搜索结果（档案袋模式）并行分类 Key 列表
     private bool _chainCanvasFront;
@@ -225,12 +226,13 @@ public partial class MainWindow : Window
         var settingsVm = App.Services.GetRequiredService<ViewModels.SettingsViewModel>();
         settingsVm.Notify += m => _vm.ShowSnackManual(m); // 显式操作（轮换主密钥等）的轻提示；资料卷内联防抖存档走静默重载
         _hotkeys = App.Services.GetRequiredService<Services.HotkeyService>();
-        // 系统级热键（默认 Ctrl+Alt+A）：主窗收进托盘、没有焦点也能唤回，走托盘同一套恢复逻辑
+        _pageNavigation = App.Services.GetRequiredService<Services.PageNavigationService>();
+        // 系统级热键（默认 Ctrl+Alt+A）：主窗可见时收进托盘，隐藏或最小化时恢复
         _hotkeys.GlobalRaised += id =>
         {
-            if (id == "app.show") (App.Current as App)?.ShowMainWindow();
+            if (id == "app.show") (App.Current as App)?.ToggleMainWindow();
         };
-        _settingsDocs = new SettingsDocumentsOverlay(settingsVm, _hotkeys);
+        _settingsDocs = new SettingsDocumentsOverlay(settingsVm, _hotkeys, _pageNavigation);
         Panel.SetZIndex(_settingsDocs, 62); // 压过画布展开态(60)，低于标题栏(70)与撤销纸条(90)
         RootGrid.Children.Add(_settingsDocs);
         _settingsDocs.Opened += OnSettingsOpened;   // 搜索框常驻标题栏（不再移宿）：设置打开时切换为搜设置条目
@@ -4093,6 +4095,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (HotkeyHit("app.show", e, textFocus))
+        {
+            (App.Current as App)?.ToggleMainWindow();
+            e.Handled = true;
+            return;
+        }
         if (_vm.CurrentView == SheetViewId.Canvas)
         {
             if (HotkeyHit("canvas.delete", e, textFocus) && _canvasSelection.Count > 0)
@@ -4110,6 +4118,16 @@ public partial class MainWindow : Window
                 if (_canvas.Cards.Count != before) e.Handled = true;
                 return;
             }
+        }
+        if (!textFocus && Keyboard.Modifiers == ModifierKeys.None &&
+            _pageNavigation.FindByKey(_settingsDocs.IsOpen, e.Key) is { } page)
+        {
+            if (page.IsSettings)
+                _settingsDocs.ShowCategory(page.Id["settings.".Length..]);
+            else if (Enum.TryParse<SheetViewId>(page.Id["todo.".Length..], true, out var view))
+                _vm.SwitchView(view);
+            e.Handled = true;
+            return;
         }
         if (e.Key == Key.Escape)
         {
@@ -4181,19 +4199,6 @@ public partial class MainWindow : Window
                 _vm.CloseDay();
                 e.Handled = true;
             }
-        }
-        else if (e.Key is Key.Left or Key.Right)
-        {
-            if (IsTextInputFocused()) return;
-            var delta = e.Key == Key.Right ? 1 : -1;
-            if (_settingsDocs.IsOpen)
-            {
-                _settingsDocs.CycleDocuments(delta); // 顶层是资料卷时切资料，不再切背后代办纸
-                e.Handled = true;
-                return;
-            }
-            _vm.CycleView(delta);
-            e.Handled = true;
         }
         else if (e.Key == Key.Space && _vm.CurrentView == SheetViewId.Canvas && !IsTextInputFocused())
         {

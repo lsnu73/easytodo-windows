@@ -168,11 +168,11 @@
                         </StackPanel>
                     </Border>
                     <Button x:Name="AnimButton" Content="动画：开" Margin="12,0,0,0" Foreground="#e8c95a" FontFamily="{StaticResource SerifFont}" FontSize="12"
-                            BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnAnimToggleClick"
+                            Style="{StaticResource TitleBarButton}" BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnAnimToggleClick"
                             ToolTip="动画：开（点击关闭全局 UI 动画；会话级开关，不持久化）"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center" />
                     <Button x:Name="SettingsButton" Content="设置" Margin="10,0,0,0" Foreground="#e8c95a" FontFamily="{StaticResource SerifFont}" FontSize="12"
-                            BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnSettingsClick"
+                            Style="{StaticResource TitleBarButton}" BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnSettingsClick"
                             ToolTip="开合设置资料卷（五张资料从按钮处摊到桌上，中央一张可直接编辑）"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center" />
                 </StackPanel>
