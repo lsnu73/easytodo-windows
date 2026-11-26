@@ -225,6 +225,7 @@ public partial class MainWindow : Window
         // ===== 设置资料卷（2026-11-23 重构：资料=纸张模型大小卷宗直接摊桌、内联编辑，档案袋退场）+ 标题栏搜索框 + 记下越界小纸条 =====
         var settingsVm = App.Services.GetRequiredService<ViewModels.SettingsViewModel>();
         settingsVm.Notify += m => _vm.ShowSnackManual(m); // 显式操作（轮换主密钥等）的轻提示；资料卷内联防抖存档走静默重载
+        App.Services.GetRequiredService<Ai.AiTaskGenerator>().Notify += message => _vm.ShowSnackManual(message);
         _hotkeys = App.Services.GetRequiredService<Services.HotkeyService>();
         _pageNavigation = App.Services.GetRequiredService<Services.PageNavigationService>();
         // 系统级热键（默认 Ctrl+Alt+A）：主窗可见时收进托盘，隐藏或最小化时恢复
@@ -1752,12 +1753,8 @@ public partial class MainWindow : Window
         }
 
         var result = await App.Services.GetRequiredService<Ai.AiTaskGenerator>().GenerateAsync(input);
-        _vm.ShowSnackManual(result switch
-        {
-            Ai.FallbackLevel.Ai => "AI 已拆解为分步任务",
-            Ai.FallbackLevel.Local => "AI 未可用，已按本地时间解析创建",
-            _ => "已按纯文本创建（无可识别时间）",
-        });
+        if (result == Ai.FallbackLevel.Ai)
+            _vm.ShowSnackManual("AI 已拆解为分步任务");
         _vm.AddInput = "";
         _ = Dispatcher.BeginInvoke(new Action(() => _addInputBox?.Focus()));
     }

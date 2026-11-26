@@ -1,5 +1,5 @@
+using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -53,17 +53,12 @@ public sealed class AiTaskGenerator
             var (system, user) = PromptBuilder.Build(userInput, _clock.GetLocalNow());
             var (body, _) = RequestBodyComposer.ComposeRequest(provider, model, BuildTransportBody(model, system, user));
 
-            var request = new HttpRequestMessage(HttpMethod.Post, provider.BaseUrl.TrimEnd('/') + "/chat/completions");
-            if (provider.Auth.Type == "bearer")
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            else if (provider.Auth.Type == "x-api-key")
-                request.Headers.Add(provider.Auth.HeaderName ?? "x-api-key", apiKey);
+            using var response = await SendWithFormatFallbackAsync(provider, apiKey, body);
+            var responseText = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException($"HTTP {(int)response.StatusCode} {response.ReasonPhrase}：{SummarizeError(responseText)}");
 
-            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-            var response = await _http.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-
-            var responseJson = JsonSerializer.Deserialize<JsonObject>(await response.Content.ReadAsStringAsync());
+            var responseJson = JsonSerializer.Deserialize<JsonObject>(responseText);
             var content = responseJson?["choices"]?[0]?["message"]?["content"]?.ToString();
             if (content is null)
                 return await LocalFallbackAsync(userInput, "AI 返回结构异常，已按本地解析创建");
@@ -73,10 +68,60 @@ public sealed class AiTaskGenerator
                 return await LocalFallbackAsync(userInput, "AI 返回内容校验失败，已按本地解析创建");
             return FallbackLevel.Ai;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException)
         {
-            return await LocalFallbackAsync(userInput, $"AI 请求失败（{ex.GetType().Name}），已按本地解析创建");
+            return await LocalFallbackAsync(userInput, $"AI 请求失败（{ex.Message}），已按本地解析创建");
         }
+    }
+
+    private async Task<HttpResponseMessage> SendWithFormatFallbackAsync(ProviderConfig provider, string apiKey, JsonObject body)
+    {
+        var response = await SendChatAsync(provider, apiKey, body);
+        if (!await RejectsResponseFormatAsync(response)) return response;
+
+        response.Dispose();
+        body["response_format"] = new JsonObject { ["type"] = "json_object" };
+        response = await SendChatAsync(provider, apiKey, body);
+        if (!await RejectsResponseFormatAsync(response)) return response;
+
+        response.Dispose();
+        body.Remove("response_format");
+        return await SendChatAsync(provider, apiKey, body);
+    }
+
+    private async Task<HttpResponseMessage> SendChatAsync(ProviderConfig provider, string apiKey, JsonObject body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, provider.BaseUrl.TrimEnd('/') + "/chat/completions");
+        if (provider.Auth.Type == "bearer")
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        else if (provider.Auth.Type == "x-api-key")
+            request.Headers.Add(provider.Auth.HeaderName ?? "x-api-key", apiKey);
+
+        request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        return await _http.SendAsync(request);
+    }
+
+    private static async Task<bool> RejectsResponseFormatAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode != HttpStatusCode.BadRequest) return false;
+        var text = await response.Content.ReadAsStringAsync();
+        return text.Contains("response_format", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("json_schema", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string SummarizeError(string responseText)
+    {
+        string message;
+        try
+        {
+            message = JsonNode.Parse(responseText)?["error"]?["message"]?.ToString() ?? responseText;
+        }
+        catch (JsonException)
+        {
+            message = responseText;
+        }
+        message = string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return message.Length <= 300 ? message : message[..300] + "…";
     }
 
     internal static JsonObject BuildTransportBody(AiModelConfig model, string system, string user) => new()

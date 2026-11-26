@@ -1,0 +1,23 @@
+using easyTodo.App.Ai;
+using Shouldly;
+using Xunit;
+
+namespace easyTodo.Ai.Tests;
+
+public sealed class PromptBuilderTests
+{
+    [Fact]
+    public void Prompt_uses_china_standard_time_for_system_and_current_time()
+    {
+        var now = new DateTimeOffset(2026, 11, 26, 20, 30, 0, TimeSpan.Zero);
+
+        var (system, user) = PromptBuilder.Build("明天下午三点开会", now);
+
+        system.ShouldContain("东八区");
+        system.ShouldContain("UTC+8");
+        system.ShouldContain("+08:00");
+        user.ShouldContain("当前时间（东八区）");
+        user.ShouldContain("2026-11-27 04:30");
+        user.ShouldContain("+08:00");
+    }
+}

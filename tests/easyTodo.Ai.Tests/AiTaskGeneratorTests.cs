@@ -76,7 +76,195 @@ public sealed class AiTaskGeneratorTests
         }
     }
 
-    private static async Task<(string Path, string Authorization, JsonObject Body)> CaptureRequestAsync(TcpListener listener)
+    [Fact]
+    public async Task Model_without_thinking_ladder_still_uses_ai()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-no-thinking-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var configPath = Path.Combine(dir, "providers.json");
+            File.WriteAllText(configPath, $$"""
+                {
+                  "activeVendorId": "a",
+                  "vendors": [{
+                    "id": "a",
+                    "baseUrl": "http://127.0.0.1:{{port}}/v1",
+                    "apiKey": "sk-no-thinking",
+                    "defaultModelId": "plain-model",
+                    "models": [{ "id": "plain-model" }]
+                  }]
+                }
+                """);
+            var config = new AiConfigFileService(configPath, _ => new byte[32]);
+            config.Load();
+            var todos = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")), deviceId: "ai-test");
+            var generator = new AiTaskGenerator(config, todos);
+
+            var capture = CaptureRequestAsync(listener);
+            var result = await generator.GenerateAsync("创建一条无思考强度配置的任务");
+
+            result.ShouldBe(FallbackLevel.Ai);
+            var request = await capture.WaitAsync(TimeSpan.FromSeconds(5));
+            request.Body["model"]!.GetValue<string>().ShouldBe("plain-model");
+            request.Body["reasoning_effort"].ShouldBeNull();
+        }
+        finally
+        {
+            listener.Stop();
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Unsupported_json_schema_falls_back_to_json_object()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-format-fallback-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var configPath = Path.Combine(dir, "providers.json");
+            File.WriteAllText(configPath, $$"""
+                {
+                  "activeVendorId": "a",
+                  "vendors": [{
+                    "id": "a",
+                    "baseUrl": "http://127.0.0.1:{{port}}/v1",
+                    "apiKey": "sk-format-fallback",
+                    "defaultModelId": "plain-model",
+                    "models": [{ "id": "plain-model" }]
+                  }]
+                }
+                """);
+            var config = new AiConfigFileService(configPath, _ => new byte[32]);
+            config.Load();
+            var todos = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")), deviceId: "ai-test");
+            var generator = new AiTaskGenerator(config, todos);
+
+            var firstCapture = CaptureRequestAsync(listener,
+                """{"error":{"message":"This response_format type is unavailable now"}}""", "400 Bad Request");
+            var generateTask = generator.GenerateAsync("创建一条格式兼容测试任务");
+            var first = await firstCapture.WaitAsync(TimeSpan.FromSeconds(5));
+            var secondCapture = CaptureRequestAsync(listener);
+            var result = await generateTask.WaitAsync(TimeSpan.FromSeconds(5));
+            var second = await secondCapture.WaitAsync(TimeSpan.FromSeconds(5));
+
+            result.ShouldBe(FallbackLevel.Ai);
+            first.Body["response_format"]!["type"]!.GetValue<string>().ShouldBe("json_schema");
+            second.Body["response_format"]!["type"]!.GetValue<string>().ShouldBe("json_object");
+        }
+        finally
+        {
+            listener.Stop();
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Unsupported_json_object_falls_back_to_unformatted_request()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-no-format-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var configPath = Path.Combine(dir, "providers.json");
+            File.WriteAllText(configPath, $$"""
+                {
+                  "activeVendorId": "a",
+                  "vendors": [{
+                    "id": "a",
+                    "baseUrl": "http://127.0.0.1:{{port}}/v1",
+                    "apiKey": "sk-no-format",
+                    "defaultModelId": "plain-model",
+                    "models": [{ "id": "plain-model" }]
+                  }]
+                }
+                """);
+            var config = new AiConfigFileService(configPath, _ => new byte[32]);
+            config.Load();
+            var todos = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")), deviceId: "ai-test");
+            var generator = new AiTaskGenerator(config, todos);
+
+            var firstCapture = CaptureRequestAsync(listener,
+                """{"error":{"message":"response_format json_schema is unavailable"}}""", "400 Bad Request");
+            var generateTask = generator.GenerateAsync("创建一条无格式兼容测试任务");
+            await firstCapture.WaitAsync(TimeSpan.FromSeconds(5));
+            var secondCapture = CaptureRequestAsync(listener,
+                """{"error":{"message":"response_format json_object is unavailable"}}""", "400 Bad Request");
+            await secondCapture.WaitAsync(TimeSpan.FromSeconds(5));
+            var thirdCapture = CaptureRequestAsync(listener);
+            var result = await generateTask.WaitAsync(TimeSpan.FromSeconds(5));
+            var third = await thirdCapture.WaitAsync(TimeSpan.FromSeconds(5));
+
+            result.ShouldBe(FallbackLevel.Ai);
+            third.Body["response_format"].ShouldBeNull();
+        }
+        finally
+        {
+            listener.Stop();
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Api_error_message_is_reported_before_local_fallback()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-error-message-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var configPath = Path.Combine(dir, "providers.json");
+            File.WriteAllText(configPath, $$"""
+                {
+                  "activeVendorId": "a",
+                  "vendors": [{
+                    "id": "a",
+                    "baseUrl": "http://127.0.0.1:{{port}}/v1",
+                    "apiKey": "sk-invalid",
+                    "defaultModelId": "plain-model",
+                    "models": [{ "id": "plain-model" }]
+                  }]
+                }
+                """);
+            var config = new AiConfigFileService(configPath, _ => new byte[32]);
+            config.Load();
+            var todos = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")), deviceId: "ai-test");
+            var generator = new AiTaskGenerator(config, todos);
+            string? notification = null;
+            generator.Notify += message => notification = message;
+
+            var capture = CaptureRequestAsync(listener,
+                """{"error":{"message":"API Key 无效"}}""", "401 Unauthorized");
+            var result = await generator.GenerateAsync("创建一条错误提示测试任务");
+            await capture.WaitAsync(TimeSpan.FromSeconds(5));
+
+            result.ShouldBe(FallbackLevel.Bare);
+            notification.ShouldNotBeNull();
+            notification.ShouldContain("API Key 无效");
+        }
+        finally
+        {
+            listener.Stop();
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static async Task<(string Path, string Authorization, JsonObject Body)> CaptureRequestAsync(
+        TcpListener listener,
+        string response = """{"choices":[{"message":{"content":"{\"tasks\":[{\"title\":\"AI 任务\"}]}"}}]}""",
+        string status = "200 OK")
     {
         using var client = await listener.AcceptTcpClientAsync();
         using var stream = client.GetStream();
@@ -106,10 +294,9 @@ public sealed class AiTaskGeneratorTests
             offset += read;
         }
 
-        const string response = """{"choices":[{"message":{"content":"{\"tasks\":[{\"title\":\"AI 任务\"}]}"}}]}""";
         var responseBytes = Encoding.UTF8.GetBytes(response);
         var responseHeaders = Encoding.ASCII.GetBytes(
-            $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {responseBytes.Length}\r\nConnection: close\r\n\r\n");
+            $"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {responseBytes.Length}\r\nConnection: close\r\n\r\n");
         await stream.WriteAsync(responseHeaders);
         await stream.WriteAsync(responseBytes);
         await stream.FlushAsync();
