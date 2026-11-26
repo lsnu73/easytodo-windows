@@ -4,7 +4,10 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using easyTodo.App;
 using easyTodo.App.Ai;
 using easyTodo.App.Services;
@@ -121,6 +124,7 @@ public sealed class AiSettingsCascadeTests
 
     private static void VerifyOnStaThread()
     {
+        ToolTipHint.Initialize();
         var animationsEnabled = MainWindow.AnimationsEnabled;
         MainWindow.AnimationsEnabled = false;
         var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-cascade-tests", Guid.NewGuid().ToString("N"));
@@ -159,6 +163,7 @@ public sealed class AiSettingsCascadeTests
             window.Show();
             overlay.Open(new Point(600, 20));
             overlay.ShowCategory("ai").ShouldBeTrue();
+            PumpDispatcher();
             GetField<bool>(overlay, "_busy").ShouldBeFalse();
             var front = GetField<FrameworkElement>(overlay, "_frontDoc");
             GetField<SettingsCategory>(front, "Category").Key.ShouldBe("ai");
@@ -167,7 +172,11 @@ public sealed class AiSettingsCascadeTests
             var frontBody = GetField<ContentControl>(front, "BodyHost");
             Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "Base URL").ShouldBeFalse();
             Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "默认模型").ShouldBeFalse();
-            Descendants<Button>((DependencyObject)frontBody.Content).Single(button => Equals(button.Tag, "ai-add-provider")).ShouldNotBeNull();
+            var addProvider = Descendants<Button>((DependencyObject)frontBody.Content).Single(button => Equals(button.Tag, "ai-add-provider"));
+            addProvider.ShouldNotBeNull();
+            var tooltipLayer = AdornerLayer.GetAdornerLayer(addProvider);
+            tooltipLayer.ShouldNotBeNull();
+            tooltipLayer.GetAdorners(addProvider).ShouldNotBeEmpty();
             Descendants<Button>((DependencyObject)frontBody.Content).Single(button => Equals(button.Tag, "ai-provider-use:a")).Content.ShouldBe("已生效");
 
             FindButton((DependencyObject)frontBody.Content, "ai-provider-toggle:a").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -198,6 +207,9 @@ public sealed class AiSettingsCascadeTests
             FindButton((DependencyObject)frontBody.Content, "ai-provider-advanced:a").Content.ShouldBe("▾ 高级配置");
             Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "厂商默认自定义参数").ShouldBeTrue();
             Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "全部模型高级配置").ShouldBeTrue();
+            Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-save-provider-advanced")).ShouldBeFalse();
+            Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-test-connection")).ShouldBeTrue();
+            FindButton((DependencyObject)frontBody.Content, "ai-test-connection").IsEnabled.ShouldBeFalse();
 
             FindButton((DependencyObject)frontBody.Content, "ai-provider-level:add").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
@@ -228,6 +240,8 @@ public sealed class AiSettingsCascadeTests
             double.IsNaN(Canvas.GetLeft(animatedDetail)).ShouldBeFalse();
             double.IsNaN(Canvas.GetTop(animatedDetail)).ShouldBeFalse();
             Canvas.GetLeft(animatedDetail).ShouldBeGreaterThan(0);
+            animatedDetail.Opacity.ShouldBeLessThan(1);
+            animatedDetail.HasAnimatedProperties.ShouldBeTrue();
             MainWindow.AnimationsEnabled = false;
             overlay.CloseAiCascade();
             overlay.IsAiCascadeOpen.ShouldBeFalse();
@@ -235,9 +249,21 @@ public sealed class AiSettingsCascadeTests
             overlay.UpdateLayout();
 
             frontBody = GetField<ContentControl>(front, "BodyHost");
+            var frontLeftBefore = Canvas.GetLeft(front);
+            var stationarySheets = ((System.Collections.IEnumerable)GetField<object>(overlay, "_docs"))
+                .Cast<FrameworkElement>()
+                .Where(sheet => !ReferenceEquals(sheet, front))
+                .Select(sheet => (Sheet: sheet, Left: Canvas.GetLeft(sheet), Top: Canvas.GetTop(sheet)))
+                .ToArray();
             FindButton((DependencyObject)frontBody.Content, "ai-model-edit:m2").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
             overlay.UpdateLayout();
+            Canvas.GetLeft(front).ShouldBeLessThan(frontLeftBefore);
+            foreach (var stationary in stationarySheets)
+            {
+                Canvas.GetLeft(stationary.Sheet).ShouldBe(stationary.Left);
+                Canvas.GetTop(stationary.Sheet).ShouldBe(stationary.Top);
+            }
             var detail = GetField<FrameworkElement>(overlay, "_aiDetailDoc");
             detail.Visibility.ShouldBe(Visibility.Visible);
             ((TextBlock)GetField<TextBlock>(detail, "TitleText")).Text.ShouldBe("修改模型");
@@ -255,11 +281,63 @@ public sealed class AiSettingsCascadeTests
             window.UpdateLayout();
             overlay.UpdateLayout();
             Descendants<Button>(detail).Any(button => Equals(button.Tag, "ai-model-level:delete:high")).ShouldBeFalse();
-            Descendants<Button>(detail).Any(button => Equals(button.Tag, "ai-model-save")).ShouldBeTrue();
+            Descendants<Button>(detail).Any(button => Equals(button.Tag, "ai-model-save")).ShouldBeFalse();
+            Descendants<Button>(detail).Any(button => button.Content is string text && text.Contains("保存")).ShouldBeFalse();
             Descendants<Button>(detail).Any(button => button.Tag is string tag && tag.StartsWith("ai-model-level:activate:", StringComparison.Ordinal)).ShouldBeTrue();
+            PumpDispatcher();
+            var frontWidth = front.Width;
             Canvas.GetLeft(detail).ShouldBeGreaterThan(Canvas.GetLeft(front));
-            Canvas.GetLeft(detail).ShouldBeLessThan(Canvas.GetLeft(front) + front.Width);
+            Canvas.GetLeft(detail).ShouldBeLessThan(Canvas.GetLeft(front) + frontWidth);
+            (Canvas.GetLeft(front) + frontWidth - Canvas.GetLeft(detail)).ShouldBeLessThanOrEqualTo(42.5);
+            front.Width.ShouldBe(frontWidth);
+            (Canvas.GetLeft(detail) + detail.Width).ShouldBeGreaterThan(Canvas.GetLeft(front) + frontWidth);
             (Canvas.GetLeft(detail) + detail.Width).ShouldBeLessThanOrEqualTo(window.ActualWidth + 0.5);
+            foreach (var sheet in ((System.Collections.IEnumerable)GetField<object>(overlay, "_docs")).Cast<DependencyObject>())
+                ((FrameworkElement)sheet).Visibility.ShouldBe(Visibility.Visible);
+
+            var labelBox = Descendants<TextBox>(detail).Single(box => Equals(box.Tag, "ai-model-label"));
+            labelBox.Text = "模型二（失焦保存）";
+            var lostFocusRaised = false;
+            labelBox.LostKeyboardFocus += (_, _) => lostFocusRaised = true;
+            labelBox.IsLoaded.ShouldBeTrue();
+            labelBox.Focus().ShouldBeTrue();
+            PumpDispatcher();
+            FindButton(detail, "ai-model-back").Focus().ShouldBeTrue();
+            PumpDispatcher();
+            lostFocusRaised.ShouldBeTrue();
+            var autoSaveRoot = (FrameworkElement)GetField<ContentControl>(detail, "BodyHost").Content;
+            autoSaveRoot.IsLoaded.ShouldBeTrue();
+            GetField<bool>(overlay, "_aiAutoSaving").ShouldBeFalse();
+            vm.AiModelDraftLabel.ShouldBe("模型二（失焦保存）");
+            var autoSaved = JsonNode.Parse(File.ReadAllText(configPath))!.AsObject();
+            autoSaved["vendors"]![0]!["models"]![1]!["label"]!.GetValue<string>().ShouldBe("模型二（失焦保存）");
+
+            overlay.ShowCategory("ai").ShouldBeTrue();
+            overlay.IsAiCascadeOpen.ShouldBeFalse();
+            frontBody = GetField<ContentControl>(front, "BodyHost");
+            PumpDispatcher();
+            FindButton((DependencyObject)frontBody.Content, "ai-model-edit:m2").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            overlay.UpdateLayout();
+            detail = GetField<FrameworkElement>(overlay, "_aiDetailDoc");
+            FindButton(detail, "ai-model-param:add").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            overlay.UpdateLayout();
+            foreach (var header in new[] { "参数名", "参数值", "状态", "删除" })
+                Descendants<TextBlock>(detail).Any(text => text.Text == header).ShouldBeTrue();
+            var paramKey = Descendants<TextBox>(detail).Single(box => Equals(box.Tag, "ai-model-param:key:0"));
+            var paramValue = Descendants<TextBox>(detail).Single(box => Equals(box.Tag, "ai-model-param:value:0"));
+            paramKey.Text = "temperature";
+            paramValue.Text = "0.3";
+            FindButton(detail, "ai-model-param:toggle:0").Content.ShouldBe("启用");
+            FindButton(detail, "ai-model-param:toggle:0").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpDispatcher();
+            FindButton(detail, "ai-model-param:toggle:0").Content.ShouldBe("取消");
+            var paramSaved = JsonNode.Parse(File.ReadAllText(configPath))!.AsObject();
+            var savedParam = paramSaved["vendors"]![0]!["models"]![1]!["staticParams"]!.AsArray().Single();
+            savedParam!["key"]!.GetValue<string>().ShouldBe("temperature");
+            savedParam["value"]!.GetValue<double>().ShouldBe(0.3);
+            savedParam["enabled"]!.GetValue<bool>().ShouldBeFalse();
 
             window.Width = 480;
             window.Height = 360;
@@ -285,6 +363,31 @@ public sealed class AiSettingsCascadeTests
             vm.AiDefaultModelId.ShouldBe("m2");
             var saved = JsonNode.Parse(File.ReadAllText(configPath))!.AsObject();
             saved["vendors"]![0]!["defaultModelId"]!.GetValue<string>().ShouldBe("m2");
+
+            FindButton((DependencyObject)frontBody.Content, "ai-model-edit:m2").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpDispatcher();
+            overlay.IsAiCascadeOpen.ShouldBeTrue();
+            MainWindow.AnimationsEnabled = true;
+            front.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+            {
+                RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
+            });
+            overlay.IsAiCascadeOpen.ShouldBeFalse();
+            detail.Visibility.ShouldBe(Visibility.Visible);
+            detail.HasAnimatedProperties.ShouldBeTrue();
+            WaitUntil(() => detail.Visibility == Visibility.Collapsed);
+            PumpDispatcher();
+            frontBody = GetField<ContentControl>(front, "BodyHost");
+            FindButton((DependencyObject)frontBody.Content, "ai-model-edit:m2").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpDispatcher();
+            detail = GetField<FrameworkElement>(overlay, "_aiDetailDoc");
+            detail.Opacity.ShouldBeLessThan(1);
+            detail.HasAnimatedProperties.ShouldBeTrue();
+            overlay.CloseAiCascade();
+            WaitUntil(() => detail.Visibility == Visibility.Collapsed);
+            MainWindow.AnimationsEnabled = false;
+            PumpDispatcher();
+            frontBody = GetField<ContentControl>(front, "BodyHost");
 
             FindButton((DependencyObject)frontBody.Content, "ai-provider-use:b").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
@@ -328,6 +431,30 @@ public sealed class AiSettingsCascadeTests
             MainWindow.AnimationsEnabled = animationsEnabled;
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
+    }
+
+    private static void PumpDispatcher()
+    {
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
+    }
+
+    private static void WaitUntil(Func<bool> condition, int timeoutMs = 2000)
+    {
+        var frame = new DispatcherFrame();
+        var deadline = Environment.TickCount + timeoutMs;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) };
+        timer.Tick += (_, _) =>
+        {
+            if (condition() || Environment.TickCount >= deadline)
+            {
+                timer.Stop();
+                frame.Continue = false;
+            }
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
     }
 
     private static Button FindButton(DependencyObject root, string tag) =>

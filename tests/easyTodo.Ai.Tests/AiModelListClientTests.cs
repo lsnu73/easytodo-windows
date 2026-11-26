@@ -80,6 +80,50 @@ public sealed class AiModelListClientTests
     }
 
     [Fact]
+    public async Task Connection_test_accepts_success_without_parsing_model_payload()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("not-json"),
+        });
+        using var http = new HttpClient(handler);
+        var client = new AiModelListClient(http);
+
+        var result = await client.TestConnectionAsync(new ProviderConfig { Id = "a", BaseUrl = "https://example.test/v1" }, "secret");
+
+        result.Success.ShouldBeTrue();
+        result.Message.ShouldContain("连接成功");
+    }
+
+    [Fact]
+    public async Task Connection_test_treats_missing_models_endpoint_as_reachable()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        using var http = new HttpClient(handler);
+        var client = new AiModelListClient(http);
+
+        var result = await client.TestConnectionAsync(new ProviderConfig { Id = "a", BaseUrl = "https://example.test/v1" }, "secret");
+
+        result.Success.ShouldBeTrue();
+        result.Message.ShouldContain("不提供模型列表");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Connection_test_reports_authentication_failures(HttpStatusCode status)
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(status));
+        using var http = new HttpClient(handler);
+        var client = new AiModelListClient(http);
+
+        var result = await client.TestConnectionAsync(new ProviderConfig { Id = "a", BaseUrl = "https://example.test/v1" }, "wrong");
+
+        result.Success.ShouldBeFalse();
+        result.Message.ShouldContain("API Key");
+    }
+
+    [Fact]
     public async Task Invalid_base_url_does_not_send_request()
     {
         var called = false;

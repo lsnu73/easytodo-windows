@@ -32,6 +32,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Views.ToolTipHint.Initialize();
 
         // 全局异常日志（安全网，保留）：UI 线程与 AppDomain 级未捕获异常全量落盘 widget.log
         // （复用组件诊断通道）。Handled=true 记录后保活——曾实锤定位「记下飞纸条 TransformToVisual

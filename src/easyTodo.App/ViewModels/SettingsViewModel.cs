@@ -130,6 +130,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _aiBaseUrl = "";
     [ObservableProperty] private string _aiAuthType = "bearer";
     [ObservableProperty] private string _aiApiKey = "";
+    [ObservableProperty] private bool _isTestingConnection;
+    [ObservableProperty] private string _aiConnectionTestStatus = "";
+    [ObservableProperty] private bool _hasSavedApiKey;
     [ObservableProperty] private string _aiDefaultModelId = "";
     [ObservableProperty] private string _aiNewModelId = "";
     [ObservableProperty] private string _aiParamsPreview = "";
@@ -168,10 +171,34 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
-    partial void OnAiProviderIdChanged(string? value) => InvalidateModelFetch();
+    public string AiApiKeyPlaceholder => HasSavedApiKey ? "********" : "";
+
+    public bool CanTestConnection =>
+        !IsTestingConnection && (AiApiKey.Trim().Length > 0 || HasSavedApiKey && AiAuthType != "none");
+
+    partial void OnAiProviderIdChanged(string? value)
+    {
+        InvalidateModelFetch();
+        RefreshApiKeyState();
+    }
+
     partial void OnAiBaseUrlChanged(string value) => InvalidateModelFetch();
-    partial void OnAiAuthTypeChanged(string value) => InvalidateModelFetch();
-    partial void OnAiApiKeyChanged(string value) => InvalidateModelFetch();
+
+    partial void OnAiApiKeyChanged(string value)
+    {
+        InvalidateModelFetch();
+        OnPropertyChanged(nameof(CanTestConnection));
+        AiConnectionTestStatus = "";
+    }
+
+    partial void OnAiAuthTypeChanged(string value)
+    {
+        InvalidateModelFetch();
+        OnPropertyChanged(nameof(CanTestConnection));
+        RefreshApiKeyState();
+    }
+
+    partial void OnIsTestingConnectionChanged(bool value) => OnPropertyChanged(nameof(CanTestConnection));
 
     [RelayCommand]
     private void NewProvider()
@@ -388,6 +415,7 @@ public partial class SettingsViewModel : ObservableObject
         }
 
         AiApiKey = "";
+        RefreshApiKeyState();
         _newProviderLadder = null;
         _activateProviderOnSave = false;
         ReloadProviderOptions();
@@ -525,7 +553,7 @@ public partial class SettingsViewModel : ObservableObject
     public void AddProviderThinkingLevel() => AddThinkingLevel(AiProviderThinkingLevels, () => AiProviderThinkingDefaultLevel, value => AiProviderThinkingDefaultLevel = value);
     public void RemoveProviderThinkingLevel(AiThinkingLevelDraft level) => RemoveThinkingLevel(AiProviderThinkingLevels, level, () => AiProviderThinkingDefaultLevel, value => AiProviderThinkingDefaultLevel = value);
 
-    public bool SaveModelDraft(string? activateLevelId = null)
+    public bool SaveModelDraft(string? activateLevelId = null, bool keepEditing = false)
     {
         var provider = CurrentProvider;
         if (provider is null)
@@ -606,7 +634,7 @@ public partial class SettingsViewModel : ObservableObject
             RestoreAfterFailedSave();
             return false;
         }
-        _editingModelId = null;
+        if (!keepEditing) _editingModelId = null;
         LoadThinkingDraft();
         ReloadLevels();
         AiConfigStatus = oldId is null ? $"已添加模型「{id}」" : $"已保存模型「{id}」";
@@ -694,8 +722,50 @@ public partial class SettingsViewModel : ObservableObject
         _modelFetchGeneration++;
         _modelFetchProviderId = null;
         IsFetchingAiModels = false;
+        IsTestingConnection = false;
         AvailableAiModels.Clear();
         AiModelListStatus = "";
+        AiConnectionTestStatus = "";
+    }
+
+    public async Task<AiModelListResult> TestConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanTestConnection)
+            return new AiModelListResult(false, [], "请先输入 API Key");
+
+        if (!SaveProvider(notify: false))
+            return new AiModelListResult(false, [], AiConfigStatus);
+
+        var provider = CurrentProvider;
+        if (provider is null)
+            return new AiModelListResult(false, [], "请先保存厂商");
+
+        var apiKey = _aiConfig.TryGetApiKey(provider, out var keyError);
+        if (apiKey is null)
+            return new AiModelListResult(false, [], keyError ?? "API Key 不可用");
+
+        var generation = _modelFetchGeneration;
+        var providerId = provider.Id;
+        IsTestingConnection = true;
+        AiConnectionTestStatus = "正在测试连接…";
+        try
+        {
+            var result = await _modelClient.TestConnectionAsync(provider, apiKey, cancellationToken);
+            if (generation == _modelFetchGeneration && providerId == AiProviderId)
+                AiConnectionTestStatus = result.Message;
+            return result;
+        }
+        catch (Exception ex)
+        {
+            if (generation == _modelFetchGeneration && providerId == AiProviderId)
+                AiConnectionTestStatus = $"连接失败：{ex.Message}";
+            return new AiModelListResult(false, [], AiConnectionTestStatus);
+        }
+        finally
+        {
+            if (generation == _modelFetchGeneration && providerId == AiProviderId)
+                IsTestingConnection = false;
+        }
     }
 
     public async Task<AiModelListResult> FetchModelsAsync(CancellationToken cancellationToken = default)
@@ -994,6 +1064,16 @@ public partial class SettingsViewModel : ObservableObject
     private AiModelConfig? CurrentModel =>
         CurrentProvider?.Models.FirstOrDefault(model => model.Id == AiDefaultModelId)
         ?? CurrentProvider?.Models.FirstOrDefault();
+
+    private void RefreshApiKeyState()
+    {
+        var provider = CurrentProvider;
+        var saved = provider is not null && provider.Auth.Type != "none" && !string.IsNullOrWhiteSpace(provider.ApiKeyCipher);
+        if (HasSavedApiKey == saved) return;
+        HasSavedApiKey = saved;
+        OnPropertyChanged(nameof(AiApiKeyPlaceholder));
+        OnPropertyChanged(nameof(CanTestConnection));
+    }
 
     private void LoadProvider(ProviderConfig provider)
     {

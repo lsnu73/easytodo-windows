@@ -792,6 +792,55 @@ public sealed class SettingsAiConfigurationTests : IDisposable
     }
 
     [Fact]
+    public void Saved_key_is_represented_as_a_mask_and_can_be_tested()
+    {
+        WriteConfig("""
+            { "vendors": [{ "id": "a", "baseUrl": "https://a.test/v1", "apiKey": "sk-saved", "models": [{ "id": "m1" }] }] }
+            """);
+        var vm = NewViewModel();
+
+        vm.AiApiKey.ShouldBeEmpty();
+        vm.HasSavedApiKey.ShouldBeTrue();
+        vm.AiApiKeyPlaceholder.ShouldBe("********");
+        vm.CanTestConnection.ShouldBeTrue();
+        vm.SaveProvider(notify: false).ShouldBeTrue();
+        var reloaded = NewService();
+        reloaded.Load();
+        reloaded.TryGetApiKey(reloaded.FindProvider("a")!, out _).ShouldBe("sk-saved");
+    }
+
+    [Fact]
+    public async Task Connection_test_requires_a_key_and_uses_saved_credentials()
+    {
+        WriteConfig("""
+            { "vendors": [{ "id": "a", "baseUrl": "https://a.test/v1", "models": [{ "id": "m1" }] }] }
+            """);
+        string? authorization = null;
+        var handler = new StubHandler(request =>
+        {
+            authorization = request.Headers.Authorization?.ToString();
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var http = new HttpClient(handler);
+        var vm = new SettingsViewModel(_settings, NewService(), modelClient: new AiModelListClient(http));
+
+        vm.CanTestConnection.ShouldBeFalse();
+        (await vm.TestConnectionAsync()).Success.ShouldBeFalse();
+        authorization.ShouldBeNull();
+
+        vm.AiApiKey = "sk-test-connection";
+        vm.CanTestConnection.ShouldBeTrue();
+        var result = await vm.TestConnectionAsync();
+
+        result.Success.ShouldBeTrue();
+        authorization.ShouldBe("Bearer sk-test-connection");
+        vm.AiConnectionTestStatus.ShouldContain("连接成功");
+        vm.IsTestingConnection.ShouldBeFalse();
+        vm.HasSavedApiKey.ShouldBeTrue();
+        File.ReadAllText(_configPath).ShouldNotContain("sk-test-connection");
+    }
+
+    [Fact]
     public void Invalid_base_url_is_rejected_without_saving()
     {
         WriteConfig("""
