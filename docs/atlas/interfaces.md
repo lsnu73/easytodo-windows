@@ -13,7 +13,7 @@
   - `POST {baseUrl}/chat/completions`：同样使用厂商认证；无鉴权时省略认证头。
 - 关键请求字段：
   - 模型列表无请求体；客户端保留 Base URL 的路径并追加 `/models`，清除 query 与 fragment。
-  - 生成请求传输层固定写入 `model`、`messages`、`stream=false`、`response_format`；厂商静态参数、模型静态参数、思考档位与 Fallback 只能在用户参数层合并。
+  - 生成请求传输层固定写入 `model`、`messages`、`stream=false`、`response_format`；厂商静态参数、模型静态参数、思考档位与 Fallback 只能在用户参数层合并。`response_format` 初始为 `json_schema`，端点明确拒绝时降级为 `json_object` 或移除该字段。
   - 参数路径支持点号分隔的对象字段；模型同名静态参数整条替换厂商值，Fallback 最后深合并。
 - 关键响应字段：
   - 模型列表读取 `data` 数组，各项读取字符串 `id`；去重并按 ID 排序。
@@ -21,12 +21,13 @@
 - 错误码约定：
   - 模型列表非 2xx 返回可见错误；404 特判为「端点不提供模型列表，请手动填写模型 ID」；缺 `data` 数组或非法 JSON 也返回错误。
   - 生成请求非 2xx、网络失败、响应结构异常或内容校验失败均降级到本地中文时间解析，不静默丢弃建任务输入。
-- 限流：由各厂商决定；客户端未实现自动重试、退避或跨厂商故障转移。
+  - HTTP 400 且响应文本明确包含 `response_format` 或 `json_schema` 时，依次尝试 `json_object` 和移除 `response_format`；其他错误不重试。
+- 限流：由各厂商决定；客户端未实现退避或跨厂商故障转移，仅对 `response_format` 不兼容执行格式降级。
 - 超时：模型列表 15 秒；生成请求 30 秒。
 - 认证与密钥管理：providers.json 只保存 AES-256-GCM 密文 `apiKeyCipher` 和 `keyringAccount`；32 字节主密钥保存在 Windows Credential Manager。手写明文 `apiKey` 在加载时自动迁移，Credential Manager 不保存厂商 API Key 明文。
-- 已知兼容差异：部分本地服务没有 `/models`、使用自定义认证头或不接受统一思考参数；这些能力均可手工配置，模板不保证实际可用。
+- 已知兼容差异：部分本地服务没有 `/models`、使用自定义认证头或不接受统一思考参数；这些能力均可手工配置，模板不保证实际可用。2026-11-26 实测 DeepSeek 当前端点拒绝 `response_format=json_schema`，接受 `json_object`；客户端已按上述规则自动降级。
 - 对接的功能：[features/AI模型配置.md](features/AI模型配置.md)、[features/AI任务生成.md](features/AI任务生成.md)
-- 变更记录：2026-11-26 增加模型列表端点、三类鉴权、参数分层与超时/降级契约。
+- 变更记录：2026-11-26 增加连接测试、模型列表端点、三类鉴权、参数分层、`response_format` 格式降级与超时/降级契约。
 
 ### 官方节假日接口
 
@@ -54,6 +55,6 @@
 - 文档地址：由用户配置的厂商 Base URL 决定；模板覆盖智谱 GLM、DeepSeek、Qwen、Kimi、豆包、SiliconFlow、MiniMax、StepFun、混元、千帆及自定义/本地服务。
 - 认证与密钥管理：见上方 OpenAI 兼容模型接口；主密钥账户和密文随 providers.json 迁移。
 - 超时 / 重试 / 限流约定：列表 15 秒、生成 30 秒；不自动重试；厂商限流原样转为可见错误或生成降级。
-- 已知怪癖：端点路径、认证头、模型 ID、思考参数与 `/models` 支持情况不统一，不能用模板替代真实厂商文档。
+- 已知怪癖：端点路径、认证头、模型 ID、思考参数、`response_format` 与 `/models` 支持情况不统一，不能用模板替代真实厂商文档。
 - 降级方案：列表失败可手工添加模型；生成失败走本地解析创建任务。
 - 对接的功能：[features/AI模型配置.md](features/AI模型配置.md)、[features/AI任务生成.md](features/AI任务生成.md)
