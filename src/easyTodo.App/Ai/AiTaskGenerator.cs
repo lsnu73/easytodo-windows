@@ -46,38 +46,18 @@ public sealed class AiTaskGenerator
 
         try
         {
-            var model = provider.Models.FirstOrDefault(m => m.Id == provider.DefaultModelId) ?? provider.Models.FirstOrDefault();
-            var (system, user) = PromptBuilder.Build(userInput, _clock.GetLocalNow());
-            var (userLayer, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
+            var model = _config.DefaultModel(provider);
+            if (model is null)
+                return await LocalFallbackAsync(userInput, "AI 厂商尚未配置模型，已按本地解析创建");
 
-            var body = new JsonObject
-            {
-                ["model"] = model?.Id ?? "",
-                ["messages"] = new JsonArray
-                {
-                    new JsonObject { ["role"] = "system", ["content"] = system },
-                    new JsonObject { ["role"] = "user", ["content"] = user },
-                },
-                ["stream"] = false,
-                ["response_format"] = new JsonObject
-                {
-                    ["type"] = "json_schema",
-                    ["json_schema"] = new JsonObject
-                    {
-                        ["name"] = "easytodo_tasks",
-                        ["schema"] = JsonNode.Parse(PromptBuilder.StructuredOutputSchema),
-                    },
-                },
-            };
-            // 用户参数层后写 → 天然不可劫持受保护键（8.4 组装顺序）
-            foreach (var (k, v) in userLayer)
-                body[k] = v?.DeepClone();
+            var (system, user) = PromptBuilder.Build(userInput, _clock.GetLocalNow());
+            var (body, _) = RequestBodyComposer.ComposeRequest(provider, model, BuildTransportBody(model, system, user));
 
             var request = new HttpRequestMessage(HttpMethod.Post, provider.BaseUrl.TrimEnd('/') + "/chat/completions");
-            if (provider.AuthType == "bearer")
+            if (provider.Auth.Type == "bearer")
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            else if (provider.AuthType.StartsWith("x-api-key:", StringComparison.Ordinal))
-                request.Headers.Add(provider.AuthType["x-api-key:".Length..].Trim(), apiKey);
+            else if (provider.Auth.Type == "x-api-key")
+                request.Headers.Add(provider.Auth.HeaderName ?? "x-api-key", apiKey);
 
             request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             var response = await _http.SendAsync(request);
@@ -98,6 +78,26 @@ public sealed class AiTaskGenerator
             return await LocalFallbackAsync(userInput, $"AI 请求失败（{ex.GetType().Name}），已按本地解析创建");
         }
     }
+
+    internal static JsonObject BuildTransportBody(AiModelConfig model, string system, string user) => new()
+    {
+        ["model"] = model.Id,
+        ["messages"] = new JsonArray
+        {
+            new JsonObject { ["role"] = "system", ["content"] = system },
+            new JsonObject { ["role"] = "user", ["content"] = user },
+        },
+        ["stream"] = false,
+        ["response_format"] = new JsonObject
+        {
+            ["type"] = "json_schema",
+            ["json_schema"] = new JsonObject
+            {
+                ["name"] = "easytodo_tasks",
+                ["schema"] = JsonNode.Parse(PromptBuilder.StructuredOutputSchema),
+            },
+        },
+    };
 
     /// <summary>TaskDraftValidator：title 必填 / dueAt 合法 ISO8601 / steps 一层嵌套；入库走统一写路径。</summary>
     private async Task<int> CreateFromAiJsonAsync(string content)

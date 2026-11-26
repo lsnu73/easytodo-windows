@@ -3,14 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace easyTodo.App.Ai;
 
-/// <summary>
-/// 请求体合并引擎（开发文档 8.4，纯函数）。
-/// 叠加顺序：厂商参数 → 模型参数（同键整体替换）→ 当前思考档位 → extra（点号路径深合并）。
-/// 受保护键任何来源都写不进去（真实请求与设置页"参数预览"共用本实现）。
-/// </summary>
 public static class RequestBodyComposer
 {
-    /// <summary>传输独占键：任何用户配置不得覆盖（按 easyTodo 实际协议盘点，宁多勿少）。</summary>
     public static readonly HashSet<string> ProtectedKeys = new(StringComparer.Ordinal)
     {
         "messages", "model", "stream", "tools", "tool_choice", "input", "response_format", "n",
@@ -22,75 +16,109 @@ public static class RequestBodyComposer
         var body = new JsonObject();
         var warnings = new List<string>();
 
-        // 1 + 2. 厂商级参数 → 模型级参数（同键整体替换 = 后写覆盖）；禁用/null 值跳过
-        var mergedParams = MergeParams(provider.Params, model?.Params ?? []);
-        foreach (var p in mergedParams)
+        foreach (var param in MergeParams(provider.StaticParams, model?.StaticParams ?? []))
         {
-            if (!p.Enabled || IsNullValue(p.Value)) continue;
-            Apply(body, p.Key, p.Value!.DeepClone(), warnings, $"param \"{p.Key}\"");
+            if (!param.Enabled || IsNullValue(param.Value)) continue;
+            Apply(body, param.Key, param.Value!.DeepClone(), warnings, $"param \"{param.Key}\"");
         }
 
-        // 3. 当前思考档位：模型阶梯 ?? 厂商阶梯（缺省即继承）；档位 id = 调用覆盖 ?? 厂商 activeLevelId；
-        //    无效档位回落 defaultLevelId → 最左档（ResolveLevel 内）；"关闭"档（value=null）→ 整个参数不发
         var ladder = model?.Ladder ?? provider.Ladder;
         if (ladder is not null)
         {
-            var level = ladder.ResolveLevel(levelIdOverride ?? provider.ActiveLevelId);
+            var levelId = levelIdOverride ?? (model?.Ladder is null ? provider.ActiveLevelId : model.ActiveLevelId);
+            var level = ladder.ResolveLevel(levelId);
             if (level is not null && !IsNullValue(level.Value))
                 Apply(body, ladder.Path, level.Value!.DeepClone(), warnings, $"level \"{level.Id}\"");
         }
 
-        // 4. 逃生口 extra：对象深合并保留兄弟键，标量/数组覆盖，null 删除该键
         if (model is not null)
         {
-            foreach (var (key, value) in model.Extra)
+            foreach (var (key, value) in model.Fallback)
                 MergeAtPath(body, key, value?.DeepClone(), warnings);
         }
 
         return (body, warnings);
     }
 
-    private static bool IsNullValue(JsonNode? node) =>
-        node is null || (node is JsonValue v && v.GetValueKind() == JsonValueKind.Null);
+    public static (JsonObject Body, List<string> Warnings) ComposeRequest(
+        ProviderConfig provider,
+        AiModelConfig? model,
+        JsonObject transportBody,
+        string? levelIdOverride = null)
+    {
+        var (userLayer, warnings) = ComposeUserLayer(provider, model, levelIdOverride);
+        var body = transportBody.DeepClone().AsObject();
+        ApplyRequestLayer(body, userLayer);
+        return (body, warnings);
+    }
+
+    private static void ApplyRequestLayer(JsonObject target, JsonObject incoming)
+    {
+        foreach (var (key, node) in incoming)
+        {
+            if (IsNullValue(node))
+            {
+                target.Remove(key);
+            }
+            else if (node is JsonObject incomingObject)
+            {
+                if (target[key] is not JsonObject existing)
+                {
+                    existing = new JsonObject();
+                    target[key] = existing;
+                }
+                ApplyRequestLayer(existing, incomingObject);
+            }
+            else
+            {
+                target[key] = node?.DeepClone();
+            }
+        }
+    }
 
     private static List<AiParamDef> MergeParams(List<AiParamDef> providerLevel, List<AiParamDef> modelLevel)
     {
-        // 模型级与厂商级同键 → 整体替换（值+启用状态一起换，不做字段级合并）
-        var result = providerLevel.Where(p => modelLevel.All(m => m.Key != p.Key)).ToList();
-        result.AddRange(modelLevel);
+        var result = new List<AiParamDef>();
+        var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var param in providerLevel.Concat(modelLevel))
+        {
+            if (positions.TryGetValue(param.Key, out var index)) result[index] = param;
+            else
+            {
+                positions[param.Key] = result.Count;
+                result.Add(param);
+            }
+        }
         return result;
     }
 
+    private static bool IsNullValue(JsonNode? node) =>
+        node is null || node is JsonValue value && value.GetValueKind() == JsonValueKind.Null;
+
     private static void Apply(JsonObject body, string key, JsonNode value, List<string> warnings, string source)
     {
-        if (ProtectedKeys.Contains(key.Split('.')[0]))
+        var path = NormalizePath(key);
+        if (path.Length == 0)
+        {
+            warnings.Add($"{source} 的路径为空，已跳过");
+            return;
+        }
+        if (ProtectedKeys.Contains(path.Split('.')[0]))
         {
             warnings.Add($"{source} 是传输独占键，已跳过");
             return;
         }
-        SetAtPath(body, key, value);
+        SetAtPath(body, path, value);
     }
 
-    /// <summary>点号路径写入，沿途创建嵌套对象。</summary>
-    private static void SetAtPath(JsonObject body, string path, JsonNode value)
-    {
-        var parts = path.Split('.');
-        var current = body;
-        for (var i = 0; i < parts.Length - 1; i++)
-        {
-            if (current[parts[i]] is not JsonObject next)
-            {
-                next = new JsonObject();
-                current[parts[i]] = next;
-            }
-            current = next;
-        }
-        current[parts[^1]] = value;
-    }
-
-    /// <summary>extra 写入：null → 删除该键；对象 → 与已有对象深合并保留兄弟键；标量/数组 → 覆盖。</summary>
     private static void MergeAtPath(JsonObject body, string path, JsonNode? value, List<string> warnings)
     {
+        path = NormalizePath(path);
+        if (path.Length == 0)
+        {
+            warnings.Add("extra 的路径为空，已跳过");
+            return;
+        }
         if (ProtectedKeys.Contains(path.Split('.')[0]))
         {
             warnings.Add($"extra \"{path}\" 是传输独占键，已跳过");
@@ -99,11 +127,11 @@ public static class RequestBodyComposer
 
         if (IsNullValue(value))
         {
-            RemoveAtPath(body, path);
+            SetAtPath(body, path, JsonValue.Create((object?)null)!);
             return;
         }
 
-        if (value is not JsonObject incomingObj)
+        if (value is not JsonObject incoming)
         {
             SetAtPath(body, path, value!);
             return;
@@ -120,35 +148,51 @@ public static class RequestBodyComposer
             }
             current = next;
         }
-        var last = parts[^1];
-        if (current[last] is JsonObject existing)
-            DeepMerge(existing, incomingObj);
+
+        var leaf = parts[^1];
+        if (current[leaf] is JsonObject existing)
+            DeepMerge(existing, incoming);
         else
-            current[last] = incomingObj.DeepClone();
+        {
+            var target = new JsonObject();
+            DeepMerge(target, incoming);
+            current[leaf] = target;
+        }
     }
 
     private static void DeepMerge(JsonObject target, JsonObject incoming)
     {
         foreach (var (key, node) in incoming)
         {
-            if (node is JsonObject inObj && target[key] is JsonObject tObj)
-                DeepMerge(tObj, inObj);
-            else if (node is JsonValue nv && nv.GetValueKind() == JsonValueKind.Null)
-                target.Remove(key);
-            else
-                target[key] = node?.DeepClone();
+            if (IsNullValue(node)) target[key] = JsonValue.Create((object?)null)!;
+            else if (node is JsonObject incomingObject && target[key] is JsonObject existing)
+                DeepMerge(existing, incomingObject);
+            else if (node is JsonObject nestedObject)
+            {
+                var child = new JsonObject();
+                DeepMerge(child, nestedObject);
+                target[key] = child;
+            }
+            else target[key] = node?.DeepClone();
         }
     }
 
-    private static void RemoveAtPath(JsonObject body, string path)
+    private static void SetAtPath(JsonObject body, string path, JsonNode value)
     {
         var parts = path.Split('.');
         var current = body;
         for (var i = 0; i < parts.Length - 1; i++)
         {
-            if (current[parts[i]] is not JsonObject next) return;
+            if (current[parts[i]] is not JsonObject next)
+            {
+                next = new JsonObject();
+                current[parts[i]] = next;
+            }
             current = next;
         }
-        current.Remove(parts[^1]);
+        current[parts[^1]] = value;
     }
+
+    private static string NormalizePath(string path) =>
+        string.Join('.', path.Split('.').Where(part => part.Length > 0));
 }

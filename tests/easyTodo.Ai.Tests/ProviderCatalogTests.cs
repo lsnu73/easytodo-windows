@@ -121,6 +121,113 @@ public class ProviderCatalogTests
     }
 
     [Fact]
+    public void Canonical_vendor_schema_preserves_model_fallback_and_active_level()
+    {
+        var r = ProviderCatalog.Load("""
+            {
+              "schemaVersion": 2,
+              "activeVendorId": "v2",
+              "vendors": [{
+                "id": "v2",
+                "protocol": "openai-compatible",
+                "auth": { "type": "x-api-key", "headerName": "X-Custom-Key" },
+                "keyringAccount": "account/v2",
+                "staticParams": [{ "key": "temperature", "value": 0.7 }],
+                "models": [{
+                  "id": "m2",
+                  "staticParams": [{ "key": "temperature", "value": 0.2 }],
+                  "fallback": { "options.a": null, "options.b": 2 },
+                  "activeLevelId": "high",
+                  "ladder": { "path": "reasoning_effort", "default": "off", "levels": [
+                    { "id": "off", "value": null },
+                    { "id": "high", "value": "high" }
+                  ] }
+                }]
+              }]
+            }
+            """);
+
+        r.Config.SchemaVersion.ShouldBe(2);
+        r.Config.ActiveVendorId.ShouldBe("v2");
+        var provider = r.Config.Vendors[0];
+        provider.Auth.Type.ShouldBe("x-api-key");
+        provider.Auth.HeaderName.ShouldBe("X-Custom-Key");
+        provider.KeyringAccount.ShouldBe("account/v2");
+        var model = provider.Models[0];
+        model.StaticParams[0].Value!.ToJsonString().ShouldBe("0.2");
+        model.Fallback.ContainsKey("options.a").ShouldBeTrue();
+        model.Fallback["options.a"].ShouldBeNull();
+        model.ActiveLevelId.ShouldBe("high");
+        model.Ladder!.Default.ShouldBe("off");
+    }
+
+    [Fact]
+    public void Legacy_single_key_ladder_is_migrated_losslessly()
+    {
+        var r = ProviderCatalog.Load("""
+            { "providers": [{ "id": "a", "ladder": { "levels": [
+              { "id": "off", "params": {} },
+              { "id": "high", "params": { "reasoning_effort": "high" } }
+            ] } }] }
+            """);
+
+        var ladder = r.Config.Vendors[0].Ladder;
+        ladder.ShouldNotBeNull();
+        ladder.Path.ShouldBe("reasoning_effort");
+        ladder.Levels[1].Value!.ToJsonString().ShouldBe("\"high\"");
+    }
+
+    [Fact]
+    public void Legacy_multi_key_ladder_is_dropped_instead_of_guessed()
+    {
+        var r = ProviderCatalog.Load("""
+            { "providers": [{ "id": "a", "ladder": { "levels": [
+              { "id": "high", "params": { "reasoning_effort": "high", "temperature": 0.2 } }
+            ] } }] }
+            """);
+
+        r.Config.Vendors[0].Ladder.ShouldBeNull();
+        r.Warnings.ShouldContain(warning => warning.Contains("无法无损映射"));
+    }
+
+    [Fact]
+    public void Malformed_nodes_are_skipped_without_crashing()
+    {
+        var r = ProviderCatalog.Load("""
+            { "vendors": [
+              null,
+              5,
+              { "id": 7 },
+              {
+                "id": "ok",
+                "auth": { "type": 9 },
+                "keyringAccount": "bad\naccount",
+                "staticParams": [null, 3, { "key": 8 }, { "key": "temperature", "enabled": "yes", "value": 0.5 }],
+                "models": [null, { "id": false }, { "id": "m", "fallback": 4 }]
+              }
+            ] }
+            """);
+
+        r.Config.Vendors.Count.ShouldBe(1);
+        r.Config.Vendors[0].Auth.Type.ShouldBe("bearer");
+        r.Config.Vendors[0].KeyringAccount.ShouldBeNull();
+        r.Config.Vendors[0].StaticParams.Count.ShouldBe(1);
+        r.Config.Vendors[0].Models.Count.ShouldBe(1);
+        r.Warnings.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void Invalid_base_url_is_marked_unavailable_with_warning()
+    {
+        var r = ProviderCatalog.Load("""
+            { "vendors": [{ "id": "a", "baseUrl": "file:///tmp/not-http" }] }
+            """);
+
+        r.Config.Vendors[0].BaseUrl.ShouldBeEmpty();
+        r.Warnings.ShouldContain(warning => warning.Contains("baseUrl"));
+    }
+
+    [Fact]
     public void Never_throws_on_garbage_input()
     {
         var samples = new[] { "", "null", "42", "\"str\"", "{}", "{ \"providers\": 5 }", "{ \"providers\": [ null ] }" };

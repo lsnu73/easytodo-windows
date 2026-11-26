@@ -1,25 +1,31 @@
+using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace easyTodo.App.Ai;
 
-/// <summary>
-/// providers.json 文件服务：收敛加载 → 明文密钥自动加密迁移回写 → 解密取 Key（8.3/8.5）。
-/// 收敛器只做结构收敛；解密失败 ≠ 解析失败——密文不可解时厂商标记"密钥不可用，请重新录入"，不崩溃。
-/// </summary>
 public sealed class AiConfigFileService
 {
+    private static readonly JsonSerializerOptions SaveOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+    };
+
     private readonly string _filePath;
+    private readonly Func<string, byte[]> _masterKeyFactory;
     private readonly List<string> _warnings = [];
     private AiProvidersConfig _config = new();
 
-    public AiConfigFileService(string? filePath = null)
+    public AiConfigFileService(string? filePath = null, Func<string, byte[]>? masterKeyFactory = null)
     {
         _filePath = filePath
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo", "config", "providers.json");
+        _masterKeyFactory = masterKeyFactory ?? CredentialStore.GetOrCreateMasterKey;
     }
 
+    public string FilePath => _filePath;
     public IReadOnlyList<string> Warnings => _warnings;
     public AiProvidersConfig Config => _config;
 
@@ -29,55 +35,89 @@ public sealed class AiConfigFileService
         if (!File.Exists(_filePath))
         {
             _config = new AiProvidersConfig();
+            SaveInitialConfig();
             return;
         }
 
-        var json = File.ReadAllText(_filePath);
+        string json;
+        try
+        {
+            json = File.ReadAllText(_filePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _config = new AiProvidersConfig();
+            _warnings.Add($"AI 配置文件读取失败（保留原文件）：{ex.Message}");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            _config = new AiProvidersConfig();
+            SaveInitialConfig();
+            return;
+        }
+
         var result = ProviderCatalog.Load(json);
         _config = result.Config;
         _warnings.AddRange(result.Warnings);
-
         if (result.NeedsPlainKeyMigration)
             MigratePlainKeys(json);
     }
 
-    /// <summary>明文 apiKey → 主密钥加密回写（唯一正确映射，自动迁移；迁移后请求结果与迁移前一致）。</summary>
     private void MigratePlainKeys(string originalJson)
     {
         try
         {
-            var masterKey = CredentialStore.GetOrCreateMasterKey();
             var root = JsonNode.Parse(originalJson) as JsonObject;
-            if (root?["providers"] is not JsonArray providers) return;
+            var vendors = root?["vendors"] as JsonArray ?? root?["providers"] as JsonArray;
+            if (root is null || vendors is null) return;
 
+            var keys = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             var migrated = 0;
-            foreach (var p in providers.OfType<JsonObject>())
+            foreach (var vendor in vendors.OfType<JsonObject>())
             {
-                if (p["apiKey"] is not JsonValue plain || !plain.TryGetValue<string>(out var plainKey) || string.IsNullOrWhiteSpace(plainKey))
-                    continue;
-                var id = p["id"] is JsonValue idv ? idv.GetValue<string>() : "?";
-                p["apiKeyCipher"] = ApiKeyCipher.Encrypt(plainKey, masterKey);
-                p.Remove("apiKey");
+                var plainKey = PlainKeyOf(vendor);
+                if (plainKey is null) continue;
+
+                var account = AccountOf(vendor);
+                if (!keys.TryGetValue(account, out var masterKey))
+                {
+                    masterKey = _masterKeyFactory(account);
+                    keys[account] = masterKey;
+                }
+                vendor["apiKeyCipher"] = ApiKeyCipher.Encrypt(plainKey, masterKey);
+                vendor.Remove("apiKey");
+                if (vendor["auth"] is JsonObject auth) auth.Remove("apiKey");
                 migrated++;
-                _warnings.Add($"厂商「{id}」明文密钥已加密迁移（文件中不再存在明文）");
             }
 
-            if (migrated > 0)
-            {
-                SaveRoot(root);
-                Load(); // 重新收敛（此时已无明文）
-            }
+            if (migrated == 0) return;
+            SaveRoot(root);
+            Load();
+            _warnings.Add($"{migrated} 条明文 API Key 已加密迁移，原文件只保留密文与凭据账户名");
         }
         catch (Exception ex)
         {
-            _warnings.Add($"明文密钥迁移失败（保留原文件）?：{ex.Message}");
+            _warnings.Add($"明文密钥迁移失败（保留原文件）：{ex.Message}");
         }
     }
 
-    /// <summary>保存配置（原子写）。</summary>
+    private void SaveInitialConfig()
+    {
+        try
+        {
+            Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _warnings.Add($"AI 配置文件初始化失败（保留原文件）：{ex.Message}");
+        }
+    }
+
     public void Save()
     {
-        var node = JsonSerializer.SerializeToNode(_config);
+        var node = JsonSerializer.SerializeToNode(_config, SaveOptions);
         if (node is JsonObject root) SaveRoot(root);
     }
 
@@ -86,19 +126,23 @@ public sealed class AiConfigFileService
         var dir = Path.GetDirectoryName(_filePath)!;
         Directory.CreateDirectory(dir);
         var tmp = _filePath + ".tmp";
-        File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(tmp, root.ToJsonString(SaveOptions));
         File.Move(tmp, _filePath, overwrite: true);
     }
 
-    /// <summary>当前激活厂商；无可用配置 → null（AI 降级链入口）。</summary>
     public ProviderConfig? ActiveProvider() =>
-        _config.Providers.FirstOrDefault(p => p.Id == _config.ActiveProviderId) ?? _config.Providers.FirstOrDefault();
+        _config.Vendors.FirstOrDefault(p => p.Id == _config.ActiveVendorId) ?? _config.Vendors.FirstOrDefault();
 
-    /// <summary>解密激活厂商的 API Key；未配置/不可用 → null（触发降级链）。</summary>
+    public ProviderConfig? FindProvider(string? id) =>
+        _config.Vendors.FirstOrDefault(p => p.Id == id) ?? ActiveProvider();
+
+    public AiModelConfig? DefaultModel(ProviderConfig provider) =>
+        provider.Models.FirstOrDefault(m => m.Id == provider.DefaultModelId) ?? provider.Models.FirstOrDefault();
+
     public string? TryGetApiKey(ProviderConfig provider, out string? error)
     {
         error = null;
-        if (provider.AuthType == "none") return ""; // 本地 Ollama 免鉴权
+        if (provider.Auth.Type == "none") return "";
         if (provider.KeyUnavailable || provider.ApiKeyCipher is null)
         {
             error = "密钥不可用，请重新录入";
@@ -107,20 +151,71 @@ public sealed class AiConfigFileService
 
         try
         {
-            var masterKey = CredentialStore.GetOrCreateMasterKey();
-            return ApiKeyCipher.Decrypt(provider.ApiKeyCipher, masterKey);
+            return ApiKeyCipher.Decrypt(provider.ApiKeyCipher, _masterKeyFactory(AccountOf(provider)));
         }
-        catch (FormatException)
+        catch (Exception ex) when (ex is FormatException or CryptographicException or ArgumentException)
         {
             provider.KeyUnavailable = true;
-            error = "密文格式非法，请重新录入";
+            error = "密文格式非法或已被篡改，请重新录入";
             return null;
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
         {
             provider.KeyUnavailable = true;
-            error = "密钥无法解密（主密钥可能已轮换/丢失），请重新录入";
+            error = $"无法读取凭据管理器中的解密密钥：{ex.Message}";
             return null;
         }
     }
+
+    public bool TrySetApiKey(ProviderConfig provider, string apiKey, out string? error)
+    {
+        error = null;
+        if (provider.Auth.Type == "none" || string.IsNullOrWhiteSpace(apiKey))
+        {
+            provider.ApiKeyCipher = null;
+            provider.KeyUnavailable = false;
+            return true;
+        }
+
+        try
+        {
+            provider.ApiKeyCipher = ApiKeyCipher.Encrypt(apiKey.Trim(), _masterKeyFactory(AccountOf(provider)));
+            provider.KeyUnavailable = false;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            provider.KeyUnavailable = true;
+            error = $"密钥加密失败：{ex.Message}";
+            return false;
+        }
+    }
+
+    public void RotateMasterKeys()
+    {
+        var accounts = _config.Vendors.Select(AccountOf).Distinct(StringComparer.Ordinal).ToArray();
+        foreach (var account in accounts)
+            CredentialStore.RegenerateMasterKey(account);
+        foreach (var provider in _config.Vendors)
+            provider.KeyUnavailable = true;
+    }
+
+    private static string AccountOf(ProviderConfig provider) =>
+        CredentialStore.IsValidAccountName(provider.KeyringAccount) ? provider.KeyringAccount! : CredentialStore.AccountName;
+
+    private static string AccountOf(JsonObject vendor)
+    {
+        var account = StringOf(vendor["keyringAccount"]);
+        return CredentialStore.IsValidAccountName(account) ? account! : CredentialStore.AccountName;
+    }
+
+    private static string? PlainKeyOf(JsonObject vendor)
+    {
+        var key = StringOf(vendor["apiKey"]);
+        if (!string.IsNullOrWhiteSpace(key)) return key;
+        return vendor["auth"] is JsonObject auth ? StringOf(auth["apiKey"]) : null;
+    }
+
+    private static string? StringOf(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }

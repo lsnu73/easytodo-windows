@@ -144,6 +144,23 @@ public class RequestBodyComposerTests
     }
 
     [Fact]
+    public void Model_level_is_ignored_when_model_inherits_provider_ladder()
+    {
+        var provider = Provider();
+        provider.Ladder = new LadderConfig
+        {
+            Path = "reasoning_effort",
+            Levels = [new LadderLevel("off", "关闭", null), new LadderLevel("high", "深度", JsonSerializer.SerializeToNode("high"))],
+        };
+        provider.ActiveLevelId = "off";
+        var model = new AiModelConfig { Id = "m", ActiveLevelId = "high" };
+
+        var (body, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
+
+        body.ContainsKey("reasoning_effort").ShouldBeFalse();
+    }
+
+    [Fact]
     public void Dot_path_creates_nested_object()
     {
         var provider = Provider(Param("provider_options.truncate", true));
@@ -168,15 +185,22 @@ public class RequestBodyComposerTests
     }
 
     [Fact]
-    public void Extra_null_removes_key()
+    public void Extra_null_is_tombstone_and_removes_key_from_final_request()
     {
         var provider = Provider(Param("options.a", 1));
         var model = new AiModelConfig { Id = "m" };
         model.Extra["options.a"] = null;
 
-        var (body, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
+        var (patch, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
+        var (body, _) = RequestBodyComposer.ComposeRequest(
+            provider,
+            model,
+            JsonSerializer.SerializeToNode(new { options = new { a = 1, b = 2 } })!.AsObject());
 
+        patch["options"]!.AsObject().ContainsKey("a").ShouldBeTrue();
+        patch["options"]!.AsObject()["a"].ShouldBeNull();
         body["options"]!.AsObject().ContainsKey("a").ShouldBeFalse();
+        body["options"]!.AsObject()["b"]!.ToJsonString().ShouldBe("2");
     }
 
     [Fact]

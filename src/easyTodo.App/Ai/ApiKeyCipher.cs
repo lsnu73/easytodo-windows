@@ -3,9 +3,9 @@ using System.Security.Cryptography;
 namespace easyTodo.App.Ai;
 
 /// <summary>
-/// API Key 加密（开发文档 8.3）：AES-256-GCM 认证加密。
+/// API Key 加密：AES-256-GCM 认证加密。
 /// apiKeyCipher = base64(nonce(12B) + 密文 + tag(16B))，nonce 每次加密随机生成。
-/// 主密钥只存 Windows 凭据管理器（账户 easytodo/crypto-key），配置文件可备份同步而无泄漏风险。
+/// 主密钥只存 Windows 凭据管理器（默认账户 easytodo/crypto-key），配置文件只保留密文与账户名。
 /// </summary>
 public static class ApiKeyCipher
 {
