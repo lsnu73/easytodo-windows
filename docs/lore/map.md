@@ -100,22 +100,29 @@
 - 决策依据：见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)、[decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)、[decisions/2026-11-21-分步时间线图道版式.md](decisions/2026-11-21-分步时间线图道版式.md)（已被修订）、[decisions/2026-11-21-图道车道改线路驱动迁移NextTodo.md](decisions/2026-11-21-图道车道改线路驱动迁移NextTodo.md)
 
 
+### AI 配置、设置草稿与生成请求的共同真源
+- 职责：设置中的厂商/模型草稿保存后，生成链必须从同一份持久化配置读取生效厂商、默认模型和有效思考档位，不能各自维护一套连接参数
+- 关键依赖：`SettingsViewModel.SaveProvider` → `AiConfigFileService` 原子落盘与明文迁移 → `ActiveProvider/DefaultModel` → `RequestBodyComposer` → `AiTaskGenerator`；模型资料卷关闭/切厂商前的 `FlushSave` 必须完成，否则在途草稿与请求真源不一致
+- 易错点：模型阶梯与厂商阶梯的档位归属不能复制/串写（INV-015）；Key 密文和主密钥的生命周期不能拆开处理（INV-014）；模型列表异步回调必须绑定连接代次，否则旧厂商结果覆盖新状态。旧 SettingsWindow/SettingsView 无入口，新增配置项只接资料卷仍会与生成链漂移
+- 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)、[atlas/features/AI任务生成.md](../atlas/features/AI任务生成.md)
+- 决策依据：见 [decisions/2026-11-26-API-Key密文与凭据主密钥分离.md](decisions/2026-11-26-API-Key密文与凭据主密钥分离.md)、[decisions/2026-11-26-多厂商参数分层与思考档位继承.md](decisions/2026-11-26-多厂商参数分层与思考档位继承.md)、[decisions/2026-11-26-模型列表请求按连接配置失效.md](decisions/2026-11-26-模型列表请求按连接配置失效.md)
+
 ### 设置入口链（标题栏钮 → 资料卷 → 三节存档）
 - 职责：设置只有一个入口——标题栏「设置」钮 / Ctrl+Alt+S，二者必须同路径
-- 关键依赖：`MainWindow.OnSettingsClick :3657` → `ToggleSettings :3660`（算按钮中心 = 抛出起点）→ `SettingsDocumentsOverlay.Toggle :236`；`HotkeyHit("settings.toggle") :4092` 也调 `ToggleSettings`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
-- 易错点：新增设置项要改**三处**——`SettingsDocumentsOverlay.Categories :104`（卷与条目清单，供搜索）、`BuildFrontBody :644` 里对应 `BuildXxxBody`（真实表单）、以及 `SettingsStore` 字段；只加表单不加 Categories 条目 → 搜不到该项；只加条目不加表单 → 中央页显示空。`notify:false` 是资料卷内联专用静默重载，误传 true 会在每次敲字后弹底部撤销纸条（存档反馈走 `ShowSaved :1460` 页眉注记）。SettingsWindow 已无入口（TD-10），别把新设置项只加到那边
+- 关键依赖：`MainWindow.OnSettingsClick :3657` → `ToggleSettings :3660`（算按钮中心 = 抛出起点）→ `SettingsDocumentsOverlay.Toggle :266`；`HotkeyHit("settings.toggle") :4092` 也调 `ToggleSettings`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
+- 易错点：新增设置项要改**三处**——`SettingsDocumentsOverlay.Categories :107`（卷与条目清单，供搜索）、`BuildFrontBody :773` 里对应 `BuildXxxBody`（真实表单）、以及 `SettingsStore` 字段；只加表单不加 Categories 条目 → 搜不到该项；只加条目不加表单 → 中央页显示空。`notify:false` 是资料卷内联专用静默重载，误传 true 会在每次敲字后弹底部撤销纸条（存档反馈走 `ShowSaved :2247` 页眉注记）。SettingsWindow 已无入口（TD-10），别把新设置项只加到那边
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)
 - 决策依据：见 [decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md](decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md)（修订同日之前的档案袋决策）
 
 ### 快捷键与页面数字的多处同步
 - 职责：可改绑动作以 `HotkeyService.Actions :22` 为真源；页面数字以 `PageNavigationService.Targets :9` 为真源，两套配置分开持久化、分开校验
-- 关键依赖：动作表 → `Matches :60` 被 `MainWindow.HotkeyHit :3668` 消费 → `Bind :71` 落 `SettingsStore.Hotkeys :34` 并 `RegisterGlobals :129` → `SettingsDocumentsOverlay.BuildHotkeyBody :799` 渲染动作行；系统级 `GlobalRaised` → `App.ToggleMainWindow :175`。页面目标表 → `FindByKey :41` 被 `MainWindow :4122` 按 `_settingsDocs.IsOpen` 消费 → `Bind :47` 落 `SettingsStore.PageHotkeys :37` → 快捷键页 `PageKeyChip :1044` 录入数字
-- 易错点：新增动作要同步 `Actions`、`MainWindow.OnPreviewKeyDown` 命中分支、`HotkeyGroups :35` 功能块与默认文案；表里有但分发没接 = 能改绑但按了没反应。新增页面要同步 `Targets` 与主窗 Id→视图/资料类别的转换，同层默认数字必须唯一；跨层允许复用，不能误用动作表的全表冲突校验。**裸数字只属于页面直达**：动作 Bind 要拒绝，Matches 对旧配置也要守卫；顶部数字行与小键盘必须同时映射，文本框聚焦时数字输入优先。固定键位不抄进 Actions，改用途要同步 HotkeyGroups 与页尾说明。分页功能块不拆页，但页尾必须固定在底部并先量高扣除（见 [pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md](pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md)）；改分页规则须保留 resize 前 EndCapture、当前页夹取和搜索/文本框/录入优先级。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4071` 必须整段让路
+- 关键依赖：动作表 → `Matches :60` 被 `MainWindow.HotkeyHit :3668` 消费 → `Bind :71` 落 `SettingsStore.Hotkeys :34` 并 `RegisterGlobals :129` → `SettingsDocumentsOverlay.BuildHotkeyBody :1608` 渲染动作行；系统级 `GlobalRaised` → `App.ToggleMainWindow :175`。页面目标表 → `FindByKey :41` 被 `MainWindow :4122` 按 `_settingsDocs.IsOpen` 消费 → `Bind :47` 落 `SettingsStore.PageHotkeys :37` → 快捷键页 `HotkeyRow :1805` 录入数字
+- 易错点：新增动作要同步 `Actions`、`MainWindow.OnPreviewKeyDown` 命中分支、`HotkeyGroups :38` 功能块与默认文案；表里有但分发没接 = 能改绑但按了没反应。新增页面要同步 `Targets` 与主窗 Id→视图/资料类别的转换，同层默认数字必须唯一；跨层允许复用，不能误用动作表的全表冲突校验。**裸数字只属于页面直达**：动作 Bind 要拒绝，Matches 对旧配置也要守卫；顶部数字行与小键盘必须同时映射，文本框聚焦时数字输入优先。固定键位不抄进 Actions，改用途要同步 HotkeyGroups 与页尾说明。分页功能块不拆页，但页尾必须固定在底部并先量高扣除（见 [pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md](pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md)）；改分页规则须保留 resize 前 EndCapture、当前页夹取和搜索/文本框/录入优先级。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4071` 必须整段让路
 - 代码索引：见 [atlas/features/快捷键.md](../atlas/features/快捷键.md)
 - 决策依据：见 [decisions/2026-11-24-快捷键固定链与可改绑动作分层.md](decisions/2026-11-24-快捷键固定链与可改绑动作分层.md)、[decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md](decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md)、[decisions/2026-11-26-页面数字直达取代左右键循环.md](decisions/2026-11-26-页面数字直达取代左右键循环.md)
 
 ### 浮层键盘与命中遮罩（独立 HWND 的两条连带约束）
 - 职责：凡 `Popup`/顶层浮层参与交互，输入路由与点击穿透都要显式安排
 - 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4078` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞点击盖住背景纸堆；页面数字由主窗按当前顶层路由（设置层切资料，否则切代办纸，`:4122`），不能只靠遮罩；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
-- 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4141`），否则会穿透去收背后看不见的详情纸/当日纸；当前层数字命中后必须立即 return，不能继续执行背景切纸。历史左右键无条件切背景纸的坑见 [pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md)，其隔离原则仍适用于数字直达
+- 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4141`，并先 `CloseTopLayer` 收模型级联），否则会穿透去收背后看不见的详情纸/当日纸；当前层数字命中后必须立即 return，不能继续执行背景切纸。历史左右键无条件切背景纸的坑见 [pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md)，其隔离原则仍适用于数字直达
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)

@@ -1,0 +1,59 @@
+# 对外接口契约与第三方对接
+
+最后校验：2026-11-26
+
+> 只登记契约级信息。实现细节与调用链在 `features/`，系统资源与清理方式在 `system-resources.md`；本文件不记录任何密钥值。
+
+## 对外 API
+
+### OpenAI 兼容模型接口
+
+- 路由 / 方法 / 鉴权：
+  - `GET {baseUrl}/models`：Bearer、`X-Api-Key`（头名可由 `auth.headerName` 指定）或无鉴权。
+  - `POST {baseUrl}/chat/completions`：同样使用厂商认证；无鉴权时省略认证头。
+- 关键请求字段：
+  - 模型列表无请求体；客户端保留 Base URL 的路径并追加 `/models`，清除 query 与 fragment。
+  - 生成请求传输层固定写入 `model`、`messages`、`stream=false`、`response_format`；厂商静态参数、模型静态参数、思考档位与 Fallback 只能在用户参数层合并。
+  - 参数路径支持点号分隔的对象字段；模型同名静态参数整条替换厂商值，Fallback 最后深合并。
+- 关键响应字段：
+  - 模型列表读取 `data` 数组，各项读取字符串 `id`；去重并按 ID 排序。
+  - 生成响应读取 `choices[0].message.content`，由 `AiTaskGenerator` 校验标题、截止时间与一层步骤后写入任务服务。
+- 错误码约定：
+  - 模型列表非 2xx 返回可见错误；404 特判为「端点不提供模型列表，请手动填写模型 ID」；缺 `data` 数组或非法 JSON 也返回错误。
+  - 生成请求非 2xx、网络失败、响应结构异常或内容校验失败均降级到本地中文时间解析，不静默丢弃建任务输入。
+- 限流：由各厂商决定；客户端未实现自动重试、退避或跨厂商故障转移。
+- 超时：模型列表 15 秒；生成请求 30 秒。
+- 认证与密钥管理：providers.json 只保存 AES-256-GCM 密文 `apiKeyCipher` 和 `keyringAccount`；32 字节主密钥保存在 Windows Credential Manager。手写明文 `apiKey` 在加载时自动迁移，Credential Manager 不保存厂商 API Key 明文。
+- 已知兼容差异：部分本地服务没有 `/models`、使用自定义认证头或不接受统一思考参数；这些能力均可手工配置，模板不保证实际可用。
+- 对接的功能：[features/AI模型配置.md](features/AI模型配置.md)、[features/AI任务生成.md](features/AI任务生成.md)
+- 变更记录：2026-11-26 增加模型列表端点、三类鉴权、参数分层与超时/降级契约。
+
+### 官方节假日接口
+
+- 路由 / 方法 / 鉴权：按年份请求 apisbo 节假日数据，具体地址由 `HolidayApiClient` 常量定义；无鉴权。
+- 关键请求字段：年份。
+- 关键响应字段：法定放假日与调休上班日；解析后覆盖对应年份内置节假日数据。
+- 错误码约定：非成功响应或数据不可用时降级到内置数据/周末判断，不阻断日历。
+- 限流：客户端按年份缓存；手动刷新限制为一天一次，不依赖服务端配额约定。
+- 超时：10 秒；无自动重试。
+- 认证与密钥管理：空 —— 公共接口，无凭据。
+- 已知怪癖：缓存有效期为该年最后一个放假日期；到期后重新拉取。
+- 降级方案：`HolidayCalendar` 使用内置 `BuiltinJson`，无数据时按周末判断。
+- 对接的功能：[features/日历视图.md](features/日历视图.md)、[features/任务服务与视图.md](features/任务服务与视图.md)
+- 变更记录：2026-11-20 建立缓存与手动刷新契约。
+
+## 消息队列
+
+空 —— 当前项目不依赖消息队列。局域网同步使用 HTTP 协议，其契约见 [features/局域网同步.md](features/局域网同步.md)。
+
+## 第三方服务对接
+
+### 用户选择的 OpenAI 兼容厂商
+
+- 用途：模型列表查询与自然语言建任务。
+- 文档地址：由用户配置的厂商 Base URL 决定；模板覆盖智谱 GLM、DeepSeek、Qwen、Kimi、豆包、SiliconFlow、MiniMax、StepFun、混元、千帆及自定义/本地服务。
+- 认证与密钥管理：见上方 OpenAI 兼容模型接口；主密钥账户和密文随 providers.json 迁移。
+- 超时 / 重试 / 限流约定：列表 15 秒、生成 30 秒；不自动重试；厂商限流原样转为可见错误或生成降级。
+- 已知怪癖：端点路径、认证头、模型 ID、思考参数与 `/models` 支持情况不统一，不能用模板替代真实厂商文档。
+- 降级方案：列表失败可手工添加模型；生成失败走本地解析创建任务。
+- 对接的功能：[features/AI模型配置.md](features/AI模型配置.md)、[features/AI任务生成.md](features/AI任务生成.md)

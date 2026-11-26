@@ -40,7 +40,7 @@ easyTodo.App ──→ easyTodo.Client
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
 | `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes） |
 | `src/easyTodo.App/Services` | ReminderScheduler / Toast / TrayIcon / WidgetVisibility / WidgetLog / CanvasLayoutStore / Settings / Update / ForegroundWatcher / Hotkey / PageNavigation |
-| `src/easyTodo.App/Ai` | providers.json 收敛 / 请求体合并 / 凭据 / 提示词 |
+| `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
 
 ## 编码约定
@@ -77,4 +77,4 @@ easyTodo.App ──→ easyTodo.Client
 
 ## 配置项
 
-见开发文档 §14 配置与数据文件总表（tasks.json / settings.json / holidays.json / providers.json / reminder-state.json / canvas-layout.json / 凭据管理器主密钥）。
+见 [system-resources.md](system-resources.md)（实际写入路径、凭据、端口与清理）与开发文档 §14（配置语义总表）。AI 端点、认证、模型与思考档位由 %APPDATA%\easyTodo\config\providers.json 驱动，第三方契约见 [interfaces.md](interfaces.md)。

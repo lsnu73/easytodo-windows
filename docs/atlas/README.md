@@ -10,6 +10,7 @@
 4. 按问题查 [README task-router](#task-router) 或 [features/_index.md](features/_index.md)
 5. [glossary.md](glossary.md) — 术语（含用户说法别名）
 6. [file-map.md](file-map.md) — 文件 → 功能反查
+7. 按需查 [interfaces.md](interfaces.md)（第三方契约）、[system-resources.md](system-resources.md)（C 端资源与清理）
 
 ## task-router
 
@@ -30,6 +31,7 @@
 | 改日历视图 / 当日纸 | [features/日历视图.md](features/日历视图.md) |
 | 改画布视图/连线/展开态 | [features/画布视图.md](features/画布视图.md) |
 | 改 AI 生成任务 | [features/AI任务生成.md](features/AI任务生成.md) |
+| 改 AI 厂商/模型/Key/思考强度/模型列表 | [features/AI模型配置.md](features/AI模型配置.md) |
 | 改局域网同步 | [features/局域网同步.md](features/局域网同步.md) |
 | 改桌面组件 | [features/桌面组件.md](features/桌面组件.md) |
 | 遇到编译/运行问题 | [getting-started.md](getting-started.md) 排障节 |

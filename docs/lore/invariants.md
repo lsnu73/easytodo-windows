@@ -72,3 +72,13 @@
   - 强制点：`src/easyTodo.Core/Relations/PrerequisiteGraph.cs:35`（校验 + 深度上限防御按环拒绝）；`src/easyTodo.Core/TodoService.cs:174`（SetPrerequisitesAsync 唯一写入口，非法抛 InvalidOperationException）；`TodoService.DeleteAsync` 顺带清理树外任务对删除集的引用（删除集内部引用保留以便整树恢复）。
   - 修订缘由：见 [decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)（初版口径见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)）。
   - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
+
+- **INV-014** API Key 不得以明文持久化，也不得作为 Windows 凭据管理器的凭据值；凭据库只保存 32 字节解密主密钥。配置文件中的手填明文只允许作为加载迁移输入，加密成功后必须删除明文字段；同名外部凭据必须拒绝覆盖。
+  - 违反代价：密钥随配置备份或同步泄露；误覆盖其他程序凭据；错误的持久化范围导致重启后主密钥不可用。
+  - 强制点：`src/easyTodo.App/Ai/AiConfigFileService.cs:68`（迁移后原子回写）、`src/easyTodo.App/Ai/CredentialStore.cs:93`（归属校验）、`src/easyTodo.App/Ai/ApiKeyCipher.cs:51`（32 字节主密钥）。
+  - 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)
+
+- **INV-015** AI 请求的用户参数层必须按固定规则合并：厂商静态参数 → 模型同名参数整条替换 → 当前思考档位 → 模型 Fallback 深合并；传输独占键不可被用户层覆盖。生效档位只能由实际阶梯所有者保存：模型有独立阶梯时归模型，否则归厂商，禁止把继承值物化进模型。
+  - 违反代价：模型切换后参数或思考强度静默失效；用户配置篡改 messages/model 等传输字段，导致请求失真或供应商拒绝。
+  - 强制点：`src/easyTodo.App/Ai/RequestBodyComposer.cs:13`（合并与受保护键）、`src/easyTodo.App/ViewModels/SettingsViewModel.cs:1014`（有效档位归属）。
+  - 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)

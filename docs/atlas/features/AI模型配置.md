@@ -1,0 +1,79 @@
+# AI 模型配置
+
+最后校验：2026-11-26
+状态：✅ 已落地
+
+- 关联 lore：[API Key 密文与凭据主密钥分离](../../lore/decisions/2026-11-26-API-Key密文与凭据主密钥分离.md)、[多厂商参数分层与思考档位继承](../../lore/decisions/2026-11-26-多厂商参数分层与思考档位继承.md)、[模型列表请求按连接配置失效](../../lore/decisions/2026-11-26-模型列表请求按连接配置失效.md)
+- 关联坑点：[凭据持久化标志与账户归属校验](../../lore/pitfalls/2026-11-26-凭据持久化标志与账户归属校验.md)、[继承档位写入模型导致厂商切换失效](../../lore/pitfalls/2026-11-26-继承档位写入模型导致厂商切换失效.md)、[旧模型请求覆盖新厂商状态](../../lore/pitfalls/2026-11-26-旧模型请求覆盖新厂商状态.md)、[按档位数量生成ID删除后重复](../../lore/pitfalls/2026-11-26-按档位数量生成ID删除后重复.md)
+- 关联功能：[AI任务生成.md](AI任务生成.md)、[设置资料卷.md](设置资料卷.md)
+
+## 1. 业务需求
+
+用户在设置资料卷的「AI 任务生成」页管理模型厂商、模型与思考强度，不离开待办页。配置支持内置厂商与自定义端点；API Key 在配置文件中只保存密文，解密主密钥保存在 Windows 凭据管理器。模型选择、逐档生效和生成请求使用同一份持久化配置，坏配置不导致应用崩溃，网络失败由 AI 任务生成链降级到本地解析。
+
+成功标准：添加厂商后可获取或手工添加模型；模型和厂商均可配置自定义参数、思考档位与默认档位；当前生效厂商、模型和档位跨重启保留；手改配置文件中的明文 `apiKey` 后，下次加载自动迁移为 `apiKeyCipher`。
+
+## 2. 入口与调用链
+
+- 设置入口：标题栏「设置」或 `Ctrl+Alt+S` → [设置资料卷](设置资料卷.md) → 切到 AI 卷。该卷初始只有「＋ 添加模型厂商 ▾」；无厂商时不自动创建草稿。
+- 添加厂商：点击下拉按钮选择内置模板或「自定义 / 本地」→ `BuildAiBody`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:815`）调用 `PrepareAiProviderSwitch` → `SettingsViewModel.NewProviderFromTemplate`（:227）或 `NewProviderCommand` → `SaveProvider(false)` 持久化并展开卡片。
+- 厂商卡片：`BuildAiProviderCard`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:878`）负责展开、使用与两次点击删除。展开后才显示名称、Base URL、Bearer / X-Api-Key / 无鉴权、API Key、获取模型、添加模型和高级配置；未保存草稿不会显示为「已生效」。
+- 获取模型：`BuildAiProviderEditor`（:962）的「获取模型列表」→ `SettingsViewModel.FetchModelsAsync`（:701）先保存当前连接配置和解密 Key → `AiModelListClient.FetchAsync`（`src/easyTodo.App/Ai/AiModelListClient.cs:20`）请求 `{baseUrl}/models` → 结果进入 `AvailableAiModels`，逐项添加或显示错误。Base URL、鉴权、Key 或厂商变化会使上一代请求失效，旧响应不能覆盖当前列表。
+- 模型操作：获取结果「添加」→ `AddFetchedModel`；「添加模型 / 修改」→ `OpenAiModelDetail`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:514`）进入右侧模型资料卷；「设为生效」→ `SelectModel`；「删除」→ `RemoveModel`。删除生效模型时改选同厂商下一模型；删除厂商时同步清理当前选择和级联状态。
+- 模型资料卷：`BuildAiDetailBody`（:1255）编辑模型 ID、显示名称、自定义参数、Fallback、思考路径、默认档位和档位表。「保存模型」或某档「生效」→ `SaveModelDraft`（:528）→ `SaveProvider(false)`。关闭资料卷或切厂商前先 `FlushSave` 落盘防抖编辑。
+- 逐档生效：`BuildThinkingEditor`（:1410）以「档位 ID / 显示名称 / 参数值 / 删除 / 生效」五列表格编辑；删除需两次点击。模型有独立阶梯时写模型 `ActiveLevelId`；没有独立阶梯时写厂商 `ActiveLevelId` 并继承厂商阶梯。
+- 生成消费：建任务栏「AI 拆解」→ [AI 任务生成](AI任务生成.md) 的 `MainWindow.AddViaAiAsync` → `AiTaskGenerator.GenerateAsync` 读取 `AiConfigFileService.ActiveProvider` / `DefaultModel`，解密 Key 后用 `RequestBodyComposer` 组装请求。
+- 键盘：设置卷打开时 `Esc` 先调用 `SettingsDocumentsOverlay.CloseTopLayer` 收起模型资料卷；仍由设置层吞掉，不穿透关闭背景待办纸。焦点在输入框时正常文字输入优先。
+
+## 3. 涉及文件
+
+| 文件 | 角色 | 备注 |
+|---|---|---|
+| `src/easyTodo.App/ViewModels/SettingsViewModel.cs` | 配置状态与命令 | 厂商/模型草稿、保存回滚、获取模型代次隔离、档位归属 |
+| `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs` | AI 卷与模型资料卷 UI | 厂商卡片、获取列表、五档位表、右侧叠页与 Esc 顶层关闭 |
+| `src/easyTodo.App/Ai/ProviderModels.cs` | 配置模型与内置模板 | schema v2、`Vendors`、认证、模型、阶梯与兼容别名 |
+| `src/easyTodo.App/Ai/ProviderCatalog.cs` | 配置解析与收敛 | 旧字段兼容、默认值、非法项降级、迁移标记 |
+| `src/easyTodo.App/Ai/AiConfigFileService.cs` | 文件与密钥桥接 | 原子保存、明文迁移、加密/解密、轮换主密钥 |
+| `src/easyTodo.App/Ai/ApiKeyCipher.cs` | API Key 认证加密 | AES-256-GCM，随机 nonce，篡改检测 |
+| `src/easyTodo.App/Ai/CredentialStore.cs` | 主密钥保管 | 默认/命名凭据账户、归属校验、本机持久化 |
+| `src/easyTodo.App/Ai/AiModelListClient.cs` | 模型列表 HTTP 客户端 | OpenAI 兼容 `GET /models`，15 秒超时 |
+| `src/easyTodo.App/Ai/RequestBodyComposer.cs` | 请求参数合并 | 厂商/模型/档位/Fallback 分层与受保护键 |
+| `src/easyTodo.App/App.xaml.cs` | DI 注册 | `AiConfigFileService`、`AiModelListClient`、`AiTaskGenerator` 单例 |
+| `tests/easyTodo.Ai.Tests/` | 核心测试 | 配置迁移、加密、目录收敛、合并、模型列表与生成降级 |
+| `tests/easyTodo.App.Tests/AiSettingsCascadeTests.cs` | WPF 交互回归 | 空态、下拉、五列表格、两次删除、级联布局与窄屏 |
+| `tests/easyTodo.App.Tests/SettingsAiConfigurationTests.cs` | 状态机回归 | 激活、删除、回滚、请求隔离、档位 ID 复用 |
+
+## 4. 数据流 / 关键流程
+
+1. **安全保存**：编辑 Key → 从厂商 `KeyringAccount`（默认 `easytodo/crypto-key`）取 32 字节主密钥 → AES-256-GCM 加密 → 仅 `apiKeyCipher` 与账户名写入 providers.json → `.tmp` 原子替换。
+2. **明文迁移**：加载识别顶层 `apiKey` 或 `auth.apiKey` → 在内存副本中逐项加密并删除明文字段 → 原子回写 → 重新收敛加载；迁移失败保留原文件并给出 warning。
+3. **参数合并**：传输层先写 `model` / `messages` / `stream` / `response_format` → 厂商静态参数 → 模型同名静态参数整条替换 → 当前思考档位（`null` 表示不发送该键）→ 模型 Fallback 深合并；所有用户层都不得覆盖传输字段。
+4. **档位继承**：`model.Ladder ?? provider.Ladder` 决定阶梯；有模型阶梯时档位属于模型，否则只读厂商 `ActiveLevelId`。清除模型阶梯同时清空模型残留 `ActiveLevelId`。
+5. **失败收场**：保存失败恢复内存配置并重新加载；解密失败标记 `KeyUnavailable` 要求重录；获取模型失败显示状态文本；生成请求失败按既有本地解析降级，不阻断建任务。
+
+## 5. 对外接口
+
+- 模型列表：OpenAI 兼容 `GET {baseUrl}/models`，契约见 [interfaces.md](../interfaces.md#openai-兼容模型接口)。
+- 对话生成：OpenAI 兼容 `POST {baseUrl}/chat/completions`，契约见 [interfaces.md](../interfaces.md#openai-兼容模型接口)；业务结果转换见 [AI任务生成.md](AI任务生成.md)。
+- 消息队列：空 —— 本功能不依赖消息队列。
+- 定时任务：空 —— 配置仅在用户操作或应用加载时处理。
+
+## 6. 配置与依赖
+
+- 配置文件：%APPDATA%\easyTodo\config\providers.json，schema v2；旧 `providers` / `activeProviderId` 等字段由收敛层兼容。
+- 凭据：Windows Credential Manager 只保存主密钥，不保存厂商 API Key 明文；资源与清理方式见 [system-resources.md](../system-resources.md)。
+- 第三方：用户选择的 OpenAI 兼容端点；不在代码中硬编码密钥，不假设所有厂商都提供 `/models` 或思考参数。
+- 环境变量：空 —— 端点与认证来自 providers.json。
+
+## 7. 已知限制与注意事项
+
+- `/models` 是可选兼容能力：404、非 OpenAI 形状、空列表或网络错误都会显示原因，用户仍可手工填写真实模型 ID。
+- 内置模板只提供端点与部分思考路径，不代表厂商永久支持；模型能力、限额及参数取值需以厂商当前文档为准。
+- 凭据读写依赖真实 Windows 凭据库，核心测试通过注入主密钥工厂覆盖迁移/加密，未在单元测试中污染用户凭据。
+- 配置文件可手改，但并发外部编辑与多进程写保护不在本功能范围；应用自身已有单实例保护。
+- `SettingsView` / `SettingsWindow` 旧表单仍在仓但无入口（TD-10），其字段不应作为现行配置入口。
+- 四项已修复状态问题的根因与复发防护见文首 lore 坑点；改请求代次、档位归属或凭据标志时必须同步回归测试。
+
+## 8. 变更记录（功能级）
+
+- 2026-11-26：重写为多厂商配置驱动；新增 11 个内置/自定义模板、加密迁移、模型列表获取、厂商卡片、右侧模型资料卷、五列思考档位表与逐档生效；修复凭据持久化/归属、档位继承、请求并发隔离和档位 ID 复用；补充 AI 核心与 WPF STA 回归。

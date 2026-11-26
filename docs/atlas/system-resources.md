@@ -1,0 +1,85 @@
+# 系统资源清单
+
+最后校验：2026-11-26
+适用项目类型：C 端客户端（WPF 桌面 App）
+
+> 登记 easyTodo 在用户设备上实际写入、占用或监听的资源。退出应用不等于删除用户数据；安装/卸载行为未找到脚本依据的部分标 `?`。
+
+## 环境变量
+
+| 变量 | 作用 | 设置方式（安装器 / 运行时 / 用户手动） | 默认值 | 何时清除 |
+|---|---|---|---|---|
+| 无 | 应用不通过环境变量读取业务配置或凭据 | — | — | — |
+
+## 注册表（仅 Windows）
+
+| 键路径 | 值名 | 作用 | 写入时机 | 卸载是否清除 |
+|---|---|---|---|---|
+| ? | ? | 当前代码未发现应用主动写入业务注册表键；热键/凭据通过 Win32 API 管理 | — | ? 未找到安装/卸载脚本 |
+
+## 文件与目录
+
+| 路径 | 内容 | 何时创建 | 是否必须保留 | 卸载 / 退出时是否清除 |
+|---|---|---|---|---|
+| %APPDATA%\easyTodo\config\providers.json | AI 厂商/模型配置与 API Key 密文 | 首次加载 AI 配置或保存设置 | 迁移配置时应保留 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\config\settings.json | 同步、组件、快捷键、页面数字、隐私确认等设置 | 首次保存设置 | 是 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\config\holidays.json | 用户节假日覆盖数据 | 数据加载/保存时 | 是 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\config\holidays-cache.json | 官方节假日年度缓存 | 成功拉取或手动刷新 | 否，可重新拉取 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\data\tasks.json | 任务全量数据 | 首次保存任务 | 是，核心用户数据 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\data\canvas-layout.json | 画布卡片与视口布局 | 保存画布布局 | 建议保留 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\data\reminder-state.json | 提醒调度游标/状态 | 提醒服务运行 | 否 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\logs\widget.log | 桌面组件诊断与全局异常日志 | 记录日志/未捕获异常 | 否 | 退出不删；卸载 ? |
+
+## 持久化数据
+
+| 数据 | 存放位置 | 格式 | 备份 / 迁移方式 | 版本兼容策略 |
+|---|---|---|---|---|
+| 任务 | data\tasks.json | JSON，含墓碑与同步版本 | 用户自行备份；局域网同步复制任务记录 | 存储加载收敛，坏记录降级 |
+| AI 配置 | config\providers.json | schema v2 JSON，原子 `.tmp` 替换 | 手改明文 Key 后加载自动加密迁移；换机需同时迁移凭据账户 | `ProviderCatalog` 兼容旧 `providers` / `activeProviderId` 等别名并补默认值 |
+| 应用设置 | config\settings.json | JSON | 用户自行备份 | 缺字段使用默认值；不同步 AI Key |
+| 画布布局 | data\canvas-layout.json | JSON | 用户自行备份 | 无效项收敛，不阻止任务数据 |
+| 提醒状态 | data\reminder-state.json | JSON | 无需迁移 | 过期记录由提醒服务清理 |
+
+## 缓存与日志
+
+| 类型 | 位置 | 清理策略 | 最大占用 |
+|---|---|---|---|
+| 节假日年度缓存 | config\holidays-cache.json | 该年最后放假日期到期后重新拉取覆盖 | 按年份数据量，未设硬上限 |
+| 桌面组件/异常日志 | logs\widget.log | 由 `WidgetLog` 写入 | ? 当前未核实轮转/大小上限 |
+
+## 系统服务 / 计划任务 / 开机自启
+
+| 名称 | 类型（服务 / 计划任务 / 注册表 Run / LaunchAgent） | 作用 | 注册位置 | 卸载是否移除 |
+|---|---|---|---|---|
+| 无 | — | 当前代码未注册 Windows 服务、计划任务或开机自启；关闭主窗后由托盘常驻 | — | — |
+
+## 网络监听与端口
+
+| 端口 | 用途 | 绑定地址 | 是否可配置 |
+|---|---|---|---|
+| 58080（默认） | 局域网同步主机 HTTP API | 当前同步网络的监听地址 | 是，`SyncOptions` |
+| 58081（默认） | 局域网同步客户端 notify 监听 | 当前同步网络的监听地址 | 是，`SyncOptions` |
+
+同步服务由用户启用后启动；未启用时不监听同步端口。AI 配置只主动访问用户配置的厂商 HTTPS/HTTP 端点，不开放本地端口。
+
+## 凭据与密钥
+
+| 凭据 | 存储位置（系统钥匙串 / 凭据管理器 / 加密文件） | 加密方式 | 清除方式 |
+|---|---|---|---|
+| 默认 AI 主密钥 | Windows Credential Manager，Generic，目标 `easytodo/crypto-key` | 32 字节随机密钥；用于 AES-256-GCM，`CRED_PERSIST_LOCAL_MACHINE` | 在 Windows 凭据管理器中删除对应项；轮换会立即使旧密文不可用 |
+| 命名 AI 主密钥 | Windows Credential Manager，目标 `easytodo/ai-key/<账户名>` | 同上；账户名由 providers.json 的 `keyringAccount` 指定 | 同上；删除前应确认没有厂商仍引用 |
+| 厂商 API Key | config\providers.json 的 `apiKeyCipher` | AES-256-GCM：base64(nonce 12B + ciphertext + tag 16B) | 删除对应厂商配置或重录/轮换；不直接写入 Credential Manager |
+
+所有主密钥凭据带 easyTodo 归属备注；读取到同账户但备注不匹配时拒绝覆盖，避免破坏其他应用的同名凭据。
+
+## 卸载与残留清单
+
+- 卸载时应当删除：? 未找到安装器/卸载脚本，无法确认是否删除 `%APPDATA%\easyTodo`、凭据账户和日志。
+- 按设计保留：退出应用不删除任务、配置、画布布局或凭据；「删除 `%APPDATA%\easyTodo` 即重置」仅适用于文件数据。
+- 已知残留（登记进 [tech-debt.md](tech-debt.md)）：仅删除应用数据目录不会删除 Credential Manager 主密钥；需要单独清理 `easytodo/crypto-key` 与被引用的 `easytodo/ai-key/*` 账户。
+- 换机迁移：providers.json 的密文依赖原主密钥；仅复制 JSON 无法解密，应重新录入 API Key，或在受控环境迁移对应凭据。
+
+## 已知限制
+
+- 端口、文件路径与凭据名已按代码核实；安装器、卸载器与日志轮转未在仓库中找到，相关清理策略保持 `?`。
+- 主密钥和 API Key 的角色不可颠倒：恢复 providers.json 时必须同时考虑凭据可用性，不能把明文 Key 当作凭据库内容。
