@@ -110,6 +110,7 @@ public partial class App : Application
                 services.AddSingleton<WidgetVisibilityService>();
                 services.AddSingleton<ToastService>();
                 services.AddSingleton<Ai.AiConfigFileService>();
+                services.AddSingleton<Ai.AiModelListClient>();
                 services.AddSingleton<Ai.AiTaskGenerator>();
                 services.AddSingleton<UpdateService>();
 

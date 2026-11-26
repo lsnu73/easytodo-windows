@@ -64,7 +64,8 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,4">
                 <TextBlock Text="阶梯档位" FontSize="12" Width="90" VerticalAlignment="Center" Foreground="{StaticResource InkBrush}" />
-                <ComboBox SelectedItem="{Binding SelectedLevel}" ItemsSource="{Binding LadderLevels}" Width="150" />
+                <ComboBox SelectedValue="{Binding SelectedLevel}" ItemsSource="{Binding LadderLevels}"
+                          DisplayMemberPath="Label" SelectedValuePath="Id" Width="150" />
                 <TextBlock Text="（providers.json 预置的降级档位）" FontSize="11" Foreground="#9c8560" Margin="10,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">

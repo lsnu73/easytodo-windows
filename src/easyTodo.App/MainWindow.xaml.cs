@@ -4140,7 +4140,8 @@ public partial class MainWindow : Window
             }
             else if (_settingsDocs.IsOpen)
             {
-                // 资料卷开着：Esc 既不收资料（开合只认「设置」按钮），也不穿透去收背后看不见的纸
+                // 资料卷开着时，Esc 优先关闭模型级联纸；本次 Esc 仍吞掉，不穿透去收背后的纸
+                _ = _settingsDocs.CloseTopLayer();
                 e.Handled = true;
             }
             else if (_vm.CurrentView == SheetViewId.Canvas && _canvasSelection.Count > 0 && !_canvasExpanded)

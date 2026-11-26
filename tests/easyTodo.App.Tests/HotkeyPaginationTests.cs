@@ -14,6 +14,7 @@ using Xunit;
 
 namespace easyTodo.App.Tests;
 
+[Collection("WPF")]
 public sealed class HotkeyPaginationTests
 {
     [Fact]
@@ -49,7 +50,6 @@ public sealed class HotkeyPaginationTests
 
         try
         {
-            _ = new App();
             var settings = new SettingsStore(Path.Combine(dir, "settings.json"));
             settings.Settings.WidgetX = 0;
             settings.Settings.WidgetY = 0;

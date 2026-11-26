@@ -127,6 +127,20 @@
             <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
         </Style>
 
+        <Style x:Key="DropdownBtn" TargetType="Button" BasedOn="{StaticResource GhostBtn}">
+            <Setter Property="Padding" Value="14,8,12,8" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 删除纸面色（设计文档 §2.1） -->
         <LinearGradientBrush x:Key="TrashPaperGradient" StartPoint="0,0" EndPoint="0.03,1">
             <GradientStop Color="#ece7dc" Offset="0" />
