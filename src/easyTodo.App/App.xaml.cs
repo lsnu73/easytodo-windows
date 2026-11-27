@@ -9,6 +9,7 @@ using easyTodo.SyncServer;
 using easyTodo.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Serilog;
 
 namespace easyTodo.App;
 
@@ -34,31 +35,35 @@ public partial class App : Application
     {
         base.OnStartup(e);
         Views.ToolTipHint.Initialize();
+        AppLogging.Configure();
+        Log.Information("应用启动，版本 {Version}，运行目录 {WorkingDirectory}",
+            typeof(App).Assembly.GetName().Version, Environment.CurrentDirectory);
 
-        // 全局异常日志（安全网，保留）：UI 线程与 AppDomain 级未捕获异常全量落盘 widget.log
-        // （复用组件诊断通道）。Handled=true 记录后保活——曾实锤定位「记下飞纸条 TransformToVisual
-        // 不共享共同的上级」崩溃（2026-11-21），保留兜底防止未捕获异常静默杀进程。
+        // 全局异常日志：UI 线程与 AppDomain 级未捕获异常全量落盘。
         DispatcherUnhandledException += (_, e) =>
         {
-            WidgetLog.Write($"CRASH(UI) {e.Exception.GetType().Name}: {e.Exception.Message}\n{e.Exception.StackTrace}");
+            Log.Error(e.Exception, "UI 线程未捕获异常");
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-            WidgetLog.Write($"CRASH(AppDomain, terminating={e.IsTerminating}) {e.ExceptionObject}");
+            Log.Fatal(e.ExceptionObject as Exception, "AppDomain 未捕获异常，终止={IsTerminating}", e.IsTerminating);
 
         // 单实例保护：数据目录共用同一份 json，双开会双写竞态（TD-3）
         _singleInstanceMutex = new Mutex(true, @"Local\easyTodo-single-instance", out var isNew);
         if (!isNew)
         {
+            Log.Warning("检测到已有 easyTodo 实例，本次启动退出");
             MessageBox.Show("easyTodo 已在运行（请从托盘图标找回窗口）。", "easyTodo",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             _singleInstanceMutex.Dispose();
             _singleInstanceMutex = null;
+            AppLogging.Close();
             Shutdown();
             return;
         }
 
         _host = Host.CreateDefaultBuilder()
+            .UseSerilog()
             .ConfigureServices(services =>
             {
                 // 时钟注入（TD-1/?15）：UI 层统一走 TimeProvider，测试层可换 FakeTimeProvider
@@ -127,8 +132,13 @@ public partial class App : Application
 
         _hostStatic = _host;
         _host.Services.GetRequiredService<ITodoStore>().SaveFailed += (_, failure) =>
+        {
+            Log.Error(failure.Error, "任务保存失败，阶段 {Stage}，文件 {FilePath}，任务数 {TaskCount}",
+                failure.Stage, failure.FilePath, failure.TaskCount);
             Dispatcher.BeginInvoke(() => ShowSaveFailure(failure));
+        };
         await _host.StartAsync();
+        Log.Information("应用宿主启动完成");
 
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
@@ -146,7 +156,8 @@ public partial class App : Application
         else
         {
             var discovery = new easyTodo.Client.Discovery.MdnsDiscovery();
-            discovery.HostFound += (deviceId, ip, port) => Console.WriteLine($"[easyTodo][mdns] 发现主机 {deviceId} → {ip}:{port}");
+            discovery.HostFound += (deviceId, ip, port) =>
+                Log.Information("mDNS 发现主机 {DeviceId}，地址 {Address}:{Port}", deviceId, ip, port);
             discovery.Start();
         }
 
@@ -233,20 +244,32 @@ public partial class App : Application
     protected override async void OnExit(ExitEventArgs e)
     {
         IsExiting = true;
+        Log.Information("应用退出");
         try
         {
-            _singleInstanceMutex?.ReleaseMutex();
-        }
-        catch (ApplicationException)
-        {
-            // 非持有线程释放（如 Shutdown 路径），忽略
-        }
-        _singleInstanceMutex?.Dispose();
+            try
+            {
+                _singleInstanceMutex?.ReleaseMutex();
+            }
+            catch (ApplicationException)
+            {
+                // 非持有线程释放（如 Shutdown 路径），忽略
+            }
+            _singleInstanceMutex?.Dispose();
 
-        if (_host is not null)
+            if (_host is not null)
+            {
+                await _host.StopAsync();
+                _host.Dispose();
+            }
+        }
+        catch (Exception ex)
         {
-            await _host.StopAsync();
-            _host.Dispose();
+            Log.Error(ex, "应用退出时清理失败");
+        }
+        finally
+        {
+            AppLogging.Close();
         }
 
         base.OnExit(e);

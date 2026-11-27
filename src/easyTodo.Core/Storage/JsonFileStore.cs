@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using easyTodo.Core.Abstractions;
 using easyTodo.Core.Models;
+using Serilog;
 
 namespace easyTodo.Core.Storage;
 
@@ -38,9 +39,10 @@ public sealed class JsonFileStore : ITodoStore
         {
             json = File.ReadAllText(_filePath);
         }
-        catch (IOException)
+        catch (IOException ex)
         {
-            return []; // 文件被占用等瞬时错误 → 视为空库，下次保存覆盖  ?
+            Log.Warning(ex, "任务文件读取失败，按空库启动：{FilePath}", _filePath);
+            return [];
         }
 
         if (!LoadConvergence.IsFileUsable(json, out var warnings))
@@ -58,8 +60,9 @@ public sealed class JsonFileStore : ITodoStore
             ? LoadConvergence.ConvergeTasks(arr, schemaVersion)
             : new LoadConvergence.ConvergedResult([], ["tasks 字段缺失，已按空库启动"]);
 
-        // 逐条 warning：P0 直接 Console（无日志框架依赖）；后续接日志框架时替换
-        foreach (var w in warnings) WriteWarning(w);
+        foreach (var warning in warnings)
+            Log.Warning("任务数据加载警告：{Warning}", warning);
+        Log.Information("任务数据加载完成，文件 {FilePath}，任务数 {TaskCount}", _filePath, result.Tasks.Count);
         return result.Tasks;
     }
 
@@ -81,9 +84,12 @@ public sealed class JsonFileStore : ITodoStore
 
             stage = TaskSaveStage.ReplaceFile;
             File.Move(tmpPath, _filePath, overwrite: true);
+            Log.Information("任务数据保存完成，文件 {FilePath}，任务数 {TaskCount}", _filePath, tasks.Count);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Log.Error(ex, "任务数据保存失败，阶段 {Stage}，文件 {FilePath}，任务数 {TaskCount}",
+                stage, _filePath, tasks.Count);
             string json;
             try { json = LoadConvergence.SerializeFile(tasks); }
             catch { json = ""; }
@@ -100,14 +106,11 @@ public sealed class JsonFileStore : ITodoStore
         {
             var stamp = _timeProvider.GetLocalNow().ToString("yyyyMMdd-HHmmss");
             File.Move(_filePath, Path.Combine(Path.GetDirectoryName(_filePath)!, $"tasks.json.corrupt-{stamp}"));
-            WriteWarning("tasks.json 已损坏，已备份为 tasks.json.corrupt-" + stamp + "，从空库启动");
+            Log.Warning("tasks.json 已损坏，已备份为 tasks.json.corrupt-{Stamp}，从空库启动", stamp);
         }
         catch (IOException ex)
         {
-            WriteWarning("tasks.json 损坏且备份失败：" + ex.Message);
+            Log.Warning(ex, "tasks.json 损坏且备份失败，从空库启动");
         }
     }
-
-    private static void WriteWarning(string message) =>
-        Console.WriteLine($"[easyTodo][storage] {message}  ({DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss})");
 }

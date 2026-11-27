@@ -1,5 +1,6 @@
 using easyTodo.Core.Abstractions;
 using Microsoft.Extensions.Hosting;
+using Serilog;
 
 namespace easyTodo.App.Services;
 
@@ -21,12 +22,36 @@ public sealed class TombstonePruneService : IHostedService
     {
         _ = Task.Run(async () =>
         {
-            var removed = await _service.PruneTombstonesAsync(Retention, cancellationToken);
-            if (removed > 0)
-                Console.WriteLine($"[easyTodo][maintain] 清理 {removed} 条过期墓碑（30 天）");
+            try
+            {
+                var removed = await _service.PruneTombstonesAsync(Retention, cancellationToken);
+                if (removed > 0)
+                    Log.Information("启动清理过期墓碑完成，数量 {Count}，保留期 {RetentionDays} 天", removed, Retention.TotalDays);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "启动清理过期墓碑失败");
+            }
         }, cancellationToken);
-        _timer = new Timer(_ => _ = _service.PruneTombstonesAsync(Retention), null, Interval, Interval);
+        _timer = new Timer(_ => _ = PruneAsync(), null, Interval, Interval);
         return Task.CompletedTask;
+    }
+
+    private async Task PruneAsync()
+    {
+        try
+        {
+            var removed = await _service.PruneTombstonesAsync(Retention);
+            if (removed > 0)
+                Log.Information("定期清理过期墓碑完成，数量 {Count}，保留期 {RetentionDays} 天", removed, Retention.TotalDays);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "定期清理过期墓碑失败");
+        }
     }
 
     public Task StopAsync(CancellationToken cancellationToken)

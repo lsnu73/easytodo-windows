@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Serilog;
 
 namespace easyTodo.Core.Scheduling;
 
@@ -277,7 +278,7 @@ public sealed class HolidayCalendar
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            Console.WriteLine($"[holiday] 节假日缓存写盘失败（{ex.Message}），继续使用内存数据");
+            Log.Warning(ex, "节假日缓存写盘失败，继续使用内存数据");
         }
     }
 
@@ -328,7 +329,7 @@ public sealed class HolidayCalendar
                 {
                     // 官方安排未发布等场景：保留现有数据，60 秒冷却避免反复打接口
                     _failedAt[year] = _clock.GetLocalNow();
-                    Console.WriteLine($"[holiday] API 返回 {year} 年数据为空，保留现有节假日数据（内置/用户配置/缓存），60 秒后再试");
+                    Log.Warning("节假日 API 返回 {Year} 年数据为空，保留现有数据，60 秒后再试", year);
                     return _entries.ContainsKey(year);
                 }
 
@@ -340,13 +341,13 @@ public sealed class HolidayCalendar
             {
                 // 超时（10 秒 CancelAfter）→ 降级，不重抛
                 _failedAt[year] = _clock.GetLocalNow();
-                Console.WriteLine($"[holiday] 拉取 {year} 年节假日超时，降级现有数据");
+                Log.Warning("拉取 {Year} 年节假日超时，降级现有数据", year);
                 return _entries.ContainsKey(year);
             }
             catch (Exception ex)
             {
                 _failedAt[year] = _clock.GetLocalNow();
-                Console.WriteLine($"[holiday] 拉取 {year} 年节假日失败（{ex.GetType().Name}: {ex.Message}），降级现有数据");
+                Log.Warning(ex, "拉取 {Year} 年节假日失败，降级现有数据", year);
                 return _entries.ContainsKey(year);
             }
         }
@@ -379,25 +380,25 @@ public sealed class HolidayCalendar
 
                 if (entries.Count == 0)
                 {
-                    Console.WriteLine($"[holiday] 手动刷新 {year} 年：API 返回空数据，保留现有节假日数据");
+                    Log.Warning("手动刷新 {Year} 年节假日返回空数据，保留现有数据", year);
                     return ManualFetchResult.Failed;
                 }
 
                 _entries[year] = ToYearEntry(entries);
                 PersistCache();
-                Console.WriteLine($"[holiday] 手动刷新 {year} 年成功，已更新节假日缓存");
+                Log.Information("手动刷新 {Year} 年节假日成功，已更新缓存", year);
                 return ManualFetchResult.Success;
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 _failedAt[year] = _clock.GetLocalNow();
-                Console.WriteLine($"[holiday] 手动刷新 {year} 年超时，保留现有数据");
+                Log.Warning("手动刷新 {Year} 年节假日超时，保留现有数据", year);
                 return ManualFetchResult.Failed;
             }
             catch (Exception ex)
             {
                 _failedAt[year] = _clock.GetLocalNow();
-                Console.WriteLine($"[holiday] 手动刷新 {year} 年失败（{ex.GetType().Name}: {ex.Message}），保留现有数据");
+                Log.Warning(ex, "手动刷新 {Year} 年节假日失败，保留现有数据", year);
                 return ManualFetchResult.Failed;
             }
         }

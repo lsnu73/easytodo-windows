@@ -1,3 +1,5 @@
+using Serilog;
+
 namespace easyTodo.App.Services;
 
 /// <summary>
@@ -13,7 +15,7 @@ public sealed class ToastService
 
     public ToastService(ReminderScheduler scheduler)
     {
-        Console.WriteLine("[easyTodo][toast] 系统 Toast 暂不可用，使用应用内弹窗（? 待 Velopack 应用身份后接线）");
+        Log.Warning("系统 Toast 暂不可用，使用应用内弹窗");
     }
 
     public void ShowReminder(string title, Guid taskId)

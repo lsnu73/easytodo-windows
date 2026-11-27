@@ -1,4 +1,5 @@
 using Makaretu.Dns;
+using Serilog;
 
 namespace easyTodo.Client.Discovery;
 
@@ -21,11 +22,11 @@ public sealed class MdnsAdvertiser : IDisposable
             _profile = new ServiceProfile(deviceId, "_easytodo._tcp", (ushort)port);
             _discovery.Advertise(_profile);
             _mdns.Start();
-            Console.WriteLine($"[easyTodo][mdns] 已注册 _easytodo._tcp ({deviceId}:{port})");
+            Log.Information("mDNS 广告注册成功，服务 {Service}，设备 {DeviceId}，端口 {Port}", "_easytodo._tcp", deviceId, port);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[easyTodo][mdns] 广告注册失败（不影响手动填地址）: {ex.Message}");
+            Log.Warning(ex, "mDNS 广告注册失败，不影响手动填写地址");
             Dispose();
         }
     }

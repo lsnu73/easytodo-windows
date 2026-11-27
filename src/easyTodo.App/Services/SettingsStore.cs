@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Serilog;
 
 namespace easyTodo.App.Services;
 
@@ -56,11 +57,15 @@ public sealed class SettingsStore
             if (!File.Exists(_filePath)) return;
             var json = File.ReadAllText(_filePath);
             var loaded = JsonSerializer.Deserialize<AppSettings>(json);
-            if (loaded is not null) Settings = loaded;
+            if (loaded is not null)
+            {
+                Settings = loaded;
+                Log.Information("设置加载完成，文件 {FilePath}", _filePath);
+            }
         }
         catch (JsonException ex)
         {
-            Console.WriteLine($"[easyTodo][settings] settings.json 收敛加载失败（按默认设置启动）?：{ex.Message}");
+            Log.Warning(ex, "settings.json 加载失败，按默认设置启动");
         }
     }
 
@@ -72,10 +77,11 @@ public sealed class SettingsStore
             var tmp = _filePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(Settings, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(tmp, _filePath, overwrite: true);
+            Log.Information("设置保存完成，文件 {FilePath}", _filePath);
         }
         catch (IOException ex)
         {
-            Console.WriteLine($"[easyTodo][settings] settings.json 写入失败?：{ex.Message}");
+            Log.Warning(ex, "settings.json 写入失败");
         }
     }
 }

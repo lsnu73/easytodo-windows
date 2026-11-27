@@ -4,6 +4,7 @@ using easyTodo.Core.Models;
 using easyTodo.Core.Relations;
 using easyTodo.Core.Scheduling;
 using easyTodo.Core.Sync;
+using Serilog;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 
 namespace easyTodo.Core;
@@ -72,6 +73,7 @@ public sealed class TodoService : ITodoService
             task.ReminderAt = ReminderCalculator.ComputeReminderAt(task);
             _tasks.Insert(0, task); // 新任务置顶（交互模型 addTask unshift 行为）
             await PersistAsync(ct);
+            Log.Information("任务创建成功，任务 {TaskId}，父任务 {ParentTaskId}", task.Id, task.ParentTaskId);
             return task;
         }
         finally
@@ -96,6 +98,7 @@ public sealed class TodoService : ITodoService
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
+            Log.Information("任务更新成功，任务 {TaskId}", id);
         }
         finally
         {
@@ -117,6 +120,7 @@ public sealed class TodoService : ITodoService
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
+            Log.Information("任务父级设置成功，任务 {TaskId}，父任务 {ParentTaskId}", id, parentId);
         }
         finally
         {
@@ -136,6 +140,7 @@ public sealed class TodoService : ITodoService
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
+            Log.Information("任务完成成功，任务 {TaskId}，状态 {Status}", id, task.Status);
         }
         finally
         {
@@ -187,6 +192,7 @@ public sealed class TodoService : ITodoService
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
+            Log.Information("任务前置要求设置成功，任务 {TaskId}，前置数量 {Count}", id, task.PrerequisiteIds.Count);
         }
         finally
         {
@@ -222,6 +228,7 @@ public sealed class TodoService : ITodoService
             }
 
             await PersistAsync(ct);
+            Log.Information("任务及前置连带完成成功，任务 {TaskId}，完成数量 {Count}", id, completedCount);
             return completedCount;
         }
         finally
@@ -254,6 +261,7 @@ public sealed class TodoService : ITodoService
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
+            Log.Information("重复任务本次实例已跳过，任务 {TaskId}，下一时刻 {NextAt}", id, next);
             return true;
         }
         finally
@@ -276,6 +284,7 @@ public sealed class TodoService : ITodoService
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
+            Log.Information("重复任务已停止，任务 {TaskId}", id);
         }
         finally
         {
@@ -323,6 +332,7 @@ public sealed class TodoService : ITodoService
             }
 
             await PersistAsync(ct);
+            Log.Information("任务删除成功，任务 {TaskId}，级联数量 {Count}", id, deletedIds.Count);
         }
         finally
         {
@@ -341,6 +351,7 @@ public sealed class TodoService : ITodoService
             task.UpdatedAt = Now;
             task.DeviceId = _deviceId;
             await PersistAsync(ct);
+            Log.Information("任务恢复成功，任务 {TaskId}", id);
         }
         finally
         {
@@ -386,7 +397,11 @@ public sealed class TodoService : ITodoService
             var before = _tasks.Count;
             _tasks.RemoveAll(t => t.DeletedAt is { } d && d < cutoff);
             var removed = before - _tasks.Count;
-            if (removed > 0) await PersistAsync(ct);
+            if (removed > 0)
+            {
+                await PersistAsync(ct);
+                Log.Information("过期墓碑清理完成，清理数量 {Count}，保留期 {RetentionDays} 天", removed, retention.TotalDays);
+            }
             return removed;
         }
         finally

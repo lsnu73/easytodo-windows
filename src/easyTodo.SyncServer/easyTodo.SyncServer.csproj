@@ -16,4 +16,9 @@
         <ProjectReference Include="..\easyTodo.Core\easyTodo.Core.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+      <PackageReference Include="Serilog" Version="4.4.0" />
+      <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    </ItemGroup>
+
 </Project>

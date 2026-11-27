@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Serilog;
 
 namespace easyTodo.App.Services;
 
@@ -51,10 +52,11 @@ public sealed class CanvasLayoutStore
             Zoom = Math.Clamp(doc?.Zoom ?? 1, 0.5, 2.5);
             PanX = doc?.PanX ?? 0;
             PanY = doc?.PanY ?? 0;
+            Log.Information("画布布局加载完成，文件 {FilePath}，卡片数 {Count}", _filePath, _cards.Count);
         }
         catch (JsonException ex)
         {
-            Console.WriteLine($"[easyTodo][canvas] canvas-layout.json 收敛加载失败（按空布局启动）?：{ex.Message}");
+            Log.Warning(ex, "canvas-layout.json 加载失败，按空布局启动");
         }
     }
 
@@ -69,10 +71,11 @@ public sealed class CanvasLayoutStore
             var tmp = _filePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(new LayoutFile(_cards, Zoom, PanX, PanY)));
             File.Move(tmp, _filePath, overwrite: true);
+            Log.Information("画布布局保存完成，文件 {FilePath}，卡片数 {Count}", _filePath, _cards.Count);
         }
         catch (IOException ex)
         {
-            Console.WriteLine($"[easyTodo][canvas] 布局写入失败?：{ex.Message}");
+            Log.Warning(ex, "画布布局写入失败");
         }
     }
 

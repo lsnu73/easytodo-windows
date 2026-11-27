@@ -1,3 +1,4 @@
+using Serilog;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -58,7 +59,7 @@ public sealed class ForegroundWatcher : IDisposable
         }
         catch (Exception ex)
         {
-            WidgetLog.Write($"watcher: hook failed → 500ms polling fallback: {ex.Message}");
+            Log.Warning(ex, "前台窗口事件监听安装失败，改为 500ms 轮询");
             StartPolling();
         }
     }
@@ -148,8 +149,7 @@ public sealed class ForegroundWatcher : IDisposable
         className is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
             or "Windows.UI.Core.CoreWindow" or "TopLevelWindowForOverflowXamlIsland";
 
-    private static void Warn(string message) =>
-        Console.WriteLine($"[easyTodo][widget] {message}  ({DateTimeOffset.Now:HH:mm:ss})");
+    private static void Warn(string message) => Log.Warning("桌面组件：{Message}", message);
 
     public void Dispose()
     {

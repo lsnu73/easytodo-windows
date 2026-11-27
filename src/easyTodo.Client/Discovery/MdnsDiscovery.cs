@@ -1,4 +1,5 @@
 using Makaretu.Dns;
+using Serilog;
 
 namespace easyTodo.Client.Discovery;
 
@@ -26,7 +27,7 @@ public sealed class MdnsDiscovery : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[easyTodo][mdns] 扫描失败（可手动填 IP:端口）: {ex.Message}");
+            Log.Warning(ex, "mDNS 扫描失败，可手动填写 IP 和端口");
             Dispose();
         }
     }

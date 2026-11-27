@@ -8,6 +8,7 @@ using System.Windows.Shapes;
 using easyTodo.App.Services;
 using easyTodo.Core;
 using easyTodo.Core.Models;
+using Serilog;
 
 namespace easyTodo.App.Views;
 
@@ -161,7 +162,8 @@ public partial class ReminderPopupWindow : Window
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[easyTodo][reminder] 弹窗动作落库失败：{ex.Message}");
+            Log.Error(ex, "提醒弹窗动作保存失败，任务 {TaskId}，完成 {Complete}，延期分钟 {Minutes}",
+                current.Id, complete, minutes);
         }
         await SettleAndAdvanceAsync();
     }

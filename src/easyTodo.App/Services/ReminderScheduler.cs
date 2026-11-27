@@ -5,6 +5,7 @@ using Timer = System.Threading.Timer;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using easyTodo.Core;
 using easyTodo.Core.Models;
+using Serilog;
 
 namespace easyTodo.App.Services;
 
@@ -35,6 +36,7 @@ public sealed class ReminderScheduler : IHostedService
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        Log.Information("提醒调度启动，扫描间隔 45 秒");
         // 立即做一次启动补偿扫描，再进入周期 tick
         _ = Task.Run(ScanAsync, cancellationToken);
         _timer = new Timer(_ => _ = ScanAsync(), null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
@@ -45,6 +47,7 @@ public sealed class ReminderScheduler : IHostedService
     {
         _timer?.Dispose();
         _timer = null;
+        Log.Information("提醒调度停止");
         return Task.CompletedTask;
     }
 
@@ -69,7 +72,7 @@ public sealed class ReminderScheduler : IHostedService
                     // 启动补偿：超过 24h 的陈旧提醒只记日志不弹（开发文档 10.1，防骚扰）
                     if (now - at > TimeSpan.FromHours(24))
                     {
-                        Warn($"陈旧提醒已跳过（超过 24h）：{task.Title}，提醒时刻 {at:yyyy-MM-dd HH:mm}");
+                        Warn($"陈旧提醒已跳过（超过 24h）：任务 {task.Id}，提醒时刻 {at:yyyy-MM-dd HH:mm}");
                     }
                     else
                     {
@@ -82,6 +85,7 @@ public sealed class ReminderScheduler : IHostedService
             if (due.Count > 0)
             {
                 SaveState();
+                Log.Information("到期提醒已触发，数量 {Count}", due.Count);
                 foreach (var task in due)
                     ReminderDue?.Invoke(task);
             }
@@ -92,7 +96,7 @@ public sealed class ReminderScheduler : IHostedService
         }
         catch (Exception ex)
         {
-            Warn($"提醒扫描异常（不中断调度）?：{ex.Message}");
+            Log.Warning(ex, "提醒扫描异常，调度继续运行");
         }
     }
 
@@ -148,8 +152,7 @@ public sealed class ReminderScheduler : IHostedService
         }
     }
 
-    private static void Warn(string message) =>
-        Console.WriteLine($"[easyTodo][reminder] {message}  ({DateTimeOffset.Now:HH:mm:ss})");
+    private static void Warn(string message) => Log.Warning("提醒调度：{Message}", message);
 
     private sealed record ReminderState(List<string> Fired);
 }

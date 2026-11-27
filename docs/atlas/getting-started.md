@@ -41,7 +41,7 @@ dotnet test easyTodo.sln -c Debug -p:OutputPath=bin/TestDebug/ -p:UseAppHost=fal
 
 ## 数据文件
 
-全部在 %APPDATA%\easyTodo\：data\tasks.json、data\canvas-layout.json、data\reminder-state.json，config\providers.json、config\holidays.json、config\holidays-cache.json、config\settings.json，以及 logs\widget.log。删除该目录只重置文件数据，不会删除 Windows 凭据管理器中的 AI 主密钥；完整资源与换机/清理说明见 [system-resources.md](system-resources.md)。
+全部在 %APPDATA%\easyTodo\：data\tasks.json、data\canvas-layout.json、data\reminder-state.json，config\providers.json、config\holidays.json、config\holidays-cache.json、config\settings.json，以及 logs\easyTodo-*.log。删除该目录只重置文件数据，不会删除 Windows 凭据管理器中的 AI 主密钥；完整资源与换机/清理说明见 [system-resources.md](system-resources.md)。
 
 ## 排障
 

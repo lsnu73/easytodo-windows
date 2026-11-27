@@ -21,6 +21,7 @@ using easyTodo.Core.TimeParsing;
 using easyTodo.App.Views;
 using easyTodo.Core.Sync;
 using CommunityToolkit.Mvvm.Messaging;
+using Serilog;
 
 namespace easyTodo.App;
 
@@ -86,16 +87,16 @@ public partial class MainWindow : Window
     /// <summary>自绘标题栏高度，与 MainWindow.xaml 中 WindowChrome.CaptionHeight / TitleBar.Height 保持一致。</summary>
     private const double TitleBarHeight = 38;
 
-    /// <summary>收起画布（折叠）动画时长：快照幽灵等比收拢 + 淡出。收尾延时恒为 FoldSettleMs = 时长 + 30ms 余量，两处必须同源。</summary>
-    private const int FoldDurMs = 400;
+    /// <summary>收起画布（折叠）动画时长与代办纸切换共用标准时长。收尾延时恒为 FoldSettleMs = 时长 + 30ms 余量。</summary>
+    private static readonly int FoldDurMs = (int)PaperMotion.StandardDuration.TotalMilliseconds;
 
-    private const int FoldSettleMs = FoldDurMs + 30;
+    private static readonly int FoldSettleMs = FoldDurMs + 30;
 
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
     private readonly Dictionary<UIElement, long> _cacheEpoch = new();
 
     /// <summary>动画期间给纸面挂 BitmapCache：WPF 对旋转/缩放默认逐帧重新栅格化整张纸矢量内容（噪点纹理、波浪轮廓、
-    /// 烘焙阴影、列表行），快速换纸时 400ms 动画永不停歇 → MILCore 合成线程满负荷（CPU%低但风扇狂转）。
+    /// 烘焙阴影、列表行），快速换纸时动画永不停歇 → MILCore 合成线程满负荷（CPU%低但风扇狂转）。
     /// 挂上缓存后纸面只栅格化一次成 GPU 纹理，变换由 GPU 做，且每帧不再产生临时位图分配（内存峰值同步下降）。
     /// 缓存只在动画期间存在：动画结束（或被下一次动画顶替）即移除——静止时保持矢量清晰，
     /// 画布卡片拖拽/光标闪烁等频繁内容变化也不付出「整纸重栅格化」的代价。
@@ -616,7 +617,7 @@ public partial class MainWindow : Window
     private void PlaceSheet(SheetView sheet, double left, double top, double rot, double scale, bool animate)
     {
         var (r, s) = _sheetTransforms[sheet];
-        var dur = TimeSpan.FromMilliseconds(300);
+        var dur = PaperMotion.StandardDuration;
         if (animate && AnimationsEnabled) CacheDuringAnimation(sheet, dur);
         Choreograph(sheet, Canvas.LeftProperty, left, animate, dur);
         Choreograph(sheet, Canvas.TopProperty, top, animate, dur);
@@ -658,14 +659,14 @@ public partial class MainWindow : Window
         double left, double top, double rot, double scale, bool open, bool animate, int zOpen)
     {
         var (r, s) = transform;
-        var dur = TimeSpan.FromMilliseconds(550);
+        var dur = PaperMotion.StandardDuration;
         if (animate && AnimationsEnabled) CacheDuringAnimation(paper, dur);
         Choreograph(paper, Canvas.LeftProperty, left, animate, dur);
         Choreograph(paper, Canvas.TopProperty, top, animate, dur);
         Choreograph(r, RotateTransform.AngleProperty, rot, animate, dur);
         Choreograph(s, ScaleTransform.ScaleXProperty, scale, animate, dur);
         Choreograph(s, ScaleTransform.ScaleYProperty, scale, animate, dur);
-        Choreograph(paper, UIElement.OpacityProperty, open ? 1 : 0, animate, TimeSpan.FromMilliseconds(400));
+        Choreograph(paper, UIElement.OpacityProperty, open ? 1 : 0, animate, dur);
 
         paper.IsHitTestVisible = open;
         Panel.SetZIndex(paper, open ? zOpen : 5);
@@ -918,8 +919,9 @@ public partial class MainWindow : Window
         paper.Clip = clip;
         if (AnimationsEnabled)
         {
-            CacheDuringAnimation(paper, TimeSpan.FromMilliseconds(400));
-            clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(new Rect(0, 0, w, h), TimeSpan.FromMilliseconds(400))
+            var dur = PaperMotion.StandardDuration;
+            CacheDuringAnimation(paper, dur);
+            clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(new Rect(0, 0, w, h), dur)
             {
                 EasingFunction = CubicBezierEase.Paper,
                 FillBehavior = FillBehavior.HoldEnd,
@@ -930,9 +932,10 @@ public partial class MainWindow : Window
             // 动画关闭：目标值直接赋给 Clip 矩形，不播动画
             clip.Rect = new Rect(0, 0, w, h);
         }
-        FoldAnim(r, RotateTransform.AngleProperty, 0, 400);
-        FoldAnim(paper, Canvas.LeftProperty, 0, 400);
-        FoldAnim(paper, Canvas.TopProperty, 0, 400);
+        var foldDurMs = (int)PaperMotion.StandardDuration.TotalMilliseconds;
+        FoldAnim(r, RotateTransform.AngleProperty, 0, foldDurMs);
+        FoldAnim(paper, Canvas.LeftProperty, 0, foldDurMs);
+        FoldAnim(paper, Canvas.TopProperty, 0, foldDurMs);
         _animTargets[(s, ScaleTransform.ScaleXProperty)] = 1;
         _animTargets[(s, ScaleTransform.ScaleYProperty)] = 1;
     }
@@ -3513,7 +3516,7 @@ public partial class MainWindow : Window
                 if (AnimationsEnabled)
                 {
                     SnackTranslate.Y = 90;
-                    SnackTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(300))
+                    SnackTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, PaperMotion.StandardDuration)
                     {
                         EasingFunction = CubicBezierEase.Snack,
                         FillBehavior = FillBehavior.HoldEnd,
@@ -3538,7 +3541,7 @@ public partial class MainWindow : Window
                 SnackBar.Visibility = Visibility.Collapsed;
                 return;
             }
-            var anim = new DoubleAnimation(90, TimeSpan.FromMilliseconds(300))
+            var anim = new DoubleAnimation(90, PaperMotion.StandardDuration)
             {
                 EasingFunction = CubicBezierEase.Snack,
                 FillBehavior = FillBehavior.Stop,
@@ -3874,7 +3877,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             // 兜底：坐标/挂接失败只丢动画不冒泡（App 全局 CRASH 日志同记录现场）
-            WidgetLog.Write($"fly-strip: 动画跳过 {ex.GetType().Name}: {ex.Message}");
+            Log.Warning(ex, "飞纸条动画跳过");
         }
     }
 

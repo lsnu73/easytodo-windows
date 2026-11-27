@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Serilog;
 
 namespace easyTodo.SyncServer;
 
@@ -61,6 +62,7 @@ public sealed class SyncServerHostedService : IHostedService
 
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
+        builder.Logging.AddSerilog(Log.Logger);
         builder.WebHost.UseUrls($"http://0.0.0.0:{_options.Port}");
         _app = builder.Build();
 
@@ -70,7 +72,7 @@ public sealed class SyncServerHostedService : IHostedService
         var tasks = Store.LoadAll();
         var maxTaskRev = tasks.Count == 0 ? 0 : tasks.Max(t => t.Revision);
         Revision = Math.Max(LoadPersistedRevision(), maxTaskRev);
-        Console.WriteLine($"[easyTodo][sync] 主机启动 revision={Revision} 配对码={PairingCode} 端口={_options.Port}");
+        Log.Information("同步主机启动，版本 {Revision}，端口 {Port}", Revision, _options.Port);
 
         _ = _app.RunAsync(cancellationToken);
         await Task.CompletedTask;
@@ -79,7 +81,10 @@ public sealed class SyncServerHostedService : IHostedService
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         if (_app is not null)
+        {
             await _app.StopAsync(cancellationToken);
+            Log.Information("同步主机停止");
+        }
     }
 
     internal void SetRevision(long revision)
@@ -96,8 +101,9 @@ public sealed class SyncServerHostedService : IHostedService
             var json = File.ReadAllText(_statePath);
             return JsonSerializer.Deserialize<ServerState>(json, JsonOptions)?.Revision ?? 0;
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            Log.Warning(ex, "同步版本状态文件损坏，按 0 启动");
             return 0; // 收敛：坏文件按 0，再取任务最大 Revision 兜底
         }
     }
@@ -111,9 +117,9 @@ public sealed class SyncServerHostedService : IHostedService
             File.WriteAllText(tmp, JsonSerializer.Serialize(new ServerState(revision), JsonOptions));
             File.Move(tmp, _statePath, overwrite: true);
         }
-        catch (IOException)
+        catch (IOException ex)
         {
-            // 持久化失败不影响同步正确性：下次启动仍取任务最大 Revision 兜底
+            Log.Warning(ex, "同步版本状态写入失败，下次启动仍按任务最大版本兜底");
         }
     }
 
@@ -126,8 +132,9 @@ public sealed class SyncServerHostedService : IHostedService
             File.WriteAllText(tmp, JsonSerializer.Serialize(Tokens, JsonOptions));
             File.Move(tmp, _tokensPath, overwrite: true);
         }
-        catch (IOException)
+        catch (IOException ex)
         {
+            Log.Error(ex, "同步配对令牌写入失败");
         }
     }
 
@@ -140,8 +147,9 @@ public sealed class SyncServerHostedService : IHostedService
             if (JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonOptions) is { } dict)
                 foreach (var (k, v) in dict) Tokens[k] = v;
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            Log.Warning(ex, "同步配对令牌文件损坏，按空令牌表启动");
         }
     }
 
@@ -177,18 +185,25 @@ internal static class SyncEndpointMapper
                 return Results.BadRequest(new { error = "invalid json" });
             }
             if (payload is null || payload.Code != server.PairingCode)
+            {
+                Log.Warning("同步配对失败，配对码不匹配");
                 return Results.Json(new { error = "invalid code" }, statusCode: 403);
+            }
 
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             server.Tokens[payload.DeviceId] = token;
             server.SaveTokens();
+            Log.Information("同步设备配对成功，设备 {DeviceId}", payload.DeviceId);
             return Results.Json(new PairResponse(token), jsonOptions);
         });
 
         app.MapPost(SyncRoutes.Sync, async (HttpRequest request) =>
         {
             if (!IsAuthorized(server, request))
+            {
+                Log.Warning("同步请求未授权");
                 return Results.Json(new { error = "unauthorized" }, statusCode: 401);
+            }
 
             SyncRequest? payload;
             try
@@ -228,6 +243,8 @@ internal static class SyncEndpointMapper
                     .ToList();
 
                 _ = NotifyClientsAsync(server, newRevision); // 不阻塞响应；失败靠心跳收敛（12.6）
+                Log.Information("同步请求完成，设备 {DeviceId}，应用 {Applied} 条，拒绝 {Rejected} 条，合并 {Merged} 条，版本 {Revision}",
+                    payload.DeviceId, applied.Count, rejected.Count, merged.Count, newRevision);
 
                 return Results.Json(new SyncResponse(newRevision, applied, rejected, pullBack), jsonOptions);
             }
@@ -250,9 +267,9 @@ internal static class SyncEndpointMapper
             {
                 await http.PostAsJsonAsync(url, new NotifyRequest(revision), SyncServerHostedService.JsonOptions);
             }
-            catch
+            catch (Exception ex)
             {
-                // 单个客户端推送失败静默：notify 是加速器，心跳保底收敛（12.6）
+                Log.Warning(ex, "同步变更通知失败，地址 {Url}，等待心跳收敛", url);
             }
         }
     }
