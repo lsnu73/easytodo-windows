@@ -7,6 +7,7 @@
 - .NET 10（net10.0-windows），WPF，无 WindowsAppSDK（禁用）
 - CommunityToolkit.Mvvm（`[ObservableProperty]` / `[RelayCommand]` / `WeakReferenceMessenger`）
 - Microsoft.Extensions.Hosting（DI 容器 + IHostedService 生命周期）
+- Serilog（统一运行日志、按天滚动、保留 30 天）
 - P2 起按需引入：Microsoft.Toolkit.Uwp.Notifications、Makaretu.Dns、Velopack
 - AI 请求使用 `HttpClient` 直连 OpenAI 兼容端点，不引用 `Microsoft.Extensions.AI`
 
@@ -40,7 +41,7 @@ easyTodo.App ──→ easyTodo.Client
 | `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形 |
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
 | `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes） |
-| `src/easyTodo.App/Services` | ReminderScheduler / Toast / TrayIcon / WidgetVisibility / WidgetLog / CanvasLayoutStore / Settings / Update / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
+| `src/easyTodo.App/Services` | ReminderScheduler / Toast / TrayIcon / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / Update / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
 
@@ -53,7 +54,7 @@ easyTodo.App ──→ easyTodo.Client
 - 音效边界：软件内部交互保持静音；只有桌面右下角的待办提醒在实际显示时播放系统提示音，排队或重复提醒不发声
 - 纸面装饰全部程序化生成（`ArtBrushes`：噪点/桌纹/横线纸/装订环），不依赖图片资源
 - 纸张/详情纸阴影用 `ArtBrushes.PaperShadow` 烘焙成冻结位图（按尺寸+形态缓存）；**禁止在会动画的元素上挂实时 `DropShadowEffect`**——BitmapEffect 逐帧重算整面模糊，是切纸卡顿的根源
-- 布局动画统一走 `Choreograph`（MainWindow）：纸张 400ms、详情纸 550/400ms、纸条 300ms；首次布局前 NaN 起点直接落位；目标值未变时不重启动画时钟
+- 纸张过渡统一走 `Choreograph`（MainWindow）与 `PaperMotion.StandardDuration`：代办纸切换、详情/当日纸级联、设置资料卷开合与换位、AI 模型级联、画布展开折叠均为 300ms；首次布局前 NaN 起点直接落位，目标值未变时不重启动画时钟
 - 纸面动画期间挂 `BitmapCache`（`MainWindow.CacheDuringAnimation`，PlaceSheet/PlaceDetail/StartUnfold/StartFold 入口），动画结束即移除——WPF 对旋转/缩放默认逐帧重栅格化整纸矢量内容（换纸风扇狂转的根因）；**不要改成常驻缓存**（画布拖卡/光标闪烁会变成每次失效整纸重栅格化），决策见 [../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md](../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md)
 - 任务保存失败统一由 `ITodoStore.SaveFailed` 通知 App，事件必须携带失败阶段、路径、原始异常和故障时只读 JSON 快照；应用显示原因并提供导出，导出成功前不得关闭软件。保存失败不回滚内存修改，也不发送 `TasksChangedMessage`
 - **WinForms 物理像素与 WPF DIP 必须显式换算**（缩放 ≠100% 时 1 DIP = 物理/缩放系数）：WinForms `Screen` 返回物理像素，WPF `Left/Top/Width/Height` 是 DIP——跨这两套坐标赋值/比较必须经 `CompositionTarget.TransformToDevice/FromDevice`（桌面组件 `CurrentWorkArea`/`IsOnAnyScreen` 是样板）；**拖拽窗口时的位移增量禁止用窗口相对坐标**（窗口自己每帧在动，形成反馈环——半速跟随+振荡），一律用屏幕坐标。见 [../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
@@ -71,7 +72,8 @@ easyTodo.App ──→ easyTodo.Client
 - 「内存缓存+落盘」存储写路径同一步更新内存投影与磁盘（INV-011，`CanvasLayoutStore.Save`）；只写盘不改内存 = UI 静默读旧数据
 - 活页纸列表行距对齐（任务6，2026-11-21 实测增距）：列表行（BuildItemRow）一行恒 **42px** = `ArtBrushes.LooseLeafPitch`（单行标题省略号，芯片右移），分组头/chainhide 同取 42px（原 28px，用户口径「行高增加 1/2」，行数增减只动该常量）；横格画在**滚动内容背景**（`StackPanel.Background = LooseLeafRuling`）随内容走，行恒坐线——新增列表类纸面照此办理，禁止再叠静态横格层（双层画重）；列表内容左缘 ≥66 让开 46px 朱红装订线、右缘 26（原型 .pc）
 - 对「刚被同步重建、尚未完成 Loaded」的元素禁做坐标计算（`TransformToVisual` 等）：数据广播（TasksChangedMessage）会在记下/更新瞬间同步重建控件树，新元素未挂入呈现树时与主窗「不共享共同的上级」直接抛 InvalidOperationException——此类坐标动画一律延迟 `DispatcherPriority.Loaded` 执行并判 `IsLoaded`，见 [../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)
-- 全局异常日志安全网：App.OnStartup 挂 `DispatcherUnhandledException` + `AppDomain.UnhandledException`，CRASH 全量落盘 `widget.log`（复用组件诊断通道）并 `Handled=true` 保活——未捕获异常不再静默杀进程；诊断日志行豁免 TimeProvider 约定（同 WidgetLog）
+- 运行日志统一使用 Serilog，禁止在业务代码中直接调用 `Console.WriteLine`。调试、操作信息、警告和错误分别使用 `Log.Debug/Information/Warning/Error`，异常必须传入对应 Log 方法以保留堆栈。日志写入 `%APPDATA%\easyTodo\logs\easyTodo-.log`，按天滚动、单文件 10 MB、保留 30 天；不得记录 API Key、Bearer Token、配对码或任务标题，详见 [features/运行日志.md](features/运行日志.md)
+- 全局异常日志安全网：App.OnStartup 挂 `DispatcherUnhandledException` + `AppDomain.UnhandledException`，分别写 Error/Fatal 并保活；诊断日志使用 Serilog 时间戳，豁免 TimeProvider 约定
 - 纯代码控件（`SettingsDocumentsOverlay` / `TitleSearchBox` / `EnvelopeOverlay`(已删)，无 XAML）跨宿主搬移必须 INV-009 先断旧宿主再挂新宿主（2026-11-23 起搜索框常驻标题栏、不再与档案袋封口移宿，该场景随资料卷改版终结，规则仍适用于新浮层）；它们引用的资源只允许 App.xaml 应用级键（StaticResource 跨作用域坑同前）
 - 键盘链路硬规则（2026-11-27，见 [features/快捷键.md](features/快捷键.md)）：① 修饰键与实体键必须完全相等才命中，额外 Shift 或其他修饰键不触发；② 带 Alt 的组合 WPF 把实体键报成 `Key.System`，判定与录入都必须 `e.Key == Key.System ? e.SystemKey : e.Key` 还原；③ `Popup` 是独立 HWND，窗级 `PreviewKeyDown` 隧道够不到弹层内部——需要在弹层打开时可键盘操作的控件，必须同时挂窗级隧道与弹层根元素隧道（`TitleSearchBox.HandleNavKey` 双入口模式）；④ 页面数字直达同时接受顶部数字行 `D0–D9` 与小键盘 `NumPad0–NumPad9`，文本框聚焦时输入优先，裸数字不得绑定给自定义动作；上层浮层要吞背景交互时用透明命中遮罩（`Background=Transparent`，非 `null`）
 - 前置要求 DAG（任务3）：2026-11-21 起前置边放宽为任意两任务（画布跨树连线可建，禁自引用/重复/缺失/墓碑/环），读写路径经 `PrerequisiteGraph.ValidateSetPrerequisites` / `TodoService.SetPrerequisitesAsync`（INV-013）；解锁计数口径「直接前置 ∪ 父祖先链」被测试钉死（PrerequisiteGraphTests 截图用例），改口径先改测试

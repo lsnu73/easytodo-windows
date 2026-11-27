@@ -2,6 +2,9 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-11-27（纸张过渡时长统一） | 新增 `PaperMotion.StandardDuration`（300ms），代办纸切换、详情/当日纸级联、设置资料卷开合与换位、AI 模型级联、画布展开折叠和纸条过渡统一使用该时长；设置卷开合取消 stagger。修订 architecture、纸堆主界面、设置资料卷、画布视图、file-map、glossary；补 lore 约束与决策 |
+| 2026-11-27（未决问题按批注收敛） | `_index` 未决问题由 26 项收敛为 10 项：删除不考虑项，补两处具体例子，按批注明确快捷键冲突提示、提醒扫描和 `response_format` 配置要求。删除无引用的 SettingsWindow/SettingsView 四个文件，关闭 TD-10；同步设置资料卷、AI模型配置、中文时间解析、任务服务与视图、分步任务、任务详情、日历、画布、快捷键、提醒、纸堆主界面、file-map、glossary、tech-debt 与 lore 设置入口依赖 |
+| 2026-11-27（运行日志与未决问题汇总） | 接入 Serilog 统一日志，按天滚动、单文件 10 MB、保留 30 天，替换直接控制台输出和 `widget.log`；新增 features/运行日志，修订任务模型与存储、architecture、system-resources、README、file-map 与 _index。_index 新增未决问题汇总，按待实现、待确认、待验证和技术债分组，共 26 项 |
 | 2026-11-27（未决项收口） | 解决并关闭 ?1/?7/?13/?24/?29/?31：保存失败显示具体原因并导出故障时完整内存快照，导出成功后可退出；内部交互保持静音，待办提醒实际显示时播放系统提示音；界面改用常规字体；AI 保持 HttpClient 直连；新增级联左侧导航与窄窗口画布保留；删除失效的时间线右键前置菜单；快捷键保留修饰键精确匹配。修订 _index、任务模型与存储、任务服务与视图、纸堆主界面、任务详情、分步任务与父子关系、提醒调度与托盘常驻、快捷键、AI模型配置、AI任务生成、architecture、tech-debt、file-map、glossary 与纸堆原型规格；补 Core/App WPF 回归 |
 | 2026-11-26（AI 配置交互与生成兼容性） | 补 API Key 星号回显、连接测试、模型/厂商失焦自动保存、四列自定义参数、纸张边框 Tooltip 与按钮帮助标记；模型资料卷改右缘轻叠和独立显隐动画，打开时仅 AI 主纸左移，其他设置资料位置不变。修复 DeepSeek 拒绝 `response_format=json_schema` 导致 AI 拆解降级，增加 `json_schema → json_object → 无 response_format` 兼容链并显示真实错误原因；AI 提示词与注入时间固定东八区。修订 AI模型配置、AI任务生成、设置资料卷、interfaces、file-map、_index；新增 lore 决策与坑点；补 AI 核心、PromptBuilder 与 WPF STA 回归 |
 | 2026-11-26（AI 多厂商模型配置） | 重写 AI 配置为 schema v2 多厂商模型：内置 11 个模板、API Key AES-256-GCM 密文与 Windows 凭据主密钥分离、手改明文自动迁移；设置 AI 卷改添加厂商下拉、可折叠厂商卡片、两次删除、获取模型列表、模型激活/编辑/删除与右侧模型资料卷；思考强度改五列表格并支持逐档生效。修复凭据持久化标志/账户归属、模型继承档位被误写、旧模型请求覆盖新厂商、删除后档位 ID 重复。新增 features/AI模型配置、interfaces、system-resources；修订 AI任务生成、设置资料卷、README、_index、glossary、file-map、architecture、getting-started、tech-debt；补 AI 核心与 WPF STA 回归。设计约束与坑点同步沉淀到 lore |

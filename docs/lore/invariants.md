@@ -92,3 +92,14 @@
   - 违反代价：无关操作突然发声影响用户；排队提醒重复响；手写体降低阅读速度。
   - 强制点：`src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:101`（ShowNext 发声）、`src/easyTodo.App/App.xaml:67`（ReadableFont）；测试 `tests/easyTodo.App.Tests/ReminderPopupTests.cs`。
   - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+
+- **INV-018** 运行日志必须统一使用 Serilog，按日期切片并保留 30 天；调试、操作信息、警告和错误必须使用对应级别，异常必须保留堆栈。日志不得记录 API Key、Bearer Token、配对码或任务标题。
+  - 违反代价：WinExe 标准输出不可靠导致问题无日志；自定义文件缺少滚动会持续占满磁盘；敏感信息落盘会随备份或日志分享泄露。
+  - 强制点：`src/easyTodo.App/Services/AppLogging.cs:13`（目录、按天滚动、30 天保留、10 MB 单文件上限）、`src/easyTodo.App/App.xaml.cs:38`（启动初始化）、`src/easyTodo.App/App.xaml.cs:247`（退出刷新）、`src/easyTodo.SyncServer/SyncServerHostedService.cs:65`（Kestrel 接入）。
+  - ⚠️ 禁止直接 `Console.WriteLine` 和敏感信息过滤目前依赖代码检查，没有编译期强制。
+  - 代码索引：见 [atlas/features/运行日志.md](../atlas/features/运行日志.md)
+
+- **INV-019** 纸张过渡必须统一使用 `PaperMotion.StandardDuration`（300ms），不得在代办纸切换、详情/当日纸级联、设置资料卷开合与换位、AI 模型级联、画布展开折叠等入口分别写死时长；设置卷开合不得使用 stagger 延长整体过渡。
+  - 违反代价：同类交互速度不一致，用户感知卡顿；后续调整标准时长时多处遗漏，再次出现时长漂移。
+  - 强制点：`src/easyTodo.App/Infrastructure/PaperMotion.cs:5`（唯一时长真源）、`src/easyTodo.App/MainWindow.xaml.cs`（PlaceSheet/PlaceDetail/FoldAnim）、`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs`（Open/Close/FlyDoc/CloseAiCascade）。
+  - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)

@@ -142,7 +142,6 @@ public sealed class SettingsDocumentsOverlay : Grid
     private const double BandMin = 30;     // 条带态下上/下预览带的最小高度：窗口再矮就带动中央纸同步缩小
     private const double TitleBarSafe = 38;
     private const double PreviewScaleDefault = .58;
-    private const int SwitchDurMs = 300; // 与主窗纸张切换（PlaceSheet）同速
 
     private readonly SettingsViewModel _vm;
     private readonly HotkeyService _hotkeys;
@@ -298,22 +297,21 @@ public sealed class SettingsDocumentsOverlay : Grid
         }
 
         _busy = true;
-        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+        var t = new DispatcherTimer { Interval = PaperMotion.StandardDuration + TimeSpan.FromMilliseconds(80) };
         t.Tick += (_, _) => { t.Stop(); _busy = false; };
         t.Start();
 
-        // 提示条晚一拍淡入，不抢纸张飞出的注意力
+        // 提示条与资料纸同时淡入，统一使用纸张切换标准时长
         _hint.Opacity = 0;
-        Choreograph(_hint, OpacityProperty, 1, animate: true, TimeSpan.FromMilliseconds(220), TimeSpan.FromMilliseconds(460));
+        Choreograph(_hint, OpacityProperty, 1, animate: true, PaperMotion.StandardDuration, TimeSpan.Zero);
 
         // 所有资料从按钮处的一小摞纸起飞：位移带轻微过冲（Snack 曲线）、倾角从歪斜回正到各自槽位
+        var durMs = PaperMotion.StandardDuration.TotalMilliseconds;
         for (var i = 0; i < _docs.Count; i++)
         {
             var doc = _docs[i];
             var dx = _origin.X + Jitter(i, 16) - (CanvasLeft(doc) + _paperW / 2);
             var dy = _origin.Y + Jitter(i + 7, 12) - (CanvasTop(doc) + _paperH / 2);
-            var delay = TimeSpan.FromMilliseconds(30 + i * 55);
-            const double dur = 500;
 
             doc.Trans.X = dx;
             doc.Trans.Y = dy;
@@ -321,12 +319,12 @@ public sealed class SettingsDocumentsOverlay : Grid
             doc.Scale.ScaleX = doc.Scale.ScaleY = .1;
             doc.Opacity = 0;
 
-            Animate(doc.Trans, TranslateTransform.XProperty, 0, dur, delay, CubicBezierEase.Snack);
-            Animate(doc.Trans, TranslateTransform.YProperty, 0, dur, delay, CubicBezierEase.Snack);
-            Animate(doc.Rot, RotateTransform.AngleProperty, doc.SlotRot, dur, delay, CubicBezierEase.Paper);
-            Animate(doc.Scale, ScaleTransform.ScaleXProperty, doc.SlotScale, dur, delay, CubicBezierEase.Snack);
-            Animate(doc.Scale, ScaleTransform.ScaleYProperty, doc.SlotScale, dur, delay, CubicBezierEase.Snack);
-            Animate(doc, OpacityProperty, doc.SlotOpacity, 220, delay, CubicBezierEase.Paper);
+            Animate(doc.Trans, TranslateTransform.XProperty, 0, durMs, TimeSpan.Zero, CubicBezierEase.Snack);
+            Animate(doc.Trans, TranslateTransform.YProperty, 0, durMs, TimeSpan.Zero, CubicBezierEase.Snack);
+            Animate(doc.Rot, RotateTransform.AngleProperty, doc.SlotRot, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
+            Animate(doc.Scale, ScaleTransform.ScaleXProperty, doc.SlotScale, durMs, TimeSpan.Zero, CubicBezierEase.Snack);
+            Animate(doc.Scale, ScaleTransform.ScaleYProperty, doc.SlotScale, durMs, TimeSpan.Zero, CubicBezierEase.Snack);
+            Animate(doc, OpacityProperty, doc.SlotOpacity, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
         }
         Opened?.Invoke();
     }
@@ -345,7 +343,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         if (animate)
         {
             _busy = true;
-            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(640) };
+            var t = new DispatcherTimer { Interval = PaperMotion.StandardDuration + TimeSpan.FromMilliseconds(30) };
             t.Tick += (_, _) =>
             {
                 t.Stop();
@@ -354,23 +352,22 @@ public sealed class SettingsDocumentsOverlay : Grid
                 IsHitTestVisible = false;
             };
             t.Start();
-            Choreograph(_hint, OpacityProperty, 0, animate: true, TimeSpan.FromMilliseconds(160), TimeSpan.Zero);
+            Choreograph(_hint, OpacityProperty, 0, animate: true, PaperMotion.StandardDuration, TimeSpan.Zero);
 
-            // 反向播放（后飞出的先收回）：逐张飞回设置按钮处重新叠成一摞
+            // 所有资料同时飞回设置按钮处，统一使用纸张切换标准时长
+            var durMs = PaperMotion.StandardDuration.TotalMilliseconds;
             for (var i = 0; i < _docs.Count; i++)
             {
                 var doc = _docs[i];
                 var dx = _origin.X + Jitter(i, 16) - (CanvasLeft(doc) + _paperW / 2);
                 var dy = _origin.Y + Jitter(i + 7, 12) - (CanvasTop(doc) + _paperH / 2);
-                var delay = TimeSpan.FromMilliseconds((_docs.Count - 1 - i) * 35);
-                const double dur = 340;
 
-                Animate(doc.Trans, TranslateTransform.XProperty, dx, dur, delay, CubicBezierEase.Paper);
-                Animate(doc.Trans, TranslateTransform.YProperty, dy, dur, delay, CubicBezierEase.Paper);
-                Animate(doc.Rot, RotateTransform.AngleProperty, doc.SlotRot + (i % 2 == 0 ? -14 : 12), dur, delay, CubicBezierEase.Paper);
-                Animate(doc.Scale, ScaleTransform.ScaleXProperty, .1, dur, delay, CubicBezierEase.Paper);
-                Animate(doc.Scale, ScaleTransform.ScaleYProperty, .1, dur, delay, CubicBezierEase.Paper);
-                Animate(doc, OpacityProperty, 0, 240, delay, CubicBezierEase.Paper);
+                Animate(doc.Trans, TranslateTransform.XProperty, dx, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
+                Animate(doc.Trans, TranslateTransform.YProperty, dy, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
+                Animate(doc.Rot, RotateTransform.AngleProperty, doc.SlotRot + (i % 2 == 0 ? -14 : 12), durMs, TimeSpan.Zero, CubicBezierEase.Paper);
+                Animate(doc.Scale, ScaleTransform.ScaleXProperty, .1, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
+                Animate(doc.Scale, ScaleTransform.ScaleYProperty, .1, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
+                Animate(doc, OpacityProperty, 0, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
             }
         }
         else
@@ -473,7 +470,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             doc.SlotRot = rot;
             doc.SlotScale = scale;
             doc.SlotOpacity = front ? 1 : .94;
-            FlyDoc(doc, x, y, rot, scale, doc.SlotOpacity, animate, TimeSpan.FromMilliseconds(SwitchDurMs), TimeSpan.Zero);
+            FlyDoc(doc, x, y, rot, scale, doc.SlotOpacity, animate, PaperMotion.StandardDuration, TimeSpan.Zero);
         }
 
         if (_aiDetailDoc is { } detail)
@@ -503,7 +500,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                 : Math.Clamp(frontLeft + _paperW - CascadeOverlap, SideGutter, Math.Max(SideGutter, w - detailW - SideGutter));
             if (double.IsNaN(Canvas.GetLeft(detail))) Canvas.SetLeft(detail, x);
             if (double.IsNaN(Canvas.GetTop(detail))) Canvas.SetTop(detail, cTop);
-            FlyDoc(detail, x, cTop, 0, 1, 1, animate, TimeSpan.FromMilliseconds(SwitchDurMs), TimeSpan.Zero);
+            FlyDoc(detail, x, cTop, 0, 1, 1, animate, PaperMotion.StandardDuration, TimeSpan.Zero);
         }
     }
 
@@ -549,12 +546,16 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         _aiDetailClosing = true;
         ApplyLayout(animate: true);
-        const double duration = 180;
+        var duration = PaperMotion.StandardDuration.TotalMilliseconds;
         Animate(detail.Scale, ScaleTransform.ScaleXProperty, .96, duration, TimeSpan.Zero, CubicBezierEase.Paper);
         Animate(detail.Scale, ScaleTransform.ScaleYProperty, .96, duration, TimeSpan.Zero, CubicBezierEase.Paper);
         Animate(detail.Trans, TranslateTransform.XProperty, 24, duration, TimeSpan.Zero, CubicBezierEase.Paper);
         Animate(detail.Rot, RotateTransform.AngleProperty, 1.5, duration, TimeSpan.Zero, CubicBezierEase.Paper);
-        var finish = new DoubleAnimation(0, TimeSpan.FromMilliseconds(duration)) { FillBehavior = FillBehavior.HoldEnd };
+        var finish = new DoubleAnimation(0, PaperMotion.StandardDuration)
+        {
+            EasingFunction = CubicBezierEase.Paper,
+            FillBehavior = FillBehavior.HoldEnd,
+        };
         finish.Completed += (_, _) =>
         {
             _aiDetailClosing = false;

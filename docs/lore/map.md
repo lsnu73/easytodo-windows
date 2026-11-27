@@ -34,6 +34,13 @@
 - 决策依据：见 [decisions/2026-11-18-双详情纸与画布背纸.md](decisions/2026-11-18-双详情纸与画布背纸.md)
 - 代码索引：见 [atlas/features/任务详情.md](../atlas/features/任务详情.md)
 
+### 纸张过渡时长真源 `PaperMotion.StandardDuration`
+- 职责：代办纸切换、详情/当日纸级联、设置资料卷开合与换位、AI 模型级联、画布展开折叠统一使用 300ms
+- 关键依赖：`MainWindow.PlaceSheet/PlaceDetail/StartUnfold/StartFold` 与 `SettingsDocumentsOverlay.Open/Close/FlyDoc/CloseAiCascade` 必须读取同一个 `PaperMotion.StandardDuration`；`FoldDurMs` 与 `FoldSettleMs` 由该常量派生
+- 易错点：在单个动画入口重新写 `TimeSpan.FromMilliseconds(...)` 会造成速度漂移；设置卷开合不得加 stagger，否则整体过渡仍会被拉长；纸张内部特效（打分、划线、提醒弹窗）不属于该约束范围
+- 决策依据：见 [decisions/2026-11-27-纸张过渡统一300ms标准时长.md](decisions/2026-11-27-纸张过渡统一300ms标准时长.md)
+- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
+
 ### 画布展开态复位点
 - 职责：`_canvasExpanded/_chainExpanded`（+ 对应 `_folding` 守卫）决定画布页/背纸是否占满窗口；标志为 true 时 ApplyLayout 走展开分支
 - 关键依赖：复位点共四处——切页（`ViewSwitched` 处理器）、关详情/切页静默隐藏（`HideDetailSilently`）、换根任务（`SyncDetailSheets` 根变化分支）、折叠动画完成（`Finish*FoldAsync`）；新增任何「离开当前画布语境」的路径都必须同步复位；前三处同时清掉在飞的折叠快照幽灵（`ReleaseFoldGhost`）
@@ -76,7 +83,7 @@
 
 ### 桌面组件可见性链 `WidgetVisibilityService → ForegroundWatcher → DesktopWidgetWindow`
 - 职责：组件只在「正在看桌面」时显示——前台类名判定（Progman/WorkerW/任务栏/壳浮层）→ SetVisible（150ms 淡入淡出）；隐藏带 2s 去抖（壳浮层抢前台/焦点风暴下瞬时事件不闪没组件）
-- 关键依赖：`ForegroundWatcher.Report` 的去重（按 hwnd）↔ `WidgetVisibilityService` 的去抖计时器共享同一事件流；`WidgetLog`（%APPDATA%\easyTodo\logs\widget.log）是三方行为的唯一观测点
+- 关键依赖：`ForegroundWatcher.Report` 的去重（按 hwnd）↔ `WidgetVisibilityService` 的去抖计时器共享同一事件流；`WidgetLog` → Serilog（`%APPDATA%\easyTodo\logs\easyTodo-*.log`）是三方行为的唯一观测点
 - 易错点：**Win+D 明确不支持**（2026-11-21 用户定案）——它是「最小化/还原」切换而非前台切换，常不发前台事件且前台句柄不变，任何「按句柄去重就看不到」的判定对它天然失效；勿再为它加 IsIconic/状态翻转去重等机制（三轮实测失败历史见 [decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md)）；判定坐标必须 WinForms 物理像素 ↔ WPF DIP 显式换算，见 [pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
 - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)
 
@@ -110,14 +117,14 @@
 ### AI 配置、设置草稿与生成请求的共同真源
 - 职责：设置中的厂商/模型草稿保存后，生成链必须从同一份持久化配置读取生效厂商、默认模型和有效思考档位，不能各自维护一套连接参数
 - 关键依赖：`SettingsViewModel.SaveProvider` → `AiConfigFileService` 原子落盘与明文迁移 → `ActiveProvider/DefaultModel` → `RequestBodyComposer` → `AiTaskGenerator`；模型资料卷关闭/切厂商前的 `FlushSave` 必须完成，否则在途草稿与请求真源不一致
-- 易错点：模型阶梯与厂商阶梯的档位归属不能复制/串写（INV-015）；Key 密文和主密钥的生命周期不能拆开处理（INV-014）；模型列表异步回调必须绑定连接代次，否则旧厂商结果覆盖新状态。旧 SettingsWindow/SettingsView 无入口，新增配置项只接资料卷仍会与生成链漂移。AI 传输保持 `HttpClient` 直连，不引入 `Microsoft.Extensions.AI`；引入新抽象时必须重新验证参数合并、备用模型和降级链
+- 易错点：模型阶梯与厂商阶梯的档位归属不能复制/串写（INV-015）；Key 密文和主密钥的生命周期不能拆开处理（INV-014）；模型列表异步回调必须绑定连接代次，否则旧厂商结果覆盖新状态。旧 SettingsWindow/SettingsView 已删除，新增配置项只接资料卷；漏接 Categories 或 BuildXxxBody 会导致搜索不到或中央页为空。AI 传输保持 `HttpClient` 直连，不引入 `Microsoft.Extensions.AI`；引入新抽象时必须重新验证参数合并、备用模型和降级链
 - 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)、[atlas/features/AI任务生成.md](../atlas/features/AI任务生成.md)
 - 决策依据：见 [decisions/2026-11-26-API-Key密文与凭据主密钥分离.md](decisions/2026-11-26-API-Key密文与凭据主密钥分离.md)、[decisions/2026-11-26-多厂商参数分层与思考档位继承.md](decisions/2026-11-26-多厂商参数分层与思考档位继承.md)、[decisions/2026-11-26-模型列表请求按连接配置失效.md](decisions/2026-11-26-模型列表请求按连接配置失效.md)
 
 ### 设置入口链（标题栏钮 → 资料卷 → 三节存档）
 - 职责：设置只有一个入口——标题栏「设置」钮 / Ctrl+Alt+S，二者必须同路径
 - 关键依赖：`MainWindow.OnSettingsClick :3657` → `ToggleSettings :3660`（算按钮中心 = 抛出起点）→ `SettingsDocumentsOverlay.Toggle :266`；`HotkeyHit("settings.toggle") :4092` 也调 `ToggleSettings`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
-- 易错点：新增设置项要改**三处**——`SettingsDocumentsOverlay.Categories :107`（卷与条目清单，供搜索）、`BuildFrontBody :773` 里对应 `BuildXxxBody`（真实表单）、以及 `SettingsStore` 字段；只加表单不加 Categories 条目 → 搜不到该项；只加条目不加表单 → 中央页显示空。`notify:false` 是资料卷内联专用静默重载，误传 true 会在每次敲字后弹底部撤销纸条（存档反馈走 `ShowSaved :2247` 页眉注记）。SettingsWindow 已无入口（TD-10），别把新设置项只加到那边
+- 易错点：新增设置项要改**三处**——`SettingsDocumentsOverlay.Categories :107`（卷与条目清单，供搜索）、`BuildFrontBody :773` 里对应 `BuildXxxBody`（真实表单）、以及 `SettingsStore` 字段；只加表单不加 Categories 条目 → 搜不到该项；只加条目不加表单 → 中央页显示空。`notify:false` 是资料卷内联专用静默重载，误传 true 会在每次敲字后弹底部撤销纸条（存档反馈走 `ShowSaved :2247` 页眉注记）。旧 SettingsWindow/SettingsView 已删除，不要另建第二套表单
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)
 - 决策依据：见 [decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md](decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md)（修订同日之前的档案袋决策）
 
