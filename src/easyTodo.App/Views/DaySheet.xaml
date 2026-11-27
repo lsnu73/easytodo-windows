@@ -19,16 +19,21 @@
             <Border DockPanel.Dock="Top" x:Name="DayHeader" BorderBrush="#66B03A3A" BorderThickness="0,0,0,2" Margin="66,0,26,0">
                 <Grid Margin="0,14,0,9">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
+                    <Button x:Name="LeftBtn" Grid.Column="0" Click="OnLeftClick" Style="{StaticResource BackPill}"
+                            Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <TextBlock x:Name="LeftText" Text="← 返回" />
+                    </Button>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="DayTitle" FontFamily="{StaticResource SerifFont}" FontWeight="Black"
                                    FontSize="17" Foreground="{StaticResource RedBrush}" />
                         <TextBlock x:Name="DaySub" FontFamily="{StaticResource SerifFont}" FontSize="10"
                                    Foreground="{StaticResource Ink3Brush}" Margin="0,2,0,0" />
                     </StackPanel>
-                    <Button x:Name="CloseBtn" Grid.Column="1" Width="26" Height="26" Content="✕" Click="OnCloseClick"
+                    <Button x:Name="CloseBtn" Grid.Column="2" Width="26" Height="26" Content="✕" Click="OnCloseClick"
                             Foreground="{StaticResource Ink2Brush}" Cursor="Hand" Background="Transparent" BorderThickness="0"
                             ToolTip="收回当日纸">
                         <Button.Template>

@@ -109,6 +109,28 @@ public partial class DetailSheet : UserControl
     public event EventHandler<DetailAction>? DetailRequested;
 
     private DetailViewModel? Vm => DataContext as DetailViewModel;
+    private string? _leftTarget;
+    private bool _compact;
+
+    public void SetLeftTarget(string? target)
+    {
+        _leftTarget = target;
+        UpdateLeftNavigation();
+    }
+
+    private void UpdateLeftNavigation()
+    {
+        var hasBack = Vm?.Back is not null;
+        var visible = hasBack || !string.IsNullOrEmpty(_leftTarget);
+        BackButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        ComposeBack.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        var label = hasBack ? _leftTarget ?? "时间线" : _leftTarget;
+        var text = label is null ? "" : _compact ? "←" : $"← {label}";
+        BackText.Text = text;
+        ComposeBackText.Text = text;
+        CanvasSwitchText.Text = _compact ? "⇄" : "⇄ 画布";
+        BackButton.ToolTip = ComposeBack.ToolTip = label is null ? null : $"跳转到{label}";
+    }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
@@ -171,8 +193,7 @@ public partial class DetailSheet : UserControl
 
         HeaderText.Text = Vm.HeaderTitle;
         ComposeTitle.Text = Vm.HeaderTitle;
-        BackButton.Visibility = Vm.Back is not null ? Visibility.Visible : Visibility.Collapsed;
-        ComposeBack.Visibility = Vm.Back is not null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateLeftNavigation();
 
         TimelineNoteText.Text = Vm.TimelineNote;
         CanvasSwitchBtn.Visibility = timeline ? Visibility.Visible : Visibility.Collapsed;
@@ -593,9 +614,26 @@ public partial class DetailSheet : UserControl
     };
 
     // ===== 操作路由 =====
-    private void OnBackClick(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.Back);
-    private void OnCloseClick(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.Close);
-    private void OnSwitchToCanvas(object sender, RoutedEventArgs e) => DetailRequested?.Invoke(this, DetailAction.SwitchToCanvas);
+    private void OnBackClick(object sender, RoutedEventArgs e)
+    {
+        if (Vm?.Back is not null)
+            DetailRequested?.Invoke(this, DetailAction.Back);
+        else if (!string.IsNullOrEmpty(_leftTarget))
+            DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.FocusLeft));
+        e.Handled = true;
+    }
+
+    private void OnCloseClick(object sender, RoutedEventArgs e)
+    {
+        DetailRequested?.Invoke(this, DetailAction.Close);
+        e.Handled = true;
+    }
+
+    private void OnSwitchToCanvas(object sender, RoutedEventArgs e)
+    {
+        DetailRequested?.Invoke(this, DetailAction.SwitchToCanvas);
+        e.Handled = true;
+    }
 
     private void OnToggleDone(object sender, RoutedEventArgs e)
     {
@@ -857,35 +895,13 @@ public partial class DetailSheet : UserControl
         DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.CompleteNode, (node.TargetId, false)));
     }
 
-    /// <summary>步骤行右键 = 前置要求勾选（同级步骤清单，打勾即设为前置；服务层校验同父兄弟/禁环）。</summary>
-    private void OnNodeContextMenuOpening(object sender, ContextMenuEventArgs e)
-    {
-        if (Vm is null || Vm.Mode != DetailViewModel.DetailMode.Timeline) return;
-        if (sender is not Border border || border.DataContext is not TimelineNodeViewModel node) return;
-        if (node.Indent <= 0) return; // 根行不设前置
-
-        var menu = new ContextMenu();
-        menu.Items.Add(new MenuItem { Header = "前置要求（完成后才解锁本步骤）", IsEnabled = false });
-        var siblings = Vm.SiblingStepsOf(node.TargetId);
-        if (siblings.Count == 0)
-            menu.Items.Add(new MenuItem { Header = "（没有可作前置的同级步骤）", IsEnabled = false });
-        var current = Vm.PrerequisitesOf(node.TargetId);
-        foreach (var sib in siblings)
-        {
-            var mi = new MenuItem { Header = sib.Title, IsCheckable = true, IsChecked = current.Contains(sib.Id) };
-            var req = new PrereqToggleRequest(node.TargetId, sib.Id, mi.IsChecked);
-            mi.Click += (_, _) => DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.SetPrereq, req));
-            menu.Items.Add(mi);
-        }
-        border.ContextMenu = menu;
-    }
-
     // 「加一个步骤」输入框与提交逻辑已移除（2026-11-22 用户口径）；步骤创建改走画布放置 + 连线。
     // DetailActionKind.AddStep 与 DetailViewModel.AddStepAsync 保留（画布侧/后续入口复用同一写路径）。
 
     // ===== 窄屏断点（任务详情-设计文档 §10） =====
     public void ApplyMob(bool mob)
     {
+        _compact = mob;
         TitleInput.FontSize = mob ? 25 : 29;
         TitlePlaceholder.FontSize = mob ? 25 : 29;
         TextBlock.SetLineHeight(TitleInput, mob ? 34 : 39);
@@ -901,6 +917,7 @@ public partial class DetailSheet : UserControl
         GradeText.FontSize = mob ? 42 : 52;
         HeadCompose.Margin = new Thickness(mob ? 16 : 26, 14, mob ? 16 : 26, 0);
         ActRow.Margin = new Thickness(mob ? 38 : 68, 0, mob ? 16 : 38, 10);
+        UpdateLeftNavigation();
         RebuildRail(); // 字号/缩进变了，行高与圆圈中心随之变化，rail 重画
     }
 }
@@ -916,17 +933,12 @@ public enum DetailActionKind
     OpenNode,
     AddStep,
     SwitchToCanvas,
+    FocusLeft,
 
     /// <summary>时间线圆圈点击（easytodo.md 任务4）：Payload=(Guid nodeId, bool withPrerequisites)。
     /// 实线圆圈=完成切换；虚线圆圈经三选弹窗（仍要完成 / 连同前置一起完成）。</summary>
     CompleteNode,
-
-    /// <summary>步骤右键勾选前置要求：Payload=PrereqToggleRequest。</summary>
-    SetPrereq,
 }
-
-/// <summary>时间线步骤行的前置要求勾选请求（右键菜单 → 主窗走 TodoService.SetPrerequisitesAsync）。</summary>
-public sealed record PrereqToggleRequest(Guid StepId, Guid PrereqId, bool Add);
 
 /// <summary>详情纸 → 主窗的操作请求（避免 DetailSheet 直接持有服务）。</summary>
 public sealed record DetailAction(DetailActionKind Kind, object? Payload = null)

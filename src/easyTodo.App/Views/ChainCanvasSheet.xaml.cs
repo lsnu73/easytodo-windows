@@ -39,11 +39,16 @@ public partial class ChainCanvasSheet : UserControl
 
     public event Action? SwitchRequested;
     public event Action? CloseRequested;
+    public event Action? LeftRequested;
     public event Action? ExpandRequested;
     public event Action? PlaceRequested;
     public event Action<Guid>? NodeClicked;
     public event Action<Guid, Guid>? ConnectRequested;
     public event Action<Guid, Guid, CanvasEdgeKind>? DisconnectRequested;
+
+    private string? _leftTarget;
+    private bool _compact;
+    private bool _expanded;
 
     public ChainCanvasSheet()
     {
@@ -290,7 +295,7 @@ public partial class ChainCanvasSheet : UserControl
         var title = new TextBlock
         {
             Text = task.Title,
-            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontFamily = (FontFamily)FindResource("ReadableFont"),
             FontSize = 14,
             LineHeight = 19,
             TextWrapping = TextWrapping.Wrap,
@@ -522,7 +527,41 @@ public partial class ChainCanvasSheet : UserControl
         e.Handled = true;
     }
 
-    public void SetExpandState(bool expanded) => ExpandText.Text = expanded ? "⤡ 收起" : "⤢ 展开";
+    public void SetExpandState(bool expanded)
+    {
+        _expanded = expanded;
+        ExpandText.Text = _compact ? (expanded ? "⤡" : "⤢") : (expanded ? "⤡ 收起" : "⤢ 展开");
+    }
+
+    public void SetLeftTarget(string? target)
+    {
+        _leftTarget = target;
+        LeftBtn.Visibility = string.IsNullOrEmpty(target) ? Visibility.Collapsed : Visibility.Visible;
+        LeftText.Text = target is null ? "" : _compact ? "←" : $"← {target}";
+        LeftBtn.ToolTip = target is null ? null : $"跳转到{target}";
+    }
+
+    public void ApplyMob(bool mob)
+    {
+        _compact = mob;
+        HeaderHint.Visibility = mob ? Visibility.Collapsed : Visibility.Visible;
+        HeaderTitle.Text = mob ? "画布" : "画布 · 分步";
+        HeaderTitle.FontSize = mob ? 14 : 17;
+        PlaceText.Text = mob ? "＋" : "＋ 放置任务";
+        SwitchText.Text = mob ? "⇄" : "⇄ 时间线";
+        LeftBtn.Margin = new Thickness(0, 0, mob ? 4 : 8, 0);
+        PlaceBtn.Margin = new Thickness(0, 0, mob ? 4 : 8, 0);
+        ExpandBtn.Margin = new Thickness(0, 0, mob ? 4 : 8, 0);
+        SwitchBtn.Margin = new Thickness(0, 0, mob ? 4 : 8, 0);
+        SetLeftTarget(_leftTarget);
+        SetExpandState(_expanded);
+    }
+
+    private void OnLeftClick(object sender, RoutedEventArgs e)
+    {
+        LeftRequested?.Invoke();
+        e.Handled = true;
+    }
 
     /// <summary>点击是否落在画板交互区（卡片/连线/滚动条/放置面板）——展开态下这些点击不应触发折叠。</summary>
     public bool IsBoardSource(DependencyObject? source) =>

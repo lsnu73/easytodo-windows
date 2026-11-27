@@ -13,6 +13,9 @@ namespace easyTodo.App.Views;
 public partial class DaySheet : UserControl
 {
     public event Action? CloseRequested;
+    public event Action? LeftRequested;
+    private string? _leftTarget;
+    private bool _compact;
 
     public DaySheet()
     {
@@ -69,6 +72,26 @@ public partial class DaySheet : UserControl
     }
 
     public StackPanel Body => BodyHost;
+
+    public void SetLeftTarget(string? target)
+    {
+        _leftTarget = target;
+        LeftBtn.Visibility = string.IsNullOrEmpty(target) ? Visibility.Collapsed : Visibility.Visible;
+        LeftText.Text = target is null ? "" : _compact ? "←" : $"← {target}";
+        LeftBtn.ToolTip = target is null ? null : $"跳转到{target}";
+    }
+
+    public void ApplyMob(bool mob)
+    {
+        _compact = mob;
+        SetLeftTarget(_leftTarget);
+    }
+
+    private void OnLeftClick(object sender, RoutedEventArgs e)
+    {
+        LeftRequested?.Invoke();
+        e.Handled = true;
+    }
 
     private void OnCloseClick(object sender, RoutedEventArgs e)
     {

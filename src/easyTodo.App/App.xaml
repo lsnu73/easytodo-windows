@@ -63,20 +63,43 @@
             <GradientStop Color="#8a6d1a" Offset="1" />
         </LinearGradientBrush>
 
-        <!-- ===== 字体（手写体 = 楷体系；衬线 = 宋体系；? 交互模型用 Ma Shan Zheng / Noto Serif SC 网络字体，WPF 不内嵌） ===== -->
-        <FontFamily x:Key="HandFont">Ma Shan Zheng, KaiTi, STKaiti, SimSun</FontFamily>
+        <!-- ===== 字体（标题与正文使用常规字体，便于快速阅读） ===== -->
+        <FontFamily x:Key="ReadableFont">Microsoft YaHei UI, Microsoft YaHei, PingFang SC, SimSun</FontFamily>
         <FontFamily x:Key="SerifFont">Noto Serif SC, Songti SC, SimSun</FontFamily>
         <FontFamily x:Key="SansFont">PingFang SC, Microsoft YaHei, Segoe UI</FontFamily>
 
         <!-- ===== 通用样式 ===== -->
-        <Style x:Key="HandText" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource HandFont}" />
+        <Style x:Key="ReadableText" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource ReadableFont}" />
             <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         </Style>
 
         <Style x:Key="SerifText" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource SerifFont}" />
             <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        </Style>
+
+        <Style x:Key="BackPill" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontFamily" Value="{StaticResource SerifFont}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="12" Padding="10,3"
+                                BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BlueBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="TitleBarButton" TargetType="Button">

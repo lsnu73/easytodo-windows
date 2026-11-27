@@ -138,8 +138,8 @@ public partial class DetailViewModel : ObservableObject
     public string TimelineNote => Mode == DetailMode.Chain
         ? "画布连线决定的先后顺序 · 点节点看它的详情"
         : IsDagTimeline
-            ? "前置就绪的先浮上来 · 点实线圆圈=完成，虚线=后置 · 右键步骤可设前置"
-            : "父任务在前，步骤按前置要求解锁 · 点实线圆圈=完成，虚线=后置 · 右键步骤可设前置";
+            ? "前置就绪的先浮上来 · 点实线圆圈=完成，虚线=后置"
+            : "父任务在前，步骤按前置要求解锁 · 点实线圆圈=完成，虚线=后置";
 
     public DateTimeOffset? DueAt { get; private set; }
 
@@ -721,22 +721,6 @@ public partial class DetailViewModel : ObservableObject
 
     // ===== 分步 DAG 节点操作（easytodo.md 任务3/4，写路径全部经 TodoService / INV-001） =====
 
-    /// <summary>某节点的同级步骤（可作前置的候选，不含自身；无父 = 无同级）。</summary>
-    public IReadOnlyList<TodoTask> SiblingStepsOf(Guid nodeId)
-    {
-        var all = _service.All().Where(t => t.DeletedAt is null).ToList();
-        var node = all.FirstOrDefault(t => t.Id == nodeId);
-        if (node?.ParentTaskId is not { } pid) return [];
-        return all.Where(t => t.ParentTaskId == pid && t.Id != nodeId).ToList();
-    }
-
-    /// <summary>某节点当前的前置 id 集合。</summary>
-    public IReadOnlyCollection<Guid> PrerequisitesOf(Guid nodeId)
-    {
-        var task = _service.All().FirstOrDefault(t => t.Id == nodeId);
-        return task?.PrerequisiteIds ?? (IReadOnlyCollection<Guid>)Array.Empty<Guid>();
-    }
-
     /// <summary>虚线圆圈弹窗用：连同前置一起完成将完成多少项（前置闭包 ∪ 父祖先链 ∪ 自身 中仍 Active 的个数）。</summary>
     public int PrerequisiteClosureCount(Guid nodeId)
     {
@@ -761,17 +745,6 @@ public partial class DetailViewModel : ObservableObject
     /// <summary>虚线圆圈「连同前置一起完成」：前置闭包 ∪ 父祖先链 ∪ 自身 批量完成（服务层单锁一次落盘广播）。</summary>
     public async Task<int> CompleteNodeWithPrerequisitesAsync(Guid id)
         => await _service.CompleteWithPrerequisitesAsync(id);
-
-    /// <summary>右键菜单勾选/取消前置要求（服务层校验：同父兄弟、禁环；非法抛 InvalidOperationException）。</summary>
-    public async Task ToggleStepPrerequisiteAsync(Guid stepId, Guid prereqId, bool add)
-    {
-        var task = _service.All().FirstOrDefault(t => t.Id == stepId);
-        if (task is null) return;
-        var list = task.PrerequisiteIds.ToList();
-        if (add && !list.Contains(prereqId)) list.Add(prereqId);
-        if (!add) list.Remove(prereqId);
-        await _service.SetPrerequisitesAsync(stepId, list);
-    }
 
     private void CancelDebounce()
     {

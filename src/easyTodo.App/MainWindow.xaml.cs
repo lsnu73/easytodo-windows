@@ -155,6 +155,11 @@ public partial class MainWindow : Window
             _vm.CloseDetail(); // ✕ 当日纸 = 焦点回日历，其右侧详情连带收回（R4）
             _vm.CloseDay();
         };
+        DayPaper.LeftRequested += () =>
+        {
+            _vm.CloseDetail();
+            _vm.CloseDay();
+        };
         // R4 级联关闭：点击当日纸（空白处，任务行自身处理点击）→ 焦点在当日纸，其右侧的任务详情纸收回。
         // 用隧道事件：纸身 ScrollViewer 会吞掉冒泡的 MouseLeftButtonDown，只有头部能冒泡上来（2026-11-19 断点实测）。
         DayPaper.PreviewMouseLeftButtonDown += (_, e) =>
@@ -190,6 +195,7 @@ public partial class MainWindow : Window
         ChainCanvasPaper.SwitchRequested += SwapChainSheets;
         ChainCanvasPaper.ExpandRequested += ToggleChainExpand;
         ChainCanvasPaper.PlaceRequested += ShowChainPlacePicker;
+        ChainCanvasPaper.LeftRequested += () => _vm.CloseDetail();
         ChainCanvasPaper.CloseRequested += () =>
         {
             _vm.CloseDetail();
@@ -463,6 +469,9 @@ public partial class MainWindow : Window
         }
         DetailPaper.ApplyMob(mob);
         NodePaper.ApplyMob(mob);
+        DayPaper.ApplyMob(mob);
+        ChainCanvasPaper.ApplyMob(mob);
+        UpdateLeftTargets(root, dayOpen, detailOpen, dual);
 
         var closedLeft = w / 2 + .75 * w - dw / 2;
         var closedTop = h / 2 + .1 * h - dh / 2;
@@ -482,14 +491,17 @@ public partial class MainWindow : Window
             var mx = w / 2 + .03 * w - dw / 2;
             var my = h / 2 + .02 * h - dh / 2;
             var dayVis = dayOpen && !detailOpen;
-            var detailVis = detailOpen && !dual;
+            var rootVis = detailOpen && !dual;
+            var chainMode = rootVis && root!.ShowTimeline;
+            var detailVis = rootVis && !(chainMode && _chainCanvasFront);
+            var chainVis = rootVis && chainMode && _chainCanvasFront;
             PlaceDetail(DayPaper, _dayTransform, dayVis ? mx : closedLeft, dayVis ? my : closedTop, dayVis ? 1.1 : 10, 1, dayVis, animate, 36);
             PlaceDetail(DetailPaper, _detailTransform, detailVis ? mx : closedLeft, detailVis ? my : closedTop, detailVis ? 1.1 : 10, 1, detailVis, animate, 40);
             PlaceDetail(NodePaper, _nodeTransform, dual ? mx : closedLeft, dual ? my : closedTop, dual ? 1.1 : 10, 1, dual, animate, 45);
             if (_chainExpanded)
                 PlaceDetail(ChainCanvasPaper, _chainTransform, 0, 0, 0, 1, true, animate, 60);
             else if (!_chainFolding)
-                PlaceDetail(ChainCanvasPaper, _chainTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
+                PlaceDetail(ChainCanvasPaper, _chainTransform, chainVis ? mx : closedLeft, chainVis ? my : closedTop, chainVis ? 1.1 : 10, 1, chainVis, animate, 40);
             return;
         }
 
@@ -569,6 +581,19 @@ public partial class MainWindow : Window
         {
             PlaceDetail(NodePaper, _nodeTransform, closedLeft, closedTop, 10, 1, false, animate, 5);
         }
+    }
+
+    private void UpdateLeftTargets(DetailViewModel? root, bool dayOpen, bool detailOpen, bool dual)
+    {
+        var centerTitle = ViewTitleOf(_vm.CurrentView);
+        var detailLeft = dayOpen ? "当日代办" : centerTitle;
+        var chainMode = detailOpen && root?.ShowTimeline == true;
+        var chainFront = chainMode && (_chainCanvasFront || _chainExpanded);
+
+        DayPaper.SetLeftTarget(dayOpen ? centerTitle : null);
+        DetailPaper.SetLeftTarget(detailOpen && !chainFront ? detailLeft : null);
+        ChainCanvasPaper.SetLeftTarget(chainFront ? detailLeft : null);
+        NodePaper.SetLeftTarget(dual ? (chainFront ? "画布" : "时间线") : null);
     }
 
     /// <summary>四纸态（当日+详情+节点）槽位：不缩纸（任务6）——三纸与两纸档同缩放 .95，空间靠加大重叠获得：
@@ -1434,7 +1459,7 @@ public partial class MainWindow : Window
         var title = new TextBlock
         {
             Text = item.Title,
-            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontFamily = (FontFamily)FindResource("ReadableFont"),
             FontSize = 16,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
@@ -1638,7 +1663,7 @@ public partial class MainWindow : Window
         var inputWrap = new Grid();
         var input = new TextBox
         {
-            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontFamily = (FontFamily)FindResource("ReadableFont"),
             FontSize = 15,
             MaxLength = 60,
             VerticalAlignment = VerticalAlignment.Center,
@@ -1676,7 +1701,7 @@ public partial class MainWindow : Window
         var placeholder = new TextBlock
         {
             Text = "写下要做的事… 试试「明天下午3点开会 提前5分钟」",
-            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontFamily = (FontFamily)FindResource("ReadableFont"),
             FontSize = 15,
             Foreground = (Brush)FindResource("Ink3Brush"),
             Margin = new Thickness(5, 0, 0, 0),
@@ -3237,7 +3262,7 @@ public partial class MainWindow : Window
         {
             Content = "▸ " + title,
             HorizontalContentAlignment = HorizontalAlignment.Left,
-            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontFamily = (FontFamily)FindResource("ReadableFont"),
             FontSize = 13,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
@@ -3267,7 +3292,7 @@ public partial class MainWindow : Window
         var newRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
         var input = new TextBox
         {
-            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontFamily = (FontFamily)FindResource("ReadableFont"),
             FontSize = 13,
             Padding = new Thickness(8, 5, 8, 5),
             BorderBrush = (Brush)FindResource("Ink3Brush"),
@@ -3277,7 +3302,7 @@ public partial class MainWindow : Window
         var placeholder = new TextBlock
         {
             Text = "或新建一条…",
-            FontFamily = (FontFamily)FindResource("HandFont"),
+            FontFamily = (FontFamily)FindResource("ReadableFont"),
             FontSize = 13,
             Foreground = (Brush)FindResource("Ink3Brush"),
             Margin = new Thickness(10, 0, 0, 0),
@@ -3926,6 +3951,9 @@ public partial class MainWindow : Window
             case DetailActionKind.SwitchToCanvas:
                 SwapChainSheets();
                 break;
+            case DetailActionKind.FocusLeft:
+                _vm.CloseDetail();
+                break;
             case DetailActionKind.ToggleDone:
                 _ = DetailToggleAsync(detail);
                 break;
@@ -3947,9 +3975,6 @@ public partial class MainWindow : Window
                 break;
             case DetailActionKind.CompleteNode when action.Payload is (Guid nodeId, bool withPrereqs):
                 _ = DetailCompleteNodeAsync(detail, nodeId, withPrereqs);
-                break;
-            case DetailActionKind.SetPrereq when action.Payload is PrereqToggleRequest req:
-                _ = DetailSetPrereqAsync(detail, req);
                 break;
         }
     }
@@ -3975,19 +4000,6 @@ public partial class MainWindow : Window
             _vm.ShowSnackManual(ex.Message);
         }
         detail.RefreshCollections();
-    }
-
-    /// <summary>步骤右键勾选前置要求（服务层校验非法时纸条回显，数据广播自动刷新时间线）。</summary>
-    private async Task DetailSetPrereqAsync(DetailViewModel detail, PrereqToggleRequest req)
-    {
-        try
-        {
-            await detail.ToggleStepPrerequisiteAsync(req.StepId, req.PrereqId, req.Add);
-        }
-        catch (InvalidOperationException ex)
-        {
-            _vm.ShowSnackManual(ex.Message);
-        }
     }
 
     private async Task DetailToggleAsync(DetailViewModel detail)

@@ -47,7 +47,7 @@
         </Style>
 
         <Style x:Key="MetaValue" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource HandFont}" />
+            <Setter Property="FontFamily" Value="{StaticResource ReadableFont}" />
             <Setter Property="FontSize" Value="18" />
             <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         </Style>
@@ -57,12 +57,12 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CaretBrush" Value="{StaticResource RedBrush}" />
             <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-            <Setter Property="FontFamily" Value="{StaticResource HandFont}" />
+            <Setter Property="FontFamily" Value="{StaticResource ReadableFont}" />
             <Setter Property="Padding" Value="0" />
         </Style>
 
         <Style x:Key="PopOption" TargetType="Button">
-            <Setter Property="FontFamily" Value="{StaticResource HandFont}" />
+            <Setter Property="FontFamily" Value="{StaticResource ReadableFont}" />
             <Setter Property="FontSize" Value="15" />
             <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -108,7 +108,7 @@
 
         <!-- 时/分选择列表的条目（2026-11-22 时间弹层改选择式：选中红笔高亮，不再提供文本输入框） -->
         <Style x:Key="PopPickItem" TargetType="ListBoxItem">
-            <Setter Property="FontFamily" Value="{StaticResource HandFont}" />
+            <Setter Property="FontFamily" Value="{StaticResource ReadableFont}" />
             <Setter Property="FontSize" Value="15" />
             <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
             <Setter Property="Padding" Value="2,4" />
@@ -125,29 +125,6 @@
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#33C9A227" />
                                 <Setter Property="Foreground" Value="{StaticResource RedBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="BackPill" TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FontFamily" Value="{StaticResource SerifFont}" />
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="12" Padding="10,3"
-                                BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" Background="Transparent">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BlueBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -208,11 +185,11 @@
                                FontSize="15" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" />
                     <Button x:Name="BackButton" Grid.Column="1" HorizontalAlignment="Left" Margin="12,0,0,0"
                             Click="OnBackClick" Style="{StaticResource BackPill}" Visibility="Collapsed">
-                        <TextBlock Text="← 时间线" />
+                        <TextBlock x:Name="BackText" Text="← 时间线" />
                     </Button>
                     <Button x:Name="CanvasSwitchBtn" Grid.Column="2" Click="OnSwitchToCanvas" Style="{StaticResource BackPill}"
                             Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="切到画布形式">
-                        <TextBlock Text="⇄ 画布" />
+                        <TextBlock x:Name="CanvasSwitchText" Text="⇄ 画布" />
                     </Button>
                     <Button x:Name="CloseButton" Grid.Column="3" Width="26" Height="26" Content="✕" Click="OnCloseClick"
                             Foreground="{StaticResource Ink2Brush}" Style="{StaticResource RoundIconBtn}" />
@@ -239,7 +216,7 @@
                     </StackPanel>
                     <Button x:Name="ComposeBack" Grid.Column="2" Click="OnBackClick" Style="{StaticResource BackPill}"
                             Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,10,0">
-                        <TextBlock Text="← 时间线" />
+                        <TextBlock x:Name="ComposeBackText" Text="← 时间线" />
                     </Button>
                     <Button x:Name="ComposeClose" Grid.Column="3" Width="26" Height="26" Content="✕" Click="OnCloseClick"
                             Foreground="{StaticResource Ink2Brush}" Style="{StaticResource RoundIconBtn}" VerticalAlignment="Top" />
@@ -283,7 +260,7 @@
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             </Grid>
                             <Grid VerticalAlignment="Center">
-                                <TextBlock x:Name="DoneLabel" Text="完成" FontFamily="{StaticResource HandFont}" FontSize="21"
+                                <TextBlock x:Name="DoneLabel" Text="完成" FontFamily="{StaticResource ReadableFont}" FontSize="21"
                                            Foreground="{StaticResource GreenBrush}" Padding="0,0,0,4" />
                                 <Rectangle x:Name="DoneUnderline" Height="2" Fill="{StaticResource GreenBrush}" Opacity="0.35"
                                            VerticalAlignment="Bottom" RenderTransformOrigin="0,0.5">
@@ -310,7 +287,7 @@
                                       StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             </Grid>
                             <Grid VerticalAlignment="Center">
-                                <TextBlock x:Name="DelLabel" Text="删除" FontFamily="{StaticResource HandFont}" FontSize="21"
+                                <TextBlock x:Name="DelLabel" Text="删除" FontFamily="{StaticResource ReadableFont}" FontSize="21"
                                            Foreground="{StaticResource Ink2Brush}" Padding="0,0,0,4" />
                                 <Path x:Name="DelStrike" Data="M0 2 Q30 0.5 60 2.5" Stroke="{StaticResource RedBrush}"
                                       StrokeThickness="2" Stretch="Fill" Height="3" VerticalAlignment="Bottom"
@@ -403,8 +380,7 @@
                                                 </Grid>
 
                                                 <Border Grid.Column="1" Padding="8,10,10,10" CornerRadius="8" Cursor="Hand"
-                                                        MouseLeftButtonDown="OnTimelineNodeClick" BorderThickness="0"
-                                                        ContextMenuOpening="OnNodeContextMenuOpening">
+                                                        MouseLeftButtonDown="OnTimelineNodeClick" BorderThickness="0">
                                                     <Border.Style>
                                                         <Style TargetType="Border">
                                                             <Setter Property="Background" Value="Transparent" />
@@ -454,7 +430,7 @@
                                                                     <ColumnDefinition Width="*" />
                                                                     <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
-                                                                <TextBlock Text="{Binding Label}" FontFamily="{StaticResource HandFont}"
+                                                                <TextBlock Text="{Binding Label}" FontFamily="{StaticResource ReadableFont}"
                                                                            FontSize="17" TextTrimming="CharacterEllipsis">
                                                                     <TextBlock.Style>
                                                                         <Style TargetType="TextBlock">
@@ -561,7 +537,7 @@
                                          Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
                                          MaxLength="60" FontSize="29" TextBlock.LineHeight="39" />
                                 <TextBlock x:Name="TitlePlaceholder" Text="给这件事起个名字…" IsHitTestVisible="False"
-                                           FontFamily="{StaticResource HandFont}" FontSize="29"
+                                           FontFamily="{StaticResource ReadableFont}" FontSize="29"
                                            Foreground="{StaticResource Ink3Brush}" Opacity="0.85">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
@@ -682,7 +658,7 @@
                                                         </TextBlock.Style>
                                                     </TextBlock>
                                                 </Grid>
-                                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource HandFont}"
+                                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource ReadableFont}"
                                                            FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
@@ -711,7 +687,7 @@
                                      TextBlock.LineHeight="30" TextBlock.LineStackingStrategy="BlockLineHeight"
                                      Padding="0,5,0,0" VerticalScrollBarVisibility="Auto" />
                             <TextBlock Text="这件事的具体细节、清单、链接…" IsHitTestVisible="False"
-                                       FontFamily="{StaticResource HandFont}" FontSize="17"
+                                       FontFamily="{StaticResource ReadableFont}" FontSize="17"
                                        Foreground="{StaticResource Ink3Brush}" Opacity="0.85"
                                        Margin="0,5,0,0" VerticalAlignment="Top">
                                 <TextBlock.Style>
@@ -741,7 +717,7 @@
                             <RotateTransform Angle="-8" />
                         </Grid.RenderTransform>
                         <StackPanel HorizontalAlignment="Right">
-                            <TextBlock x:Name="GradeText" Text="100" FontFamily="{StaticResource HandFont}" FontSize="52"
+                            <TextBlock x:Name="GradeText" Text="100" FontFamily="{StaticResource ReadableFont}" FontSize="52"
                                        Foreground="{StaticResource RedBrush}" HorizontalAlignment="Right"
                                        RenderTransformOrigin="0.5,0.5">
                                 <TextBlock.RenderTransform>
@@ -797,7 +773,7 @@
                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                  SelectionChanged="OnPopMinuteChanged" />
                     </Grid>
-                    <TextBlock Text="{Binding TimeDisplay, Mode=OneWay}" FontFamily="{StaticResource HandFont}"
+                    <TextBlock Text="{Binding TimeDisplay, Mode=OneWay}" FontFamily="{StaticResource ReadableFont}"
                                FontSize="13" Foreground="{StaticResource Ink2Brush}" HorizontalAlignment="Center"
                                Margin="0,6,0,0" />
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0" HorizontalAlignment="Center">
