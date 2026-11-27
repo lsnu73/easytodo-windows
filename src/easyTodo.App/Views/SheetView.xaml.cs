@@ -219,7 +219,7 @@ public partial class SheetView : UserControl
         _whiteboard = on;
         NoiseLayer.Fill = on ? null : ArtBrushes.Noise(0.10);
         BodyHost.Background = on || _looseLeaf ? null : ArtBrushes.Ruling;
-        HeadTitle.FontFamily = (FontFamily)Application.Current.Resources[on ? "HandFont" : "SerifFont"];
+        HeadTitle.FontFamily = (FontFamily)Application.Current.Resources[on ? "ReadableFont" : "SerifFont"];
         HeadTitle.Foreground = on
             ? (Brush)Application.Current.Resources["BlueBrush"]
             : (Brush)Application.Current.Resources["InkBrush"];

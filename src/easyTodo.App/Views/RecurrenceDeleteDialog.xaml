@@ -10,7 +10,7 @@
             Background="{StaticResource WhiteBrush}"
             BorderBrush="{StaticResource BrassBrush}" BorderThickness="1">
         <StackPanel>
-            <TextBlock x:Name="TaskTitleText" Style="{StaticResource HandText}"
+            <TextBlock x:Name="TaskTitleText" Style="{StaticResource ReadableText}"
                        FontSize="20" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
             <TextBlock Text="该任务会重复执行，请选择删除范围" Style="{StaticResource SerifText}"
                        FontSize="12" Foreground="{StaticResource Ink2Brush}" Margin="0,4,0,10" />

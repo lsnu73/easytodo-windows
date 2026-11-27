@@ -15,7 +15,7 @@
             Background="{StaticResource WhiteBrush}"
             BorderBrush="{StaticResource BrassBrush}" BorderThickness="1">
         <StackPanel>
-            <TextBlock x:Name="StepTitleText" Style="{StaticResource HandText}"
+            <TextBlock x:Name="StepTitleText" Style="{StaticResource ReadableText}"
                        FontSize="20" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="WaitTextText" Style="{StaticResource SerifText}"
                        FontSize="12" Foreground="{StaticResource Ink2Brush}" Margin="0,4,0,10"

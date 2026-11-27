@@ -290,7 +290,7 @@ public sealed class TitleSearchBox : Border
         {
             Text = row.Title,
             FontSize = 13,
-            FontFamily = TryRes<FontFamily>("HandFont"),
+            FontFamily = TryRes<FontFamily>("ReadableFont"),
             Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x33, 0x29, 0x1F)),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,

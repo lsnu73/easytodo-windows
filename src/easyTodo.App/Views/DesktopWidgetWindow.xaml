@@ -48,7 +48,7 @@
                                                  Tag="{Binding}" MouseLeftButtonDown="OnRowCircleClick" Cursor="Hand"
                                                  Stroke="{StaticResource Ink2Brush}" StrokeThickness="1.5"
                                                  StrokeDashArray="2 1" Fill="Transparent" />
-                                        <TextBlock Text="{Binding Title}" FontFamily="{StaticResource HandFont}" FontSize="13"
+                                        <TextBlock Text="{Binding Title}" FontFamily="{StaticResource ReadableFont}" FontSize="13"
                                                    Margin="7,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="210"
                                                    VerticalAlignment="Center"
                                                    Foreground="{StaticResource InkBrush}" />

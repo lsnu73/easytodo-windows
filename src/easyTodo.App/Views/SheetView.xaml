@@ -64,7 +64,7 @@
                            HorizontalAlignment="Center">
                     <Run Text="EASYTODO · 纸页" /><Run x:Name="PreviewIndex" Text=" 01" />
                 </TextBlock>
-                <TextBlock x:Name="PreviewTitle" FontFamily="{StaticResource HandFont}" FontSize="44" LineHeight="50"
+                <TextBlock x:Name="PreviewTitle" FontFamily="{StaticResource ReadableFont}" FontSize="44" LineHeight="50"
                            HorizontalAlignment="Center" Margin="0,6,0,2" Foreground="{StaticResource InkBrush}" />
                 <TextBlock x:Name="PreviewCount" FontFamily="{StaticResource SerifFont}" FontSize="12"
                            Foreground="{StaticResource RedBrush}" HorizontalAlignment="Center" />
@@ -75,7 +75,7 @@
                     <Rectangle Height="9" RadiusX="4" RadiusY="4" Fill="#386B5B48" Width="321" HorizontalAlignment="Center" Margin="0,9,0,0" />
                 </StackPanel>
             </StackPanel>
-            <TextBlock x:Name="PreviewScribble" Grid.Row="1" FontFamily="{StaticResource HandFont}" FontSize="15"
+            <TextBlock x:Name="PreviewScribble" Grid.Row="1" FontFamily="{StaticResource ReadableFont}" FontSize="15"
                        Foreground="{StaticResource Ink2Brush}" HorizontalAlignment="Center" Margin="24,0,22,20"
                        TextAlignment="Center" TextWrapping="Wrap">
                 <TextBlock.RenderTransform>

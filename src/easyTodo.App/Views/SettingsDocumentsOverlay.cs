@@ -1985,7 +1985,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         head.Children.Add(new TextBlock
         {
             Text = title,
-            FontFamily = Hand(),
+            FontFamily = Readable(),
             FontSize = 14,
             FontWeight = FontWeights.Bold,
             Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x4F, 0x35)),
@@ -2614,7 +2614,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         };
         public readonly TextBlock TitleText = new()
         {
-            FontFamily = Hand(),
+            FontFamily = Readable(),
             Foreground = new SolidColorBrush(Ink),
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
@@ -2641,7 +2641,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         public readonly ScaleTransform Scale = new(1, 1);
         public readonly TextBlock PreviewTitle = new()
         {
-            FontFamily = Hand(),
+            FontFamily = Readable(),
             Foreground = new SolidColorBrush(Ink),
         };
         public StackPanel RulePanel = null!;
@@ -2703,7 +2703,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static T? TryRes<T>(string key) where T : class => Application.Current?.TryFindResource(key) as T;
 
-    private static FontFamily Hand() => TryRes<FontFamily>("HandFont") ?? new FontFamily("KaiTi");
+    private static FontFamily Readable() => TryRes<FontFamily>("ReadableFont") ?? new FontFamily("Microsoft YaHei UI");
 
     private static FontFamily Serif() => TryRes<FontFamily>("SerifFont") ?? new FontFamily("SimSun");
 }

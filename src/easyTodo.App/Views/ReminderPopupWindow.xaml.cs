@@ -22,6 +22,7 @@ public partial class ReminderPopupWindow : Window
 {
     private readonly TodoService _service;
     private readonly ReminderScheduler _scheduler;
+    private readonly Action _playSound;
     private readonly ObservableCollection<ReminderRow> _queue = [];
     private readonly List<UIElement> _sealTransients = [];
     private ReminderRow? _current;
@@ -33,11 +34,12 @@ public partial class ReminderPopupWindow : Window
 
     private sealed record ReminderRow(Guid Id, string Title, DateTimeOffset? ReminderAt);
 
-    public ReminderPopupWindow(TodoService service, ReminderScheduler scheduler)
+    public ReminderPopupWindow(TodoService service, ReminderScheduler scheduler, Action? playSound = null)
     {
         InitializeComponent();
         _service = service;
         _scheduler = scheduler;
+        _playSound = playSound ?? (() => System.Media.SystemSounds.Exclamation.Play());
         BuildPostmarkArc();
         var desktop = SystemParameters.WorkArea;
         Left = Math.Max(desktop.Left, desktop.Right - Width - 18);
@@ -77,13 +79,15 @@ public partial class ReminderPopupWindow : Window
     /// <summary>追加到期任务；无内容则不开窗。正在展示/已排队的任务去重。</summary>
     public void AddRange(IEnumerable<TodoTask> tasks)
     {
+        var added = false;
         foreach (var t in tasks)
         {
             if (_current?.Id == t.Id || _queue.Any(r => r.Id == t.Id)) continue;
             _queue.Add(new ReminderRow(t.Id, t.Title, t.ReminderAt));
+            added = true;
         }
 
-        if (_queue.Count == 0) return;
+        if (!added) return;
         // 先上屏再播滑入：动画若在 Show 之前 Begin，时钟可能不走针导致信封停在半途
         // （实测卡在 ~24px 位移，右花边被窗口右缘裁掉）
         Show();
@@ -121,6 +125,7 @@ public partial class ReminderPopupWindow : Window
 
         ResetSealLayer();
         HideFlyout();
+        _playSound();
         PlayPopIn();
     }
 
