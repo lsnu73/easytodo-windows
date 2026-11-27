@@ -15,7 +15,7 @@ namespace easyTodo.App.Views;
 /// <summary>
 /// 应用内提醒弹窗（2026-11-22 航空信封版式，360×180）：右下滑入，
 /// 完成 / 延期15分钟（箭头下拉 30分钟·1小时·2小时·1天）/ 关闭；
-/// 动作盖红章（印章标注对应延期分钟数），1.5s 后滑出，队列逐封弹出。
+/// 动作盖浅绿章（印章标注对应延期分钟数），1.5s 后滑出，队列逐封弹出。
 /// 入场只动位移/缩放（无旋转、无透明度淡入）且在 Show 之后才开始播，
 /// 信封任何时刻都完整可见、与屏幕平行、不随失焦关闭。
 /// </summary>
@@ -31,7 +31,7 @@ public partial class ReminderPopupWindow : Window
     private bool _closing;
     private bool _busy;
 
-    private static readonly Brush SealInk = new SolidColorBrush(Color.FromRgb(0xC8, 0x38, 0x2E));
+    private static readonly Brush SealInk = new SolidColorBrush(Color.FromRgb(0x7F, 0xAE, 0x97));
 
     private sealed record ReminderRow(Guid Id, string Title, DateTimeOffset? ReminderAt);
 
@@ -252,10 +252,10 @@ public partial class ReminderPopupWindow : Window
 
         SealStamp.Visibility = Visibility.Visible;
         SealStamp.BeginAnimation(OpacityProperty, null);
-        SealStamp.Opacity = .92;
+        SealStamp.Opacity = .86;
 
-        // 印章落点中心（215+65.5, 55+30）：避开标题与按钮区
-        const double cx = 280, cy = 85;
+        // 印章落点中心与标题区域重合（34+105, 68+30）
+        const double cx = 139, cy = 98;
         SpawnRipple(cx, cy);
         SpawnFibers(cx, cy);
 
@@ -274,7 +274,7 @@ public partial class ReminderPopupWindow : Window
             Height = 12,
             Stroke = SealInk,
             StrokeThickness = 2,
-            Opacity = .55,
+            Opacity = .32,
             RenderTransformOrigin = new Point(.5, .5),
         };
         var scale = new ScaleTransform();
@@ -288,7 +288,7 @@ public partial class ReminderPopupWindow : Window
         var sb = new Storyboard { Duration = TimeSpan.FromMilliseconds(540) };
         Add(sb, scale, ScaleTransform.ScaleXProperty, new DoubleAnimation(0.2, 7, TimeSpan.FromMilliseconds(540)) { EasingFunction = ease });
         Add(sb, scale, ScaleTransform.ScaleYProperty, new DoubleAnimation(0.2, 7, TimeSpan.FromMilliseconds(540)) { EasingFunction = ease });
-        Add(sb, ripple, OpacityProperty, new DoubleAnimation(.55, 0, TimeSpan.FromMilliseconds(540)));
+        Add(sb, ripple, OpacityProperty, new DoubleAnimation(.32, 0, TimeSpan.FromMilliseconds(540)));
         sb.Completed += (_, _) => SealLayer.Children.Remove(ripple);
         sb.Begin(SealLayer, true);
     }
@@ -300,7 +300,7 @@ public partial class ReminderPopupWindow : Window
         {
             double angle = i * 45 + Random.Shared.Next(-12, 13);
             double dist = 47 + Random.Shared.Next(47);
-            var line = new Line { X1 = 0, Y1 = 0, X2 = 0, Y2 = 10, Stroke = SealInk, StrokeThickness = 1.5, Opacity = .85 };
+            var line = new Line { X1 = 0, Y1 = 0, X2 = 0, Y2 = 10, Stroke = SealInk, StrokeThickness = 1.2, Opacity = .5 };
             var shift = new TranslateTransform { Y = -8 };
             var rot = new RotateTransform { Angle = angle };
             line.RenderTransform = new TransformGroup { Children = { shift, rot } };
@@ -312,7 +312,7 @@ public partial class ReminderPopupWindow : Window
             var sb = new Storyboard { Duration = TimeSpan.FromMilliseconds(540) };
             Add(sb, shift, TranslateTransform.YProperty,
                 new DoubleAnimation(-8, -dist, TimeSpan.FromMilliseconds(540)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            Add(sb, line, OpacityProperty, new DoubleAnimation(.85, 0, TimeSpan.FromMilliseconds(540)));
+            Add(sb, line, OpacityProperty, new DoubleAnimation(.5, 0, TimeSpan.FromMilliseconds(540)));
             sb.Completed += (_, _) => SealLayer.Children.Remove(line);
             sb.Begin(SealLayer, true);
         }

@@ -7,20 +7,20 @@
         PreviewKeyDown="OnPreviewKeyDown">
     <!-- 航空信封提醒（2026-11-22 按 TOASTMAIL·PARAVION 定稿设计重写，360×180 紧凑版）：
          信封右下滑入（无旋转、无透明度淡入，任何时刻都完整可见且与屏幕平行）；
-         完成 / 延期15分钟（箭头下拉更多时长）/ 关闭；动作盖红章（印章标注对应延期分钟）
+         完成 / 延期15分钟（箭头下拉更多时长）/ 关闭；动作盖浅绿章（印章标注对应延期分钟）
          + Toast，1.5s 后自动滑出。不随失焦关闭。 -->
     <Window.Resources>
         <FontFamily x:Key="MonoFont">Consolas, Courier New</FontFamily>
-        <SolidColorBrush x:Key="AirBlue" Color="#1B3C6E" />
-        <SolidColorBrush x:Key="AirRed" Color="#C8382E" />
-        <SolidColorBrush x:Key="AirMuted" Color="#7C889B" />
+        <SolidColorBrush x:Key="AirBlue" Color="#6F9484" />
+        <SolidColorBrush x:Key="AirRed" Color="#7FAE97" />
+        <SolidColorBrush x:Key="AirMuted" Color="#93A79E" />
 
-        <!-- 航空花边：蓝/米/红/米 斜纹（带宽 6px、周期 24px，45°） -->
+        <!-- 浅绿斜纹：仅用于纸面边缘，保持低对比度。 -->
         <DrawingBrush x:Key="AirmailStripes" TileMode="Tile" Viewport="0,0,33.94,33.94" ViewportUnits="Absolute">
             <DrawingBrush.Drawing>
                 <DrawingGroup>
-                    <GeometryDrawing Brush="#1B3C6E" Geometry="M0,33.94 L33.94,0 L25.46,0 L0,25.46 Z" />
-                    <GeometryDrawing Brush="#C8382E" Geometry="M16.97,0 L0,16.97 L0,8.48 L8.48,0 Z" />
+                    <GeometryDrawing Brush="#D8E9E1" Geometry="M0,33.94 L33.94,0 L25.46,0 L0,25.46 Z" />
+                    <GeometryDrawing Brush="#EDF4F0" Geometry="M16.97,0 L0,16.97 L0,8.48 L8.48,0 Z" />
                 </DrawingGroup>
             </DrawingBrush.Drawing>
         </DrawingBrush>
@@ -54,14 +54,14 @@
         <!-- 下拉菜单项 -->
         <Style x:Key="MailBtnMenu" TargetType="Button" BasedOn="{StaticResource MailBtnNaked}">
             <Setter Property="FontSize" Value="10.5" />
-            <Setter Property="Foreground" Value="#152E4C" />
+            <Setter Property="Foreground" Value="#2F4A3E" />
             <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
             <Setter Property="Padding" Value="8,5" />
             <Setter Property="MinWidth" Value="88" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#1A1B3C6E" />
+                    <Setter Property="Background" Value="#1A6F9484" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -73,14 +73,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="bd" Background="#1B3C6E" CornerRadius="2.5" Height="27" Padding="13,0">
+                        <Border x:Name="bd" Background="#6F9F8A" CornerRadius="3" Height="27" Padding="13,0">
                             <ContentPresenter VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="bd" Property="Effect">
                                     <Setter.Value>
-                                        <DropShadowEffect BlurRadius="10" ShadowDepth="4" Opacity=".4" />
+                                        <DropShadowEffect BlurRadius="8" ShadowDepth="3" Opacity=".22" />
                                     </Setter.Value>
                                 </Setter>
                             </Trigger>
@@ -110,17 +110,17 @@
             </Grid.RenderTransform>
 
             <!-- 信封底：花边环 + 米纸 -->
-            <Border CornerRadius="2" Background="#F6F2E8">
+            <Border CornerRadius="3" Background="#F7FBF8">
                 <Border.Effect>
-                    <DropShadowEffect BlurRadius="20" ShadowDepth="7" Direction="300" Opacity="0.45" />
+                    <DropShadowEffect BlurRadius="16" ShadowDepth="6" Direction="300" Opacity="0.24" />
                 </Border.Effect>
                 <Grid>
                     <Border Background="{StaticResource AirmailStripes}" />
                     <Border Margin="6" CornerRadius="1.5">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
-                                <GradientStop Color="#F6F2E8" Offset="0" />
-                                <GradientStop Color="#EDE7D8" Offset="1" />
+                                <GradientStop Color="#F7FBF8" Offset="0" />
+                                <GradientStop Color="#EEF5F1" Offset="1" />
                             </LinearGradientBrush>
                         </Border.Background>
                     </Border>
@@ -132,101 +132,78 @@
                 <Path Data="M6,6 L354,6 L180,57 Z" StrokeThickness="0">
                     <Path.Fill>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#EAE4D4" Offset="0" />
-                            <GradientStop Color="#F4F0E6" Offset="1" />
+                            <GradientStop Color="#EFF5F1" Offset="0" />
+                            <GradientStop Color="#F8FBF9" Offset="1" />
                         </LinearGradientBrush>
                     </Path.Fill>
                 </Path>
-                <Path Data="M6,6 L180,57 L354,6" Stroke="#152E4C" StrokeThickness="1.2" Opacity=".62" />
-                <Path Data="M17,6 L180,51 L343,6" Stroke="#152E4C" StrokeThickness="1" StrokeDashArray="6 5" Opacity=".28" />
-
-                <!-- PARAVION 徽标 -->
-                <Border Canvas.Left="39" Canvas.Top="29" BorderBrush="#1B3C6E" BorderThickness="1.2"
-                        Background="#80FFFFFF" Padding="7,4">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="6" Height="6" Fill="#C8382E" VerticalAlignment="Center" />
-                        <TextBlock Margin="5,0,0,0" Text="PARAVION · FUTURE → NOW" FontFamily="{StaticResource MonoFont}"
-                                   FontSize="8" Foreground="#1B3C6E" />
-                    </StackPanel>
-                </Border>
-
-                <!-- 竖排「加急」 -->
-                <StackPanel Canvas.Left="13" Canvas.Top="75" Width="20">
-                    <Rectangle Width="2" Height="21" Fill="#1B3C6E" Opacity=".85" HorizontalAlignment="Center" />
-                    <TextBlock Margin="0,7,0,0" Text="加&#x0a;急" FontFamily="{StaticResource SerifFont}" FontSize="11"
-                               FontWeight="Bold" Foreground="#C8382E" TextAlignment="Center" LineHeight="15" />
-                    <TextBlock Margin="0,5,0,0" Text="BY AIR" FontFamily="{StaticResource MonoFont}" FontSize="7"
-                               Foreground="#7C889B" TextAlignment="Center">
-                        <TextBlock.LayoutTransform>
-                            <RotateTransform Angle="90" />
-                        </TextBlock.LayoutTransform>
-                    </TextBlock>
-                </StackPanel>
+                <Path Data="M6,6 L180,57 L354,6" Stroke="#8FB7A6" StrokeThickness="1" Opacity=".32" />
+                <Path Data="M17,6 L180,51 L343,6" Stroke="#8FB7A6" StrokeThickness="1" StrokeDashArray="6 5" Opacity=".16" />
 
                 <!-- 头部标签 -->
                 <StackPanel Canvas.Left="39" Canvas.Top="11" Orientation="Horizontal">
-                    <Border BorderBrush="#521B3C6E" BorderThickness="1" Background="#80FFFFFF" Padding="7,3">
+                    <Border BorderBrush="#526F9484" BorderThickness="1" Background="#B3FFFFFF" Padding="7,3">
                         <TextBlock x:Name="MailTag" Text="TODO / 01" FontFamily="{StaticResource MonoFont}"
-                                   FontSize="8" Foreground="#1B3C6E" />
+                                   FontSize="8" Foreground="#6F9484" />
                     </Border>
                     <TextBlock Margin="8,0,0,0" Text="AIR MAIL · REGISTERED" FontFamily="{StaticResource MonoFont}"
-                               FontSize="8" Foreground="#7C889B" Opacity=".75" VerticalAlignment="Center" />
+                               FontSize="8" Foreground="#93A79E" Opacity=".65" VerticalAlignment="Center" />
                 </StackPanel>
 
                 <!-- 飞机邮票（设计坐标 64×84 经 Viewbox 缩放） -->
                 <Viewbox Canvas.Left="302" Canvas.Top="9" Width="43" Height="56" Stretch="Fill">
                     <Canvas Width="64" Height="84">
-                        <Rectangle Canvas.Left="3.5" Canvas.Top="3.5" Width="57" Height="77" Fill="#1B3C6E" />
-                        <Rectangle Canvas.Left="3.5" Canvas.Top="3.5" Width="57" Height="77" Stroke="#F6F2E8" StrokeThickness="7"
+                        <Rectangle Canvas.Left="3.5" Canvas.Top="3.5" Width="57" Height="77" Fill="#A8C9BB" Opacity=".72" />
+                        <Rectangle Canvas.Left="3.5" Canvas.Top="3.5" Width="57" Height="77" Stroke="#F7FBF8" StrokeThickness="7"
                                    StrokeDashArray="0.23 0.91" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                        <Rectangle Canvas.Left="11" Canvas.Top="11" Width="42" Height="62" Stroke="#F6F2E8" StrokeThickness="1" Opacity=".45" />
-                        <Path Data="M14,62 q10,-14 20,-22 t16,-14" Stroke="#F6F2E8" StrokeThickness="1" StrokeDashArray="2.4 3.2" Opacity=".45" />
+                        <Rectangle Canvas.Left="11" Canvas.Top="11" Width="42" Height="62" Stroke="#F7FBF8" StrokeThickness="1" Opacity=".45" />
+                        <Path Data="M14,62 q10,-14 20,-22 t16,-14" Stroke="#F7FBF8" StrokeThickness="1" StrokeDashArray="2.4 3.2" Opacity=".45" />
                         <Path Data="M32,15 c1.7,0 2.9,2.3 2.9,5.1 v8.4 l16.2,10.6 v4.7 l-16.2,-4.9 v9.4 l5.4,3.9 v3.7 l-8.5,-2.4 l-8.5,2.4 v-3.7 l5.4,-3.9 v-9.4 l-16.2,4.9 v-4.7 l16.2,-10.6 v-8.4 c0,-2.8 1.2,-5.1 2.9,-5.1 z"
-                              Fill="#F6F2E8" Opacity=".95" />
+                              Fill="#F7FBF8" Opacity=".82" />
                         <TextBlock Canvas.Left="0" Canvas.Top="63" Width="64" Text="AIR MAIL" TextAlignment="Center"
-                                   FontFamily="{StaticResource MonoFont}" FontSize="7.5" Foreground="#F6F2E8" Opacity=".85" />
+                                   FontFamily="{StaticResource MonoFont}" FontSize="7.5" Foreground="#F7FBF8" Opacity=".72" />
                     </Canvas>
                 </Viewbox>
 
                 <!-- 航空邮戳（日期/时刻随任务；PARAVION 逐字母沿弧排布） -->
                 <Viewbox Canvas.Left="249" Canvas.Top="29" Width="64" Height="64" Stretch="Fill">
-                    <Canvas x:Name="PostmarkCanvas" Width="96" Height="96" Opacity=".92">
-                        <Ellipse Canvas.Left="8" Canvas.Top="8" Width="80" Height="80" Stroke="#C8382E" StrokeThickness="2.2" Opacity=".55" />
-                        <Ellipse Canvas.Left="16" Canvas.Top="16" Width="64" Height="64" Stroke="#C8382E" StrokeThickness="2.2" Opacity=".55" />
+                    <Canvas x:Name="PostmarkCanvas" Width="96" Height="96" Opacity=".58">
+                        <Ellipse Canvas.Left="8" Canvas.Top="8" Width="80" Height="80" Stroke="#7FAE97" StrokeThickness="2.2" Opacity=".32" />
+                        <Ellipse Canvas.Left="16" Canvas.Top="16" Width="64" Height="64" Stroke="#7FAE97" StrokeThickness="2.2" Opacity=".32" />
                         <TextBlock x:Name="PostmarkDate" Canvas.Top="38" Width="96" Text="11.22" TextAlignment="Center"
-                                   FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="600" Foreground="#C8382E" Opacity=".7" />
+                                   FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="600" Foreground="#7FAE97" Opacity=".45" />
                         <TextBlock x:Name="PostmarkTime" Canvas.Top="56" Width="96" Text="09:30" TextAlignment="Center"
-                                   FontFamily="{StaticResource MonoFont}" FontSize="8.5" Foreground="#C8382E" Opacity=".55" />
-                        <Path Data="M2,74 q10,-7 20,0 t20,0 t20,0 t20,0" Stroke="#C8382E" StrokeThickness="2.4" Opacity=".42" />
-                        <Path Data="M2,82 q10,-7 20,0 t20,0 t20,0 t20,0" Stroke="#C8382E" StrokeThickness="2.4" Opacity=".3" />
+                                   FontFamily="{StaticResource MonoFont}" FontSize="8.5" Foreground="#7FAE97" Opacity=".38" />
+                        <Path Data="M2,74 q10,-7 20,0 t20,0 t20,0 t20,0" Stroke="#7FAE97" StrokeThickness="2.4" Opacity=".25" />
+                        <Path Data="M2,82 q10,-7 20,0 t20,0 t20,0 t20,0" Stroke="#7FAE97" StrokeThickness="2.4" Opacity=".18" />
                     </Canvas>
                 </Viewbox>
 
                 <!-- 收件地址线 -->
                 <StackPanel Canvas.Left="243" Canvas.Top="101" Width="100">
-                    <Line X1="0" Y1="0" X2="100" Y2="0" Stroke="#B9C4D2" StrokeThickness="1" StrokeDashArray="1 2" Margin="0,0,0,6" />
+                    <Line X1="0" Y1="0" X2="100" Y2="0" Stroke="#C9DCD3" StrokeThickness="1" StrokeDashArray="1 2" Margin="0,0,0,6" />
                     <TextBlock x:Name="RegisteredTag" Text="REGISTERED · 0001" FontFamily="{StaticResource MonoFont}"
-                               FontSize="7" Foreground="#7C889B" Opacity=".9" Margin="0,0,0,3" />
-                    <Line X1="0" Y1="0" X2="100" Y2="0" Stroke="#B9C4D2" StrokeThickness="1" StrokeDashArray="1 2" />
+                               FontSize="7" Foreground="#93A79E" Opacity=".62" Margin="0,0,0,3" />
+                    <Line X1="0" Y1="0" X2="100" Y2="0" Stroke="#C9DCD3" StrokeThickness="1" StrokeDashArray="1 2" />
                 </StackPanel>
 
                 <!-- 标题（两行截断） -->
-                <TextBlock x:Name="TaskTitle" Canvas.Left="39" Canvas.Top="79" Width="200" MaxHeight="38"
-                           FontFamily="{StaticResource SerifFont}" FontSize="13.5" FontWeight="Bold" LineHeight="19"
-                           Foreground="#152E4C" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="TaskTitle" Canvas.Left="39" Canvas.Top="77" Width="210" MaxHeight="42"
+                           FontFamily="{StaticResource SerifFont}" FontSize="14.5" FontWeight="Bold" LineHeight="20"
+                           Foreground="#263A32" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
 
                 <!-- 时间行 -->
                 <StackPanel Canvas.Left="39" Canvas.Bottom="45" Orientation="Horizontal">
-                    <TextBlock Text="设置时间" FontFamily="{StaticResource MonoFont}" FontSize="7"
-                               Foreground="#7C889B" VerticalAlignment="Center" />
-                    <TextBlock x:Name="DueTimeText" Margin="7,0,0,0" FontFamily="{StaticResource MonoFont}" FontSize="9"
-                               FontWeight="600" Foreground="#1B3C6E" VerticalAlignment="Center" />
-                    <Border Margin="7,0,0,0" BorderBrush="#C8382E" BorderThickness="1.2" CornerRadius="8"
+                    <TextBlock Text="设置时间" FontFamily="{StaticResource MonoFont}" FontSize="8"
+                               Foreground="#93A79E" VerticalAlignment="Center" />
+                    <TextBlock x:Name="DueTimeText" Margin="7,0,0,0" FontFamily="{StaticResource MonoFont}" FontSize="10"
+                               FontWeight="600" Foreground="#3F6656" VerticalAlignment="Center" />
+                    <Border Margin="7,0,0,0" BorderBrush="#7FAE97" BorderThickness="1.2" CornerRadius="8"
                             Background="#80FFFFFF" Padding="8,4" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="5" Height="5" Fill="#C8382E" VerticalAlignment="Center" />
-                            <TextBlock Margin="5,0,0,0" Text="提醒 · 准时" FontFamily="{StaticResource MonoFont}" FontSize="8"
-                                       Foreground="#C8382E" VerticalAlignment="Center" />
+                            <Ellipse Width="5" Height="5" Fill="#7FAE97" VerticalAlignment="Center" />
+                            <TextBlock Margin="5,0,0,0" Text="提醒 · 准时" FontFamily="{StaticResource MonoFont}" FontSize="9"
+                                       Foreground="#6F9484" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -237,26 +214,26 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Line Grid.Row="0" X1="0" Y1="0" X2="315" Y2="0" Stroke="#B9C4D2" StrokeThickness="1.5" StrokeDashArray="1 2" />
+                    <Line Grid.Row="0" X1="0" Y1="0" X2="315" Y2="0" Stroke="#C9DCD3" StrokeThickness="1.2" StrokeDashArray="1 2" />
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
                         <Button Style="{StaticResource MailBtnPrimary}" Click="OnComplete">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="完成" FontSize="11" FontWeight="Bold" Foreground="#F6F2E8"
+                                <TextBlock Text="完成" FontSize="11" FontWeight="Bold" Foreground="#F7FBF8"
                                            FontFamily="{StaticResource SansFont}" />
                                 <TextBlock Text="DONE" Margin="6,0,0,0" FontSize="7" FontFamily="{StaticResource MonoFont}"
-                                           Foreground="#F6F2E8" Opacity=".62" VerticalAlignment="Center" />
+                                           Foreground="#F7FBF8" Opacity=".62" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <!-- 延期15分钟 + 下拉箭头（箭头弹出更多时长） -->
                         <Border x:Name="SnoozeBtn" Height="27" Margin="7,0,0,0" CornerRadius="2.5"
-                                BorderBrush="#1B3C6E" BorderThickness="1.2" Background="#8CFFFFFF" VerticalAlignment="Center">
+                                BorderBrush="#6F9484" BorderThickness="1.2" Background="#F2F8F5" VerticalAlignment="Center">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Style.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter Property="Effect">
                                                 <Setter.Value>
-                                                    <DropShadowEffect BlurRadius="9" ShadowDepth="3" Opacity=".35" />
+                                                    <DropShadowEffect BlurRadius="8" ShadowDepth="3" Opacity=".2" />
                                                 </Setter.Value>
                                             </Setter>
                                         </Trigger>
@@ -269,11 +246,11 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Button Grid.Column="0" Style="{StaticResource MailBtnNaked}" Padding="11,0" Click="OnSnoozeClick">
-                                    <TextBlock Text="延期15分钟" FontSize="11" FontWeight="Bold" Foreground="#1B3C6E"
+                                    <TextBlock Text="延期15分钟" FontSize="11" FontWeight="Bold" Foreground="#3F6656"
                                                FontFamily="{StaticResource SansFont}" />
                                 </Button>
                                 <Button Grid.Column="1" Style="{StaticResource MailBtnNaked}" Width="22" Click="OnFlyoutToggle">
-                                    <Path Data="M0,0 L3,3 L6,0" Stroke="#1B3C6E" StrokeThickness="1.4"
+                                    <Path Data="M0,0 L3,3 L6,0" Stroke="#6F9484" StrokeThickness="1.4"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Button>
                             </Grid>
@@ -281,10 +258,10 @@
                         <Button Style="{StaticResource MailBtnGhost}" Height="27" Margin="7,0,0,0" Padding="10,0"
                                 VerticalAlignment="Center" Click="OnCloseClick">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="关闭" FontSize="11" FontWeight="Bold" Foreground="#7C889B"
+                                <TextBlock Text="关闭" FontSize="11" FontWeight="Bold" Foreground="#93A79E"
                                            FontFamily="{StaticResource SansFont}" />
                                 <TextBlock Text="ESC" Margin="6,0,0,0" FontSize="7" FontFamily="{StaticResource MonoFont}"
-                                           Foreground="#7C889B" Opacity=".8" VerticalAlignment="Center" />
+                                           Foreground="#93A79E" Opacity=".8" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -293,8 +270,8 @@
 
             <!-- 盖章层 -->
             <Canvas x:Name="SealLayer" IsHitTestVisible="False">
-                <Grid x:Name="SealStamp" Canvas.Left="215" Canvas.Top="55" Width="131" Height="60"
-                      Visibility="Hidden" Opacity=".92" RenderTransformOrigin="0.5,0.5">
+                <Grid x:Name="SealStamp" Canvas.Left="34" Canvas.Top="68" Width="210" Height="60"
+                      Visibility="Hidden" Opacity=".86" RenderTransformOrigin="0.5,0.5">
                     <Grid.RenderTransform>
                         <TransformGroup>
                             <ScaleTransform x:Name="SealScale" />
@@ -303,15 +280,15 @@
                     </Grid.RenderTransform>
                     <Viewbox Stretch="Uniform">
                         <Canvas Width="244" Height="112">
-                            <Rectangle Canvas.Left="9" Canvas.Top="9" Width="226" Height="94" Stroke="#C8382E" StrokeThickness="5" />
-                            <Rectangle Canvas.Left="19" Canvas.Top="19" Width="206" Height="74" Stroke="#C8382E" StrokeThickness="1.6" />
+                            <Rectangle Canvas.Left="9" Canvas.Top="9" Width="226" Height="94" Stroke="#7FAE97" StrokeThickness="5" />
+                            <Rectangle Canvas.Left="19" Canvas.Top="19" Width="206" Height="74" Stroke="#7FAE97" StrokeThickness="1.6" />
                             <TextBlock x:Name="SealWord" Canvas.Left="0" Canvas.Top="34" Width="244" TextAlignment="Center"
-                                       FontFamily="{StaticResource SerifFont}" FontSize="31" FontWeight="Black" Foreground="#C8382E" />
+                                       FontFamily="{StaticResource SerifFont}" FontSize="31" FontWeight="Black" Foreground="#7FAE97" />
                             <TextBlock x:Name="SealSub" Canvas.Left="0" Canvas.Top="74" Width="244" TextAlignment="Center"
                                        FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="600"
-                                       Foreground="#C8382E" Opacity=".85" />
+                                       Foreground="#7FAE97" Opacity=".85" />
                             <Path Data="M6,100 q12,-8 24,0 t24,0 t24,0 t24,0 t24,0 t24,0 t24,0 t24,0"
-                                  Stroke="#C8382E" StrokeThickness="3" Opacity=".55" />
+                                  Stroke="#7FAE97" StrokeThickness="3" Opacity=".55" />
                         </Canvas>
                     </Viewbox>
                 </Grid>
@@ -319,10 +296,10 @@
 
             <!-- 延期时长下拉（窗内浮层，避免 Popup 抢激活） -->
             <Border x:Name="SnoozeFlyout" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                    Margin="107,0,0,43" Background="#FFFFFF" BorderBrush="#1B3C6E" BorderThickness="1.2"
-                    CornerRadius="2.5" Padding="3">
+                    Margin="107,0,0,43" Background="#F7FBF8" BorderBrush="#6F9484" BorderThickness="1.2"
+                    CornerRadius="3" Padding="3">
                 <Border.Effect>
-                    <DropShadowEffect BlurRadius="12" ShadowDepth="4" Opacity=".35" />
+                    <DropShadowEffect BlurRadius="10" ShadowDepth="4" Opacity=".22" />
                 </Border.Effect>
                 <StackPanel>
                     <Button Style="{StaticResource MailBtnMenu}" Content="延期 30 分钟" Tag="30" Click="OnSnoozeMenu" />

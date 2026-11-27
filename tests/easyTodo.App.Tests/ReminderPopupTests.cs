@@ -1,5 +1,7 @@
 using System.IO;
 using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
 using easyTodo.App.Services;
 using easyTodo.App.Views;
 using easyTodo.Core;
@@ -48,6 +50,43 @@ public sealed class ReminderPopupTests
                 typeof(ReminderPopupWindow).GetField("_current", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(popup, null);
                 typeof(ReminderPopupWindow).GetMethod("ShowNext", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(popup, null);
                 sounds.ShouldBe(2);
+            }
+            finally
+            {
+                popup?.Close();
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            }
+        });
+    }
+
+    [Fact]
+    public void Core_text_is_larger_and_stamp_is_centered_on_title()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "easyTodo-reminder-layout-tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            ReminderPopupWindow? popup = null;
+            try
+            {
+                var service = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")));
+                var scheduler = new ReminderScheduler(service, Path.Combine(dir, "reminder-state.json"));
+                popup = new ReminderPopupWindow(service, scheduler, () => { });
+                var title = (TextBlock)popup.FindName("TaskTitle");
+                var time = (TextBlock)popup.FindName("DueTimeText");
+                var seal = (Grid)popup.FindName("SealStamp");
+                var postmark = (FrameworkElement)popup.FindName("PostmarkCanvas");
+
+                title.FontSize.ShouldBe(14.5);
+                time.FontSize.ShouldBe(10);
+                postmark.Opacity.ShouldBeLessThanOrEqualTo(0.6);
+
+                var sealCenterX = Canvas.GetLeft(seal) + seal.Width / 2;
+                var sealCenterY = Canvas.GetTop(seal) + seal.Height / 2;
+                sealCenterX.ShouldBeGreaterThanOrEqualTo(Canvas.GetLeft(title));
+                sealCenterX.ShouldBeLessThanOrEqualTo(Canvas.GetLeft(title) + title.Width);
+                sealCenterY.ShouldBeGreaterThanOrEqualTo(Canvas.GetTop(title));
+                sealCenterY.ShouldBeLessThanOrEqualTo(Canvas.GetTop(title) + title.MaxHeight);
             }
             finally
             {
