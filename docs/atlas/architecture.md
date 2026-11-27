@@ -1,13 +1,14 @@
 # 技术架构
 
-最后校验：2026-11-26
+最后校验：2026-11-27
 
 ## 技术栈
 
 - .NET 10（net10.0-windows），WPF，无 WindowsAppSDK（禁用）
 - CommunityToolkit.Mvvm（`[ObservableProperty]` / `[RelayCommand]` / `WeakReferenceMessenger`）
 - Microsoft.Extensions.Hosting（DI 容器 + IHostedService 生命周期）
-- P2 起按需引入：Microsoft.Extensions.AI(.OpenAI)、Microsoft.Toolkit.Uwp.Notifications、Makaretu.Dns、Velopack
+- P2 起按需引入：Microsoft.Toolkit.Uwp.Notifications、Makaretu.Dns、Velopack
+- AI 请求使用 `HttpClient` 直连 OpenAI 兼容端点，不引用 `Microsoft.Extensions.AI`
 
 ## 分层与依赖方向（硬约束）
 
@@ -33,13 +34,13 @@ easyTodo.App ──→ easyTodo.Client
 | `src/easyTodo.Core/Scheduling` | 提醒推导 / 重复推进 / 节假日（纯函数） |
 | `src/easyTodo.Core/Relations` | 父子关系校验：单父、禁环、级联推导 |
 | `src/easyTodo.Core/Sync` | 同步契约 + LWW 裁决（纯函数） |
-| `src/easyTodo.Core/Storage` | JsonFileStore 全量原子写 + 收敛加载 |
+| `src/easyTodo.Core/Storage` | JsonFileStore 全量原子写 + 收敛加载 + 保存失败事件与只读快照 |
 | `src/easyTodo.SyncServer/` | 进程内 Kestrel 承载同步 API |
 | `src/easyTodo.Client/` | 心跳/对账/notify 监听/防抖触发/mDNS |
 | `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形 |
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
 | `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes） |
-| `src/easyTodo.App/Services` | ReminderScheduler / Toast / TrayIcon / WidgetVisibility / WidgetLog / CanvasLayoutStore / Settings / Update / ForegroundWatcher / Hotkey / PageNavigation |
+| `src/easyTodo.App/Services` | ReminderScheduler / Toast / TrayIcon / WidgetVisibility / WidgetLog / CanvasLayoutStore / Settings / Update / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
 
@@ -48,12 +49,13 @@ easyTodo.App ──→ easyTodo.Client
 - 时间一律注入 `TimeProvider`（.NET 10 内置），禁用 `DateTime.Now` 直取（单测可控时钟）——App 注册 `TimeProvider` 单例，VM/服务/窗口全量注入（诊断日志行除外，2026-11-19 起已强制）
 - 写路径统一走 `TodoService`：改字段 → 校验 → 重算 ReminderAt → 刷 UpdatedAt/DeviceId → Save → TasksChangedMessage
 - 存储与配置加载一律"收敛式"：只丢弃、不抛错、逐条 warning，坏文件永不崩溃
-- 主资源色板/字体复刻交互模型：木纹 `#6b4a2f` 系、纸 `#f7f1e1`、墨 `#33291f`、红 `#b03a3a`、绿 `#3e7a5e`、蓝 `#2f5d8a`、黄铜 `#c9a227`；标题手写体（楷体系）、正文宋体系
+- 主资源色板/字体复刻交互模型：木纹 `#6b4a2f` 系、纸 `#f7f1e1`、墨 `#33291f`、红 `#b03a3a`、绿 `#3e7a5e`、蓝 `#2f5d8a`、黄铜 `#c9a227`；标题和任务内容使用 Microsoft YaHei UI 等常规字体，正文说明可用宋体系
+- 音效边界：软件内部交互保持静音；只有桌面右下角的待办提醒在实际显示时播放系统提示音，排队或重复提醒不发声
 - 纸面装饰全部程序化生成（`ArtBrushes`：噪点/桌纹/横线纸/装订环），不依赖图片资源
 - 纸张/详情纸阴影用 `ArtBrushes.PaperShadow` 烘焙成冻结位图（按尺寸+形态缓存）；**禁止在会动画的元素上挂实时 `DropShadowEffect`**——BitmapEffect 逐帧重算整面模糊，是切纸卡顿的根源
 - 布局动画统一走 `Choreograph`（MainWindow）：纸张 400ms、详情纸 550/400ms、纸条 300ms；首次布局前 NaN 起点直接落位；目标值未变时不重启动画时钟
 - 纸面动画期间挂 `BitmapCache`（`MainWindow.CacheDuringAnimation`，PlaceSheet/PlaceDetail/StartUnfold/StartFold 入口），动画结束即移除——WPF 对旋转/缩放默认逐帧重栅格化整纸矢量内容（换纸风扇狂转的根因）；**不要改成常驻缓存**（画布拖卡/光标闪烁会变成每次失效整纸重栅格化），决策见 [../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md](../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md)
-- 音效已整体移除（2026-11-21，任务10）：无 SoundService、无播放调用点、无 SoundMuted；交互一律静音，勿再引入（决策见 [../lore/decisions/2026-11-21-音效整体移除.md](../lore/decisions/2026-11-21-音效整体移除.md)）
+- 任务保存失败统一由 `ITodoStore.SaveFailed` 通知 App，事件必须携带失败阶段、路径、原始异常和故障时只读 JSON 快照；应用显示原因并提供导出，导出成功前不得关闭软件。保存失败不回滚内存修改，也不发送 `TasksChangedMessage`
 - **WinForms 物理像素与 WPF DIP 必须显式换算**（缩放 ≠100% 时 1 DIP = 物理/缩放系数）：WinForms `Screen` 返回物理像素，WPF `Left/Top/Width/Height` 是 DIP——跨这两套坐标赋值/比较必须经 `CompositionTarget.TransformToDevice/FromDevice`（桌面组件 `CurrentWorkArea`/`IsOnAnyScreen` 是样板）；**拖拽窗口时的位移增量禁止用窗口相对坐标**（窗口自己每帧在动，形成反馈环——半速跟随+振荡），一律用屏幕坐标。见 [../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
 - 桌面组件可见性只跟随前台窗口类名（名单在 `ForegroundWatcher.IsDesktopShellClass`）+ 隐藏去抖 2s；**Win+D 明确不在支持范围**（2026-11-21 用户定案，勿再为它加 IsIconic/状态翻转去重等机制），见 [../lore/decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](../lore/decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md)
 - 高频 UI 事件（MouseMove/Wheel/Drag/SizeChanged）处理器内**禁止同步写盘或其它重 IO**——逐帧写 JSON 会把拖动卡成幻灯片；落盘走防抖（300ms 静默后写）或交互结束时一次性写，见 [../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md](../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md)
@@ -71,7 +73,7 @@ easyTodo.App ──→ easyTodo.Client
 - 对「刚被同步重建、尚未完成 Loaded」的元素禁做坐标计算（`TransformToVisual` 等）：数据广播（TasksChangedMessage）会在记下/更新瞬间同步重建控件树，新元素未挂入呈现树时与主窗「不共享共同的上级」直接抛 InvalidOperationException——此类坐标动画一律延迟 `DispatcherPriority.Loaded` 执行并判 `IsLoaded`，见 [../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)
 - 全局异常日志安全网：App.OnStartup 挂 `DispatcherUnhandledException` + `AppDomain.UnhandledException`，CRASH 全量落盘 `widget.log`（复用组件诊断通道）并 `Handled=true` 保活——未捕获异常不再静默杀进程；诊断日志行豁免 TimeProvider 约定（同 WidgetLog）
 - 纯代码控件（`SettingsDocumentsOverlay` / `TitleSearchBox` / `EnvelopeOverlay`(已删)，无 XAML）跨宿主搬移必须 INV-009 先断旧宿主再挂新宿主（2026-11-23 起搜索框常驻标题栏、不再与档案袋封口移宿，该场景随资料卷改版终结，规则仍适用于新浮层）；它们引用的资源只允许 App.xaml 应用级键（StaticResource 跨作用域坑同前）
-- 键盘链路硬规则（2026-11-26，见 [features/快捷键.md](features/快捷键.md)）：① 带 Alt 的组合 WPF 把实体键报成 `Key.System`，判定与录入都必须 `e.Key == Key.System ? e.SystemKey : e.Key` 还原；② `Popup` 是独立 HWND，窗级 `PreviewKeyDown` 隧道够不到弹层内部——需要在弹层打开时可键盘操作的控件，必须同时挂窗级隧道与弹层根元素隧道（`TitleSearchBox.HandleNavKey` 双入口模式）；③ 页面数字直达同时接受顶部数字行 `D0–D9` 与小键盘 `NumPad0–NumPad9`，文本框聚焦时输入优先，裸数字不得绑定给自定义动作；上层浮层要吞背景交互时用透明命中遮罩（`Background=Transparent`，非 `null`）
+- 键盘链路硬规则（2026-11-27，见 [features/快捷键.md](features/快捷键.md)）：① 修饰键与实体键必须完全相等才命中，额外 Shift 或其他修饰键不触发；② 带 Alt 的组合 WPF 把实体键报成 `Key.System`，判定与录入都必须 `e.Key == Key.System ? e.SystemKey : e.Key` 还原；③ `Popup` 是独立 HWND，窗级 `PreviewKeyDown` 隧道够不到弹层内部——需要在弹层打开时可键盘操作的控件，必须同时挂窗级隧道与弹层根元素隧道（`TitleSearchBox.HandleNavKey` 双入口模式）；④ 页面数字直达同时接受顶部数字行 `D0–D9` 与小键盘 `NumPad0–NumPad9`，文本框聚焦时输入优先，裸数字不得绑定给自定义动作；上层浮层要吞背景交互时用透明命中遮罩（`Background=Transparent`，非 `null`）
 - 前置要求 DAG（任务3）：2026-11-21 起前置边放宽为任意两任务（画布跨树连线可建，禁自引用/重复/缺失/墓碑/环），读写路径经 `PrerequisiteGraph.ValidateSetPrerequisites` / `TodoService.SetPrerequisitesAsync`（INV-013）；解锁计数口径「直接前置 ∪ 父祖先链」被测试钉死（PrerequisiteGraphTests 截图用例），改口径先改测试
 - Style/DataTrigger 会改写的依赖属性禁止再在元素上写本地属性值：本地值优先级最高，会静默压过触发器 Setter（时间线圆点时 `StrokeDashArray` 写成 XML 属性导致 DataTrigger 的 `{x:Null}` 永不生效、已完成节点仍显示虚线——2026-11-21 实测）；这类属性一律只放 Style 默认 Setter，见 [../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md](../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md)
 

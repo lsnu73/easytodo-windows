@@ -1,6 +1,6 @@
 # 术语表
 
-最后校验：2026-11-26
+最后校验：2026-11-27
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -41,9 +41,10 @@
 | 重复虚拟展开（recurrence expansion） | 「日历未来日期显示重复任务」「重复的代办日历上看不到」「明天/近7天看不到每天重复的代办」「正常情况需要显示」 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs:46` 的 `OccursOn` → `src/easyTodo.App/ViewModels/TaskListViewModel.cs:431` 的 `TasksDueOn`（日历/当日纸）+ `:114` 的 `Refresh`（今天/明天/近7天列表纸，2026-11-22 起同口径展开） | 日历/当日纸/列表纸对未来日期按重复规则虚拟展开任务（同任务可按发生日多行各归组），不落库不改数据；滚动实例从当前 DueAt 起算 | 滚动实例（完成推进同一条记录）、完成历史不追溯 |
 | 逾期红（overdue chip） | 「时间过时了变红」「时间颜色改红」「过期的红字」 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs:52` 的 `RefreshChips`（kind=timeod）→ `src/easyTodo.App/MainWindow.xaml.cs:1547` 的 `BuildChip` 红色样式 | 未完成代办的截止时间已过 → 列表时间芯片转红色；已完成与未来虚拟实例不染红；随刷新重算（非秒级计时） | 节点详情「已完成」褪灰、AI 红头台历 |
 | 时间选择弹层（time picker popup） | 「设置时间弹窗」「日期选择框」「选时间」 | `src/easyTodo.App/Views/DetailSheet.xaml:775` 的 `TimePop`（打开 `src/easyTodo.App/Views/DetailSheet.xaml.cs:453` OnTimeFieldClick） | 详情纸「时间」格就地弹层（2026-11-22 起选择式）：月历 PopCalendar + 时/分两列选择列表，选中即应用（500ms 防抖落库），**无文本输入框**；「未定时」按钮清空日期 | 提醒/重复弹层（选项清单）、解析预览芯片 |
-| 航空信封通知（airmail reminder） | 「通知」「提醒弹窗」「测试提醒」 | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:21` 的 `ReminderPopupWindow`（AddRange :78 队列入口；滑入 :211/滑出 :229/盖章 :240；托盘测试提醒 `src/easyTodo.App/Services/TrayIconService.cs:35`） | 到期提醒的信封式弹窗（360×180，右下滑入不随失焦关闭）：完成 / 延期15分钟（箭头下拉 30分钟·1小时·2小时·1天）/ 关闭，动作盖红章（DELAY·+N MIN 与所选分钟一致）后 1.5s 滑出，多任务队列逐封；托盘「测试提醒」用未落库演示任务手动预览 | 系统通知（ToastService，另一条通道）、撤销纸条（snack） |
+| 航空信封通知（airmail reminder） | 「通知」「提醒弹窗」「测试提醒」 | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:21` 的 `ReminderPopupWindow`（AddRange :78 队列入口；ShowNext :101 发声；滑入 :211/滑出 :229/盖章 :240；托盘测试提醒 `src/easyTodo.App/Services/TrayIconService.cs:35`） | 到期提醒的信封式弹窗（360×180，右下滑入不随失焦关闭）：每封实际显示时播放一次系统提示音；完成 / 延期15分钟（箭头下拉 30分钟·1小时·2小时·1天）/ 关闭，动作盖红章（DELAY·+N MIN 与所选分钟一致）后 1.5s 滑出，多任务队列逐封；托盘「测试提醒」用未落库演示任务手动预览 | 系统通知（ToastService，另一条通道）、撤销纸条（snack） |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
+> 复核于 2026-11-27（未决项收口）：新增 任务数据备份、级联左侧导航 2 个术语；航空信封通知补每封实际显示时播放系统提示音；快捷键术语补修饰键精确匹配。
 > 复核于 2026-11-26（AI 配置交互与生成兼容性）：校准模型厂商、模型资料卷、思考阶梯、设置资料卷、快捷键索引与主窗相关锚点；模型资料卷补充右缘轻叠、独立显隐动画和仅 AI 主纸左移的行为。
 > 复核于 2026-11-26（AI 多厂商配置）：新增 模型厂商、模型资料卷 2 术语；思考阶梯补「思考强度/档位表」别名、模型继承语义与表格锚点；用户原话「模型提供商」作为模型厂商别名保留。
 > 复核于 2026-11-26（页面数字直达与快捷键页定稿）：新增术语 页面数字直达（别名「数字键盘切换」「按数字切窗口」「窗口切换快捷键」）；设置资料卷删除 `CycleDocuments`/左右键口径；可改绑键位的 app.show 改显示/隐藏，裸数字保留给页面直达；快捷键索引改「索引贴」，补固定页尾、灰绿、右探与菱形页码；自绘标题栏补动画/设置钮 12px 圆角；搜索、飞纸条与资料卷锚点同步校准。
@@ -61,6 +62,8 @@
 | wifi 手动刷新（manual holiday refresh） | 「日历右上角 wifi 图标」「手动更新节假日」 | `src/easyTodo.App/MainWindow.xaml.cs:2058` 的 `BuildWifiRefreshButton`（挂 `SheetCalendar.HeadRightHost` 台历红头右上角）→ `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:365` 的 `ManualRefreshAsync` | 台历红头右上角程序化 wifi 图标（2026-11-21 起替代代办数量，白圆片墨色弧线、无 hover 触发器）：点击强制拉取当年（绕过有效期），一天一次额度（lastManualFetch 持久）；拉取中信号低到高循环动画，失败中央红「!」 | 自动预热（EnsureCalendarHolidaysAsync）、假/班角标 |
 | 前置要求（prerequisite） | 「前置」「多个前置要求」「等 N 项」「共同的前提」 | `src/easyTodo.Core/Relations/PrerequisiteGraph.cs:35` 的 `ValidateSetPrerequisites`（计数 `:154` IncompletePrerequisiteCount） | 任务间解锁 DAG：2026-11-21 起不限同父/Kind/有父（画布跨树连线），禁自引用/重复/缺失/墓碑/环；前置全完成才可做，且直接前置未完成的任务从今日/明天/近7天/未定时纸隐藏（完成前置自动出现；chainhide 尾提示 2026-11-22 移除，分步行改带「i/N」序号芯片）；「等 N 项」= **直接前置 ∪ 父祖先链**未完成数（不沿边传递；「连同前置一起完成」仍用传递闭包） | 父子树（单父组织结构 INV-007）、画布树边（Link）、时间线步骤顺序 |
 | 页面数字直达（page digit navigation） | 「数字键盘切换」「按数字切窗口」「页面直达」「窗口切换快捷键」 | `src/easyTodo.App/Services/PageNavigationService.cs:9` 的 `Targets`（DigitFor :25 / FindByKey :41 / Bind :47 / TryGetDigit :79）；分发 `src/easyTodo.App/MainWindow.xaml.cs:4065` | 当前层用裸数字切换七张代办纸或五卷设置资料；顶部数字行与小键盘等价，同层唯一、跨层可复用，数字可改绑并持久化到 settings.json `PageHotkeys`；文本框聚焦时输入优先，裸数字动作不能占用 | 左右键循环（已删除）、可改绑动作快捷键 |
+| 任务数据备份（task data backup） | 「下载按钮」「导出数据」「保存失败后下载」 | `src/easyTodo.App/Services/TaskExportService.cs:7` 的 `ExportAsync`；入口 `src/easyTodo.App/Views/SaveFailureDialog.xaml.cs` 的 `OnExportClick` | 保存失败时把故障时的完整内存任务快照写成 JSON 文件；包含已删除任务，不包含 AI 配置或凭据；导出成功后才允许关闭软件 | tasks.json 自动保存、损坏文件备份 |
+| 级联左侧导航（cascade left navigation） | 「跳到左边那张纸」「左侧相邻纸张按钮」「时间线左边的返回按钮」 | `src/easyTodo.App/MainWindow.xaml.cs:586` 的 `UpdateLeftTargets`；`src/easyTodo.App/Views/DetailSheet.xaml.cs:115` 的 `SetLeftTarget` | 级联纸张头部跳转到左侧相邻纸：当日纸回中央纸，根详情/画布收起右侧纸，节点详情走返回栈；窄窗只显示一张右侧纸 | 返回栈（仅节点详情）、级联关闭（点空白收右侧） |
 | 设置资料卷（settings docs） | 「档案袋」（旧称）、「设置页」「那堆设置纸」「摊开的设置」 | `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:201` 的 `SettingsDocumentsOverlay`（Toggle :268 / ApplyLayout :392 / BuildFrontBody :874 / MatchEntries :656 / CloseTopLayer :185） | 主窗常驻设置形态（2026-11-23 取代绳扣档案袋，2026-11-24 定稿）：点标题栏「设置」把五卷资料从按钮处抛到桌上，一张居中可内联编辑、四张预览只显纸心标题；宽窗左右凌乱散落 / 窄窗退回上下条带；背景不压暗且不可交互；开合只认「设置」按钮；2026-11-26 起按当前层数字直达资料，AI 模型编辑可向右叠一张资料卷 | 设置窗（SettingsWindow，2026-11-23 起无入口 TD-10）、纸堆主界面的纸 |
 | 可改绑键位 / 固定键位（rebindable vs fixed hotkey） | 「自定义快捷键」「改键」「那几个键能不能换」 | `src/easyTodo.App/Services/HotkeyService.cs:22` 的 `Actions`（Matches :60 / Bind :71 / RegisterGlobals :129）→ 录入 `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:2131` 的 `BeginCapture` | 五动作可改绑（search.focus Ctrl+F / settings.toggle Ctrl+Alt+S / app.show Ctrl+Alt+A 系统级显隐 / canvas.remove Delete / canvas.delete Shift+Delete）落 settings.json `Hotkeys`；Esc 逐层关闭链、Enter、空格（画布放置面板）为固定键位不可改绑；裸数字保留给页面数字直达 | 系统级热键（仅 app.show）、页面数字直达 |
 | 快捷键索引 / 索引贴（hotkey index / page tab） | 「快捷键那页」「一行一个快捷键」「右边的索引贴」「点索引贴翻页」 | `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1816` 的 `BuildHotkeyBody`（固定页尾 :2093 / 自适应分页 :1850 / 索引贴 :1937） | 资料卷快捷键页的紧凑索引：按画布/入口/通用/代办纸直达/设置资料直达整块分组，名称左键位右，宽窗双列带中缝、窄窗单列，扣除固定页尾实测高度后分页；多页时纸右缘出现灰绿索引贴，向右探出并显示「◆ 当前页 / 总页数」，点击循环翻页且先结束录键位 | 画布便利贴、黄色翻页便签（已取代）、快捷键服务动作表 |

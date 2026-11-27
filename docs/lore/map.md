@@ -41,11 +41,18 @@
 - 决策依据：见 [decisions/2026-11-18-画布展开用改尺寸而非缩放.md](decisions/2026-11-18-画布展开用改尺寸而非缩放.md)
 - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
 
+### 任务保存失败通知链 `ITodoStore.SaveFailed`
+- 职责：任务数据写盘失败时，把故障时的完整内存快照交给应用处理，避免同步直接写盘漏掉提示
+- 关键依赖：`JsonFileStore.SaveAsync`（事件源）→ `App.OnStartup` 订阅 → `ShowSaveFailure` → `SaveFailureDialog` → `TaskExportService`
+- 易错点：事件必须携带失败阶段、路径、原始异常和序列化后的只读快照；不能在点击导出时重新读取实时任务，否则后续修改会污染故障现场。保存失败不回滚内存、不发 `TasksChangedMessage`；下一次成功保存会写入累计任务。导出成功前禁用关闭按钮，取消导出或导出失败不得退出
+- 代码索引：见 [atlas/features/任务模型与存储.md](../atlas/features/任务模型与存储.md)
+
 ### 当日纸与级联布局的复位点
 - 职责：`TaskListViewModel.DayDate` 是当日纸唯一开关；右侧纸总数 `paperCount`（当日+详情+节点）驱动级联槽位与中央纸左移档位
 - 关键依赖：`SwitchView` 清 DayDate（切页唯一清空点）→ `SyncDaySheet` 填/清行 → `ApplyLayout`；`HideDetailSilently` 必须把 DayPaper 一并放关闭位；`RefreshAllSheets` 必须 FillDayPaper（任务变更广播后当日行否则静默过期）；当日行复用 `BuildItemRow`——改行构建器会同时影响列表纸与当日纸
 - 易错点：新增右侧纸种类要同步五处：paperCount、cascade 槽位表、mob 降级优先级、Esc 收回顺序、HideDetailSilently；漏一处会留下幽灵纸或收不回的纸；**还要注册级联关闭隧道兜底并补 ClickRoutesItself 识别**（INV-010，见 [pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)）；当日纸不做前置过滤（含被挡子任务），别"顺手"加 IsFront 过滤改变语义
-- 决策依据：见 [decisions/2026-11-18-多纸级联槽位与当日纸.md](decisions/2026-11-18-多纸级联槽位与当日纸.md)
+- 级联左侧导航：`UpdateLeftTargets` 统一计算当日纸、根详情纸、画布背纸、节点详情纸的左侧目标；节点纸走返回栈，其余纸用 `CloseDetail`/`CloseDay`。mob 只显示一张右侧纸，`chainMode` 下必须读取 `_chainCanvasFront` 选择详情或画布；resize 不能复位该标志，否则全屏切画布后收窄会跳回时间线
+- 决策依据：见 [decisions/2026-11-18-多纸级联槽位与当日纸.md](decisions/2026-11-18-多纸级联槽位与当日纸.md)、[decisions/2026-11-27-级联左侧导航与窄窗画布保留.md](decisions/2026-11-27-级联左侧导航与窄窗画布保留.md)
 - 代码索引：见 [atlas/features/日历视图.md](../atlas/features/日历视图.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
 
 ### 纸面轮廓与烘焙阴影的同形依赖
@@ -58,7 +65,7 @@
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）
 - 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）；ReminderDue 事件 → ToastService + ReminderPopupWindow 双通道（弹窗队列展示，动作回写走同一 SnoozeAsync/CompleteAsync）
-- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；托盘「测试提醒」的演示任务不落库，别把它当真实任务调试写路径；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)
+- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；托盘「测试提醒」的演示任务不落库，别把它当真实任务调试写路径；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)；**音效只在 ShowNext 实际弹出队首时播放一次**，AddRange 只入队，排队提醒不提前响，重复 Id 不发声
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
 ### 节假日日历单例共享 `HolidayCalendar`
@@ -103,7 +110,7 @@
 ### AI 配置、设置草稿与生成请求的共同真源
 - 职责：设置中的厂商/模型草稿保存后，生成链必须从同一份持久化配置读取生效厂商、默认模型和有效思考档位，不能各自维护一套连接参数
 - 关键依赖：`SettingsViewModel.SaveProvider` → `AiConfigFileService` 原子落盘与明文迁移 → `ActiveProvider/DefaultModel` → `RequestBodyComposer` → `AiTaskGenerator`；模型资料卷关闭/切厂商前的 `FlushSave` 必须完成，否则在途草稿与请求真源不一致
-- 易错点：模型阶梯与厂商阶梯的档位归属不能复制/串写（INV-015）；Key 密文和主密钥的生命周期不能拆开处理（INV-014）；模型列表异步回调必须绑定连接代次，否则旧厂商结果覆盖新状态。旧 SettingsWindow/SettingsView 无入口，新增配置项只接资料卷仍会与生成链漂移
+- 易错点：模型阶梯与厂商阶梯的档位归属不能复制/串写（INV-015）；Key 密文和主密钥的生命周期不能拆开处理（INV-014）；模型列表异步回调必须绑定连接代次，否则旧厂商结果覆盖新状态。旧 SettingsWindow/SettingsView 无入口，新增配置项只接资料卷仍会与生成链漂移。AI 传输保持 `HttpClient` 直连，不引入 `Microsoft.Extensions.AI`；引入新抽象时必须重新验证参数合并、备用模型和降级链
 - 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)、[atlas/features/AI任务生成.md](../atlas/features/AI任务生成.md)
 - 决策依据：见 [decisions/2026-11-26-API-Key密文与凭据主密钥分离.md](decisions/2026-11-26-API-Key密文与凭据主密钥分离.md)、[decisions/2026-11-26-多厂商参数分层与思考档位继承.md](decisions/2026-11-26-多厂商参数分层与思考档位继承.md)、[decisions/2026-11-26-模型列表请求按连接配置失效.md](decisions/2026-11-26-模型列表请求按连接配置失效.md)
 
@@ -117,7 +124,7 @@
 ### 快捷键与页面数字的多处同步
 - 职责：可改绑动作以 `HotkeyService.Actions :22` 为真源；页面数字以 `PageNavigationService.Targets :9` 为真源，两套配置分开持久化、分开校验
 - 关键依赖：动作表 → `Matches :60` 被 `MainWindow.HotkeyHit :3668` 消费 → `Bind :71` 落 `SettingsStore.Hotkeys :34` 并 `RegisterGlobals :129` → `SettingsDocumentsOverlay.BuildHotkeyBody :1608` 渲染动作行；系统级 `GlobalRaised` → `App.ToggleMainWindow :175`。页面目标表 → `FindByKey :41` 被 `MainWindow :4122` 按 `_settingsDocs.IsOpen` 消费 → `Bind :47` 落 `SettingsStore.PageHotkeys :37` → 快捷键页 `HotkeyRow :1805` 录入数字
-- 易错点：新增动作要同步 `Actions`、`MainWindow.OnPreviewKeyDown` 命中分支、`HotkeyGroups :38` 功能块与默认文案；表里有但分发没接 = 能改绑但按了没反应。新增页面要同步 `Targets` 与主窗 Id→视图/资料类别的转换，同层默认数字必须唯一；跨层允许复用，不能误用动作表的全表冲突校验。**裸数字只属于页面直达**：动作 Bind 要拒绝，Matches 对旧配置也要守卫；顶部数字行与小键盘必须同时映射，文本框聚焦时数字输入优先。固定键位不抄进 Actions，改用途要同步 HotkeyGroups 与页尾说明。分页功能块不拆页，但页尾必须固定在底部并先量高扣除（见 [pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md](pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md)）；改分页规则须保留 resize 前 EndCapture、当前页夹取和搜索/文本框/录入优先级。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4071` 必须整段让路
+- 易错点：新增动作要同步 `Actions`、`MainWindow.OnPreviewKeyDown` 命中分支、`HotkeyGroups :38` 功能块与默认文案；表里有但分发没接 = 能改绑但按了没反应。新增页面要同步 `Targets` 与主窗 Id→视图/资料类别的转换，同层默认数字必须唯一；跨层允许复用，不能误用动作表的全表冲突校验。**裸数字只属于页面直达**：动作 Bind 要拒绝，Matches 对旧配置也要守卫；顶部数字行与小键盘必须同时映射，文本框聚焦时数字输入优先。固定键位不抄进 Actions，改用途要同步 HotkeyGroups 与页尾说明。分页功能块不拆页，但页尾必须固定在底部并先量高扣除（见 [pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md](pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md)）；改分页规则须保留 resize 前 EndCapture、当前页夹取和搜索/文本框/录入优先级。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4071` 必须整段让路；`Matches` 保持实体键与修饰键完全相等，额外 Shift 或其他修饰键不得命中
 - 代码索引：见 [atlas/features/快捷键.md](../atlas/features/快捷键.md)
 - 决策依据：见 [decisions/2026-11-24-快捷键固定链与可改绑动作分层.md](decisions/2026-11-24-快捷键固定链与可改绑动作分层.md)、[decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md](decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md)、[decisions/2026-11-26-页面数字直达取代左右键循环.md](decisions/2026-11-26-页面数字直达取代左右键循环.md)
 

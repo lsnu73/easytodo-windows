@@ -102,6 +102,21 @@ public sealed class PageNavigationTests : IDisposable
     }
 
     [Fact]
+    public void Hotkeys_require_exact_modifier_match()
+    {
+        var hotkeys = new HotkeyService(Store());
+
+        hotkeys.Matches("search.focus", Key.F, ModifierKeys.Control, false).ShouldBeTrue();
+        hotkeys.Matches("search.focus", Key.F, ModifierKeys.Control | ModifierKeys.Shift, false).ShouldBeFalse();
+        hotkeys.Matches("search.focus", Key.F, ModifierKeys.Alt | ModifierKeys.Control, false).ShouldBeFalse();
+        hotkeys.Matches("search.focus", Key.F, ModifierKeys.None, false).ShouldBeFalse();
+        hotkeys.Matches("canvas.delete", Key.Delete, ModifierKeys.Shift, false).ShouldBeTrue();
+        hotkeys.Matches("canvas.delete", Key.Delete, ModifierKeys.None, false).ShouldBeFalse();
+        hotkeys.Matches("canvas.delete", Key.Delete, ModifierKeys.Control | ModifierKeys.Shift, false).ShouldBeFalse();
+        hotkeys.Matches("canvas.remove", Key.Delete, ModifierKeys.None, true).ShouldBeFalse();
+    }
+
+    [Fact]
     public void App_toggle_action_and_digit_reservation_are_consistent()
     {
         HotkeyService.Find("app.show")!.Title.ShouldBe("显示/隐藏软件页面");
