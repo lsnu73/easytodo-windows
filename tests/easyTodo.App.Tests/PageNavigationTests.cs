@@ -114,6 +114,20 @@ public sealed class PageNavigationTests : IDisposable
         hotkeys.Matches("canvas.delete", Key.Delete, ModifierKeys.None, false).ShouldBeFalse();
         hotkeys.Matches("canvas.delete", Key.Delete, ModifierKeys.Control | ModifierKeys.Shift, false).ShouldBeFalse();
         hotkeys.Matches("canvas.remove", Key.Delete, ModifierKeys.None, true).ShouldBeFalse();
+        hotkeys.Matches("task.create", Key.Space, ModifierKeys.None, false).ShouldBeTrue();
+        hotkeys.Matches("task.create", Key.Space, ModifierKeys.None, true).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Task_create_action_can_be_rebound()
+    {
+        HotkeyService.Find("task.create")!.DefaultGesture.ShouldBe("空格");
+        var hotkeys = new HotkeyService(Store());
+
+        hotkeys.Bind("task.create", "Ctrl+空格", out var message).ShouldBeTrue(message);
+        hotkeys.GestureFor("task.create").ShouldBe("Ctrl+空格");
+        hotkeys.Matches("task.create", Key.Space, ModifierKeys.Control, false).ShouldBeTrue();
+        hotkeys.Matches("task.create", Key.Space, ModifierKeys.None, false).ShouldBeFalse();
     }
 
     [Fact]

@@ -34,23 +34,23 @@ public sealed class AiTaskGenerator
     }
 
     /// <summary>生成入口：返回使用的降级级别（ai / local / bare）。</summary>
-    public async Task<FallbackLevel> GenerateAsync(string userInput)
+    public async Task<FallbackLevel> GenerateAsync(string userInput, string? details = null)
     {
         var provider = _config.ActiveProvider();
         if (provider is null)
-            return await LocalFallbackAsync(userInput, "未配置 AI 厂商，已按本地解析创建");
+            return await LocalFallbackAsync(userInput, details, "未配置 AI 厂商，已按本地解析创建");
 
         var apiKey = _config.TryGetApiKey(provider, out var keyError);
         if (apiKey is null)
-            return await LocalFallbackAsync(userInput, $"AI 不可用（{keyError}），已按本地解析创建");
+            return await LocalFallbackAsync(userInput, details, $"AI 不可用（{keyError}），已按本地解析创建");
 
         try
         {
             var model = _config.DefaultModel(provider);
             if (model is null)
-                return await LocalFallbackAsync(userInput, "AI 厂商尚未配置模型，已按本地解析创建");
+                return await LocalFallbackAsync(userInput, details, "AI 厂商尚未配置模型，已按本地解析创建");
 
-            var (system, user) = PromptBuilder.Build(userInput, _clock.GetLocalNow());
+            var (system, user) = PromptBuilder.Build(userInput, details, _clock.GetLocalNow());
             var (body, _) = RequestBodyComposer.ComposeRequest(provider, model, BuildTransportBody(model, system, user));
 
             using var response = await SendWithFormatFallbackAsync(provider, apiKey, body);
@@ -61,16 +61,16 @@ public sealed class AiTaskGenerator
             var responseJson = JsonSerializer.Deserialize<JsonObject>(responseText);
             var content = responseJson?["choices"]?[0]?["message"]?["content"]?.ToString();
             if (content is null)
-                return await LocalFallbackAsync(userInput, "AI 返回结构异常，已按本地解析创建");
+                return await LocalFallbackAsync(userInput, details, "AI 返回结构异常，已按本地解析创建");
 
-            var created = await CreateFromAiJsonAsync(content);
+            var created = await CreateFromAiJsonAsync(content, details);
             if (created == 0)
-                return await LocalFallbackAsync(userInput, "AI 返回内容校验失败，已按本地解析创建");
+                return await LocalFallbackAsync(userInput, details, "AI 返回内容校验失败，已按本地解析创建");
             return FallbackLevel.Ai;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException)
         {
-            return await LocalFallbackAsync(userInput, $"AI 请求失败（{ex.Message}），已按本地解析创建");
+            return await LocalFallbackAsync(userInput, details, $"AI 请求失败（{ex.Message}），已按本地解析创建");
         }
     }
 
@@ -145,7 +145,7 @@ public sealed class AiTaskGenerator
     };
 
     /// <summary>TaskDraftValidator：title 必填 / dueAt 合法 ISO8601 / steps 一层嵌套；入库走统一写路径。</summary>
-    private async Task<int> CreateFromAiJsonAsync(string content)
+    private async Task<int> CreateFromAiJsonAsync(string content, string? details)
     {
         // 模型可能包 ```json 围栏
         var trimmed = content.Trim();
@@ -173,7 +173,7 @@ public sealed class AiTaskGenerator
                 && DateTimeOffset.TryParse(dueStr, out var parsed))
                 dueAt = parsed;
 
-            var task = await _service.AddAsync(title, dueAt);
+            var task = await _service.AddAsync(title, dueAt, note: count == 0 ? details ?? "" : "");
             count++;
 
             if (t["steps"] is JsonArray steps)
@@ -190,14 +190,16 @@ public sealed class AiTaskGenerator
     }
 
     /// <summary>降级链第 2/3 级：本地规则解析单条任务。重复词自动设重复类型（2026-11-22，与列表加栏同映射）。</summary>
-    private async Task<FallbackLevel> LocalFallbackAsync(string userInput, string message)
+    private async Task<FallbackLevel> LocalFallbackAsync(string userInput, string? details, string message)
     {
         Notify?.Invoke(message);
         var parsed = NaturalTimeParser.Parse(userInput, _clock.GetLocalNow());
         var title = parsed.CleanedText.Length > 0 ? parsed.CleanedText : userInput.Trim();
-        var task = await _service.AddAsync(title, parsed.Time);
+        var task = await _service.AddAsync(title, parsed.Time, note: details ?? "");
         if (parsed.Recurrence != RecurrenceHint.None)
             await _service.UpdateAsync(task.Id, t => t.Recurrence = parsed.Recurrence.ToRule());
+        if (parsed.Reminder is { } reminder)
+            await _service.UpdateAsync(task.Id, t => t.Reminder = reminder.ToRule());
         return parsed.Time is null && parsed.Recurrence == RecurrenceHint.None ? FallbackLevel.Bare : FallbackLevel.Local;
     }
 }

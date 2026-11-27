@@ -6,8 +6,15 @@
 - 职责：任务写盘后的唯一变更通知，五处消费方靠它保持一致
 - 关键依赖：`TodoService`（发送方）→ `TaskListViewModel` / `SyncClientHostedService(IRecipient)` / `SyncTrigger` / `DesktopWidgetWindow`（消费方）
 - 易错点：新增任务视图/消费方时必须注册 Messenger，否则静默不刷新；`DetailViewModel` 故意**不**整体重建（保输入焦点），只调 `RefreshCollections` + `ReloadExternalFields`（2026-11-22 跨纸实时渲染：回读字段差异赋值，防抖挂起时整段跳过防冲字、_loading 守卫防回写循环——别"顺手"改成全量重建，也别去掉守卫，否则用户敲字会被广播冲掉/回读触发二次保存）；**集合重建后视图必须重挂 ItemsSource**（2026-11-22 新增）：`RefreshCollections` 每次广播都换新集合实例，`DetailSheet` 的 TimelineList/StepsList 是命令式挂载（非 XAML Binding），`OnVmPropertyChanged` 里漏重挂 = 行容器停留旧集合（时间线完成代办圆圈不更新而 rail 连线颜色是对的——连线读 VM 新数据、行渲染旧集合，见 [pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md](pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md)）
-- 易错点（2026-11-21 新增）：广播是**同步**的——发送方调用栈内主窗就完成页身重建，刚换上的新元素（如建任务栏输入框）要等一轮 dispatcher 才 Loaded；广播后立刻对页身新元素做 `TransformToVisual` 等坐标计算必抛「不共享共同的上级」（记下飞纸条崩溃实锤）。坐标类动画一律延迟 `DispatcherPriority.Loaded` 并判 `IsLoaded`，见 [pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)
+- 易错点（2026-11-21 新增）：广播是**同步**的——发送方调用栈内主窗就完成页身重建，刚换上的新元素要等一轮 dispatcher 才 Loaded；广播后立刻对页身新元素做 `TransformToVisual` 等坐标计算必抛“不共享共同的上级”（记下飞纸条崩溃实锤）。坐标类动画一律延迟 `DispatcherPriority.Loaded` 并判 `IsLoaded`，见 [pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)。2026-11-28 中央添加输入区不再随列表重建，但添加后会关闭，飞纸条仍保留 Loaded 延迟与 IsLoaded 检查。
 - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
+
+### 添加代办输入区与快捷键链
+- 职责：列表纸不再常驻底部输入栏；空态提示与键盘分发共用 `HotkeyService.Actions` 的 `task.create`，中央输入区把标题/细节/时间/提醒/重复交给同一添加链路
+- 关键依赖：`HotkeyService.Actions` → `MainWindow.OnPreviewKeyDown` → `TaskComposerOverlay` → `NewTaskDraft` → `TaskListViewModel.AddFromDraftAsync` → `TodoService.AddAsync(note)`；AI 拆解从同一 `NewTaskDraft` 取标题与细节
+- 易错点：新增添加快捷键必须同步 Actions、主窗分发、HotkeyGroups 和空态提示，否则出现“能改绑但按了没反应”或提示键位与真实绑定不一致；RootGrid 必须保持可聚焦，关闭输入区后焦点回到 RootGrid，否则非纸张区域按空格无效；时间选择器必须用 Popup 绑定 PlacementTarget，不能改用 ContextMenu（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）
+- 决策依据：见 [decisions/2026-11-28-添加代办使用中央输入区.md](decisions/2026-11-28-添加代办使用中央输入区.md)
+- 代码索引：见 [atlas/features/添加代办.md](../atlas/features/添加代办.md)、[atlas/features/快捷键.md](../atlas/features/快捷键.md)
 
 ### SyncOptions 注册归属
 - 职责：同步运行时配置的唯一注册点在 `App.xaml.cs`；`AddTodoSyncServer/Client` 只消费工厂
@@ -72,7 +79,7 @@
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）
 - 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）；ReminderDue 事件 → ToastService + ReminderPopupWindow 双通道（弹窗队列展示，动作回写走同一 SnoozeAsync/CompleteAsync）
-- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；托盘「测试提醒」的演示任务不落库，别把它当真实任务调试写路径；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)；**音效只在 ShowNext 实际弹出队首时播放一次**，AddRange 只入队，排队提醒不提前响，重复 Id 不发声
+- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；托盘「测试提醒」的演示任务不落库，别把它当真实任务调试写路径；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)（2026-11-28 修订为清新低饱和视觉与标题区盖章）；**音效只在 ShowNext 实际弹出队首时播放一次**，AddRange 只入队，排队提醒不提前响，重复 Id 不发声
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
 ### 节假日日历单例共享 `HolidayCalendar`
@@ -131,12 +138,12 @@
 ### 快捷键与页面数字的多处同步
 - 职责：可改绑动作以 `HotkeyService.Actions :22` 为真源；页面数字以 `PageNavigationService.Targets :9` 为真源，两套配置分开持久化、分开校验
 - 关键依赖：动作表 → `Matches :60` 被 `MainWindow.HotkeyHit :3668` 消费 → `Bind :71` 落 `SettingsStore.Hotkeys :34` 并 `RegisterGlobals :129` → `SettingsDocumentsOverlay.BuildHotkeyBody :1608` 渲染动作行；系统级 `GlobalRaised` → `App.ToggleMainWindow :175`。页面目标表 → `FindByKey :41` 被 `MainWindow :4122` 按 `_settingsDocs.IsOpen` 消费 → `Bind :47` 落 `SettingsStore.PageHotkeys :37` → 快捷键页 `HotkeyRow :1805` 录入数字
-- 易错点：新增动作要同步 `Actions`、`MainWindow.OnPreviewKeyDown` 命中分支、`HotkeyGroups :38` 功能块与默认文案；表里有但分发没接 = 能改绑但按了没反应。新增页面要同步 `Targets` 与主窗 Id→视图/资料类别的转换，同层默认数字必须唯一；跨层允许复用，不能误用动作表的全表冲突校验。**裸数字只属于页面直达**：动作 Bind 要拒绝，Matches 对旧配置也要守卫；顶部数字行与小键盘必须同时映射，文本框聚焦时数字输入优先。固定键位不抄进 Actions，改用途要同步 HotkeyGroups 与页尾说明。分页功能块不拆页，但页尾必须固定在底部并先量高扣除（见 [pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md](pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md)）；改分页规则须保留 resize 前 EndCapture、当前页夹取和搜索/文本框/录入优先级。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4071` 必须整段让路；`Matches` 保持实体键与修饰键完全相等，额外 Shift 或其他修饰键不得命中
+- 易错点：新增动作要同步 `Actions`、`MainWindow.OnPreviewKeyDown` 命中分支、`HotkeyGroups` 功能块与默认文案；表里有但分发没接 = 能改绑但按了没反应。`task.create` 还同步驱动列表空态提示，改默认键位或文案时必须一起核对。新增页面要同步 `Targets` 与主窗 Id→视图/资料类别的转换，同层默认数字必须唯一；跨层允许复用，不能误用动作表的全表冲突校验。**裸数字只属于页面直达**：动作 Bind 要拒绝，Matches 对旧配置也要守卫；顶部数字行与小键盘必须同时映射，文本框聚焦时数字输入优先。固定键位不抄进 Actions，改用途要同步 HotkeyGroups 与页尾说明。分页功能块不拆页，但页尾必须固定在底部并先量高扣除（见 [pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md](pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md)）；改分页规则须保留 resize 前 EndCapture、当前页夹取和搜索/文本框/录入优先级。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4071` 必须整段让路；`Matches` 保持实体键与修饰键完全相等，额外 Shift 或其他修饰键不得命中
 - 代码索引：见 [atlas/features/快捷键.md](../atlas/features/快捷键.md)
 - 决策依据：见 [decisions/2026-11-24-快捷键固定链与可改绑动作分层.md](decisions/2026-11-24-快捷键固定链与可改绑动作分层.md)、[decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md](decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md)、[decisions/2026-11-26-页面数字直达取代左右键循环.md](decisions/2026-11-26-页面数字直达取代左右键循环.md)
 
 ### 浮层键盘与命中遮罩（独立 HWND 的两条连带约束）
 - 职责：凡 `Popup`/顶层浮层参与交互，输入路由与点击穿透都要显式安排
 - 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4078` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞点击盖住背景纸堆；页面数字由主窗按当前顶层路由（设置层切资料，否则切代办纸，`:4122`），不能只靠遮罩；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
-- 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4141`，并先 `CloseTopLayer` 收模型级联），否则会穿透去收背后看不见的详情纸/当日纸；当前层数字命中后必须立即 return，不能继续执行背景切纸。历史左右键无条件切背景纸的坑见 [pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md)，其隔离原则仍适用于数字直达
+- 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；字段日期选择器必须用 `Popup + PlacementTarget + Placement=Bottom`，`ContextMenu` 在嵌套布局中会落到屏幕左上角（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4141`，并先 `CloseTopLayer` 收模型级联），否则会穿透去收背后看不见的详情纸/当日纸；当前层数字命中后必须立即 return，不能继续执行背景切纸。历史左右键无条件切背景纸的坑见 [pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md)，其隔离原则仍适用于数字直达
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)

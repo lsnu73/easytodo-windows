@@ -19,6 +19,7 @@
 | 改任务数据模型/存储 | [features/任务模型与存储.md](features/任务模型与存储.md) |
 | 改任务增删改查/视图过滤 | [features/任务服务与视图.md](features/任务服务与视图.md) |
 | 改主窗纸堆 UI / 列表交互 | [features/纸堆主界面.md](features/纸堆主界面.md) |
+| 改添加代办输入区 / 快捷键 / 标题与细节 / AI 拆解 | [features/添加代办.md](features/添加代办.md) |
 | 改标题栏搜索框（含 ↑/↓ 导航） | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改设置入口 / 设置资料卷五页与内联编辑 | [features/设置资料卷.md](features/设置资料卷.md) |
 | 改快捷键（可改绑动作 / 系统级热键 / 固定键位链 / 页面数字直达） | [features/快捷键.md](features/快捷键.md) |

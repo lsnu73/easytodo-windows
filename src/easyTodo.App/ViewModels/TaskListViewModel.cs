@@ -303,51 +303,25 @@ public partial class TaskListViewModel : ObservableObject
     }
 
     // ===== 建任务 =====
-    [ObservableProperty] private string _addInput = "";
-
-    [ObservableProperty] private string? _addPreview;
-
-    [ObservableProperty] private bool _addPreviewVisible;
-
     /// <summary>记下越界（easytodo.md 任务7）：新建代办的截止时间不在当前纸显示范围时通知主窗
     /// 放「小纸条飞向目标纸张」动画，并让撤销纸条说明去向；参数 =（目标纸, 任务标题）。</summary>
     public event Action<SheetViewId, string>? TaskAddedOutOfRange;
 
-    public async Task AddFromInputAsync()
+    public async Task AddFromDraftAsync(NewTaskDraft draft)
     {
-        if (string.IsNullOrWhiteSpace(AddInput)) return;
-        var parsed = NaturalTimeParser.Parse(AddInput, _clock.GetLocalNow());
-        var title = parsed.CleanedText.Length > 0 ? parsed.CleanedText : AddInput.Trim();
-
-        var task = await _service.AddAsync(title, parsed.Time);
-        var reminderRule = parsed.Time is null
-            ? null
-            : parsed.Reminder switch
-            {
-                { Custom: false, CustomAmount: 5, Unit: CustomUnit.Minute } => new ReminderRule(ReminderMode.Before5Minutes),
-                { Custom: false, CustomAmount: 1, Unit: CustomUnit.Hour } => new ReminderRule(ReminderMode.Before1Hour),
-                { Custom: true } h => new ReminderRule(ReminderMode.Custom, TimeSpan.FromMinutes(h.Unit switch
-                {
-                    CustomUnit.Minute => h.CustomAmount,
-                    CustomUnit.Hour => h.CustomAmount * 60,
-                    _ => h.CustomAmount * 24 * 60,
-                })),
-                _ => new ReminderRule(ReminderMode.OnTime),
-            };
-        var recurrence = parsed.Recurrence.ToRule();
+        if (string.IsNullOrWhiteSpace(draft.Title)) return;
+        var parsedTitle = NaturalTimeParser.Parse(draft.Title, _clock.GetLocalNow());
+        var title = parsedTitle.CleanedText.Length > 0 ? parsedTitle.CleanedText : draft.Title.Trim();
+        var task = await _service.AddAsync(title, draft.DueAt, note: draft.Details);
         await _service.UpdateAsync(task.Id, t =>
         {
-            t.Reminder = reminderRule;
-            t.Recurrence = recurrence;
+            t.Reminder = draft.Reminder;
+            t.Recurrence = draft.Recurrence;
         });
 
-        AddInput = "";
-        AddPreviewVisible = false;
-
-        // 任务7：目标不在当前纸显示范围 → 小纸条飞向目标纸（今天纸加「明天…」不再让人疑惑代办去哪了）
         var now = _clock.GetLocalNow();
-        if (!VisibleOnCurrentPaper(parsed.Time, now))
-            TaskAddedOutOfRange?.Invoke(ViewForDue(parsed.Time, now), title);
+        if (!VisibleOnCurrentPaper(draft.DueAt, now))
+            TaskAddedOutOfRange?.Invoke(ViewForDue(draft.DueAt, now), title);
     }
 
     /// <summary>新代办的截止时间是否落在当前纸的显示范围内（四张可建任务的列表纸）。</summary>

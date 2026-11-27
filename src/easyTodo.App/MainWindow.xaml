@@ -32,7 +32,7 @@
         只收真外部点击；绝不设 Handled，避免干扰 INV-010 的纸面级联兜底）。
       - SettingsDocumentsOverlay（设置资料卷）与 FlyLayer（记下越界小纸条）由代码在构造时加入。
     -->
-    <Grid x:Name="RootGrid" PreviewMouseLeftButtonDown="OnRootPreviewMouseDown">
+    <Grid x:Name="RootGrid" Focusable="True" FocusVisualStyle="{x:Null}" PreviewMouseLeftButtonDown="OnRootPreviewMouseDown">
         <!-- ===== 桌面叠层（设计文档 §3.1，自下而上） ===== -->
         <Rectangle x:Name="DeskFineLines" IsHitTestVisible="False" />
         <Rectangle x:Name="DeskPlankSeams" IsHitTestVisible="False" />
@@ -255,6 +255,9 @@
 
         <!-- ===== 记下越界小纸条飞行层（任务7）：代码动态放入小纸条，飞向目标纸张后自移除 ===== -->
         <Canvas x:Name="FlyLayer" Panel.ZIndex="68" IsHitTestVisible="False" />
+
+        <!-- ===== 中央添加代办输入区 ===== -->
+        <views:TaskComposerOverlay x:Name="TaskComposer" Panel.ZIndex="66" />
 
         <!-- ===== 底部提示（hint） ===== -->
         <TextBlock x:Name="HintBar" Panel.ZIndex="70" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,8" FontSize="11"

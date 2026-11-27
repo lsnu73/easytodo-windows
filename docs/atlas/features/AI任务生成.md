@@ -1,7 +1,7 @@
 # AI 任务生成
 
-最后校验：2026-11-27
-状态：✅ 已落地（设置配置、建任务入口与真实请求均已接线；保持 HttpClient 直连）
+最后校验：2026-11-28
+状态：✅ 已落地（设置配置、中央添加代办入口、标题与细节请求、真实请求均已接线；保持 HttpClient 直连）
 
 - 关联功能：[AI模型配置.md](AI模型配置.md)（厂商、模型、Key 与思考强度的现行入口）、[设置资料卷.md](设置资料卷.md)
 - 关联 lore：[API Key 密文与凭据主密钥分离](../../lore/decisions/2026-11-26-API-Key密文与凭据主密钥分离.md)、[多厂商参数分层与思考档位继承](../../lore/decisions/2026-11-26-多厂商参数分层与思考档位继承.md)、[AI时间统一东八区](../../lore/decisions/2026-11-26-AI时间统一东八区.md)
@@ -9,40 +9,42 @@
 
 ## 业务需求
 
-用户在建任务输入框中用自然语言描述任务，点击「AI 拆解」后由当前生效厂商生成一条或多条任务及一层步骤。未配置、密钥不可用、模型缺失、网络/协议失败或 AI 内容不合格时，不阻断操作，自动用本地中文时间规则创建任务，并尽可能保留重复词。成功结果与本地降级结果都经统一 `TodoService` 写路径入库。
+用户在中央添加代办输入区中用自然语言描述任务，点击「AI 拆解」后由当前生效厂商生成一条或多条任务及一层步骤。标题与任务细节分别发送给模型；未配置、密钥不可用、模型缺失、网络/协议失败或 AI 内容不合格时，不阻断操作，自动用本地中文时间规则创建任务，并保留任务细节、提醒与重复信息。成功结果与本地降级结果都经统一 `TodoService` 写路径入库。
 
 AI 厂商、模型和思考强度只在设置资料卷配置；待办页不承担模型管理。请求体合并是设置意图与真实请求之间的唯一转换层，用户自定义参数不能覆盖传输独占字段。系统提示词和注入给模型的当前时间统一使用东八区（UTC+8），模型返回的 `dueAt` 必须带 `+08:00` 时区。
 
 ## 入口与调用链
 
 ```
-建任务输入框「AI 拆解」（MainWindow.xaml.cs:1713 / AddViaAiAsync:1737）
-  → 空输入拦截；首次使用确认隐私（AppSettings.AiPrivacyConfirmed，:1742）
-  → AiTaskGenerator.GenerateAsync（Ai/AiTaskGenerator.cs:37）
+中央添加代办输入区「AI 拆解」（MainWindow.xaml.cs:1637 / AddViaAiAsync）
+  → NewTaskDraft 提供 Title / Details / DueAt / Reminder / Recurrence
+  → 空输入拦截；首次使用确认隐私（AppSettings.AiPrivacyConfirmed）
+  → AiTaskGenerator.GenerateAsync(title, details)（Ai/AiTaskGenerator.cs:37）
       ├─ AiConfigFileService.ActiveProvider → TryGetApiKey
-      ├─ DefaultModel；PromptBuilder.Build（系统/用户提示固定 UTC+8，注入时钟转 +08:00）
+      ├─ DefaultModel；PromptBuilder.Build(title, details, now)（PromptBuilder.cs:31）
+      │    └─ 用户消息分别包含「任务标题」与可选「任务细节」，时间仍固定 UTC+8
       ├─ BuildTransportBody（:127）→ RequestBodyComposer.ComposeRequest（:54）
       ├─ POST {baseUrl}/chat/completions（30 秒超时）
       │    └─ 400 且错误明确指向 response_format 时：json_schema → json_object → 移除 response_format
       ├─ choices[0].message.content
-      ├─ CreateFromAiJsonAsync（:148）：去 ```json 围栏 → tasks 数组
+      ├─ CreateFromAiJsonAsync(content, details)（:148）：去 ```json 围栏 → tasks 数组
       │     title 必填 / dueAt 可解析 / steps 仅一层
-      │     → TodoService.AddAsync（步骤 TaskKind.Step）
-      └─ 任一步失败 → LocalFallbackAsync（:193）
+      │     → TodoService.AddAsync；首条生成任务写入 details，步骤 TaskKind.Step
+      └─ 任一步失败 → LocalFallbackAsync(title, details, message)（:193）
             → Notify 消息（主窗已订阅并显示）→ NaturalTimeParser.Parse
-            → TodoService.AddAsync；有重复词再 UpdateAsync 写 Recurrence
+            → TodoService.AddAsync(note: details)；写回提醒与 Recurrence
   → 返回 FallbackLevel.Ai / Local / Bare；AI 成功显示成功提示，降级原因由 Notify 显示
 ```
 
-关键分支：无厂商、无 Key、无模型都直接本地降级；未配置思考强度不会阻断请求，只是不发送思考参数。AI 返回 `tasks` 但无合法 title 时也降级。模型返回的截止时间缺失或非法时创建无截止任务，不擅自推断。步骤不携带截止时间，并固定为 `TaskKind.Step`。生成请求只在 HTTP 400 且响应文本明确包含 `response_format` 或 `json_schema` 时执行格式降级，其他错误直接进入本地降级。
+关键分支：无厂商、无 Key、无模型都直接本地降级；未配置思考强度不会阻断请求，只是不发送思考参数。AI 返回 `tasks` 但无合法 title 时也降级。模型返回的截止时间缺失或非法时创建无截止任务，不擅自推断。步骤不携带截止时间，并固定为 `TaskKind.Step`。输入细节只写入 AI 生成的首条任务；本地降级写入唯一任务。生成请求只在 HTTP 400 且响应文本明确包含 `response_format` 或 `json_schema` 时执行格式降级，其他错误直接进入本地降级。
 
 ## 涉及文件
 
 | 文件 | 说明 |
 |---|---|
-| `src/easyTodo.App/MainWindow.xaml.cs` | 「AI 拆解」入口、隐私确认、生成结果与降级原因显示 |
-| `src/easyTodo.App/Ai/AiTaskGenerator.cs` | 真实请求、response_format 兼容降级、AI JSON 校验/转换、本地降级与重复词写回 |
-| `src/easyTodo.App/Ai/PromptBuilder.cs` | 系统提示词、东八区时间上下文、结构化输出 Schema |
+| `src/easyTodo.App/MainWindow.xaml.cs` | 中央输入区「AI 拆解」入口、隐私确认、处理中状态、生成结果与降级原因显示 |
+| `src/easyTodo.App/Ai/AiTaskGenerator.cs` | 标题与细节请求、真实请求、response_format 兼容降级、AI JSON 校验/转换、本地降级与细节/提醒/重复写回 |
+| `src/easyTodo.App/Ai/PromptBuilder.cs` | 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema |
 | `src/easyTodo.App/Ai/AiConfigFileService.cs` | 当前厂商/默认模型解析、Key 解密、配置持久化 |
 | `src/easyTodo.App/Ai/RequestBodyComposer.cs` | 传输层保护、厂商/模型/档位/Fallback 合并 |
 | `src/easyTodo.App/Ai/ProviderModels.cs` | schema v2 配置模型与兼容别名 |
@@ -58,10 +60,10 @@ AI 厂商、模型和思考强度只在设置资料卷配置；待办页不承�
 1. 生成器只读 `AiConfigFileService` 的当前内存配置；设置页保存成功后立即可用，不另存第二份模型选择。
 2. `BuildTransportBody` 固定模型 ID、messages、非流式与 JSON Schema；`ComposeRequest` 再合入用户参数层，`messages` / `model` / `stream` / `tools` / `tool_choice` / `input` / `response_format` / `n` 不可覆盖。
 3. 思考档位按「模型独立阶梯优先，否则继承厂商阶梯与厂商当前档位」解析；`null` 档位值表示不发送该参数，便于表达关闭。没有思考阶梯时省略思考参数，不阻断生成。
-4. `PromptBuilder.Build` 把注入时钟转换为固定 `+08:00`，系统提示词要求所有时间按东八区解释，`dueAt` 必须带 `+08:00`。
+4. `PromptBuilder.Build` 把注入时钟转换为固定 `+08:00`，系统提示词要求所有时间按东八区解释，`dueAt` 必须带 `+08:00`；用户消息分“任务标题”和“任务细节”两段。
 5. 生成请求先使用 `response_format=json_schema`；如果端点返回 HTTP 400 且错误明确指向该字段，则依次降级为 `json_object` 和不带 `response_format`。降级只修改格式参数，不改变模型、消息或用户参数层。
-6. AI 结果逐条经 `TodoService.AddAsync` 入库；已有同批任务不会因后续坏条目整体丢弃，但没有任何合法标题时改走本地降级。
-7. 本地降级同样走 `TodoService`，所以时间校验、提醒推导、同步版本与变更广播不被绕过。
+6. AI 结果逐条经 `TodoService.AddAsync` 入库；输入细节保存到首条生成任务，步骤不重复携带细节。已有同批任务不会因后续坏条目整体丢弃，但没有任何合法标题时改走本地降级。
+7. 本地降级同样走 `TodoService`，保存标题、细节、时间、提醒与重复规则；时间校验、同步版本与变更广播不被绕过。
 
 ## 对外接口
 
@@ -80,6 +82,7 @@ AI 厂商、模型和思考强度只在设置资料卷配置；待办页不承�
 
 - ✅ 用户定案（2026-11-27）：不引用 `Microsoft.Extensions.AI`，继续使用 `HttpClient` 直连 OpenAI 兼容端点；请求参数合并、密钥保护、备用模型和失败降级由现有链路维护
 - AI 只支持一层步骤，不推断步骤时间、前置关系或重复规则；这些字段由用户后续编辑。
+- 输入细节只保存到 AI 生成的第一条任务；本地降级保存到单条任务。
 - `response_format` 待改为配置驱动：在“AI 任务生成”页的每个厂商高级配置和每个模型配置中提供该字段，默认键名为 `response_format`，用户可自定义键名。部分厂商对其他认证头或思考参数的兼容性仍需真实环境联调。
 - 格式降级只识别 HTTP 400 且错误文本明确指向 `response_format` / `json_schema` 的响应；厂商使用其他状态码或错误文案时仍会直接降级到本地解析。
 - 凭据库读写需真实 Windows 环境；单测注入主密钥工厂，避免访问或污染用户凭据。
@@ -87,6 +90,7 @@ AI 厂商、模型和思考强度只在设置资料卷配置；待办页不承�
 
 ## 变更记录
 
+- 2026-11-28：中央添加代办输入区把标题与任务细节分别发送给 AI；`CreateFromAiJsonAsync` 把细节写入首条生成任务，`LocalFallbackAsync` 保留细节、提醒和重复规则。补请求内容与本地降级回归。
 - 2026-11-27：纸张过渡时长统一为 300ms；AI 请求和降级行为不变。
 - 2026-11-27：应用启动、主窗和设置相关日志接入 Serilog；AI 请求与降级行为不变，日志不记录 API Key 或任务标题。
 - 2026-11-27：确认不引用 `Microsoft.Extensions.AI`，保留现有 `HttpClient` 请求链与全部降级行为。

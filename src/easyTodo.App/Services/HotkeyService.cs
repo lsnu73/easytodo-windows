@@ -12,7 +12,7 @@ public sealed record HotkeyAction(string Id, string Title, string DefaultGesture
 /// <summary>
 /// 快捷键表（自定义绑定 + Win32 全局热键）。
 /// - 绑定文本存 AppSettings.Hotkeys 覆盖表，缺项回落 DefaultGesture；改绑即时落盘并重注册全局键。
-/// - Esc / Enter / 空格 属于通用「取消·确认·放面板」链路，保持固定不进本表（设置页另列静态行）。
+/// - Esc / Enter 属于通用「取消·确认」链路，保持固定不进本表（设置页另列静态行）。
 /// - 数字键 0–9（顶部数字行与小键盘）保留给页面数字直达，不带修饰键的自定义动作不能占用。
 /// - 全局热键挂在主窗 HWND（隐藏到托盘时句柄仍在），因此 Ctrl+Alt+A 不依赖主窗焦点。
 /// - 文本框有焦点时，不带 Ctrl/Alt 的绑定不响应，避免打字被快捷键吃掉。
@@ -22,6 +22,7 @@ public sealed class HotkeyService
     public static readonly HotkeyAction[] Actions =
     [
         new("search.focus", "打开搜索", "Ctrl+F", false),
+        new("task.create", "添加代办", "空格", false),
         new("settings.toggle", "打开/收起设置", "Ctrl+Alt+S", false),
         new("app.show", "显示/隐藏软件页面", "Ctrl+Alt+A", true),
         new("canvas.remove", "画布移除卡片（任务保留）", "Delete", false),

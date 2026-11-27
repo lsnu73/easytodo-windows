@@ -17,7 +17,6 @@ using easyTodo.App.Infrastructure;
 using easyTodo.App.Services;
 using easyTodo.App.ViewModels;
 using easyTodo.Core.Models;
-using easyTodo.Core.TimeParsing;
 using easyTodo.App.Views;
 using easyTodo.Core.Sync;
 using CommunityToolkit.Mvvm.Messaging;
@@ -133,6 +132,10 @@ public partial class MainWindow : Window
         _settings = settings;
         _clock = clock ?? TimeProvider.System;
         _holidays = holidays ?? Core.Scheduling.HolidayCalendar.Builtin; // 官方节假日（API 拉取/内置兜底），台历假/班角标用（任务6/7）
+        TaskComposer.Clock = _clock;
+        TaskComposer.AddRequested += async draft => await AddFromComposerAsync(draft);
+        TaskComposer.AiRequested += async draft => await AddViaAiAsync(draft);
+        TaskComposer.Closed += (_, _) => RootGrid.Focus();
         InitDesk();
         InitTransforms();
 
@@ -142,8 +145,6 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName is nameof(TaskListViewModel.SnackText) or nameof(TaskListViewModel.SnackVisible))
                 UpdateSnack();
-            else if (e.PropertyName is nameof(TaskListViewModel.AddInput))
-                UpdateAddPreview();
             else if (e.PropertyName is nameof(TaskListViewModel.SyncBusy) or nameof(TaskListViewModel.SyncText))
                 ApplySyncState();
             else if (e.PropertyName is nameof(TaskListViewModel.Detail))
@@ -1260,7 +1261,6 @@ public partial class MainWindow : Window
             case SheetViewId.Undated:
             case SheetViewId.Trash:
                 body = BuildListBody(v);
-                footer = BuildAddBar(v);
                 break;
             case SheetViewId.Calendar:
                 body = BuildCalendarBody();
@@ -1347,6 +1347,18 @@ public partial class MainWindow : Window
                 Margin = new Thickness(0, 8, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Center,
             });
+            if (view is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week or SheetViewId.Undated)
+            {
+                empty.Children.Add(new TextBlock
+                {
+                    Text = $"按下 {_hotkeys.GestureFor("task.create")} 添加代办",
+                    FontFamily = (FontFamily)FindResource("ReadableFont"),
+                    FontSize = 12,
+                    Foreground = (Brush)FindResource("Ink2Brush"),
+                    Margin = new Thickness(0, 10, 0, 0),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                });
+            }
             panel.Children.Add(empty);
         }
 
@@ -1606,173 +1618,30 @@ public partial class MainWindow : Window
         return borderEl;
     }
 
-    private FrameworkElement BuildAddBar(SheetViewId view)
+    private void ShowTaskComposer()
     {
-        if (view is not (SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week or SheetViewId.Undated))
-            return new Border { Height = 0 };
-
-        var bar = new Grid
-        {
-            Background = new SolidColorBrush(Color.FromArgb(0x59, 0xFF, 0xFF, 0xFF)),
-        };
-        bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var dash = new Rectangle
-        {
-            Height = 1,
-            Stroke = (Brush)FindResource("Ink3Brush"),
-            StrokeDashArray = new DoubleCollection { 3, 3 },
-            StrokeThickness = 1,
-            VerticalAlignment = VerticalAlignment.Top,
-        };
-        bar.Children.Add(dash);
-
-        // 解析预览芯片（pchip：输入框左上方悬浮）
-        var chipText = new TextBlock
-        {
-            FontSize = 10,
-            Foreground = (Brush)FindResource("BlueBrush"),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = 420,
-        };
-        var preview = new Border
-        {
-            Background = (Brush)FindResource("WhiteBrush"),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x2F, 0x5D, 0x8A)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(9, 2, 9, 2),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(18, -24, 0, 2),
-            IsHitTestVisible = false,
-            Visibility = string.IsNullOrEmpty(_vm.AddInput) ? Visibility.Collapsed : Visibility.Visible,
-            Child = chipText,
-        };
-        Panel.SetZIndex(preview, 20);
-        Grid.SetRow(preview, 0);
-        bar.Children.Add(preview);
-        _previewChip = preview;
-        _previewChipText = chipText;
-
-        var content = new Grid { Margin = new Thickness(16, 10, 16, 10) };
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // AI 拆解按钮列（8.6）
-        Grid.SetRow(content, 1);
-        bar.Children.Add(content);
-
-        var inputWrap = new Grid();
-        var input = new TextBox
-        {
-            FontFamily = (FontFamily)FindResource("ReadableFont"),
-            FontSize = 15,
-            MaxLength = 60,
-            VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(4, 7, 4, 7),
-            BorderThickness = new Thickness(0, 0, 0, 2),
-            BorderBrush = (Brush)FindResource("BrassBrush"),
-            Background = Brushes.Transparent,
-        };
-        input.SetBinding(TextBox.TextProperty, new System.Windows.Data.Binding
-        {
-            Source = _vm,
-            Path = new PropertyPath(nameof(TaskListViewModel.AddInput)),
-            Mode = System.Windows.Data.BindingMode.TwoWay,
-            UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged,
-        });
-        input.KeyDown += async (_, e) =>
-        {
-            if (e.Key == Key.Enter && _vm.AddInput.Trim().Length > 0)
-                await AddFromBarAsync();
-        };
-        // R1：添加任务触发列表重建（addbar 随之重建），新输入框就位后自动回焦并把光标移到内容末尾
-        if (_pendingAddFocus)
-        {
-            _pendingAddFocus = false;
-            input.Loaded += (_, _) =>
-            {
-                input.Focus();
-                input.CaretIndex = input.Text.Length;
-            };
-        }
-        input.GotFocus += (_, _) => input.BorderBrush = (Brush)FindResource("RedBrush");
-        input.LostFocus += (_, _) => input.BorderBrush = (Brush)FindResource("BrassBrush");
-        inputWrap.Children.Add(input);
-
-        var placeholder = new TextBlock
-        {
-            Text = "写下要做的事… 试试「明天下午3点开会 提前5分钟」",
-            FontFamily = (FontFamily)FindResource("ReadableFont"),
-            FontSize = 15,
-            Foreground = (Brush)FindResource("Ink3Brush"),
-            Margin = new Thickness(5, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-            Visibility = string.IsNullOrEmpty(_vm.AddInput) ? Visibility.Visible : Visibility.Collapsed,
-        };
-        inputWrap.Children.Add(placeholder);
-        _addPlaceholder = placeholder;
-
-        content.Children.Add(inputWrap);
-        _addInputBox = input;
-
-        var addBtn = new Button
-        {
-            Content = "记下",
-            Style = (Style)FindResource("BrassBtn"),
-            Margin = new Thickness(8, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        addBtn.Click += async (_, _) => await AddFromBarAsync();
-        Grid.SetColumn(addBtn, 1);
-        content.Children.Add(addBtn);
-
-        // AI 拆解入口（8.6）：隐私确认（首次）→ AiTaskGenerator（降级链兜底本地解析）
-        var aiBtn = new Button
-        {
-            Content = "AI 拆解",
-            Style = (Style)FindResource("GhostBtn"),
-            Margin = new Thickness(8, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = "交给 AI 拆成分步任务（需在设置页配置厂商；首次使用需确认隐私）",
-        };
-        aiBtn.Click += async (_, _) => await AddViaAiAsync();
-        Grid.SetColumn(aiBtn, 2);
-        content.Children.Add(aiBtn);
-
-        return bar;
+        if (_vm.CurrentView is not (SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week or SheetViewId.Undated))
+            return;
+        _addInputBox = TaskComposer.TitleBox;
+        TaskComposer.Open();
     }
 
-    private bool _pendingAddFocus;
-
-    private async Task AddFromBarAsync()
+    private async Task AddFromComposerAsync(NewTaskDraft draft)
     {
-        if (_vm.AddInput.Trim().Length == 0) return;
-        _pendingAddFocus = true; // 列表重建后新输入框自动回焦（BuildAddBar 消费）
-        await _vm.AddFromInputAsync();
-        _ = Dispatcher.BeginInvoke(new Action(() =>
-        {
-            var box = _addInputBox;
-            if (box is null || !box.IsLoaded) return;
-            box.Focus();
-            box.CaretIndex = box.Text.Length;
-        }), System.Windows.Threading.DispatcherPriority.Background);
+        _addInputBox = TaskComposer.TitleBox;
+        await _vm.AddFromDraftAsync(draft);
+        TaskComposer.Close();
     }
 
     /// <summary>AI 拆解建任务（8.6）：首次使用前隐私确认（任务内容将发送至厂商）；降级链结果经撤销纸条回显。</summary>
-    private async Task AddViaAiAsync()
+    private async Task AddViaAiAsync(NewTaskDraft draft)
     {
-        var input = _vm.AddInput.Trim();
-        if (input.Length == 0) return;
-
         var settings = _settings.Settings;
         if (!settings.AiPrivacyConfirmed)
         {
             var provider = App.Services.GetRequiredService<Ai.AiConfigFileService>().ActiveProvider();
             var confirm = MessageBox.Show(
-                $"AI 拆解会把任务内容发送至所配置的服务商（{provider?.Label ?? "未配置"}）。{Environment.NewLine}" +
+                $"AI 拆解会把任务标题和细节发送至所配置的服务商（{provider?.Label ?? "未配置"}）。{Environment.NewLine}" +
                 "继续使用即视为同意；随时可在设置页一键切换本地隐私模式。",
                 "首次使用 AI（隐私确认）", MessageBoxButton.OKCancel, MessageBoxImage.Question);
             if (confirm != MessageBoxResult.OK) return;
@@ -1780,17 +1649,22 @@ public partial class MainWindow : Window
             _settings.Save();
         }
 
-        var result = await App.Services.GetRequiredService<Ai.AiTaskGenerator>().GenerateAsync(input);
+        TaskComposer.SetAiBusy(true);
+        Ai.FallbackLevel result;
+        try
+        {
+            result = await App.Services.GetRequiredService<Ai.AiTaskGenerator>().GenerateAsync(draft.Title, draft.Details);
+        }
+        finally
+        {
+            TaskComposer.SetAiBusy(false);
+        }
         if (result == Ai.FallbackLevel.Ai)
             _vm.ShowSnackManual("AI 已拆解为分步任务");
-        _vm.AddInput = "";
-        _ = Dispatcher.BeginInvoke(new Action(() => _addInputBox?.Focus()));
+        TaskComposer.Close();
     }
 
-    private Border? _previewChip;
-    private TextBlock? _previewChipText;
     private TextBox? _addInputBox;
-    private TextBlock? _addPlaceholder;
 
     // ===== 日历（台历形态，HTML calBody() 移植） =====
     private int _calMonthOffset;
@@ -3554,96 +3428,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void UpdateAddPreview()
-    {
-        if (_previewChip is null || _previewChipText is null) return;
-        if (_addPlaceholder is not null)
-            _addPlaceholder.Visibility = _vm.AddInput.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        var input = _vm.AddInput.Trim();
-        if (input.Length == 0)
-        {
-            HidePreviewChip();
-            return;
-        }
-
-        var p = NaturalTimeParser.Parse(input, _clock.GetLocalNow());
-        var bits = new List<string>();
-        string text;
-        if (p.Time is { } t)
-        {
-            var localToday = _clock.GetLocalNow().LocalDateTime.Date;
-            var sameDay = t.LocalDateTime.Date == localToday;
-            var tomorrow = t.LocalDateTime.Date == localToday.AddDays(1);
-            bits.Add($"{(sameDay ? "今天" : tomorrow ? "明天" : $"{t.Month}/{t.Day}")} {t:HH:mm}");
-            bits.Add(p.Reminder switch
-            {
-                ReminderHint { Custom: true } h => $"提前{h.CustomAmount}{UnitName(h.Unit)}",
-                ReminderHint { CustomAmount: 5, Unit: CustomUnit.Minute } => "提前 5 分钟",
-                ReminderHint { CustomAmount: 1, Unit: CustomUnit.Hour } => "提前 1 小时",
-                _ => "准时提醒",
-            });
-            text = "📅 " + string.Join(" · ", bits);
-        }
-        else
-        {
-            text = "未识别到时间 → 未定时";
-        }
-        // 重复词无论有无具体时间都回显（2026-11-22 用户口径：每天/每周X/每月/每年 也算识别到）
-        if (p.Recurrence != RecurrenceHint.None)
-            text += " · ↻ " + p.Recurrence.ToLabel();
-
-        _previewChipText.Text = text;
-        ShowPreviewChip();
-    }
-
-    private void ShowPreviewChip()
-    {
-        if (_previewChip is null) return;
-        _previewChip.Visibility = Visibility.Visible;
-        if (!AnimationsEnabled)
-        {
-            _previewChip.BeginAnimation(UIElement.OpacityProperty, null);
-            _previewChip.Opacity = 1;
-            return;
-        }
-        _previewChip.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200))
-        {
-            EasingFunction = CubicBezierEase.Paper,
-            FillBehavior = FillBehavior.HoldEnd,
-        });
-    }
-
-    private void HidePreviewChip()
-    {
-        if (_previewChip is null || _previewChip.Visibility != Visibility.Visible) return;
-        if (!AnimationsEnabled)
-        {
-            _previewChip.BeginAnimation(UIElement.OpacityProperty, null);
-            _previewChip.Opacity = 0;
-            _previewChip.Visibility = Visibility.Collapsed;
-            return;
-        }
-        var anim = new DoubleAnimation(0, TimeSpan.FromMilliseconds(200))
-        {
-            EasingFunction = CubicBezierEase.Paper,
-            FillBehavior = FillBehavior.HoldEnd,
-        };
-        anim.Completed += (_, _) =>
-        {
-            if (_previewChip is not null && string.IsNullOrWhiteSpace(_vm.AddInput))
-                _previewChip.Visibility = Visibility.Collapsed;
-        };
-        _previewChip.BeginAnimation(UIElement.OpacityProperty, anim);
-    }
-
-    private static string UnitName(CustomUnit unit) => unit switch
-    {
-        CustomUnit.Minute => "分钟",
-        CustomUnit.Hour => "小时",
-        _ => "天",
-    };
-
     // ===== 同步状态机（设计文档 §8.5） =====
     private readonly DispatcherTimer _syncBlink = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool _syncBlinkOn;
@@ -3707,6 +3491,8 @@ public partial class MainWindow : Window
     {
         TitleSearch.ClearQuery();
         TitleSearch.SetPlaceholder("搜索代办或设置…");
+        _sheetBodyCache.Remove(_vm.CurrentView);
+        RefreshAllSheets();
     }
 
     // ===== 标题栏随窗口宽度自适应（2026-11-22 用户口径：搜索框与左侧设置等元素同步变化） =====
@@ -3778,10 +3564,18 @@ public partial class MainWindow : Window
     /// 且不在搜索框本体 → 收弹层；绝不设 Handled，纸面级联兜底（INV-010）照常工作。</summary>
     private void OnRootPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (!TitleSearch.PopupOpen) return;
-        if (ClickRoutesItself(e.OriginalSource as DependencyObject, TitleSearch)) return;
-        if (!IsInWindowSubtree(e.OriginalSource as DependencyObject)) return; // 弹层子树（根为 PopupRoot）放行
-        TitleSearch.CloseResults();
+        if (TitleSearch.PopupOpen)
+        {
+            if (ClickRoutesItself(e.OriginalSource as DependencyObject, TitleSearch)) return;
+            if (!IsInWindowSubtree(e.OriginalSource as DependencyObject)) return; // 弹层子树（根为 PopupRoot）放行
+            TitleSearch.CloseResults();
+        }
+
+        if (ReferenceEquals(e.OriginalSource, RootGrid) ||
+            ReferenceEquals(e.OriginalSource, DeskCanvas) ||
+            ReferenceEquals(e.OriginalSource, DecorLayer) ||
+            ReferenceEquals(e.OriginalSource, this))
+            RootGrid.Focus();
     }
 
     private static bool IsInWindowSubtree(DependencyObject? d)
@@ -3802,9 +3596,8 @@ public partial class MainWindow : Window
         if (sheet is null) return;
         _vm.ShowSnackManual($"已记到「{ViewTitleOf(target)}」纸");
         if (!AnimationsEnabled) return;
-        // 记下瞬间 TasksChangedMessage 同步重建建任务栏，_addInputBox 刚换成尚未 Loaded 的新实例——
-        // 此刻 TransformToVisual 与主窗「不共享共同的上级」直接抛（widget.log CRASH 实锤 2026-11-21）。
-        // 推迟到 Loaded 优先级执行：届时新输入框已完成 Loaded、布局已渲染，坐标可信。
+        // 记下瞬间 TasksChangedMessage 同步重建纸张，_addInputBox 仍是中央输入区的标题框——
+        // 若输入区已关闭，TransformToVisual 可能失败；推迟到 Loaded 优先级执行并在动画入口兜底。
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => FlyStripRun(target, title)));
     }
 
@@ -3818,12 +3611,13 @@ public partial class MainWindow : Window
             var start = _addInputBox.TransformToVisual(this).Transform(new Point(_addInputBox.ActualWidth / 2, 0));
             var end = sheet.TransformToVisual(this).Transform(new Point(sheet.ActualWidth / 2, sheet.ActualHeight / 2));
 
-            // 纸条宽度 = 建任务输入框宽度（2026-11-21 用户口径：与输入框一致，约为原固定 132px 的一倍）；表面不放文字，就是素纸条
-            var stripW = _addInputBox.ActualWidth;
+            // 纸条尺寸 = 输入区标题框的 1.5 倍；表面不放文字，就是素纸条
+            var stripW = _addInputBox.ActualWidth * 1.5;
+            const double stripH = 26 * 1.5;
             var strip = new Border
             {
                 Width = stripW,
-                Height = 26,
+                Height = stripH,
                 CornerRadius = new CornerRadius(4),
                 Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF1, 0xE1)),
                 BorderBrush = (Brush)FindResource("BrassBrush"),
@@ -3836,7 +3630,7 @@ public partial class MainWindow : Window
             strip.RenderTransform = new TransformGroup { Children = { rot, scale } };
             FlyLayer.Children.Add(strip);
             Canvas.SetLeft(strip, start.X - stripW / 2);
-            Canvas.SetTop(strip, start.Y - 13);
+            Canvas.SetTop(strip, start.Y - stripH / 2);
 
             var dur = TimeSpan.FromMilliseconds(560);
             var ease = CubicBezierEase.Snack;
@@ -3857,7 +3651,7 @@ public partial class MainWindow : Window
                 return kf;
             }
             Go(strip, Canvas.LeftProperty, end.X - stripW / 2);
-            Go(strip, Canvas.TopProperty, end.Y - 13);
+            Go(strip, Canvas.TopProperty, end.Y - stripH / 2);
             Go(rot, RotateTransform.AngleProperty, 12);
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
@@ -3870,7 +3664,7 @@ public partial class MainWindow : Window
             {
                 t.Stop();
                 FlyLayer.Children.Remove(strip);
-                sheet.PlayGoldSweep(); // 到达：金色柔光扫过目标纸张（用户口径 3）
+                sheet.PlayFlip(); // 到达：目标纸张翻转一周
             };
             t.Start();
         }
@@ -4076,7 +3870,7 @@ public partial class MainWindow : Window
         detail.RefreshCollections();
     }
 
-    // ===== 键盘（设计文档 §8.2；可自定义键位走 HotkeyService，Esc/Enter/←→/空格 固定） =====
+    // ===== 键盘（设计文档 §8.2；可自定义键位走 HotkeyService，Esc/Enter 固定） =====
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         // 设置页录键位期间：按键全部归录入器（窗级隧道在此不拦会先收纸/切纸）
@@ -4110,6 +3904,23 @@ public partial class MainWindow : Window
         if (HotkeyHit("app.show", e, textFocus))
         {
             (App.Current as App)?.ToggleMainWindow();
+            e.Handled = true;
+            return;
+        }
+        if (HotkeyHit("task.create", e, textFocus))
+        {
+            if (TaskComposer.IsOpen)
+            {
+                TaskComposer.Close();
+            }
+            else if (_vm.CurrentView == SheetViewId.Canvas)
+            {
+                ShowCanvasPicker();
+            }
+            else
+            {
+                ShowTaskComposer();
+            }
             e.Handled = true;
             return;
         }
@@ -4154,6 +3965,11 @@ public partial class MainWindow : Window
             {
                 // 资料卷开着时，Esc 优先关闭模型级联纸；本次 Esc 仍吞掉，不穿透去收背后的纸
                 _ = _settingsDocs.CloseTopLayer();
+                e.Handled = true;
+            }
+            else if (TaskComposer.IsOpen)
+            {
+                TaskComposer.Close();
                 e.Handled = true;
             }
             else if (_vm.CurrentView == SheetViewId.Canvas && _canvasSelection.Count > 0 && !_canvasExpanded)
@@ -4212,11 +4028,6 @@ public partial class MainWindow : Window
                 _vm.CloseDay();
                 e.Handled = true;
             }
-        }
-        else if (e.Key == Key.Space && _vm.CurrentView == SheetViewId.Canvas && !IsTextInputFocused())
-        {
-            ShowCanvasPicker();
-            e.Handled = true;
         }
     }
 

@@ -255,57 +255,32 @@ public partial class SheetView : UserControl
         ApplyLooseLeafMode(viewKey is "today" or "tomorrow" or "week" or "undated");
     }
 
-    /// <summary>金色柔光扫过纸面（记下飞纸条到达的落点反馈，2026-11-21）：扫光形状复用纸面轮廓 PaperBorder.Data
-    /// （手裁/台历圆角/活页纸方正同形同源），金色窄带沿 X 相对包围盒平移一次扫过，纸缘同时描金发亮；
-    /// 挂 Root 顶层盖在所有纸部件之上，IsHitTestVisible=false 不拦交互；AnimationsEnabled=false 不播。</summary>
-    public void PlayGoldSweep()
+    /// <summary>目标纸张绕垂直轴翻转一周（记下飞纸条到达的落点反馈）。</summary>
+    public void PlayFlip()
     {
-        if (!MainWindow.AnimationsEnabled || PaperBorder.Data is null) return;
-        var gold = new LinearGradientBrush
-        {
-            StartPoint = new Point(0, 0),
-            EndPoint = new Point(1, 0), // MappingMode 默认 RelativeToBoundingBox：窄带居中，两侧透明
-            GradientStops =
-            {
-                new GradientStop(Color.FromArgb(0x00, 0xF5, 0xD9, 0x8A), 0),
-                new GradientStop(Color.FromArgb(0x00, 0xF5, 0xD9, 0x8A), 0.32),
-                new GradientStop(Color.FromArgb(0xB0, 0xFF, 0xE3, 0xA3), 0.5),
-                new GradientStop(Color.FromArgb(0x00, 0xF5, 0xD9, 0x8A), 0.68),
-                new GradientStop(Color.FromArgb(0x00, 0xF5, 0xD9, 0x8A), 1),
-            },
-        };
-        var slide = new TranslateTransform(-1, 0);
-        gold.RelativeTransform = slide; // X: -1→1 即窄带从纸左缘外扫到右缘外，恰好一次
-        var sweep = new System.Windows.Shapes.Path
-        {
-            Data = PaperBorder.Data,
-            Fill = gold,
-            Stroke = new SolidColorBrush(Color.FromArgb(0xB8, 0xD9, 0xB1, 0x5C)), // 边框描金
-            StrokeThickness = 1.2,
-            IsHitTestVisible = false,
-        };
-        Root.Children.Add(sweep);
+        if (!MainWindow.AnimationsEnabled) return;
+        var previousTransform = Root.RenderTransform;
+        var previousOrigin = Root.RenderTransformOrigin;
+        var flip = new ScaleTransform(1, 1);
+        Root.RenderTransformOrigin = new Point(0.5, 0.5);
+        Root.RenderTransform = flip;
 
-        var dur = TimeSpan.FromMilliseconds(680);
-        var ease = CubicBezierEase.Snack;
-        slide.BeginAnimation(TranslateTransform.XProperty, null);
-        slide.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(-1, 1, dur) { EasingFunction = ease }, HandoffBehavior.SnapshotAndReplace);
-        var fade = new DoubleAnimationUsingKeyFrames();
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0.18)));
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0.72)));
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
-        sweep.BeginAnimation(OpacityProperty, fade, HandoffBehavior.SnapshotAndReplace);
+        var dur = TimeSpan.FromMilliseconds(907);
+        var animation = new DoubleAnimationUsingKeyFrames();
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0)));
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(-1, KeyTime.FromPercent(0.5)));
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(1)));
+        flip.BeginAnimation(ScaleTransform.ScaleXProperty, animation, HandoffBehavior.SnapshotAndReplace);
 
-        var t = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
             { Interval = dur + TimeSpan.FromMilliseconds(80) };
-        t.Tick += (_, _) =>
+        timer.Tick += (_, _) =>
         {
-            t.Stop();
-            Root.Children.Remove(sweep);
+            timer.Stop();
+            Root.RenderTransform = previousTransform;
+            Root.RenderTransformOrigin = previousOrigin;
         };
-        t.Start();
+        timer.Start();
     }
 
     private void ApplySurface()

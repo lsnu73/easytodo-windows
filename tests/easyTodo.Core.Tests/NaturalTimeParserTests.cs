@@ -38,6 +38,19 @@ public class NaturalTimeParserTests
     public void Relative_day_defaults_9am() =>
         P("明天去买菜").Time!.Value.Hour.ShouldBe(9);
 
+    [Fact]
+    public void Explicit_time_flag_distinguishes_date_only_from_clock_time()
+    {
+        P("明天去买菜").HasExplicitTime.ShouldBeFalse();
+        P("明天下午3点开会").HasExplicitTime.ShouldBeTrue();
+        P("15:30 开会").HasExplicitTime.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Date_only_uses_caller_default_time() =>
+        NaturalTimeParser.Parse("明天去买菜", Now, TimeSpan.FromHours(14, 30)).Time!
+            .ShouldBe(Now.Date.AddDays(1).AddHours(14).AddMinutes(30));
+
     // ===== 星期 =====
     [Fact]
     public void Weekday_takes_future_occurrence()

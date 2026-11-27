@@ -19,7 +19,7 @@ public enum TaskViewFilter
 /// </summary>
 public interface ITodoService
 {
-    Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, TaskKind kind = TaskKind.Link, CancellationToken ct = default);
+    Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, TaskKind kind = TaskKind.Link, string note = "", CancellationToken ct = default);
 
     Task UpdateAsync(Guid id, Action<TodoTask> mutate, CancellationToken ct = default);
 

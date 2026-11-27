@@ -45,6 +45,25 @@ public sealed class TaskListViewModelTests
         vm.TasksDueOn(today).Select(t => t.Title).ShouldBe(["第二步"]);
     }
 
+    [Fact]
+    public async Task AddFromDraft_stores_title_details_and_schedule_fields()
+    {
+        var today = Now.LocalDateTime.Date;
+        var due = new DateTimeOffset(today.Year, today.Month, today.Day, 15, 0, 0, Now.Offset);
+        var reminder = new ReminderRule(ReminderMode.Custom, TimeSpan.FromMinutes(15));
+        var draft = new NewTaskDraft("准备分享会", "先写大纲，再整理参考资料", due, reminder, RecurrenceRule.Weekly);
+        var (vm, service) = NewViewModel();
+
+        await vm.AddFromDraftAsync(draft);
+
+        var task = service.All().Single();
+        task.Title.ShouldBe("准备分享会");
+        task.Note.ShouldBe("先写大纲，再整理参考资料");
+        task.DueAt.ShouldBe(due);
+        task.Reminder.ShouldBe(reminder);
+        task.Recurrence.ShouldBe(RecurrenceRule.Weekly);
+    }
+
     private static (TaskListViewModel Vm, TodoService Service) NewViewModel(params TodoTask[] tasks)
     {
         var store = new MemoryStore(tasks);

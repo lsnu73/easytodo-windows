@@ -65,6 +65,15 @@ public class TodoServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Add_stores_details_note()
+    {
+        var task = await _service.AddAsync("准备分享会", null, note: "先写大纲，再整理参考资料");
+
+        task.Note.ShouldBe("先写大纲，再整理参考资料");
+        _service.All().Single(t => t.Id == task.Id).Note.ShouldBe("先写大纲，再整理参考资料");
+    }
+
+    [Fact]
     public async Task Add_without_due_has_no_reminder()
     {
         var task = await _service.AddAsync("买食材", null);

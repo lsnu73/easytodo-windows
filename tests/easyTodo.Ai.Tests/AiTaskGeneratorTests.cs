@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using easyTodo.App.Ai;
 using easyTodo.Core;
+using easyTodo.Core.Models;
 using easyTodo.Core.Storage;
 using Shouldly;
 using Xunit;
@@ -54,7 +55,7 @@ public sealed class AiTaskGeneratorTests
             generator.Notify += message => notification = message;
 
             var capture = CaptureRequestAsync(listener);
-            var result = await generator.GenerateAsync("创建一条集成测试任务");
+            var result = await generator.GenerateAsync("创建一条集成测试任务", "这是任务细节");
             result.ShouldBe(FallbackLevel.Ai, notification ?? "AI 请求未发出");
             var request = await capture.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -67,6 +68,7 @@ public sealed class AiTaskGeneratorTests
             request.Body["top_p"]!.GetValue<double>().ShouldBe(0.9);
             request.Body["stream"]!.GetValue<bool>().ShouldBeFalse();
             request.Body["messages"].ShouldNotBeNull();
+            request.Body["messages"]![1]!["content"]!.GetValue<string>().ShouldContain("这是任务细节");
             File.ReadAllText(configPath).ShouldNotContain("sk-integration");
         }
         finally
@@ -257,6 +259,33 @@ public sealed class AiTaskGeneratorTests
         finally
         {
             listener.Stop();
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Local_fallback_preserves_details_and_reminder()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-local-note-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var config = new AiConfigFileService(Path.Combine(dir, "providers.json"), _ => new byte[32]);
+            config.Load();
+            var todos = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")), deviceId: "ai-test");
+            var generator = new AiTaskGenerator(config, todos);
+
+            var result = await generator.GenerateAsync("明天下午3点开会 提前15分钟", "先写大纲，再整理参考资料");
+
+            result.ShouldBe(FallbackLevel.Local);
+            var task = todos.All().Single();
+            task.Note.ShouldBe("先写大纲，再整理参考资料");
+            task.Reminder.ShouldNotBeNull();
+            task.Reminder!.Mode.ShouldBe(ReminderMode.Custom);
+            task.Reminder.CustomOffset.ShouldBe(TimeSpan.FromMinutes(15));
+        }
+        finally
+        {
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }

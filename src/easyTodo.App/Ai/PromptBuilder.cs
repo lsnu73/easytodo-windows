@@ -26,7 +26,9 @@ public static class PromptBuilder
         }
         """;
 
-    public static (string System, string User) Build(string userInput, DateTimeOffset now)
+    public static (string System, string User) Build(string userInput, DateTimeOffset now) => Build(userInput, null, now);
+
+    public static (string System, string User) Build(string title, string? details, DateTimeOffset now)
     {
         var system = """
             你是待办任务助手。把用户的自然语言拆解为结构化任务。
@@ -38,7 +40,8 @@ public static class PromptBuilder
             5. 不编造用户没说的信息。
             """;
         var chinaNow = now.ToOffset(ChinaOffset);
-        var user = $"当前时间（东八区）：{chinaNow:yyyy-MM-dd HH:mm ddd zzz}\n用户输入：{userInput}";
+        var user = $"当前时间（东八区）：{chinaNow:yyyy-MM-dd HH:mm ddd zzz}\n任务标题：{title}";
+        if (!string.IsNullOrWhiteSpace(details)) user += $"\n任务细节：{details}";
         return (system, user);
     }
 }

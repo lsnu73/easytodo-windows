@@ -49,7 +49,7 @@ public sealed class TodoService : ITodoService
         WeakReferenceMessenger.Default.Send(new TasksChangedMessage());
     }
 
-    public async Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, TaskKind kind = TaskKind.Link, CancellationToken ct = default)
+    public async Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, TaskKind kind = TaskKind.Link, string note = "", CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
         try
@@ -62,6 +62,7 @@ public sealed class TodoService : ITodoService
             {
                 Id = Guid.NewGuid(),
                 Title = string.IsNullOrWhiteSpace(title) ? "（无标题）" : title.Trim(),
+                Note = note,
                 ParentTaskId = parentId,
                 Kind = kind,
                 DueAt = dueAt,

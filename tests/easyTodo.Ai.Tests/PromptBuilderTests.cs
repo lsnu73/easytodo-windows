@@ -20,4 +20,15 @@ public sealed class PromptBuilderTests
         user.ShouldContain("2026-11-27 04:30");
         user.ShouldContain("+08:00");
     }
+
+    [Fact]
+    public void Prompt_includes_title_and_details_separately()
+    {
+        var now = new DateTimeOffset(2026, 11, 26, 20, 30, 0, TimeSpan.Zero);
+
+        var (_, user) = PromptBuilder.Build("准备分享会", "先写大纲，再整理参考资料", now);
+
+        user.ShouldContain("任务标题：准备分享会");
+        user.ShouldContain("任务细节：先写大纲，再整理参考资料");
+    }
 }

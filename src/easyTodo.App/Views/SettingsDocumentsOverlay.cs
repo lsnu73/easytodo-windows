@@ -40,7 +40,6 @@ public sealed class SettingsDocumentsOverlay : Grid
         (
             "画布", "C A N V A S",
             [
-                (null, "空格", "放置面板"),
                 ("canvas.remove", null, null),
                 ("canvas.delete", null, null),
             ]
@@ -49,6 +48,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             "入口", "E N T R Y",
             [
                 ("search.focus", null, null),
+                ("task.create", null, null),
                 ("settings.toggle", null, null),
                 ("app.show", null, null),
             ]

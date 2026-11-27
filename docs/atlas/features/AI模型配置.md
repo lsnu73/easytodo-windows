@@ -1,6 +1,6 @@
 # AI 模型配置
 
-最后校验：2026-11-27
+最后校验：2026-11-28
 状态：✅ 已落地
 
 - 关联 lore：[API Key 密文与凭据主密钥分离](../../lore/decisions/2026-11-26-API-Key密文与凭据主密钥分离.md)、[多厂商参数分层与思考档位继承](../../lore/decisions/2026-11-26-多厂商参数分层与思考档位继承.md)、[模型列表请求按连接配置失效](../../lore/decisions/2026-11-26-模型列表请求按连接配置失效.md)
@@ -23,7 +23,7 @@
 - 模型操作：获取结果「添加」→ `AddFetchedModel`；「添加模型 / 修改」→ `OpenAiModelDetail`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:515`）进入右侧模型资料卷；「设为生效」→ `SelectModel`；「删除」→ `RemoveModel`。删除生效模型时改选同厂商下一模型；删除厂商时同步清理当前选择和级联状态。
 - 模型资料卷：`BuildAiDetailBody`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1424`）编辑模型 ID、显示名称、自定义参数、Fallback、思考路径、默认档位和档位表。输入框失焦后由 `BindAiModelBlurSave` 自动调用 `SaveModelDraft`（`src/easyTodo.App/ViewModels/SettingsViewModel.cs:556`）并持久化；某档「生效」也走同一保存链。关闭资料卷或切厂商前先 `FlushSave` 落盘防抖编辑。
 - 逐档生效：`BuildThinkingEditor`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1616`）以「档位 ID / 显示名称 / 参数值 / 删除 / 生效」五列表格编辑；删除需两次点击。模型有独立阶梯时写模型 `ActiveLevelId`；没有独立阶梯时写厂商 `ActiveLevelId` 并继承厂商阶梯。
-- 生成消费：建任务栏「AI 拆解」→ [AI 任务生成](AI任务生成.md) 的 `MainWindow.AddViaAiAsync` → `AiTaskGenerator.GenerateAsync` 读取 `AiConfigFileService.ActiveProvider` / `DefaultModel`，解密 Key 后用 `RequestBodyComposer` 组装请求。
+- 生成消费：中央添加代办输入区「AI 拆解」→ [AI 任务生成](AI任务生成.md) 的 `MainWindow.AddViaAiAsync` → `AiTaskGenerator.GenerateAsync` 读取 `AiConfigFileService.ActiveProvider` / `DefaultModel`，解密 Key 后用 `RequestBodyComposer` 组装请求。
 - 键盘：设置卷打开时 `Esc` 先调用 `SettingsDocumentsOverlay.CloseTopLayer` 收起模型资料卷；仍由设置层吞掉，不穿透关闭背景待办纸。焦点在输入框时正常文字输入优先。
 
 ## 3. 涉及文件

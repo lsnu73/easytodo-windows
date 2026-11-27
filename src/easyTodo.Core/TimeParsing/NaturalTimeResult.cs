@@ -36,6 +36,9 @@ public sealed record NaturalTimeResult(
 
     /// <summary>识别到的重复规则；None = 未识别。</summary>
     public RecurrenceHint Recurrence { get; init; } = RecurrenceHint.None;
+
+    /// <summary>是否显式解析到时刻；只有日期时为 false，调用方应让用户手动选择时间。</summary>
+    public bool HasExplicitTime { get; init; }
 }
 
 /// <summary>提醒词解析结果。</summary>
@@ -64,6 +67,24 @@ public enum RecurrenceHint
     Yearly,
     WorkdaysOnly,
     HolidaysOnly,
+}
+
+public static class ReminderHintMapper
+{
+    /// <summary>识别提示 → 落库提醒规则；null 表示不提醒。</summary>
+    public static ReminderRule? ToRule(this ReminderHint? hint) => hint switch
+    {
+        { Custom: false, CustomAmount: 5, Unit: CustomUnit.Minute } => new ReminderRule(ReminderMode.Before5Minutes),
+        { Custom: false, CustomAmount: 1, Unit: CustomUnit.Hour } => new ReminderRule(ReminderMode.Before1Hour),
+        { Custom: true } h => new ReminderRule(ReminderMode.Custom, TimeSpan.FromMinutes(h.Unit switch
+        {
+            CustomUnit.Minute => h.CustomAmount,
+            CustomUnit.Hour => h.CustomAmount * 60,
+            _ => h.CustomAmount * 24 * 60,
+        })),
+        { } => new ReminderRule(ReminderMode.OnTime),
+        _ => null,
+    };
 }
 
 /// <summary>重复词识别结果 → 任务字段/展示文本的统一映射（2026-11-22 用户口径「自动设置重复类型」）：

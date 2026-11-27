@@ -13,10 +13,10 @@ src/
 │   ├── Ai/
 │   │   ├── AiConfigFileService.cs — [AI模型配置] 原子保存、明文 Key 加密迁移、解密与主密钥轮换（次：AI任务生成）
 │   │   ├── AiModelListClient.cs — [AI模型配置] OpenAI 兼容 GET /models、连接测试、15 秒超时与错误反馈
-│   │   ├── AiTaskGenerator.cs — [AI任务生成] 当前厂商/模型请求、response_format 格式降级、AI JSON 写入与本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI（次：AI模型配置）
+│   │   ├── AiTaskGenerator.cs — [AI任务生成] 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 写入与本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI（次：AI模型配置）
 │   │   ├── ApiKeyCipher.cs — [AI模型配置] AES-256-GCM 与 32 字节主密钥生成
 │   │   ├── CredentialStore.cs — [AI模型配置] Windows 凭据主密钥、命名账户、归属校验与本机持久化
-│   │   ├── PromptBuilder.cs — [AI任务生成] 系统提示词、东八区时间上下文与结构化输出 Schema
+│   │   ├── PromptBuilder.cs — [AI任务生成] 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema
 │   │   ├── ProviderCatalog.cs — [AI模型配置] 配置收敛、旧字段兼容、默认值与明文迁移标记
 │   │   ├── ProviderModels.cs — [AI模型配置] schema v2 厂商/认证/模型/阶梯配置与内置模板（次：AI任务生成）
 │   │   └── RequestBodyComposer.cs — [AI模型配置] 厂商/模型/档位/Fallback 分层合并与传输保护键（次：AI任务生成）
@@ -26,12 +26,12 @@ src/
 │   │   ├── ArtBrushes.cs — [纸堆主界面] 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 便利贴磁贴 + 阴影同形烘焙（次：任务详情）
 │   │   ├── CubicBezierEase.cs — [纸堆主界面] 纸张 / 纸条缓动曲线
 │   │   └── PaperMotion.cs — [纸堆主界面] 纸张过渡标准时长 300ms，代办纸、级联纸、设置卷和画布展开折叠共用（次：设置资料卷、任务详情、画布视图）
-│   ├── MainWindow.xaml.cs — [纸堆主界面] 主窗 xaml + 自绘标题栏（中央搜索框 + 动画开关 + 设置钮=开合资料卷（装配 :225-239、ToggleSettings :3660、开合回调 :3675/:3681）+ 2026-11-22 随窗口宽度自适应收纳/搜索框伸缩 UpdateTitleBarLayout :3694）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠快照幽灵/级联左侧导航/窄窗按前纸显示详情或画布）+ 搜索接线 / 资料卷装配 / 记下越界飞纸条 / 42px 单行列表构建 / 分步序号芯片样式 + 逾期红芯片样式（timeod）/ 画布放置带出分步家族 + 背纸放置面板 + 画布点击直开详情 / 日历 wifi 手动刷新钮 / 页身 / 详情操作（DAG 完成/FocusLeft 级联导航）/ 双详情纸路由 / 当日纸填充 / 快捷键窗口内分发（OnPreviewKeyDown :4068 + HotkeyHit :3668 + 录键位让路 + 当前层数字直达 :4122-:4130；无 ←/→ 切纸）/ 画布删除代办与移除卡片分流（次：日历视图、画布视图、任务详情、设置资料卷、快捷键、AI任务生成）
+│   ├── MainWindow.xaml.cs — [纸堆主界面] 主窗 xaml + 自绘标题栏（中央搜索框 + 动画开关 + 设置钮=开合资料卷（装配 :225-239、ToggleSettings :3660、开合回调 :3675/:3681）+ 2026-11-22 随窗口宽度自适应收纳/搜索框伸缩 UpdateTitleBarLayout :3694）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠快照幽灵/级联左侧导航/窄窗按前纸显示详情或画布）+ 搜索接线 / 资料卷装配 / 中央添加代办输入区与快捷键焦点 / 记下越界飞纸条与目标纸张翻转 / 42px 单行列表构建 / 分步序号芯片样式 + 逾期红芯片样式（timeod）/ 画布放置带出分步家族 + 背纸放置面板 + 画布点击直开详情 / 日历 wifi 手动刷新钮 / 页身 / 详情操作（DAG 完成/FocusLeft 级联导航）/ 双详情纸路由 / 当日纸填充 / 快捷键窗口内分发（OnPreviewKeyDown :4068 + HotkeyHit :3668 + 录键位让路 + 当前层数字直达 :4122-:4130；无 ←/→ 切纸）/ 画布删除代办与移除卡片分流（次：日历视图、画布视图、任务详情、设置资料卷、快捷键、AI任务生成）
 │   ├── Services/
 │   │   ├── AppLogging.cs — [运行日志] Serilog 配置：日志目录、按天滚动、30 天保留、10 MB 单文件上限和退出刷新
 │   │   ├── CanvasLayoutStore.cs — [画布视图] canvas-layout.json 持久化
 │   │   ├── ForegroundWatcher.cs — [桌面组件] 前台监听 + 桌面壳类名判定
-│   │   ├── HotkeyService.cs — [快捷键] 五动作可改绑表 Actions / Matches 命中（修饰键精确相等 + 文本框内只认组合 + 裸数字让路页面直达）/ Bind 冲突校验落盘 / RegisterHotKey 系统级热键 + WM_HOTKEY 钩子；app.show 为显示/隐藏主窗（次：设置资料卷）
+│   │   ├── HotkeyService.cs — [快捷键] 六动作可改绑表 Actions（含 task.create 默认空格）/ Matches 命中 / Bind 冲突校验落盘 / RegisterHotKey 系统级热键（次：设置资料卷）
 │   │   ├── PageNavigationService.cs — [快捷键] 当前层页面数字直达：十二项目标表、默认数字与自定义数字合并、同层唯一冲突校验、顶部数字行/小键盘映射、settings.json `PageHotkeys` 持久化与重置（次：纸堆主界面、设置资料卷）
 │   │   ├── ReminderScheduler.cs — [提醒调度与托盘常驻] 到期扫描
 │   │   ├── SettingsStore.cs — [桌面组件] settings.json（Hotkeys 动作→键位字典 :34；PageHotkeys 页面 Id→数字字典 :37）（次：快捷键）
@@ -48,9 +48,10 @@ src/
 │   │   ├── CalendarViewModel.cs — [日历视图] 骨架占位 VM
 │   │   ├── CanvasViewModel.cs — [画布视图] 画布投影（两类边）/ 连线写前置边+按边类型断开 / 放置（分步家族整族 StepFamilyIds + PlaceMany + CreateAsync，2026-11-22 起新建识别重复词自动设重复类型）/ 重置（次：分步任务与父子关系）
 │   │   ├── DetailViewModel.cs — [任务详情] 详情 VM（500ms 防抖 + 回显属性 + 时间线 + 线路布局 ApplyRailLayout→RailColumn/RailEdgeLanes）（次：分步任务与父子关系）
+│   │   ├── NewTaskDraft.cs — [添加代办] 中央输入区数据：标题、细节、截止时间、提醒与重复规则
 │   │   ├── SettingsViewModel.cs — [AI模型配置] 同步/AI/组件设置状态；AI 厂商/模型草稿、API Key 星号状态、连接测试、静默存档与回滚、模型列表请求隔离、思考档位归属（次：局域网同步、桌面组件、设置资料卷）
 │   │   ├── TaskItemViewModel.cs — [纸堆主界面] 条目 VM + 芯片（stepidx = 分步序号「i/N」+ timeod 逾期红，2026-11-22；dueOverride/EffectiveDue 虚拟实例显示时间 + WeekGroup 按行分组）（次：分步任务与父子关系）
-│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 + 列表纸重复任务虚拟展开（今天/明天/近7天 OccursOn 同源，2026-11-22）/ 前置过滤（前置门控；chainhide 提示已移除）/ 分步序号 stepIndex/stepCount / 详情路由（OpenDetail fieldsOnly）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 + IsFront 门控 + 父子分步组当前步骤折叠 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue）（次：分步任务与父子关系、日历视图、任务服务与视图）
+│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 + 列表纸重复任务虚拟展开（今天/明天/近7天 OccursOn 同源，2026-11-22）/ 前置过滤（前置门控；chainhide 提示已移除）/ 分步序号 stepIndex/stepCount / 详情路由（OpenDetail fieldsOnly）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 + IsFront 门控 + 父子分步组当前步骤折叠 / AddFromDraftAsync（标题/细节/时间/提醒/重复）/ Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue）（次：分步任务与父子关系、日历视图、任务服务与视图）
 │   └── Views/
 │       ├── CalendarView.xaml.cs — [日历视图] 独立日历视图壳（占位，主窗当前代码构建）
 │       ├── CanvasView.xaml.cs — [画布视图] 独立画布视图壳（占位，主窗当前代码构建）
@@ -59,14 +60,15 @@ src/
 │       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/胶囊最小化+拖拽/DIP 换算）
 │       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行；时间格 2026-11-22 起选择式 PopCalendar+时分列表无输入框）/ 集合重建重挂 ItemsSource（行容器跟随广播刷新）/ ⇄画布切换钮 / git-graph 图道（线路驱动逐边路径 DrawRailPaths + 回退车道驱动，rail 列宽随车道数加宽）+ 圆圈点击 + 级联左侧导航（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
 │       ├── RecurrenceDeleteDialog.xaml.cs — [任务详情] 删除重复任务三选模态对话框（仅当前/未来所有/全部）
-│       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 航空信封提醒弹窗（队列/盖章/滑入滑出/每封实际显示时播放系统提示音）
+│       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 清新低饱和提醒弹窗（队列/标题区盖章/滑入滑出/每封实际显示时播放系统提示音）
 │       ├── SaveFailureDialog.xaml.cs — [任务模型与存储] 保存失败原因、未保存警告、导出与退出流程
 │       ├── SettingsDocumentsOverlay.cs — [设置资料卷] 五卷资料与固定槽位 / 内联编辑与防抖 / AI 厂商卡片、Key 星号、连接测试、模型列表、四列参数与五列思考表格 / 模型失焦自动保存、右缘轻叠与显隐动画 / 快捷键紧凑索引、固定页尾与录键位 / 设置检索 MatchEntries（次：快捷键、AI模型配置、局域网同步、桌面组件）
-│       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ 窄屏字号与预览标题字距（次：日历视图）
+│       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ PlayFlip 目标纸张翻转 + 窄屏字号与预览标题字距（次：日历视图）
 │       ├── StepDependencyDialog.xaml.cs — [任务详情] 分步虚线圆圈三选弹窗（取消 / 仍要完成 / 连同前置一起完成）（次：分步任务与父子关系）
 │       ├── StepViews/
 │       │   ├── StepGraphView.xaml.cs — [分步任务与父子关系] 图形视图占位（由画布承载能力）
 │       │   └── StepTimelineView.xaml.cs — [分步任务与父子关系] 时间线视图占位（未接线）
+│       ├── TaskComposerOverlay.xaml.cs — [添加代办] 中央添加代办输入区：时间/提醒/重复、日期选择 Popup、标题/细节、多行粘贴、Enter/Shift+Enter、AI 处理中状态（次：纸堆主界面、快捷键、AI任务生成）
 │       ├── TaskListView.xaml.cs — [纸堆主界面] 独立列表视图壳（占位，主窗当前代码构建）
 │       ├── TimeConflictDialog.xaml.cs — [任务详情] 时间顺序冲突弹窗（Show 时间修改 / ShowConnect 画布连线：取消[默认]/强制执行，2026-11-22）（次：画布视图、分步任务与父子关系）
 │       ├── TitleSearchBox.cs — [纸堆主界面] 标题栏中央搜索框：代办/设置条目双模式检索（easytodo.md 任务1）+ ↑/↓ 高亮与 Enter 激活统一走 HandleNavKey（窗级 + 弹层双隧道，焦点在何处都能选）（次：设置资料卷）
@@ -83,7 +85,7 @@ src/
 ├── easyTodo.Core/
 │   ├── Abstractions/
 │   │   ├── IConflictResolver.cs — [局域网同步] 裁决抽象（云端替换点）
-│   │   ├── ITodoService.cs — [任务服务与视图] 服务接口（第 5 章）
+│   │   ├── ITodoService.cs — [任务服务与视图] 服务接口；AddAsync 支持 title/dueAt/parentId/kind/note/ct
 │   │   └── ITodoStore.cs — [任务模型与存储] 存储接口 + SaveFailed/TaskSaveFailure（阶段、路径、异常、任务数、只读 JSON 快照）
 │   ├── Models/
 │   │   └── TodoTask.cs — [任务模型与存储] 权威模型（第 4 章）
@@ -105,10 +107,10 @@ src/
 │   │   ├── SyncContracts.cs — [局域网同步] 协议契约 + SyncOptions
 │   │   └── TasksChangedMessage.cs — [任务服务与视图] 变更广播
 │   ├── TimeParsing/
-│   │   ├── NaturalTimeParser.cs — [中文时间解析] 入口纯函数（第 6 章）
-│   │   ├── NaturalTimeResult.cs — [中文时间解析] 结果记录 + Hint + RecurrenceHintMapper（ToRule/ToLabel 重复词统一映射，2026-11-22）
+│   │   ├── NaturalTimeParser.cs — [中文时间解析] 入口纯函数；新增 dateOnlyTime 重载
+│   │   ├── NaturalTimeResult.cs — [中文时间解析] 结果记录 + HasExplicitTime + ReminderHintMapper/RecurrenceHintMapper
 │   │   └── TimeRules.cs — [中文时间解析] 规则表
-│   └── TodoService.cs — [任务服务与视图] 服务实现（串行写 + 缓存）（次：分步任务与父子关系）
+│   └── TodoService.cs — [任务服务与视图] 服务实现（串行写 + 缓存）；AddAsync 写入 Note（次：分步任务与父子关系）
 └── easyTodo.SyncServer/
     ├── ServiceCollectionExtensions.cs — [局域网同步] AddTodoSyncServer
     ├── SyncEndpoints.cs — [局域网同步] Minimal API 端点
@@ -138,8 +140,8 @@ tests/
 | `src/easyTodo.Core/Abstractions/ITodoStore.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 存储接口 + SaveFailed/TaskSaveFailure（阶段、路径、异常、任务数、只读 JSON 快照） |
 | `src/easyTodo.Core/Storage/JsonFileStore.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 原子写 + 收敛 + 迁移 + 保存失败事件与只读快照 |
 | `src/easyTodo.Core/Storage/LoadConvergence.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 收敛加载纯函数 + Save/Export 共用 SerializeFile |
-| `src/easyTodo.Core/Abstractions/ITodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | — | 服务接口（第 5 章） |
-| `src/easyTodo.Core/TodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 服务实现（串行写 + 缓存） |
+| `src/easyTodo.Core/Abstractions/ITodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | — | 服务接口；AddAsync 支持 title/dueAt/parentId/kind/note/ct |
+| `src/easyTodo.Core/TodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 服务实现（串行写 + 缓存）；AddAsync 写入 Note |
 | `src/easyTodo.Core/Sync/TasksChangedMessage.cs` | [任务服务与视图](features/任务服务与视图.md) | — | 变更广播 |
 | `src/easyTodo.Core/Scheduling/ReminderCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 提醒策略推导 |
 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [任务服务与视图](features/任务服务与视图.md) | 重复 NextOccurrence + OccursOn 日历虚拟展开 |
@@ -148,8 +150,8 @@ tests/
 | `src/easyTodo.Core/Relations/TaskRelationValidator.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 单父树校验 / 禁环 / 级联（前置 DAG 校验在 PrerequisiteGraph） |
 | `src/easyTodo.Core/Relations/PrerequisiteGraph.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 前置要求 DAG 纯函数：校验(2026-11-21 放宽为任意两任务) / 传递闭包+反向后置闭包 / 就绪分层 LayerTopologicalOrder / 等 N 项(直接前置∪祖先链) / 拓扑排序 |
 | `src/easyTodo.Core/Relations/RailLayout.cs` | [任务详情](features/任务详情.md) | — | 图道线路驱动车道布局纯函数（2026-11-21 迁移 NextTodo rail.ts）：行序+边 → 任务列/边车道；place 逐行贪心（扇出/扇入共享，4 策略取交叉最少）+ 超 maxLanes 剪枝返回 null |
-| `src/easyTodo.Core/TimeParsing/NaturalTimeParser.cs` | [中文时间解析](features/中文时间解析.md) | — | 入口纯函数（第 6 章） |
-| `src/easyTodo.Core/TimeParsing/NaturalTimeResult.cs` | [中文时间解析](features/中文时间解析.md) | — | 结果记录 + Hint + RecurrenceHintMapper（ToRule/ToLabel 重复词统一映射，2026-11-22） |
+| `src/easyTodo.Core/TimeParsing/NaturalTimeParser.cs` | [中文时间解析](features/中文时间解析.md) | — | 入口纯函数；新增 dateOnlyTime 重载 |
+| `src/easyTodo.Core/TimeParsing/NaturalTimeResult.cs` | [中文时间解析](features/中文时间解析.md) | — | 结果记录 + HasExplicitTime + ReminderHintMapper/RecurrenceHintMapper |
 | `src/easyTodo.Core/TimeParsing/TimeRules.cs` | [中文时间解析](features/中文时间解析.md) | — | 规则表 |
 | `src/easyTodo.Core/Sync/SyncContracts.cs` | [局域网同步](features/局域网同步.md) | — | 协议契约 + SyncOptions |
 | `src/easyTodo.Core/Sync/LastWriteWinsResolver.cs` | [局域网同步](features/局域网同步.md) | — | LWW 裁决 |
@@ -165,12 +167,12 @@ tests/
 | `src/easyTodo.Client/ServiceCollectionExtensions.cs` | [局域网同步](features/局域网同步.md) | — | AddTodoSyncClient |
 | `src/easyTodo.App/App.xaml` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 应用级色板、常规字体、按钮与纸张边框 Tooltip 样式 |
 | `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[设置资料卷](features/设置资料卷.md)、[运行日志](features/运行日志.md) | 色板/字体资源（App.xaml）+ Host 组装；Serilog 初始化与 Host 接入；全局异常日志；AI 配置/模型列表/生成器单例注册；Tooltip 帮助标记初始化；提醒→弹窗/Toast 接线、托盘测试提醒、保存失败订阅与 RequestExit、ToggleMainWindow、ShowMainWindow |
-| `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md)、[设置资料卷](features/设置资料卷.md)、[快捷键](features/快捷键.md)、[AI任务生成](features/AI任务生成.md) | 主窗 xaml + 自绘标题栏（中央搜索框 + 动画开关 + 设置钮=开合资料卷（装配 :225-239、ToggleSettings :3660、开合回调 :3675/:3681）+ 2026-11-22 随窗口宽度自适应收纳/搜索框伸缩 UpdateTitleBarLayout :3694）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠快照幽灵/级联左侧导航/窄窗按前纸显示详情或画布）+ 搜索接线 / 资料卷装配 / 记下越界飞纸条 / 42px 单行列表构建 / 分步序号芯片样式 + 逾期红芯片样式（timeod）/ 画布放置带出分步家族 + 背纸放置面板 + 画布点击直开详情 / 日历 wifi 手动刷新钮 / 页身 / 详情操作（DAG 完成/FocusLeft 级联导航）/ 双详情纸路由 / 当日纸填充 / 快捷键窗口内分发（OnPreviewKeyDown :4068 + HotkeyHit :3668 + 录键位让路 + 当前层数字直达 :4122-:4130；无 ←/→ 切纸）/ 画布删除代办与移除卡片分流 |
-| `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md) | 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ 窄屏字号与预览标题字距 |
+| `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md)、[设置资料卷](features/设置资料卷.md)、[快捷键](features/快捷键.md)、[AI任务生成](features/AI任务生成.md) | 主窗 xaml + 自绘标题栏（中央搜索框 + 动画开关 + 设置钮=开合资料卷（装配 :225-239、ToggleSettings :3660、开合回调 :3675/:3681）+ 2026-11-22 随窗口宽度自适应收纳/搜索框伸缩 UpdateTitleBarLayout :3694）+ 布局引擎（多纸级联/背纸露头重叠/级联关闭隧道兜底/画布展开折叠快照幽灵/级联左侧导航/窄窗按前纸显示详情或画布）+ 搜索接线 / 资料卷装配 / 中央添加代办输入区与快捷键焦点 / 记下越界飞纸条与目标纸张翻转 / 42px 单行列表构建 / 分步序号芯片样式 + 逾期红芯片样式（timeod）/ 画布放置带出分步家族 + 背纸放置面板 + 画布点击直开详情 / 日历 wifi 手动刷新钮 / 页身 / 详情操作（DAG 完成/FocusLeft 级联导航）/ 双详情纸路由 / 当日纸填充 / 快捷键窗口内分发（OnPreviewKeyDown :4068 + HotkeyHit :3668 + 录键位让路 + 当前层数字直达 :4122-:4130；无 ←/→ 切纸）/ 画布删除代办与移除卡片分流 |
+| `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md) | 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ PlayFlip 目标纸张翻转 + 窄屏字号与预览标题字距 |
 | `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs` | [设置资料卷](features/设置资料卷.md) | [快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | 五卷资料与固定槽位 / 内联编辑与防抖 / AI 厂商卡片、Key 星号、连接测试、模型列表、四列参数与五列思考表格 / 模型失焦自动保存、右缘轻叠与显隐动画 / 快捷键紧凑索引、固定页尾与录键位 / 设置检索 MatchEntries |
 | `src/easyTodo.App/Views/ToolTipHint.cs` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 全局按钮 Tooltip 帮助标记：在按钮文字右上角绘制 `?`，不改变按钮 Content |
 | `src/easyTodo.App/Views/TitleSearchBox.cs` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 标题栏中央搜索框：代办/设置条目双模式检索（easytodo.md 任务1）+ ↑/↓ 高亮与 Enter 激活统一走 HandleNavKey（窗级 + 弹层双隧道，焦点在何处都能选） |
-| `src/easyTodo.App/Services/HotkeyService.cs` | [快捷键](features/快捷键.md) | [设置资料卷](features/设置资料卷.md) | 五动作可改绑表 Actions / Matches 命中（修饰键精确相等 + 文本框内只认组合 + 裸数字让路页面直达）/ Bind 冲突校验落盘 / RegisterHotKey 系统级热键 + WM_HOTKEY 钩子；app.show 为显示/隐藏主窗 |
+| `src/easyTodo.App/Services/HotkeyService.cs` | [快捷键](features/快捷键.md) | [设置资料卷](features/设置资料卷.md) | 六动作可改绑表 Actions（含 task.create 默认空格）/ Matches 命中 / Bind 冲突校验落盘 / RegisterHotKey 系统级热键 |
 | `src/easyTodo.App/Services/PageNavigationService.cs` | [快捷键](features/快捷键.md) | [纸堆主界面](features/纸堆主界面.md)、[设置资料卷](features/设置资料卷.md) | 当前层页面数字直达：十二项目标表、默认数字与自定义数字合并、同层唯一冲突校验、顶部数字行/小键盘映射、settings.json `PageHotkeys` 持久化与重置 |
 | `src/easyTodo.App/Services/TaskExportService.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 将保存失败只读快照原子写入用户选择的 JSON 文件 |
 | `src/easyTodo.App/Views/SaveFailureDialog.xaml.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 保存失败原因、未保存警告、导出与退出流程 |
@@ -187,7 +189,9 @@ tests/
 | `src/easyTodo.Core/Relations/StepCurrentSelector.cs` | [桌面组件](features/桌面组件.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md) | 当前步骤推导纯函数（前置感知：首个前置全完成的 Active，回退首个 Active）；桌面组件折叠行与当日纸/日历分步折叠共用 |
 | `src/easyTodo.App/Services/AppLogging.cs` | [运行日志](features/运行日志.md) | — | Serilog 配置：日志目录、按天滚动、30 天保留、10 MB 单文件上限和退出刷新 |
 | `src/easyTodo.App/Services/WidgetLog.cs` | [桌面组件](features/桌面组件.md) | [运行日志](features/运行日志.md) | 桌面组件诊断入口，内部转 Serilog Debug |
-| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换 / 五视图数据 + 列表纸重复任务虚拟展开（今天/明天/近7天 OccursOn 同源，2026-11-22）/ 前置过滤（前置门控；chainhide 提示已移除）/ 分步序号 stepIndex/stepCount / 详情路由（OpenDetail fieldsOnly）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 + IsFront 门控 + 父子分步组当前步骤折叠 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue） |
+| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换 / 五视图数据 + 列表纸重复任务虚拟展开（今天/明天/近7天 OccursOn 同源，2026-11-22）/ 前置过滤（前置门控；chainhide 提示已移除）/ 分步序号 stepIndex/stepCount / 详情路由（OpenDetail fieldsOnly）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 + IsFront 门控 + 父子分步组当前步骤折叠 / AddFromDraftAsync（标题/细节/时间/提醒/重复）/ Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue） |
+| `src/easyTodo.App/ViewModels/NewTaskDraft.cs` | [添加代办](features/添加代办.md) | — | 中央输入区数据：标题、细节、截止时间、提醒与重复规则 |
+| `src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs` | [添加代办](features/添加代办.md) | [纸堆主界面](features/纸堆主界面.md)、[快捷键](features/快捷键.md)、[AI任务生成](features/AI任务生成.md) | 中央添加代办输入区：时间/提醒/重复、日期选择 Popup、标题/细节、多行粘贴、Enter/Shift+Enter、AI 处理中状态 |
 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 条目 VM + 芯片（stepidx = 分步序号「i/N」+ timeod 逾期红，2026-11-22；dueOverride/EffectiveDue 虚拟实例显示时间 + WeekGroup 按行分组） |
 | `src/easyTodo.App/ViewModels/DetailViewModel.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 详情 VM（500ms 防抖 + 回显属性 + 时间线 + 线路布局 ApplyRailLayout→RailColumn/RailEdgeLanes） |
 | `src/easyTodo.App/Views/CalendarView.xaml.cs` | [日历视图](features/日历视图.md) | — | 独立日历视图壳（占位，主窗当前代码构建） |
@@ -197,7 +201,7 @@ tests/
 | `src/easyTodo.App/Services/CanvasLayoutStore.cs` | [画布视图](features/画布视图.md) | — | canvas-layout.json 持久化 |
 | `src/easyTodo.App/Views/StepViews/StepTimelineView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 时间线视图占位（未接线） |
 | `src/easyTodo.App/Views/StepViews/StepGraphView.xaml.cs` | [分步任务与父子关系](features/分步任务与父子关系.md) | — | 图形视图占位（由画布承载能力） |
-| `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 航空信封提醒弹窗（队列/盖章/滑入滑出/每封实际显示时播放系统提示音） |
+| `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 清新低饱和提醒弹窗（队列/标题区盖章/滑入滑出/每封实际显示时播放系统提示音） |
 | `src/easyTodo.App/ViewModels/SettingsViewModel.cs` | [AI模型配置](features/AI模型配置.md) | [局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md)、[设置资料卷](features/设置资料卷.md) | 同步/AI/组件设置状态；AI 厂商/模型草稿、API Key 星号状态、连接测试、静默存档与回滚、模型列表请求隔离、思考档位归属 |
 | `src/easyTodo.App/Services/TombstonePruneService.cs` | [局域网同步](features/局域网同步.md) | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | 30 天墓碑物理清理（启动+24h） |
 | `tests/easyTodo.Sync.Tests/SyncServerIntegrationTests.cs` | [局域网同步](features/局域网同步.md) | — | 进程内 Kestrel 集成测试（5 用例） |
@@ -222,7 +226,7 @@ tests/
 | `src/easyTodo.App/Ai/AiConfigFileService.cs` | [AI模型配置](features/AI模型配置.md) | [AI任务生成](features/AI任务生成.md) | 原子保存、明文 Key 加密迁移、解密与主密钥轮换 |
 | `src/easyTodo.App/Ai/CredentialStore.cs` | [AI模型配置](features/AI模型配置.md) | — | Windows 凭据主密钥、命名账户、归属校验与本机持久化 |
 | `src/easyTodo.App/Ai/AiModelListClient.cs` | [AI模型配置](features/AI模型配置.md) | — | OpenAI 兼容 GET /models、连接测试、15 秒超时与错误反馈 |
-| `src/easyTodo.App/Ai/PromptBuilder.cs` | [AI任务生成](features/AI任务生成.md) | — | 系统提示词、东八区时间上下文与结构化输出 Schema |
-| `src/easyTodo.App/Ai/AiTaskGenerator.cs` | [AI任务生成](features/AI任务生成.md) | [AI模型配置](features/AI模型配置.md) | 当前厂商/模型请求、response_format 格式降级、AI JSON 写入与本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI |
+| `src/easyTodo.App/Ai/PromptBuilder.cs` | [AI任务生成](features/AI任务生成.md) | — | 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema |
+| `src/easyTodo.App/Ai/AiTaskGenerator.cs` | [AI任务生成](features/AI任务生成.md) | [AI模型配置](features/AI模型配置.md) | 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 写入与本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI |
 | `src/easyTodo.App/Services/UpdateService.cs` | [自动更新](features/_index.md) | — | 更新服务占位 |
 | `src/easyTodo.App/Update/VelopackWiring.cs` | [自动更新](features/_index.md) | — | Velopack 接线 |

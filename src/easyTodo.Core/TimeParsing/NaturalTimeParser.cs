@@ -11,6 +11,9 @@ namespace easyTodo.Core.TimeParsing;
 public static class NaturalTimeParser
 {
     public static NaturalTimeResult Parse(string input, DateTimeOffset now)
+        => Parse(input, now, new TimeSpan(9, 0, 0));
+
+    public static NaturalTimeResult Parse(string input, DateTimeOffset now, TimeSpan dateOnlyTime)
     {
         var remainder = input.Trim();
         if (remainder.Length == 0)
@@ -24,6 +27,7 @@ public static class NaturalTimeParser
         var sawExplicitDate = false;
         ReminderHint? reminder = null;
         var recurrence = RecurrenceHint.None;
+        var hasExplicitTime = false;
 
         // 1. 重复词（每天 / 只工作日 …）；"每周三"复合形态 → "每周"记为 Weekly，保留"周三"给周几分支
         foreach (var (pattern, rule) in TimeRules.RecurrenceWords)
@@ -86,7 +90,7 @@ public static class NaturalTimeParser
 
             if (festival.Match is { } fm && fm.Success && festival.Resolver(now) is { } fDate)
             {
-                // 节日按绝对日期处理：后续时刻命中时并入该日期，未命中默认 09:00
+                // 节日按绝对日期处理：后续时刻命中时并入该日期，未命中使用调用方提供的默认时刻
                 time = fDate;
                 remainder = remainder.Remove(fm.Index, fm.Length);
                 matched.Add(fm.Value);
@@ -152,6 +156,7 @@ public static class NaturalTimeParser
         var clock = TimeRules.ClockRegex.Match(remainder);
         if (clock.Success && (clock.Groups[2].Success || clock.Value == "中午"))
         {
+            hasExplicitTime = true;
             int hour;
             int minute;
             if (clock.Groups[2].Success)
@@ -188,13 +193,13 @@ public static class NaturalTimeParser
         }
         else if (time is { } absOnly)
         {
-            // 只有绝对日期没有时刻 → 默认 09:00（交互模型行为）
-            time = new DateTimeOffset(absOnly.Year, absOnly.Month, absOnly.Day, 9, 0, 0, now.Offset);
+            // 只有绝对日期没有时刻 → 使用调用方提供的默认时刻（旧入口为 09:00，输入区传入当前时刻）
+            time = new DateTimeOffset(absOnly.Year, absOnly.Month, absOnly.Day, dateOnlyTime.Hours, dateOnlyTime.Minutes, 0, now.Offset);
         }
         else if (sawExplicitDate)
         {
             var baseDate = now.Date.AddDays(dayOffset);
-            time = new DateTimeOffset(baseDate.Year, baseDate.Month, baseDate.Day, 9, 0, 0, now.Offset);
+            time = new DateTimeOffset(baseDate.Year, baseDate.Month, baseDate.Day, dateOnlyTime.Hours, dateOnlyTime.Minutes, 0, now.Offset);
         }
 
         var cleaned = Regex.Replace(remainder, @"\s+", " ").Trim();
@@ -219,6 +224,7 @@ public static class NaturalTimeParser
             CleanedText = cleaned.Length > 0 ? cleaned : input.Trim(),
             Reminder = reminder ?? (time is null ? null : ReminderHint.OnTime),
             Recurrence = recurrence,
+            HasExplicitTime = hasExplicitTime,
         };
     }
 

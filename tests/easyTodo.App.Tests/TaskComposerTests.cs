@@ -1,0 +1,219 @@
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using easyTodo.App.ViewModels;
+using easyTodo.App.Views;
+using easyTodo.Core.Models;
+using Shouldly;
+using Xunit;
+
+namespace easyTodo.App.Tests;
+
+[Collection("WPF")]
+public sealed class TaskComposerTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 11, 27, 12, 0, 0,
+        TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 11, 27, 12, 0, 0)));
+
+    [Fact]
+    public void Long_title_moves_overflow_to_details_and_parses_schedule()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var composer = new TaskComposerOverlay { Clock = new FixedTimeProvider(Now) };
+            var window = new Window { Content = composer, Width = 800, Height = 600, ShowActivated = false };
+            window.Show();
+            try
+            {
+                composer.Open();
+                composer.UpdateLayout();
+                var title = (TextBox)composer.FindName("TitleInput");
+                var details = (TextBox)composer.FindName("DetailsInput");
+                var time = (TextBlock)composer.FindName("TimeValueText");
+                var reminder = (ComboBox)composer.FindName("ReminderInput");
+
+                title.Text = "明天下午3点开会 提前15分钟 这是一段很长的任务细节";
+                composer.UpdateLayout();
+
+                title.Text.Length.ShouldBe(TaskComposerOverlay.MaxTitleLength);
+                details.Visibility.ShouldBe(Visibility.Visible);
+                details.Text.ShouldContain("很长的任务细节");
+                time.Text.ShouldNotBe("未定时");
+                reminder.SelectedItem.ShouldBe("提前15分钟");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Add_button_emits_title_details_and_schedule()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var composer = new TaskComposerOverlay { Clock = new FixedTimeProvider(Now) };
+            var window = new Window { Content = composer, Width = 800, Height = 600, ShowActivated = false };
+            window.Show();
+            try
+            {
+                composer.Open();
+                var title = (TextBox)composer.FindName("TitleInput");
+                var details = (TextBox)composer.FindName("DetailsInput");
+                var add = (Button)composer.FindName("AddButton");
+                NewTaskDraft? emitted = null;
+                composer.AddRequested += draft => emitted = draft;
+
+                title.Text = "明天下午3点准备分享会";
+                details.Text = "先写大纲，再整理参考资料";
+                details.Visibility = Visibility.Visible;
+                ((ComboBox)composer.FindName("ReminderInput")).SelectedItem = "提前30分钟";
+                ((ComboBox)composer.FindName("RecurrenceInput")).SelectedItem = "每天";
+                add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                emitted.ShouldNotBeNull();
+                emitted.Title.ShouldBe("明天下午3点准备分享会");
+                emitted.Details.ShouldBe("先写大纲，再整理参考资料");
+                emitted.DueAt.ShouldNotBeNull();
+                emitted.Reminder.ShouldNotBeNull();
+                emitted.Reminder!.Mode.ShouldBe(ReminderMode.Custom);
+                emitted.Reminder.CustomOffset.ShouldBe(TimeSpan.FromMinutes(30));
+                emitted.Recurrence.ShouldBe(RecurrenceRule.Daily);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Time_field_only_opens_picker_and_starts_undated()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var composer = new TaskComposerOverlay { Clock = new FixedTimeProvider(Now) };
+            var window = new Window { Content = composer, Width = 800, Height = 600, ShowActivated = false };
+            window.Show();
+            window.Activate();
+            try
+            {
+                composer.Open();
+                var title = (TextBox)composer.FindName("TitleInput");
+                var time = (TextBlock)composer.FindName("TimeValueText");
+                var add = (Button)composer.FindName("AddButton");
+                var timeField = (Button)composer.FindName("TimeFieldButton");
+                var popup = (Popup)composer.FindName("TimePickerPopup");
+                var card = (Border)composer.FindName("ComposerCard");
+                var cardHeight = card.ActualHeight;
+                var calendar = (Calendar)composer.FindName("ManualCalendar");
+                var hours = (ListBox)composer.FindName("ManualHours");
+                var minutes = (ListBox)composer.FindName("ManualMinutes");
+                var preview = (TextBlock)composer.FindName("ManualTimePreview");
+                NewTaskDraft? emitted = null;
+                composer.AddRequested += draft => emitted = draft;
+
+                composer.FindName("TimeInput").ShouldBeNull();
+                title.Text = "准备分享会";
+                composer.UpdateLayout();
+                time.Text.ShouldBe("未定时");
+
+                timeField.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                popup.Placement.ShouldBe(PlacementMode.Bottom);
+                popup.VerticalOffset.ShouldBe(6);
+                card.ActualHeight.ShouldBe(cardHeight);
+
+                calendar.SelectedDate = new DateTime(2026, 11, 28);
+                hours.SelectedIndex = 14;
+                minutes.SelectedIndex = 30;
+                hours.Height.ShouldBe(128);
+                preview.Text.ShouldBe("2026-11-28 14:30");
+                time.Text.ShouldBe("2026-11-28 14:30");
+
+                add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                emitted.ShouldNotBeNull();
+                emitted.DueAt.ShouldBe(new DateTimeOffset(2026, 11, 28, 14, 30, 0, Now.Offset));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Multiline_paste_keeps_first_line_as_title_and_moves_rest_to_details()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var composer = new TaskComposerOverlay { Clock = new FixedTimeProvider(Now) };
+            var window = new Window { Content = composer, Width = 800, Height = 600, ShowActivated = false };
+            window.Show();
+            try
+            {
+                composer.Open();
+                var title = (TextBox)composer.FindName("TitleInput");
+                var details = (TextBox)composer.FindName("DetailsInput");
+                var args = new DataObjectPastingEventArgs(new DataObject("第一行标题\n第二行细节\n第三行细节"), false, DataFormats.UnicodeText);
+                typeof(TaskComposerOverlay).GetMethod("OnTitlePasting", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(composer, [title, args]);
+                composer.UpdateLayout();
+
+                title.Text.ShouldBe("第一行标题");
+                details.Visibility.ShouldBe(Visibility.Visible);
+                details.Text.ShouldContain("第二行细节\n第三行细节");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Buttons_are_adjacent_and_ai_busy_state_is_visible()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var composer = new TaskComposerOverlay { Clock = new FixedTimeProvider(Now) };
+            var window = new Window { Content = composer, Width = 800, Height = 600, ShowActivated = false };
+            window.Show();
+            try
+            {
+                composer.Open();
+                composer.UpdateLayout();
+                var add = (Button)composer.FindName("AddButton");
+                var ai = (Button)composer.FindName("AiButton");
+                var spinner = (ProgressBar)composer.FindName("AiSpinner");
+                var aiText = (TextBlock)composer.FindName("AiButtonText");
+                var addRight = add.TranslatePoint(new Point(add.ActualWidth, 0), composer).X;
+                var aiLeft = ai.TranslatePoint(new Point(0, 0), composer).X;
+
+                (aiLeft - addRight).ShouldBe(8);
+
+                composer.SetAiBusy(true);
+                spinner.Visibility.ShouldBe(Visibility.Visible);
+                aiText.Text.ShouldBe("解析中");
+                add.IsEnabled.ShouldBeFalse();
+                ai.IsEnabled.ShouldBeFalse();
+
+                composer.SetAiBusy(false);
+                spinner.Visibility.ShouldBe(Visibility.Collapsed);
+                aiText.Text.ShouldBe("AI 拆解");
+                add.IsEnabled.ShouldBeTrue();
+                ai.IsEnabled.ShouldBeTrue();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now.UtcDateTime;
+    }
+}
