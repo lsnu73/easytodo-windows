@@ -21,7 +21,7 @@ System.Windows.Markup.XamlParseException: 在"StaticResourceExtension"上提供�
 
 ## 已采用的修复
 
-MainWindow.BuildAddBar 的 AI 按钮与 SettingsView.xaml 三处：`PopSmallBtn` → 应用级 `GhostBtn`。
+MainWindow.BuildAddBar 的 AI 按钮与旧 SettingsView.xaml 三处：`PopSmallBtn` → 应用级 `GhostBtn`。SettingsView 已于 2026-11-27 随旧设置窗一起删除，本条保留历史根因和通用防护规则。
 
 ## 复发防护
 
@@ -31,4 +31,4 @@ MainWindow.BuildAddBar 的 AI 按钮与 SettingsView.xaml 三处：`PopSmallBtn`
 ## 相关功能代码
 
 - 功能文档：[atlas/features/AI任务生成.md](../../atlas/features/AI任务生成.md)、[atlas/features/桌面组件.md](../../atlas/features/桌面组件.md)
-- 触发位置：`src/easyTodo.App/MainWindow.xaml.cs:1406`、`src/easyTodo.App/Views/SettingsView.xaml:46`
+- 触发位置：`src/easyTodo.App/MainWindow.xaml.cs:1406`、旧 `src/easyTodo.App/Views/SettingsView.xaml:46`（文件已删除）
