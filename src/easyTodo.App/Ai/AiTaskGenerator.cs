@@ -14,8 +14,8 @@ namespace easyTodo.App.Ai;
 /// 1. 配置了密钥且厂商可用 → AI 拆解（可产出分步结构）
 /// 2. 未配置密钥 / AI 失败 → 本地规则解析（第 6 章）拆出单条任务 + UI 提示
 /// 3. 本地解析也未识别时间 → 创建无提醒任务，用户手动补时间
-/// ? 传输层用 HttpClient 直连 OpenAI 兼容端点（完整控制请求体 = 受保护键 + ComposeUserLayer），
-///   开发文档 8.1 要求的 Microsoft.Extensions.AI 抽象未引入（见功能文档已知限制）。
+/// ? 传输层用 HttpClient 直连 OpenAI 兼容端点（完整控制请求体 = 受保护键 + ComposeUserLayer）。
+///   用户已决定不引入 Microsoft.Extensions.AI；现有参数合并、备用模型与降级链继续由本项目维护。
 /// </summary>
 public sealed class AiTaskGenerator
 {
