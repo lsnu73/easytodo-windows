@@ -50,13 +50,13 @@ src/
 │   │   ├── DetailViewModel.cs — [任务详情] 详情 VM（500ms 防抖 + 回显属性 + 时间线 + 线路布局 ApplyRailLayout→RailColumn/RailEdgeLanes）（次：分步任务与父子关系）
 │   │   ├── SettingsViewModel.cs — [AI模型配置] 同步/AI/组件设置状态；AI 厂商/模型草稿、API Key 星号状态、连接测试、静默存档与回滚、模型列表请求隔离、思考档位归属（次：局域网同步、桌面组件、设置资料卷）
 │   │   ├── TaskItemViewModel.cs — [纸堆主界面] 条目 VM + 芯片（stepidx = 分步序号「i/N」+ timeod 逾期红，2026-11-22；dueOverride/EffectiveDue 虚拟实例显示时间 + WeekGroup 按行分组）（次：分步任务与父子关系）
-│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 + 列表纸重复任务虚拟展开（今天/明天/近7天 OccursOn 同源，2026-11-22）/ 前置过滤（前置门控；chainhide 提示已移除）/ 分步序号 stepIndex/stepCount / 详情路由（OpenDetail fieldsOnly）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue）（次：分步任务与父子关系、日历视图、任务服务与视图）
+│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换 / 五视图数据 + 列表纸重复任务虚拟展开（今天/明天/近7天 OccursOn 同源，2026-11-22）/ 前置过滤（前置门控；chainhide 提示已移除）/ 分步序号 stepIndex/stepCount / 详情路由（OpenDetail fieldsOnly）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 + IsFront 门控 + 父子分步组当前步骤折叠 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue）（次：分步任务与父子关系、日历视图、任务服务与视图）
 │   └── Views/
 │       ├── CalendarView.xaml.cs — [日历视图] 独立日历视图壳（占位，主窗当前代码构建）
 │       ├── CanvasView.xaml.cs — [画布视图] 独立画布视图壳（占位，主窗当前代码构建）
 │       ├── ChainCanvasSheet.xaml.cs — [画布视图] 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮 / 级联左侧导航 / 窄窗紧凑头部 / 「＋ 放置任务」 / 自动布局 / 拖拽 / 连线事件 / 展开钮 / 「＋ 放置任务」+ PlaceTask 手动放置（会话级 _extraIds，2026-11-22）（次：分步任务与父子关系、任务详情）
 │       ├── DaySheet.xaml.cs — [日历视图] 当日纸控件 xaml + 活页纸壳外观 / 收回事件 / 级联左侧导航（任务行由主窗 BuildItemRow 注入）（次：纸堆主界面）
-│       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口（行内容/分步折叠/圆圈完成/5行滚动/胶囊最小化+拖拽/DIP 换算）
+│       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/胶囊最小化+拖拽/DIP 换算）
 │       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 打分 / 划线 / 三格弹层（子树来源放行；时间格 2026-11-22 起选择式 PopCalendar+时分列表无输入框）/ 集合重建重挂 ItemsSource（行容器跟随广播刷新）/ ⇄画布切换钮 / git-graph 图道（线路驱动逐边路径 DrawRailPaths + 回退车道驱动，rail 列宽随车道数加宽）+ 圆圈点击 + 级联左侧导航（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
 │       ├── RecurrenceDeleteDialog.xaml.cs — [任务详情] 删除重复任务三选模态对话框（仅当前/未来所有/全部）
 │       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 航空信封提醒弹窗（队列/盖章/滑入滑出/每封实际显示时播放系统提示音）
@@ -90,7 +90,7 @@ src/
 │   ├── Relations/
 │   │   ├── PrerequisiteGraph.cs — [分步任务与父子关系] 前置要求 DAG 纯函数：校验(2026-11-21 放宽为任意两任务) / 传递闭包+反向后置闭包 / 就绪分层 LayerTopologicalOrder / 等 N 项(直接前置∪祖先链) / 拓扑排序
 │   │   ├── RailLayout.cs — [任务详情] 图道线路驱动车道布局纯函数（2026-11-21 迁移 NextTodo rail.ts）：行序+边 → 任务列/边车道；place 逐行贪心（扇出/扇入共享，4 策略取交叉最少）+ 超 maxLanes 剪枝返回 null
-│   │   ├── StepCurrentSelector.cs — [桌面组件] 当前步骤推导纯函数（前置感知：首个前置全完成的 Active，回退首个 Active）（次：分步任务与父子关系）
+│   │   ├── StepCurrentSelector.cs — [桌面组件] 当前步骤推导纯函数（前置感知：首个前置全完成的 Active，回退首个 Active）；桌面组件折叠行与当日纸/日历分步折叠共用（次：分步任务与父子关系、日历视图）
 │   │   └── TaskRelationValidator.cs — [分步任务与父子关系] 单父树校验 / 禁环 / 级联（前置 DAG 校验在 PrerequisiteGraph）
 │   ├── Scheduling/
 │   │   ├── HolidayApiClient.cs — [提醒调度与托盘常驻] 官方节假日 API 客户端（apisbo 按年拉取，10 秒超时）（次：任务服务与视图）
@@ -184,10 +184,10 @@ tests/
 | `src/easyTodo.App/Infrastructure/CubicBezierEase.cs` | [纸堆主界面](features/纸堆主界面.md) | — | 纸张 / 纸条缓动曲线 |
 | `src/easyTodo.App/Infrastructure/PaperMotion.cs` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md)、[任务详情](features/任务详情.md)、[画布视图](features/画布视图.md) | 纸张过渡标准时长 300ms，代办纸、级联纸、设置卷和画布展开折叠共用 |
 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs` | [纸堆主界面](features/纸堆主界面.md) | [任务详情](features/任务详情.md) | 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 便利贴磁贴 + 阴影同形烘焙 |
-| `src/easyTodo.Core/Relations/StepCurrentSelector.cs` | [桌面组件](features/桌面组件.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 当前步骤推导纯函数（前置感知：首个前置全完成的 Active，回退首个 Active） |
+| `src/easyTodo.Core/Relations/StepCurrentSelector.cs` | [桌面组件](features/桌面组件.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md) | 当前步骤推导纯函数（前置感知：首个前置全完成的 Active，回退首个 Active）；桌面组件折叠行与当日纸/日历分步折叠共用 |
 | `src/easyTodo.App/Services/AppLogging.cs` | [运行日志](features/运行日志.md) | — | Serilog 配置：日志目录、按天滚动、30 天保留、10 MB 单文件上限和退出刷新 |
 | `src/easyTodo.App/Services/WidgetLog.cs` | [桌面组件](features/桌面组件.md) | [运行日志](features/运行日志.md) | 桌面组件诊断入口，内部转 Serilog Debug |
-| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换 / 五视图数据 + 列表纸重复任务虚拟展开（今天/明天/近7天 OccursOn 同源，2026-11-22）/ 前置过滤（前置门控；chainhide 提示已移除）/ 分步序号 stepIndex/stepCount / 详情路由（OpenDetail fieldsOnly）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue） |
+| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换 / 五视图数据 + 列表纸重复任务虚拟展开（今天/明天/近7天 OccursOn 同源，2026-11-22）/ 前置过滤（前置门控；chainhide 提示已移除）/ 分步序号 stepIndex/stepCount / 详情路由（OpenDetail fieldsOnly）/ 撤销 / 详情返回栈（CloseNodeDetail）/ 当日纸 DayDate / TasksDueOn 重复虚拟展开 + IsFront 门控 + 父子分步组当前步骤折叠 / Skip/Stop 重复删除入口 / 记下越界事件（TaskAddedOutOfRange/ViewForDue） |
 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 条目 VM + 芯片（stepidx = 分步序号「i/N」+ timeod 逾期红，2026-11-22；dueOverride/EffectiveDue 虚拟实例显示时间 + WeekGroup 按行分组） |
 | `src/easyTodo.App/ViewModels/DetailViewModel.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 详情 VM（500ms 防抖 + 回显属性 + 时间线 + 线路布局 ApplyRailLayout→RailColumn/RailEdgeLanes） |
 | `src/easyTodo.App/Views/CalendarView.xaml.cs` | [日历视图](features/日历视图.md) | — | 独立日历视图壳（占位，主窗当前代码构建） |
@@ -211,7 +211,7 @@ tests/
 | `src/easyTodo.App/Services/ReminderScheduler.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 到期扫描 |
 | `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 托盘图标 + 菜单（显示主窗/测试提醒/退出） |
 | `src/easyTodo.App/Services/ToastService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | Toast（? 降级 stub） |
-| `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口（行内容/分步折叠/圆圈完成/5行滚动/胶囊最小化+拖拽/DIP 换算） |
+| `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/胶囊最小化+拖拽/DIP 换算） |
 | `src/easyTodo.App/Services/ForegroundWatcher.cs` | [桌面组件](features/桌面组件.md) | — | 前台监听 + 桌面壳类名判定 |
 | `src/easyTodo.App/Services/WidgetVisibilityService.cs` | [桌面组件](features/桌面组件.md) | — | 可见性策略 + 隐藏去抖 |
 | `src/easyTodo.App/Services/SettingsStore.cs` | [桌面组件](features/桌面组件.md) | [快捷键](features/快捷键.md) | settings.json（Hotkeys 动作→键位字典 :34；PageHotkeys 页面 Id→数字字典 :37） |

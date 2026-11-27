@@ -424,25 +424,55 @@ public partial class TaskListViewModel : ObservableObject
         ShowSnack("已停止重复，当前一条保留");
     }
 
-    /// <summary>某日（自然日）当日纸/日历落格的任务（不做顺序过滤）：该日到期的任务；
+    /// <summary>
+    /// 某日（自然日）当日纸/日历落格的任务：该日到期的任务；
     /// 未来日不含已完成（提前完成的归属今天）；今天另含归属今天的已完成（未定时/未来到期）。
-    /// 重复任务（任务4）：当前实例由 DueAt 直接匹配；之后的未来日期按规则虚拟展开
-    /// （WorkdaysOnly/HolidaysOnly 用官方节假日数据，滚动模型不追溯历史）。</summary>
+    /// 分步任务只保留当前可做步骤：前置链按 IsFront 门控，父子 Step 组折叠为当前步骤。
+    /// 重复任务：当前实例由 DueAt 直接匹配；之后的未来日期按规则虚拟展开。
+    /// </summary>
     public IReadOnlyList<TodoTask> TasksDueOn(DateTime date)
     {
         var now = _clock.GetLocalNow();
         var today = now.LocalDateTime.Date;
         var target = DateOnly.FromDateTime(date);
-        return _service.All()
-            .Where(t => t.DeletedAt is null && (
+        var all = _service.All().Where(t => t.DeletedAt is null).ToList();
+        var byId = all.ToDictionary(t => t.Id);
+        var due = all
+            .Where(t =>
                 (t.DueAt is { } d && d.LocalDateTime.Date == date &&
                  !(t.Status == TaskStatus.Completed && date > today)) ||
                 (date == today && t.Status == TaskStatus.Completed &&
                  (t.DueAt is null || t.DueAt.Value.LocalDateTime.Date > today)) ||
                 (t.Status == TaskStatus.Active && t.Recurrence != RecurrenceRule.None &&
-                 t.DueAt is { } due && due.LocalDateTime.Date < date &&
-                 RecurrenceCalculator.OccursOn(t.StartAt ?? due, t.Recurrence, target, _service.Calendar))))
+                 t.DueAt is { } dueAt && dueAt.LocalDateTime.Date < date &&
+                 RecurrenceCalculator.OccursOn(t.StartAt ?? dueAt, t.Recurrence, target, _service.Calendar)))
+            .ToList();
+
+        var foldedParents = due
+            .Where(t => StepCurrentSelector.Current(t, all) is not null)
+            .Select(t => t.Id)
+            .ToHashSet();
+        var rows = new List<TodoTask>(due.Count);
+        foreach (var task in due)
+        {
+            if (task.Kind == TaskKind.Step && task.ParentTaskId is { } parentId && foldedParents.Contains(parentId))
+                continue;
+
+            if (foldedParents.Contains(task.Id))
+            {
+                if (task.Status == TaskStatus.Active && !IsFront(task, byId)) continue;
+                if (StepCurrentSelector.Current(task, all) is { } current)
+                    rows.Add(current.Step);
+                continue;
+            }
+
+            if (task.Status == TaskStatus.Active && !IsFront(task, byId)) continue;
+            rows.Add(task);
+        }
+
+        return rows
             .OrderBy(t => t.Status)
+            .ThenBy(t => t.DueAt ?? DateTimeOffset.MaxValue)
             .ToList();
     }
 
