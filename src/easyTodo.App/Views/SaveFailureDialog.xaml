@@ -1,0 +1,36 @@
+<Window x:Class="easyTodo.App.Views.SaveFailureDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="任务数据保存失败" Width="560"
+        SizeToContent="Height" MaxHeight="620"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{StaticResource WhiteBrush}">
+    <Border Margin="14" Padding="20,16" CornerRadius="10"
+            Background="{StaticResource WhiteBrush}"
+            BorderBrush="{StaticResource RedBrush}" BorderThickness="1.5">
+        <StackPanel>
+            <TextBlock Text="任务数据保存失败" Style="{StaticResource ReadableText}"
+                       FontSize="21" FontWeight="Bold" Foreground="{StaticResource RedBrush}" />
+            <TextBlock x:Name="PromptText" Style="{StaticResource SerifText}"
+                       FontSize="12" Foreground="{StaticResource Ink2Brush}" Margin="0,6,0,10"
+                       TextWrapping="Wrap"
+                       Text="本次修改仍在内存中，磁盘保留上一次成功保存的内容。请先导出数据备份，再关闭软件排查问题。" />
+            <TextBlock x:Name="ReasonText" Style="{StaticResource ReadableText}"
+                       FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <TextBox x:Name="DetailText" IsReadOnly="True" Background="Transparent"
+                     BorderThickness="0" FontFamily="{StaticResource SerifFont}" FontSize="11"
+                     Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" MaxHeight="150" Margin="0,0,0,10" />
+            <TextBlock x:Name="StatusText" Style="{StaticResource SerifText}"
+                       FontSize="11" Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"
+                       Margin="0,0,0,10" />
+            <Button x:Name="ExportButton" Content="导出数据备份" Style="{StaticResource BrassBtn}"
+                    HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnExportClick" />
+            <Button x:Name="ContinueButton" Content="继续使用（有风险）" Style="{StaticResource GhostBtn}"
+                    HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnContinueClick" />
+            <Button x:Name="CloseButton" Content="关闭软件" Style="{StaticResource GhostBtn}"
+                    HorizontalAlignment="Stretch" Click="OnCloseClick" />
+        </StackPanel>
+    </Border>
+</Window>

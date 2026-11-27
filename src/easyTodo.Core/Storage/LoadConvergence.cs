@@ -18,6 +18,9 @@ public static class LoadConvergence
         Converters = { new JsonStringEnumConverter() },
     };
 
+    public static string SerializeFile(IReadOnlyList<TodoTask> tasks) =>
+        JsonSerializer.Serialize(new { schemaVersion = 2, tasks }, SerializerOptions);
+
     /// <summary>收敛结果。</summary>
     public sealed record ConvergedResult(IReadOnlyList<TodoTask> Tasks, IReadOnlyList<string> Warnings);
 

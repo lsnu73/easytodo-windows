@@ -14,6 +14,8 @@ public sealed class JsonFileStore : ITodoStore
     private readonly string _filePath;
     private readonly TimeProvider _timeProvider;
 
+    public event EventHandler<TaskSaveFailure>? SaveFailed;
+
     public JsonFileStore(string? filePath = null, TimeProvider? timeProvider = null)
     {
         _filePath = filePath ?? DefaultPath();
@@ -66,18 +68,30 @@ public sealed class JsonFileStore : ITodoStore
 
     public async Task SaveAsync(IReadOnlyList<TodoTask> tasks, CancellationToken ct = default)
     {
-        var dir = Path.GetDirectoryName(_filePath)!;
-        Directory.CreateDirectory(dir);
-
-        var file = new { schemaVersion = 2, tasks };
-        var tmpPath = _filePath + ".tmp";
-        await using (var stream = File.Create(tmpPath))
+        var stage = TaskSaveStage.CreateDirectory;
+        try
         {
-            await JsonSerializer.SerializeAsync(stream, file, LoadConvergence.SerializerOptions, ct);
-        }
+            var dir = Path.GetDirectoryName(_filePath)!;
+            Directory.CreateDirectory(dir);
 
-        // 原子替换：杜绝半截文件（开发文档 4.2）
-        File.Move(tmpPath, _filePath, overwrite: true);
+            var json = LoadConvergence.SerializeFile(tasks);
+            var tmpPath = _filePath + ".tmp";
+            stage = TaskSaveStage.WriteTemporaryFile;
+            await File.WriteAllTextAsync(tmpPath, json, ct);
+
+            stage = TaskSaveStage.ReplaceFile;
+            File.Move(tmpPath, _filePath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            string json;
+            try { json = LoadConvergence.SerializeFile(tasks); }
+            catch { json = ""; }
+            var failure = new TaskSaveFailure(_filePath, stage, ex, tasks.Count, json);
+            try { SaveFailed?.Invoke(this, failure); }
+            catch { }
+            throw;
+        }
     }
 
     private void BackupCorrupt()

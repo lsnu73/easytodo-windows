@@ -82,3 +82,13 @@
   - 违反代价：模型切换后参数或思考强度静默失效；用户配置篡改 messages/model 等传输字段，导致请求失真或供应商拒绝。
   - 强制点：`src/easyTodo.App/Ai/RequestBodyComposer.cs:13`（合并与受保护键）、`src/easyTodo.App/ViewModels/SettingsViewModel.cs:1014`（有效档位归属）。
   - 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)
+
+- **INV-016** 任务保存失败必须保留内存修改，并通过 `ITodoStore.SaveFailed` 发出故障时的只读 JSON 快照；应用必须显示失败原因并提供导出，导出成功前不得关闭软件；保存失败不得广播 `TasksChangedMessage`。
+  - 违反代价：用户看不到保存失败；直接退出丢失未落盘修改；导出旧磁盘数据导致误判已备份。
+  - 强制点：`src/easyTodo.Core/Storage/JsonFileStore.cs:67`（失败事件与快照）、`src/easyTodo.App/App.xaml.cs:129`（统一通知）、`src/easyTodo.App/Views/SaveFailureDialog.xaml.cs`（导出前禁用关闭）、`src/easyTodo.App/Services/TaskExportService.cs:7`（原子导出）。
+  - 代码索引：见 [atlas/features/任务模型与存储.md](../atlas/features/任务模型与存储.md)、[atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
+
+- **INV-017** 软件内部交互必须保持静音；只有桌面右下角的待办提醒在实际显示时播放一次系统提示音，空队列、重复任务和排队提醒不得发声。界面不得使用手写字体。
+  - 违反代价：无关操作突然发声影响用户；排队提醒重复响；手写体降低阅读速度。
+  - 强制点：`src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:101`（ShowNext 发声）、`src/easyTodo.App/App.xaml:67`（ReadableFont）；测试 `tests/easyTodo.App.Tests/ReminderPopupTests.cs`。
+  - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)

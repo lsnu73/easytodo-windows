@@ -1,4 +1,5 @@
 using System.Text.Json;
+using easyTodo.Core.Abstractions;
 using easyTodo.Core.Models;
 using easyTodo.Core.Storage;
 using Shouldly;
@@ -129,6 +130,55 @@ public class JsonFileStoreTests : IDisposable
         loaded.Count.ShouldBe(1);
         loaded[0].StartAt.ShouldBe(DateTimeOffset.Parse("2026-01-01T08:55:00+08:00"));
         loaded[0].Reminder!.Mode.ShouldBe(ReminderMode.OnTime);
+    }
+
+    [Fact]
+    public async Task Save_failure_reports_stage_and_immutable_snapshot()
+    {
+        var path = Path.Combine(_dir, "tasks.json");
+        var tmpPath = path + ".tmp";
+        await _store.SaveAsync([Task("disk", DateTimeOffset.UtcNow)]);
+        var before = await File.ReadAllTextAsync(path);
+        Directory.CreateDirectory(tmpPath);
+        var task = Task("memory", DateTimeOffset.UtcNow);
+        task.PrerequisiteIds.Add(Guid.NewGuid());
+        task.DeletedAt = DateTimeOffset.UtcNow;
+        TaskSaveFailure? failure = null;
+        _store.SaveFailed += (_, value) => failure = value;
+
+        var error = await Record.ExceptionAsync(() => _store.SaveAsync([task]));
+
+        error.ShouldNotBeNull();
+        failure.ShouldNotBeNull();
+        failure.Stage.ShouldBe(TaskSaveStage.WriteTemporaryFile);
+        failure.TaskCount.ShouldBe(1);
+        failure.FilePath.ShouldBe(path);
+        (await File.ReadAllTextAsync(path)).ShouldBe(before);
+        task.Title = "changed";
+        task.PrerequisiteIds.Clear();
+        using var snapshot = JsonDocument.Parse(failure.Json);
+        var saved = snapshot.RootElement.GetProperty("tasks")[0];
+        saved.GetProperty("Title").GetString().ShouldBe("memory");
+        saved.GetProperty("PrerequisiteIds").GetArrayLength().ShouldBe(1);
+        saved.GetProperty("DeletedAt").ValueKind.ShouldBe(JsonValueKind.String);
+    }
+
+    [Fact]
+    public async Task Serialized_snapshot_roundtrips_all_tasks_including_tombstones()
+    {
+        var active = Task("active", DateTimeOffset.UtcNow);
+        active.PrerequisiteIds.Add(Guid.NewGuid());
+        var deleted = Task("deleted", DateTimeOffset.UtcNow);
+        deleted.DeletedAt = DateTimeOffset.UtcNow;
+        var json = LoadConvergence.SerializeFile([active, deleted]);
+        var path = Path.Combine(_dir, "export.json");
+        await File.WriteAllTextAsync(path, json);
+
+        var loaded = await new JsonFileStore(path).LoadAllAsync();
+
+        loaded.Count.ShouldBe(2);
+        loaded[0].PrerequisiteIds.Count.ShouldBe(1);
+        loaded[1].DeletedAt.ShouldNotBeNull();
     }
 
     [Fact]

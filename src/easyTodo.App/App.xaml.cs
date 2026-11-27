@@ -20,6 +20,7 @@ public partial class App : Application
     private IHost? _host;
     private Views.ReminderPopupWindow? _popup;
     private Mutex? _singleInstanceMutex;
+    private bool _saveFailureOpen;
 
     /// <summary>退出标记：托盘「退出」后允许主窗真正关闭。</summary>
     public static bool IsExiting { get; private set; }
@@ -125,6 +126,8 @@ public partial class App : Application
             .Build();
 
         _hostStatic = _host;
+        _host.Services.GetRequiredService<ITodoStore>().SaveFailed += (_, failure) =>
+            Dispatcher.BeginInvoke(() => ShowSaveFailure(failure));
         await _host.StartAsync();
 
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
@@ -205,6 +208,26 @@ public partial class App : Application
             };
             GetPopup().AddRange([demo]);
         });
+    }
+
+    private void ShowSaveFailure(Core.Abstractions.TaskSaveFailure failure)
+    {
+        if (_saveFailureOpen || IsExiting) return;
+        _saveFailureOpen = true;
+        try
+        {
+            Views.SaveFailureDialog.Show(MainWindow, failure, _host?.Services.GetService<TimeProvider>());
+        }
+        finally
+        {
+            _saveFailureOpen = false;
+        }
+    }
+
+    public void RequestExit()
+    {
+        IsExiting = true;
+        Shutdown();
     }
 
     protected override async void OnExit(ExitEventArgs e)

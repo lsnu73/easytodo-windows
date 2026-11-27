@@ -34,6 +34,23 @@ public class TodoServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_failure_keeps_memory_change_and_next_success_persists_it()
+    {
+        var task = await _service.AddAsync("before", null);
+        var tmpPath = Path.Combine(_dir, "tasks.json.tmp");
+        Directory.CreateDirectory(tmpPath);
+
+        var error = await Record.ExceptionAsync(() => _service.UpdateAsync(task.Id, t => t.Title = "after"));
+        Directory.Delete(tmpPath);
+
+        error.ShouldNotBeNull();
+        _service.All().Single().Title.ShouldBe("after");
+        await _service.UpdateAsync(task.Id, t => t.Title = "final");
+        var reloaded = new TodoService(new JsonFileStore(Path.Combine(_dir, "tasks.json")), _clock, "test-device");
+        reloaded.All().Single().Title.ShouldBe("final");
+    }
+
+    [Fact]
     public async Task Add_sets_defaults_and_marks_device()
     {
         var task = await _service.AddAsync("  给绿萝浇水  ", _clock.GetLocalNow().AddHours(2));
