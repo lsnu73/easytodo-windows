@@ -43,12 +43,8 @@ public partial class DesktopWidgetWindow : Window
             Dispatcher.Invoke(RefreshTasks));
     }
 
-    /// <summary>行数据（code-behind 私有）：圆圈的完成目标 + 两行文本。
-    /// Meta 为空 → 第二行整行隐藏（Visibility 按内容，①）。</summary>
-    private sealed record WidgetRow(Guid CompleteId, string Title, string Meta)
-    {
-        public Visibility MetaVisibility => string.IsNullOrEmpty(Meta) ? Visibility.Collapsed : Visibility.Visible;
-    }
+    /// <summary>行数据：圆圈的完成目标、单行标题与右侧时间信息。</summary>
+    private sealed record WidgetRow(Guid CompleteId, string Title, string Meta);
 
     private void MakeNoActivate()
     {
@@ -105,15 +101,13 @@ public partial class DesktopWidgetWindow : Window
             var current = StepCurrentSelector.Current(t, all);
             if (current is { } found)
             {
-                // 折叠行：标题 = 父任务标题；第二行 =「第 N/M 步 · 当前步骤标题」后接该步骤的时间/提醒（同①格式）
+                // 折叠行仍显示当前步骤，标题与时间保持同一行。
                 var (step, index, total) = found;
-                var prefix = $"第 {index}/{total} 步 · {step.Title}";
-                var meta = BuildMeta(step.DueAt, step.ReminderAt);
-                rows.Add(new WidgetRow(step.Id, t.Title, meta.Length == 0 ? prefix : $"{prefix} · {meta}"));
+                rows.Add(new WidgetRow(step.Id, $"第 {index}/{total} 步 · {step.Title}",
+                    BuildMeta(step.DueAt, step.ReminderAt)));
             }
             else
             {
-                // 普通行：第二行 = 到期「HH:mm」/ 提醒「提醒 HH:mm」，都没有则隐藏（①）
                 rows.Add(new WidgetRow(t.Id, t.Title, BuildMeta(t.DueAt, t.ReminderAt)));
             }
         }
@@ -124,13 +118,30 @@ public partial class DesktopWidgetWindow : Window
         PillCount.Text = candidates.Count.ToString();
     }
 
-    /// <summary>元信息小字（①）：到期「HH:mm」+ 提醒「提醒 HH:mm」，用「 · 」连接；都没有 → 空串（第二行隐藏）。</summary>
+    /// <summary>到期时间与相对提醒时间；提醒不展示具体时钟时间。</summary>
     private static string BuildMeta(DateTimeOffset? dueAt, DateTimeOffset? reminderAt)
     {
         var parts = new List<string>(2);
         if (dueAt is { } due) parts.Add(due.LocalDateTime.ToString("HH:mm"));
-        if (reminderAt is { } reminder) parts.Add("提醒 " + reminder.LocalDateTime.ToString("HH:mm"));
+        if (reminderAt is { } reminder)
+        {
+            parts.Add(dueAt is null
+                ? "提醒"
+                : BuildReminderLabel(dueAt.Value, reminder));
+        }
         return string.Join(" · ", parts);
+    }
+
+    private static string BuildReminderLabel(DateTimeOffset dueAt, DateTimeOffset reminderAt)
+    {
+        var minutes = (int)Math.Ceiling(Math.Abs((dueAt - reminderAt).TotalMinutes));
+        if (minutes == 0) return "准时";
+        var amount = minutes >= 1440 && minutes % 1440 == 0
+            ? $"{minutes / 1440}天"
+            : minutes >= 60 && minutes % 60 == 0
+                ? $"{minutes / 60}小时"
+                : $"{minutes}分钟";
+        return reminderAt < dueAt ? $"提前{amount}" : $"延后{amount}";
     }
 
     /// <summary>圆圈点击完成（③）：普通行完成该任务、分步行完成当前步骤；写路径统一走 TodoService。</summary>

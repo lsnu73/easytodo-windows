@@ -33,6 +33,7 @@ public static class WpfTestRunner
             {
                 var app = new App();
                 app.InitializeComponent();
+                app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 _dispatcher = Dispatcher.CurrentDispatcher;
                 ready.Set();
                 Dispatcher.Run();

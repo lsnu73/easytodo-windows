@@ -5,60 +5,78 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
         Topmost="False" Deactivated="OnDeactivated">
+    <Window.Resources>
+        <Style x:Key="WidgetTaskRowStyle" TargetType="Border">
+            <Setter Property="Background" Value="Transparent" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#225A3810" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
     <!-- 桌面小组件（开发文档 11）：WS_EX_NOACTIVATE 不抢焦点、可拖动、可钉住、可最小化成胶囊。
          窗口内容 = 完整卡片（RootCard）+ 胶囊（MinimizePill）两层叠放，用 Visibility 切换，
          不动逻辑树（原「折叠成条」跨容器搬移 HeaderBar 的逻辑子元素问题由此根治）。 -->
     <Grid>
         <Border x:Name="RootCard" CornerRadius="10" Background="{StaticResource PaperGradient}"
-                BorderBrush="{StaticResource BrassBrush}" BorderThickness="1" Padding="10,8" Margin="6">
+                BorderBrush="{StaticResource BrassBrush}" BorderThickness="1" Padding="0" Margin="6"
+                SnapsToDevicePixels="True">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="18" ShadowDepth="6" Opacity="0.45" />
             </Border.Effect>
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="1" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- 头部：拖动区 + 图钉 + 最小化成胶囊 -->
-                <DockPanel Grid.Row="0" x:Name="HeaderBar" Background="Transparent" MouseLeftButtonDown="OnHeaderDrag">
-                    <Button x:Name="PinButton" DockPanel.Dock="Right" Width="22" Height="22" Content="📌" FontSize="11"
-                            Click="OnTogglePin" Cursor="Hand" Background="Transparent" BorderThickness="0"
+                <!-- 头部按钮区不留内边距，使最小化与图钉按钮紧贴卡片右上边框。 -->
+                <DockPanel Grid.Row="0" x:Name="HeaderBar" MinHeight="33" Background="Transparent" MouseLeftButtonDown="OnHeaderDrag">
+                    <Button x:Name="PinButton" DockPanel.Dock="Right" Width="33" Height="33" Content="📌" FontSize="15"
+                            Click="OnTogglePin" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0"
                             ToolTip="钉住：置顶常显" />
-                    <Button x:Name="MinimizeButton" DockPanel.Dock="Right" Width="22" Height="22" Content="—" FontSize="11"
-                            Click="OnMinimizeClick" Cursor="Hand" Background="Transparent" BorderThickness="0"
+                    <Button x:Name="MinimizeButton" DockPanel.Dock="Right" Width="33" Height="33" Content="—" FontSize="15"
+                            Click="OnMinimizeClick" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0"
                             ToolTip="最小化成胶囊（点击胶囊恢复）" />
                     <TextBlock Text="今天的任务" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="12"
-                               Foreground="{StaticResource Ink2Brush}" VerticalAlignment="Center" />
+                               Margin="12,0,0,0" VerticalAlignment="Center"
+                               Foreground="{StaticResource Ink2Brush}" />
                 </DockPanel>
 
-                <!-- 任务列表（今天视图数据源，TasksChangedMessage 刷新）。
-                     限高约 5 行：每行 MinHeight 40 + 上下 Margin 2×2 = 44px，5 行 = 220px；
-                     不足 5 行时列表自然收缩，超出 5 行滚轮滚动查看（不再 Take(12) 截断）。 -->
-                <ScrollViewer Grid.Row="1" MaxHeight="220" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
-                    <ItemsControl x:Name="TaskList">
+                <Border x:Name="HeaderDivider" Grid.Row="1" Background="#40A5947C" />
+
+                <!-- 横线纸张：每行底部一条横线，鼠标悬浮时整行背景变化。 -->
+                <ScrollViewer Grid.Row="2" MaxHeight="220" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Top" Margin="0,0,0,8">
+                    <ItemsControl x:Name="TaskList" HorizontalContentAlignment="Stretch">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <!-- 行：MinHeight 40（限高计算基准）；透明背景保证整行可命中 -->
-                                <StackPanel Margin="0,2" MinHeight="40" Background="Transparent">
-                                    <!-- 第一行：完成圆圈 + 任务标题 -->
-                                    <StackPanel Orientation="Horizontal" Background="Transparent">
-                                        <!-- 圆圈可点击（③）：Tag 带整行数据，code-behind 取 CompleteId 走 TodoService 完成写路径 -->
-                                        <Ellipse Width="14" Height="14" VerticalAlignment="Center"
-                                                 Tag="{Binding}" MouseLeftButtonDown="OnRowCircleClick" Cursor="Hand"
-                                                 Stroke="{StaticResource Ink2Brush}" StrokeThickness="1.5"
-                                                 StrokeDashArray="2 1" Fill="Transparent" />
-                                        <TextBlock Text="{Binding Title}" FontFamily="{StaticResource ReadableFont}" FontSize="13"
-                                                   Margin="7,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="210"
-                                                   VerticalAlignment="Center"
-                                                   Foreground="{StaticResource InkBrush}" />
-                                    </StackPanel>
-                                    <!-- 第二行：元信息小字（①）——到期 HH:mm / 提醒 HH:mm，无内容时整行隐藏 -->
-                                    <TextBlock Text="{Binding Meta}" Visibility="{Binding MetaVisibility}"
-                                               FontFamily="{StaticResource SerifFont}" FontSize="10.5"
-                                               Margin="21,1,0,0" TextTrimming="CharacterEllipsis" MaxWidth="210"
-                                               Foreground="{StaticResource Ink3Brush}" />
-                                </StackPanel>
+                                <Border x:Name="TaskRow" MinHeight="42" Padding="8,0,8,0"
+                                        Style="{StaticResource WidgetTaskRowStyle}"
+                                        BorderBrush="#33A5947C" BorderThickness="0,0,0,1"
+                                        ToolTip="{Binding Title}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse Width="14" Height="14" VerticalAlignment="Center"
+                                                     Tag="{Binding}" MouseLeftButtonDown="OnRowCircleClick" Cursor="Hand"
+                                                     Stroke="{StaticResource Ink2Brush}" StrokeThickness="1.5"
+                                                     StrokeDashArray="2 1" Fill="Transparent" />
+                                            <TextBlock Text="{Binding Title}" FontFamily="{StaticResource ReadableFont}" FontSize="13"
+                                                       Margin="7,0,8,0" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" Foreground="{StaticResource InkBrush}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding Meta}"
+                                                   FontFamily="{StaticResource SerifFont}" FontSize="10.5"
+                                                   Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Ink3Brush}" />
+                                    </Grid>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
