@@ -78,9 +78,9 @@
   - 强制点：`src/easyTodo.App/Ai/AiConfigFileService.cs:68`（迁移后原子回写）、`src/easyTodo.App/Ai/CredentialStore.cs:93`（归属校验）、`src/easyTodo.App/Ai/ApiKeyCipher.cs:51`（32 字节主密钥）。
   - 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)
 
-- **INV-015** AI 请求的用户参数层必须按固定规则合并：厂商静态参数 → 模型同名参数整条替换 → 当前思考档位 → 模型 Fallback 深合并；传输独占键不可被用户层覆盖。生效档位只能由实际阶梯所有者保存：模型有独立阶梯时归模型，否则归厂商，禁止把继承值物化进模型。
+- **INV-015** AI 请求的用户参数层必须按固定规则合并：厂商静态参数 → 模型同名参数整条替换 → 当前思考档位；传输独占键不可被用户层覆盖。生效档位只能由实际阶梯所有者保存：模型有独立阶梯时归模型，否则归厂商，禁止把继承值物化进模型。
   - 违反代价：模型切换后参数或思考强度静默失效；用户配置篡改 messages/model 等传输字段，导致请求失真或供应商拒绝。
-  - 强制点：`src/easyTodo.App/Ai/RequestBodyComposer.cs:13`（合并与受保护键）、`src/easyTodo.App/ViewModels/SettingsViewModel.cs:1014`（有效档位归属）。
+  - 强制点：`src/easyTodo.App/Ai/RequestBodyComposer.cs:13`（合并与受保护键）、`src/easyTodo.App/ViewModels/SettingsViewModel.cs:1095`（有效档位归属）。
   - 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)
 
 - **INV-016** 任务保存失败必须保留内存修改，并通过 `ITodoStore.SaveFailed` 发出故障时的只读 JSON 快照；应用必须显示失败原因并提供导出，导出成功前不得关闭软件；保存失败不得广播 `TasksChangedMessage`。

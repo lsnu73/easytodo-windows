@@ -121,7 +121,7 @@ public class ProviderCatalogTests
     }
 
     [Fact]
-    public void Canonical_vendor_schema_preserves_model_fallback_and_active_level()
+    public void Canonical_vendor_schema_preserves_model_parameters_and_active_level()
     {
         var r = ProviderCatalog.Load("""
             {
@@ -136,7 +136,6 @@ public class ProviderCatalogTests
                 "models": [{
                   "id": "m2",
                   "staticParams": [{ "key": "temperature", "value": 0.2 }],
-                  "fallback": { "options.a": null, "options.b": 2 },
                   "activeLevelId": "high",
                   "ladder": { "path": "reasoning_effort", "default": "off", "levels": [
                     { "id": "off", "value": null },
@@ -155,8 +154,6 @@ public class ProviderCatalogTests
         provider.KeyringAccount.ShouldBe("account/v2");
         var model = provider.Models[0];
         model.StaticParams[0].Value!.ToJsonString().ShouldBe("0.2");
-        model.Fallback.ContainsKey("options.a").ShouldBeTrue();
-        model.Fallback["options.a"].ShouldBeNull();
         model.ActiveLevelId.ShouldBe("high");
         model.Ladder!.Default.ShouldBe("off");
     }

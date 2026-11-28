@@ -46,7 +46,7 @@ AI 厂商、模型和思考强度只在设置资料卷配置；待办页不承�
 | `src/easyTodo.App/Ai/AiTaskGenerator.cs` | 标题与细节请求、真实请求、response_format 兼容降级、AI JSON 校验/转换、本地降级与细节/提醒/重复写回 |
 | `src/easyTodo.App/Ai/PromptBuilder.cs` | 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题、整理地点/事件/注意事项并列出原文依据 |
 | `src/easyTodo.App/Ai/AiConfigFileService.cs` | 当前厂商/默认模型解析、Key 解密、配置持久化 |
-| `src/easyTodo.App/Ai/RequestBodyComposer.cs` | 传输层保护、厂商/模型/档位/Fallback 合并 |
+| `src/easyTodo.App/Ai/RequestBodyComposer.cs` | 传输层保护、厂商/模型/档位合并 |
 | `src/easyTodo.App/Ai/ProviderModels.cs` | schema v2 配置模型与兼容别名 |
 | `src/easyTodo.App/Ai/ApiKeyCipher.cs`、`src/easyTodo.App/Ai/CredentialStore.cs` | API Key 密文与 Windows 凭据主密钥 |
 | `src/easyTodo.App/App.xaml.cs` | AI 配置服务、模型列表客户端与生成器 DI 注册 |
@@ -90,7 +90,7 @@ AI 厂商、模型和思考强度只在设置资料卷配置；待办页不承�
 
 ## 变更记录
 
-- 2026-11-28：`RequestBodyComposer` 的 Fallback 警告名称由 `extra` 改为 `Fallback`；请求参数、生成和降级行为不变。
+- 2026-11-28：删除模型 Fallback 参数层；请求仍按厂商参数、模型参数、思考档位合并，AI 生成与失败降级行为不变。
 - 2026-11-28：复核 `src/easyTodo.App/App.xaml.cs` 本次仅移除 ToolTipHint 初始化，AI 服务注册、请求与降级链不变。
 - 2026-11-28：AI 提示词要求提炼标题并按地点、事件、注意事项整理细节及原文依据；生成器逐条保存模型返回的 `details`，首条缺省时回退输入细节。补提示词与真实请求写盘回归。
 - 2026-11-28：AI 本地降级原因接入通知中心，并提供打开模型设置的操作入口。
@@ -100,6 +100,6 @@ AI 厂商、模型和思考强度只在设置资料卷配置；待办页不承�
 - 2026-11-27：确认不引用 `Microsoft.Extensions.AI`，保留现有 `HttpClient` 请求链与全部降级行为。
 
 - 2026-11-26：修复 DeepSeek 拒绝 `response_format=json_schema` 导致 AI 拆解不可用；增加 `json_schema → json_object → 无 response_format` 兼容降级，并把真实 HTTP 错误原因接入主窗提示。系统提示词与注入时间固定为东八区；补充无思考阶梯、格式降级、错误提示与东八区回归测试。
-- 2026-11-26：更新设置 UI 已接线的现状；生成链路改用 schema v2 的当前厂商/默认模型/密文 Key；请求参数统一走 `RequestBodyComposer`，补模型级静态参数、Fallback 与思考档位继承；增加真实请求、结构化写入与降级测试。
+- 2026-11-26：更新设置 UI 已接线的现状；生成链路改用 schema v2 的当前厂商/默认模型/密文 Key；请求参数统一走 `RequestBodyComposer`，补模型级静态参数与思考档位继承；增加真实请求、结构化写入与降级测试。
 - 2026-11-22：建任务栏接入「AI 拆解」与首次隐私确认；本地降级识别重复词后写 `Recurrence`。
 - 2026-11-19：落地提示词、请求合并、Key 加密与三级降级核心。

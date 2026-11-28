@@ -1,6 +1,6 @@
 # 对外接口契约与第三方对接
 
-最后校验：2026-11-26
+最后校验：2026-11-28
 
 > 只登记契约级信息。实现细节与调用链在 `features/`，系统资源与清理方式在 `system-resources.md`；本文件不记录任何密钥值。
 
@@ -13,8 +13,8 @@
   - `POST {baseUrl}/chat/completions`：同样使用厂商认证；无鉴权时省略认证头。
 - 关键请求字段：
   - 模型列表无请求体；客户端保留 Base URL 的路径并追加 `/models`，清除 query 与 fragment。
-  - 生成请求传输层固定写入 `model`、`messages`、`stream=false`、`response_format`；厂商静态参数、模型静态参数、思考档位与 Fallback 只能在用户参数层合并。`response_format` 初始为 `json_schema`，端点明确拒绝时降级为 `json_object` 或移除该字段。
-  - 参数路径支持点号分隔的对象字段；模型同名静态参数整条替换厂商值，Fallback 最后深合并。
+  - 生成请求传输层固定写入 `model`、`messages`、`stream=false`、`response_format`；厂商静态参数、模型静态参数和思考档位只能在用户参数层合并。`response_format` 初始为 `json_schema`，端点明确拒绝时降级为 `json_object` 或移除该字段。
+  - 参数路径支持点号分隔的对象字段；模型同名静态参数整条替换厂商值。
 - 关键响应字段：
   - 模型列表读取 `data` 数组，各项读取字符串 `id`；去重并按 ID 排序。
   - 生成响应读取 `choices[0].message.content`，由 `AiTaskGenerator` 校验标题、截止时间与一层步骤后写入任务服务。
@@ -27,7 +27,7 @@
 - 认证与密钥管理：providers.json 只保存 AES-256-GCM 密文 `apiKeyCipher` 和 `keyringAccount`；32 字节主密钥保存在 Windows Credential Manager。手写明文 `apiKey` 在加载时自动迁移，Credential Manager 不保存厂商 API Key 明文。
 - 已知兼容差异：部分本地服务没有 `/models`、使用自定义认证头或不接受统一思考参数；这些能力均可手工配置，模板不保证实际可用。2026-11-26 实测 DeepSeek 当前端点拒绝 `response_format=json_schema`，接受 `json_object`；客户端已按上述规则自动降级。
 - 对接的功能：[features/AI模型配置.md](features/AI模型配置.md)、[features/AI任务生成.md](features/AI任务生成.md)
-- 变更记录：2026-11-26 增加连接测试、模型列表端点、三类鉴权、参数分层、`response_format` 格式降级与超时/降级契约。
+- 变更记录：2026-11-28 删除模型 Fallback 参数层，用户参数只保留厂商参数、模型参数和思考档位；2026-11-26 增加连接测试、模型列表端点、三类鉴权、参数分层、`response_format` 格式降级与超时/降级契约。
 
 ### 官方节假日接口
 

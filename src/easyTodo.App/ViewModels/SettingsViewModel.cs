@@ -151,7 +151,6 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string? _aiProviderThinkingDefaultLevel;
     [ObservableProperty] private ObservableCollection<AiThinkingLevelDraft> _aiProviderThinkingLevels = [];
     [ObservableProperty] private string _aiModelDraftLabel = "";
-    [ObservableProperty] private string _aiModelFallbackJson = "{}";
     [ObservableProperty] private ObservableCollection<AiParamDraft> _aiModelParamDrafts = [];
 
     public bool IsEditingModel => _editingModelId is not null;
@@ -515,7 +514,6 @@ public partial class SettingsViewModel : ObservableObject
         _editingModelId = null;
         AiNewModelId = modelId?.Trim() ?? "";
         AiModelDraftLabel = AiNewModelId;
-        AiModelFallbackJson = "{}";
         AiModelParamDrafts = [];
         LoadThinkingDraftFromLadder(provider.Ladder);
         SelectedLevel = provider.ActiveLevelId ?? provider.Ladder?.Levels.FirstOrDefault()?.Id;
@@ -540,7 +538,6 @@ public partial class SettingsViewModel : ObservableObject
         _editingModelId = model.Id;
         AiNewModelId = model.Id;
         AiModelDraftLabel = model.Label;
-        AiModelFallbackJson = JsonSerializer.Serialize(model.Fallback);
         AiModelParamDrafts = new ObservableCollection<AiParamDraft>(model.StaticParams.Select(param => new AiParamDraft(param)));
         LoadThinkingDraftFromLadder(model.Ladder);
         SelectedLevel = model.ActiveLevelId;
@@ -603,23 +600,6 @@ public partial class SettingsViewModel : ObservableObject
             return false;
         }
 
-        Dictionary<string, JsonNode?> fallback;
-        try
-        {
-            var node = JsonNode.Parse(AiModelFallbackJson.Trim());
-            if (node is not JsonObject obj)
-            {
-                AiConfigStatus = "Fallback 参数必须是 JSON 对象";
-                return false;
-            }
-            fallback = obj.ToDictionary(item => item.Key, item => item.Value?.DeepClone());
-        }
-        catch (JsonException)
-        {
-            AiConfigStatus = "Fallback 参数不是合法 JSON 对象";
-            return false;
-        }
-
         var oldId = _editingModelId;
         var model = provider.Models.FirstOrDefault(item => item.Id == oldId);
         if (model is null)
@@ -634,7 +614,6 @@ public partial class SettingsViewModel : ObservableObject
         }
         model.Label = string.IsNullOrWhiteSpace(AiModelDraftLabel) ? id : AiModelDraftLabel.Trim();
         model.StaticParams = staticParams;
-        model.Fallback = fallback;
         model.Ladder = ladder;
         if (ladder is null) model.ActiveLevelId = null;
         else model.ActiveLevelId = activateLevelId ?? model.ActiveLevelId ?? ladder.Default;

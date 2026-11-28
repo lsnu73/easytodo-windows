@@ -22,12 +22,11 @@
 - API Key 与连接测试：`BuildAiProviderEditor`（`:1401`）用 `HasSavedApiKey` / `AiApiKeyPlaceholder` 显示星号；`CanTestConnection` 控制按钮。点击后先保存当前配置并解密 Key，再由 `AiModelListClient.TestConnectionAsync` 请求 `{baseUrl}/models`。404 表示端点可达但不提供模型列表，401/403 表示鉴权失败，其他非 2xx 显示 HTTP 错误。
 - 获取模型：`SettingsViewModel.FetchModelsAsync` 先保存连接配置和解密 Key → `AiModelListClient.FetchAsync` → `AvailableAiModels`。Base URL、鉴权、Key 或厂商变化会使上一代请求失效，旧响应不能覆盖当前列表。
 - 模型操作：获取结果“添加” → `AddFetchedModel`；“添加模型 / 修改” → `OpenAiModelDetail`（`:526`）打开右侧模型资料卷；“设为生效” → `SelectModel`；“删除” → 二次点击后 `RemoveModel`。删除生效模型时改选同厂商下一模型；删除厂商时清理当前选择和级联状态。
-- 模型资料卷：`BuildAiDetailBody`（`:1814`）编辑模型 ID、显示名称、自定义参数、Fallback 和思考阶梯。“← 返回 AI 设置”位于资料页头右侧。输入框失焦由 `BindAiModelBlurSave`（`:2653`）调用 `SaveModelDraft`；关闭资料或切厂商前先 `FlushSave`。
+- 模型资料卷：`BuildAiDetailBody`（`:1814`）编辑模型 ID、显示名称、自定义参数和思考阶梯。“← 返回 AI 设置”位于资料页头右侧。输入框失焦由 `BindAiModelBlurSave`（`:2651`）调用 `SaveModelDraft`；关闭资料或切厂商前先 `FlushSave`。
 - 高级设置：`BuildAiProviderEditor` 用“横线 + ▸/▾ 高级设置 + 横线”作为整块点击分隔线；展开后显示“自定义参数”和“厂商默认思考强度”。
-- 自定义参数：`BuildParamEditor`（`:1882`）四列为“参数名 / 参数值 / 状态 / 删除”，与思考表格统一行背景、按钮尺寸和添加按钮宽度；参数值接受合法 JSON，关闭状态不发送该参数。
-- 思考档位：`BuildThinkingEditor`（`:2002`）四列为“档位 ID / 参数值 / 删除 / 生效”，无默认档位列、显示名称列和清除按钮。`effectiveActive = activeLevel ?? levels.FirstOrDefault()?.Id`，因此第一个档位默认显示“已生效”；删除当前生效档位后回退第一个档位。
+- 自定义参数：`BuildParamEditor`（`:1880`）四列为“参数名 / 参数值 / 状态 / 删除”，与思考表格统一行背景、按钮尺寸和添加按钮宽度；参数值接受合法 JSON，关闭状态不发送该参数。
+- 思考档位：`BuildThinkingEditor`（`:2000`）四列为“档位 ID / 参数值 / 删除 / 生效”，无默认档位列、显示名称列和清除按钮。`effectiveActive = activeLevel ?? levels.FirstOrDefault()?.Id`，因此第一个档位默认显示“已生效”；删除当前生效档位后回退第一个档位。
 - 档位归属：模型有独立阶梯时写模型 `ActiveLevelId`；没有独立阶梯时写厂商 `ActiveLevelId` 并继承厂商阶梯。`SettingsViewModel.ModelActiveLevelId` 保存当前模型的实际生效档位。
-- Fallback：模型级兜底参数层，只接受 JSON 对象，用点路径定位参数并按对象递归合并；合并顺序为厂商参数 → 模型参数 → 思考档位 → Fallback，优先级最高，仍不得覆盖传输字段。值为 `null` 时在最终请求中删除对应键；内容不是合法 JSON 对象时不保存模型草稿。
 - 滚动位置：新增参数/档位、切换启用或档位后刷新正文，通过 `SetBodyContent`（`:649`）保留滚动偏移；首次打开模型详情不继承旧位置。
 - 键盘：设置层 `Esc` 先调用 `CloseTopLayer` 收起模型资料卷；仍由设置层吞掉，不穿透关闭背景待办纸。文本框聚焦时文字输入优先。
 
@@ -40,7 +39,7 @@
 | `src/easyTodo.App/Ai/ProviderModels.cs` | 配置模型与内置模板 | schema v2、厂商、认证、模型、阶梯与兼容别名 |
 | `src/easyTodo.App/Ai/ProviderCatalog.cs` | 配置解析与收敛 | 旧字段兼容、默认值、非法项降级、迁移标记 |
 | `src/easyTodo.App/Ai/AiConfigFileService.cs` | 文件与密钥桥接 | 原子保存、明文迁移、加解密、主密钥轮换 |
-| `src/easyTodo.App/Ai/RequestBodyComposer.cs` | 请求参数合并 | 厂商/模型/档位/Fallback 分层与受保护键 |
+| `src/easyTodo.App/Ai/RequestBodyComposer.cs` | 请求参数合并 | 厂商/模型/档位分层与受保护键 |
 | `src/easyTodo.App/Ai/AiModelListClient.cs` | 模型列表与连接测试 | OpenAI 兼容 `GET /models`，15 秒超时 |
 | `tests/easyTodo.Ai.Tests/` | 核心测试 | 配置迁移、加密、目录收敛、参数合并、模型列表与生成降级 |
 | `tests/easyTodo.App.Tests/AiSettingsCascadeTests.cs` | WPF 交互回归 | 空态、下拉、四列表格、二次删除、级联布局与窄屏 |
@@ -51,7 +50,7 @@
 
 1. **安全保存**：编辑 Key → 从厂商 `KeyringAccount` 取主密钥 → AES-256-GCM 加密 → 仅 `apiKeyCipher` 与账户名写入 providers.json → `.tmp` 原子替换。
 2. **明文迁移**：加载识别顶层 `apiKey` 或 `auth.apiKey` → 内存副本加密并删除明文字段 → 原子回写 → 重新收敛加载；失败保留原文件并记录 warning。
-3. **参数合并**：传输层先写 `model` / `messages` / `stream` / `response_format` → 厂商静态参数 → 模型同名参数整条替换 → 当前思考档位 → 模型 Fallback 深合并；Fallback 的 `null` 值删除最终请求中的对应键，用户层不得覆盖传输字段。
+3. **参数合并**：传输层先写 `model` / `messages` / `stream` / `response_format` → 厂商静态参数 → 模型同名参数整条替换 → 当前思考档位；用户层不得覆盖传输字段。
 4. **档位继承**：`model.Ladder ?? provider.Ladder` 决定阶梯；模型有阶梯时档位属于模型，否则只读厂商 `ActiveLevelId`。每个阶梯的第一个档位是默认值与当前生效档位的回退值。
 5. **失败收场**：保存失败恢复内存配置并重新加载；解密失败要求重录；获取模型失败显示状态文本；生成失败按本地解析降级，不阻断建任务。
 6. **密钥回显**：输入框本身为空，已保存 Key 用不可输入的 `********` 覆盖层表示；输入新 Key 时隐藏覆盖层，失焦且为空时恢复。
@@ -83,7 +82,7 @@
 
 ## 8. 变更记录（功能级）
 
-- 2026-11-28：补充 Fallback 的 JSON 对象校验、点路径、深合并、空值删除和受保护字段说明；警告信息统一使用 Fallback 名称，并增加覆盖顺序与深合并回归测试。
+- 2026-11-28：删除模型 Fallback 配置、编辑入口、旧 `extra` 别名和请求合并逻辑；用户参数层只保留厂商参数、模型参数和思考档位三层。
 - 2026-11-28：思考表改为四列，移除默认档位、显示名称和清除配置；第一个档位默认生效，删除生效档位后回退首个档位。添加厂商移到卡片列表下方，添加模型保留在厂商编辑区；状态按钮文字与颜色同步，删除统一二次点击，高级设置改可点击分隔线，模型返回按钮移到页头。自定义参数与思考表格统一，新增编辑操作保留滚动位置。
 - 2026-11-28：模型资料卷显示实际生效档位；设置卷与 AI 级联动画接入关闭/极速/完全三档。
 - 2026-11-26：增加 API Key 星号、连接测试、失焦自动保存、多厂商卡片、参数列表和右侧模型资料卷；修复凭据持久化、档位归属、请求代次与档位 ID 复用问题。

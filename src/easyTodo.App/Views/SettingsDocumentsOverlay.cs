@@ -1735,7 +1735,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     {
         var stack = new StackPanel();
         var paramsSection = SectionLabel("自定义参数");
-        paramsSection.ToolTip = "自定义参数按厂商 → 模型 → 思考档位 → Fallback 的顺序合并；传输字段不可覆盖。";
+        paramsSection.ToolTip = "自定义参数按厂商 → 模型 → 思考档位的顺序合并；传输字段不可覆盖。";
         stack.Children.Add(paramsSection);
         stack.Children.Add(BuildParamEditor(_vm.AiProviderParamDrafts, RefreshFrontContent, "ai-provider-param", saveAi));
         stack.Children.Add(SectionLabel("厂商默认思考强度"));
@@ -1819,11 +1819,9 @@ public sealed class SettingsDocumentsOverlay : Grid
         stack.Children.Add(FieldRow("显示名称", TaggedFieldBox("ai-model-label", _vm.AiModelDraftLabel, text => _vm.AiModelDraftLabel = text)));
 
         var paramsSection = SectionLabel("自定义参数");
-        paramsSection.ToolTip = "模型级 staticParams 会整条替换厂商同名参数，fallback 优先级最高；传输字段不可覆盖。";
+        paramsSection.ToolTip = "模型级 staticParams 会整条替换厂商同名参数；传输字段不可覆盖。";
         stack.Children.Add(paramsSection);
         stack.Children.Add(BuildParamEditor(_vm.AiModelParamDrafts, () => RefreshAiDetailContent(), "ai-model-param", () => AutoSaveAiModelDraft(doc)));
-        stack.Children.Add(FieldRow("Fallback", TaggedFieldBox("ai-model-fallback", _vm.AiModelFallbackJson, text => _vm.AiModelFallbackJson = text),
-            "Fallback 是模型级兜底参数层：用 JSON 对象补充或覆盖最终请求参数；合并顺序为厂商参数 → 模型参数 → 思考档位 → Fallback，优先级最高。"));
 
         stack.Children.Add(SectionLabel("思考强度"));
         stack.Children.Add(BuildThinkingEditor(

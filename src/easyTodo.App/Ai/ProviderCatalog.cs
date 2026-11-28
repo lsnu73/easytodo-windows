@@ -164,16 +164,6 @@ public static class ProviderCatalog
                     modelId, warnings);
                 if (modelEntry["ladder"] is JsonNode ladder && !IsExplicitNull(ladder))
                     model.Ladder = ConvergeLadder(ladder, modelId, warnings);
-                if (modelEntry["fallback"] is JsonObject fallback)
-                {
-                    foreach (var (key, value) in fallback)
-                        model.Fallback[NormalizePath(key)] = value?.DeepClone();
-                }
-                else if (modelEntry["extra"] is JsonObject extra)
-                {
-                    foreach (var (key, value) in extra)
-                        model.Fallback[NormalizePath(key)] = value?.DeepClone();
-                }
                 model.ActiveLevelId = StringOf(modelEntry["activeLevelId"]);
                 provider.Models.Add(model);
             }

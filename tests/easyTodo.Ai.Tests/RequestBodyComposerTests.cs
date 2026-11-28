@@ -63,55 +63,6 @@ public class RequestBodyComposerTests
     }
 
     [Fact]
-    public void Protected_key_from_extra_is_skipped()
-    {
-        var provider = Provider();
-        var model = new AiModelConfig { Id = "m" };
-        model.Extra["stream"] = JsonSerializer.SerializeToNode(true);
-
-        var (body, warnings) = RequestBodyComposer.ComposeUserLayer(provider, model);
-
-        body.ContainsKey("stream").ShouldBeFalse();
-        warnings.ShouldContain(w => w.Contains("传输独占键"));
-    }
-
-    [Fact]
-    public void Fallback_overrides_provider_model_and_ladder_values()
-    {
-        var provider = Provider(Param("temperature", 0.7));
-        provider.Ladder = new LadderConfig
-        {
-            Path = "temperature",
-            Levels = [new LadderLevel("high", "高", JsonSerializer.SerializeToNode(0.4))],
-        };
-        provider.ActiveLevelId = "high";
-        var model = new AiModelConfig { Id = "m" };
-        model.StaticParams.Add(Param("temperature", 0.2));
-        model.Fallback["temperature"] = JsonSerializer.SerializeToNode(0.1);
-
-        var (body, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
-
-        body["temperature"]!.ToJsonString().ShouldBe("0.1");
-    }
-
-    [Fact]
-    public void Fallback_deep_merge_keeps_siblings_and_skips_protected_key()
-    {
-        var provider = Provider(Param("options.a", 1));
-        var model = new AiModelConfig { Id = "m" };
-        model.Fallback["options.b"] = JsonSerializer.SerializeToNode(2);
-        model.Fallback["stream"] = JsonSerializer.SerializeToNode(true);
-
-        var (body, warnings) = RequestBodyComposer.ComposeUserLayer(provider, model);
-
-        var options = body["options"]!.AsObject();
-        options["a"]!.ToJsonString().ShouldBe("1");
-        options["b"]!.ToJsonString().ShouldBe("2");
-        body.ContainsKey("stream").ShouldBeFalse();
-        warnings.ShouldContain(w => w.Contains("Fallback") && w.Contains("传输独占键"));
-    }
-
-    [Fact]
     public void Ladder_off_level_emits_nothing()
     {
         var provider = Provider();
@@ -204,39 +155,6 @@ public class RequestBodyComposerTests
         var (body, _) = RequestBodyComposer.ComposeUserLayer(provider, null);
 
         body["provider_options"]!.AsObject()["truncate"]!.ToJsonString().ShouldBe("true");
-    }
-
-    [Fact]
-    public void Extra_object_deep_merge_keeps_sibling_keys()
-    {
-        var provider = Provider(Param("options.a", 1));
-        var model = new AiModelConfig { Id = "m" };
-        model.Extra["options.b"] = JsonSerializer.SerializeToNode(2);
-
-        var (body, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
-
-        var options = body["options"]!.AsObject();
-        options["a"]!.ToJsonString().ShouldBe("1");
-        options["b"]!.ToJsonString().ShouldBe("2");
-    }
-
-    [Fact]
-    public void Extra_null_is_tombstone_and_removes_key_from_final_request()
-    {
-        var provider = Provider(Param("options.a", 1));
-        var model = new AiModelConfig { Id = "m" };
-        model.Extra["options.a"] = null;
-
-        var (patch, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
-        var (body, _) = RequestBodyComposer.ComposeRequest(
-            provider,
-            model,
-            JsonSerializer.SerializeToNode(new { options = new { a = 1, b = 2 } })!.AsObject());
-
-        patch["options"]!.AsObject().ContainsKey("a").ShouldBeTrue();
-        patch["options"]!.AsObject()["a"].ShouldBeNull();
-        body["options"]!.AsObject().ContainsKey("a").ShouldBeFalse();
-        body["options"]!.AsObject()["b"]!.ToJsonString().ShouldBe("2");
     }
 
     [Fact]

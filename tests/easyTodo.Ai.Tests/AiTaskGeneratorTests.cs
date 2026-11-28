@@ -40,8 +40,7 @@ public sealed class AiTaskGeneratorTests
                       "ladder": {
                         "path": "reasoning_effort",
                         "levels": [{ "id": "high", "value": "high" }]
-                      },
-                      "fallback": { "top_p": 0.9 }
+                      }
                     }]
                   }]
                 }
@@ -65,7 +64,6 @@ public sealed class AiTaskGeneratorTests
             request.Body["model"]!.GetValue<string>().ShouldBe("configured-model");
             request.Body["temperature"]!.GetValue<double>().ShouldBe(0.2);
             request.Body["reasoning_effort"]!.GetValue<string>().ShouldBe("high");
-            request.Body["top_p"]!.GetValue<double>().ShouldBe(0.9);
             request.Body["stream"]!.GetValue<bool>().ShouldBeFalse();
             request.Body["messages"].ShouldNotBeNull();
             request.Body["messages"]![1]!["content"]!.GetValue<string>().ShouldContain("这是任务细节");

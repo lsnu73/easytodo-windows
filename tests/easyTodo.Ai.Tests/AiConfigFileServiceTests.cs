@@ -35,7 +35,8 @@ public sealed class AiConfigFileServiceTests : IDisposable
                 "models": [{
                   "id": "m1",
                   "params": [{ "key": "top_p", "value": 0.9 }],
-                  "extra": { "reasoning": { "enabled": true } },
+                  "fallback": { "reasoning": { "enabled": true } },
+                  "extra": { "top_p": 0.8 },
                   "ladder": {
                     "path": "reasoning_effort",
                     "defaultLevelId": "off",
@@ -52,7 +53,6 @@ public sealed class AiConfigFileServiceTests : IDisposable
 
         service.Config.ActiveVendorId.ShouldBe("legacy");
         service.Config.Vendors[0].DefaultModelId.ShouldBe("m1");
-        service.Config.Vendors[0].Models[0].Fallback.ContainsKey("reasoning").ShouldBeTrue();
         var saved = JsonNode.Parse(File.ReadAllText(_file))!.AsObject();
         saved["schemaVersion"]!.GetValue<int>().ShouldBe(2);
         saved["providers"].ShouldBeNull();
@@ -62,7 +62,7 @@ public sealed class AiConfigFileServiceTests : IDisposable
         vendor["auth"].ShouldNotBeNull();
         vendor["params"].ShouldBeNull();
         var model = vendor["models"]![0]!.AsObject();
-        model["fallback"].ShouldNotBeNull();
+        model["fallback"].ShouldBeNull();
         model["extra"].ShouldBeNull();
         model["ladder"]!["defaultLevelId"].ShouldBeNull();
     }

@@ -526,7 +526,7 @@ public sealed class SettingsAiConfigurationTests : IDisposable
     }
 
     [Fact]
-    public void Model_draft_saves_parameters_fallback_thinking_and_active_level()
+    public void Model_draft_saves_parameters_thinking_and_active_level()
     {
         WriteConfig("""
             { "activeVendorId": "a", "vendors": [{ "id": "a", "baseUrl": "https://a.test/v1", "defaultModelId": "m1", "models": [{ "id": "m1" }] }] }
@@ -536,7 +536,6 @@ public sealed class SettingsAiConfigurationTests : IDisposable
         vm.AiNewModelId = "m2";
         vm.AiModelDraftLabel = "模型二";
         vm.AiModelParamDrafts.Add(new AiParamDraft { Key = "temperature", Value = "0.2" });
-        vm.AiModelFallbackJson = """{"top_p":0.9}""";
         vm.AiThinkingPath = "reasoning_effort";
         vm.AiThinkingLevels.Clear();
         vm.AiThinkingLevels.Add(new AiThinkingLevelDraft("off", "关闭", "null"));
@@ -552,7 +551,6 @@ public sealed class SettingsAiConfigurationTests : IDisposable
         var model = provider.Models.Single(item => item.Id == "m2");
         model.Label.ShouldBe("模型二");
         model.StaticParams.Single().Value!.GetValue<double>().ShouldBe(0.2);
-        model.Fallback["top_p"]!.GetValue<double>().ShouldBe(0.9);
         model.Ladder!.Default.ShouldBe("off");
         model.ActiveLevelId.ShouldBe("high");
 

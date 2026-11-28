@@ -19,7 +19,7 @@ src/
 │   │   ├── PromptBuilder.cs — [AI任务生成] 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题、整理地点/事件/注意事项与原文依据
 │   │   ├── ProviderCatalog.cs — [AI模型配置] 配置收敛、旧字段兼容、默认值与明文迁移标记
 │   │   ├── ProviderModels.cs — [AI模型配置] schema v2 厂商/认证/模型/阶梯配置与内置模板（次：AI任务生成）
-│   │   └── RequestBodyComposer.cs — [AI模型配置] 厂商/模型/档位/Fallback 分层合并与传输保护键（次：AI任务生成）
+│   │   └── RequestBodyComposer.cs — [AI模型配置] 厂商/模型/档位分层合并与传输保护键（次：AI任务生成）
 │   ├── App.xaml — [纸堆主界面] 应用级色板、常规字体、按钮与纸张边框 Tooltip 样式（次：设置资料卷）
 │   ├── App.xaml.cs — [纸堆主界面] Host 组装与 Serilog；启动前订阅提醒/逾期/扫描失败并写入通知中心；全局异常与保存失败通知；真实同步状态回调；托盘与主窗显隐（次：通知中心、快捷键、AI模型配置、设置资料卷、运行日志）
 │   ├── Infrastructure/
@@ -251,7 +251,7 @@ tests/
 | `src/easyTodo.App/Services/SettingsStore.cs` | [桌面组件](features/桌面组件.md) | [通知中心](features/通知中心.md)、[快捷键](features/快捷键.md) | settings.json：同步、组件启用/显示范围/置顶、通知即时弹出、快捷键与页面数字；旧组件可见性字段迁移；NaN 坐标使用命名浮点字面量持久化 |
 | `src/easyTodo.App/Ai/ProviderModels.cs` | [AI模型配置](features/AI模型配置.md) | [AI任务生成](features/AI任务生成.md) | schema v2 厂商/认证/模型/阶梯配置与内置模板 |
 | `src/easyTodo.App/Ai/ProviderCatalog.cs` | [AI模型配置](features/AI模型配置.md) | — | 配置收敛、旧字段兼容、默认值与明文迁移标记 |
-| `src/easyTodo.App/Ai/RequestBodyComposer.cs` | [AI模型配置](features/AI模型配置.md) | [AI任务生成](features/AI任务生成.md) | 厂商/模型/档位/Fallback 分层合并与传输保护键 |
+| `src/easyTodo.App/Ai/RequestBodyComposer.cs` | [AI模型配置](features/AI模型配置.md) | [AI任务生成](features/AI任务生成.md) | 厂商/模型/档位分层合并与传输保护键 |
 | `src/easyTodo.App/Ai/ApiKeyCipher.cs` | [AI模型配置](features/AI模型配置.md) | — | AES-256-GCM 与 32 字节主密钥生成 |
 | `src/easyTodo.App/Ai/AiConfigFileService.cs` | [AI模型配置](features/AI模型配置.md) | [AI任务生成](features/AI任务生成.md) | 原子保存、明文 Key 加密迁移、解密与主密钥轮换 |
 | `src/easyTodo.App/Ai/CredentialStore.cs` | [AI模型配置](features/AI模型配置.md) | — | Windows 凭据主密钥、命名账户、归属校验与本机持久化 |

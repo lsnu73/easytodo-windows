@@ -95,7 +95,6 @@ public sealed class AiModelConfig
     public string Label { get; set; } = "";
     public List<AiParamDef> StaticParams { get; set; } = [];
     public LadderConfig? Ladder { get; set; }
-    public Dictionary<string, JsonNode?> Fallback { get; set; } = [];
     public string? ActiveLevelId { get; set; }
 
     [JsonIgnore]
@@ -103,13 +102,6 @@ public sealed class AiModelConfig
     {
         get => StaticParams;
         set => StaticParams = value;
-    }
-
-    [JsonIgnore]
-    public Dictionary<string, JsonNode?> Extra
-    {
-        get => Fallback;
-        set => Fallback = value;
     }
 }
 
