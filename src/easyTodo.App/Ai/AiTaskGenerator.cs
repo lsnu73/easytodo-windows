@@ -173,7 +173,11 @@ public sealed class AiTaskGenerator
                 && DateTimeOffset.TryParse(dueStr, out var parsed))
                 dueAt = parsed;
 
-            var task = await _service.AddAsync(title, dueAt, note: count == 0 ? details ?? "" : "");
+            var taskDetails = t["details"] is JsonValue nv && nv.TryGetValue<string>(out var detailsStr)
+                ? detailsStr.Trim()
+                : "";
+            var task = await _service.AddAsync(title, dueAt,
+                note: taskDetails.Length > 0 ? taskDetails : count == 0 ? details ?? "" : "");
             count++;
 
             if (t["steps"] is JsonArray steps)

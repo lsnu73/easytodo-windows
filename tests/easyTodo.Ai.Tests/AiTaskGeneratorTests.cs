@@ -264,6 +264,73 @@ public sealed class AiTaskGeneratorTests
     }
 
     [Fact]
+    public async Task Ai_generated_details_are_saved_for_each_task()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-details-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var configPath = Path.Combine(dir, "providers.json");
+            File.WriteAllText(configPath, $$"""
+                {
+                  "activeVendorId": "a",
+                  "vendors": [{
+                    "id": "a",
+                    "baseUrl": "http://127.0.0.1:{{port}}/v1",
+                    "apiKey": "sk-details",
+                    "defaultModelId": "plain-model",
+                    "models": [{ "id": "plain-model" }]
+                  }]
+                }
+                """);
+            var aiContent = new JsonObject
+            {
+                ["tasks"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["title"] = "准备分享会材料",
+                        ["details"] = "地点：会议室\n事件：准备分享会\n注意事项：提前核对资料\n原文依据：\n“会议室” → 地点",
+                    },
+                    new JsonObject
+                    {
+                        ["title"] = "整理参考资料",
+                        ["details"] = "地点：未提及\n事件：整理参考资料\n注意事项：标注来源\n原文依据：\n“整理参考资料” → 事件",
+                    }),
+            }.ToJsonString();
+            var response = new JsonObject
+            {
+                ["choices"] = new JsonArray(new JsonObject
+                {
+                    ["message"] = new JsonObject { ["content"] = aiContent },
+                }),
+            }.ToJsonString();
+            var config = new AiConfigFileService(configPath, _ => new byte[32]);
+            config.Load();
+            var todos = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")), deviceId: "ai-test");
+            var generator = new AiTaskGenerator(config, todos);
+
+            var capture = CaptureRequestAsync(listener, response);
+            var result = await generator.GenerateAsync("准备分享会", "在会议室准备分享会材料，提前核对资料");
+            var request = await capture.WaitAsync(TimeSpan.FromSeconds(5));
+
+            result.ShouldBe(FallbackLevel.Ai);
+            request.Body["messages"]![0]!["content"]!.GetValue<string>().ShouldContain("原文依据");
+            var tasks = todos.All().OrderBy(task => task.Title).ToArray();
+            tasks.Length.ShouldBe(2);
+            tasks.Single(task => task.Title == "准备分享会材料").Note.ShouldContain("“会议室” → 地点");
+            tasks.Single(task => task.Title == "整理参考资料").Note.ShouldContain("“整理参考资料” → 事件");
+        }
+        finally
+        {
+            listener.Stop();
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Local_fallback_preserves_details_and_reminder()
     {
         var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-local-note-tests", Guid.NewGuid().ToString("N"));

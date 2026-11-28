@@ -31,4 +31,17 @@ public sealed class PromptBuilderTests
         user.ShouldContain("任务标题：准备分享会");
         user.ShouldContain("任务细节：先写大纲，再整理参考资料");
     }
+
+    [Fact]
+    public void Prompt_requires_refined_titles_and_traceable_details()
+    {
+        var (system, _) = PromptBuilder.Build("明天下午三点开会", now: default);
+
+        system.ShouldContain("经过处理提炼");
+        system.ShouldContain("不得直接照抄用户输入");
+        system.ShouldContain("地点、事件、注意事项");
+        system.ShouldContain("原文依据");
+        system.ShouldContain("原文片段 → 地点/事件/注意事项");
+        PromptBuilder.StructuredOutputSchema.ShouldContain("\"details\"");
+    }
 }
