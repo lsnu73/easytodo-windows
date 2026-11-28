@@ -27,6 +27,7 @@
 | 思考阶梯（ladder） | 「AI 强度」「推理档位」「思考强度」「档位表」 | `src/easyTodo.App/Ai/RequestBodyComposer.cs:25` 的阶梯选择；表格编辑 `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:2002` 的 `BuildThinkingEditor` | 同一参数路径按档位取值（关闭=整键不发）；四列表格只编辑档位 ID、参数值、删除与生效，第一个档位默认生效；模型有独立阶梯时归模型，否则继承厂商阶梯与当前档位 | 静态参数、已移除的默认档位选择与显示名称列 |
 | 模型厂商（provider） | 「模型提供商」「厂商配置项」「AI 厂商」「添加模型厂商」 | `src/easyTodo.App/Ai/ProviderModels.cs:33` 的 `ProviderConfig`；卡片 `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1313` 的 `BuildAiProviderCard` | 一组 Base URL、认证、Key 密文、模型列表与默认参数；添加入口在卡片列表下方，可激活、折叠或两次点击删除 | 单个模型、凭据账户 |
 | 模型资料卷（model cascade） | 「模型配置右侧那张纸」「添加模型弹出的页面」「模型高级设置页」 | `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:526` 的 `OpenAiModelDetail` / `:1814` 的 `BuildAiDetailBody` | AI 卷右侧叠出的模型编辑纸，填写模型 ID、静态参数、Fallback 与思考阶梯；返回按钮在页头，编辑刷新保留滚动位置；窄屏右侧覆盖，Esc 只收该层 | 整卷设置资料、厂商卡片 |
+| 兜底参数（Fallback） | 「Fallback」「模型兜底参数」「最后覆盖的参数」 | `src/easyTodo.App/Ai/RequestBodyComposer.cs:34` 的 `ComposeUserLayer` | 模型级 JSON 参数层，在厂商参数、模型参数和思考档位之后深合并，优先级最高；不能覆盖传输字段 | 备用模型、生成失败后的本地降级 |
 | 收敛加载 | 「坏文件不崩」「容错加载」 | `src/easyTodo.Core/Storage/LoadConvergence.cs` | 只丢弃、不抛错、逐条 warning 的加载策略 | 严格解析 |
 | 台历（desk calendar） | 「台式日历」「日历那张板」「红底板」「台历立体」「俯视台历」（后两个指已废弃的立体方案，现均为二维平面） | `src/easyTodo.App/Views/SheetView.xaml.cs:160` 的 `SetCalendarMode` | 日历视图外壳：红底板+底座+叠页+双线圈，纸面圆角矩形；2026-11-22 起立体投影方案已删除，堆态与中央态同为平面 | 日历页身（月格 calBody）、画布展开态 |
 | 白板（whiteboard） | 「画布改白板」「白板那张纸」「铝框」 | `src/easyTodo.App/Views/SheetView.xaml.cs:169` 的 `SetWhiteboardMode` | 画布视图/画布背纸外壳：铝框+点阵板面，无噪点无横线（2026-11-19 移除笔槽） | 全局画布页身（board） |

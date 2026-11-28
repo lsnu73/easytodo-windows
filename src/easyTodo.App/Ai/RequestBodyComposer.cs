@@ -116,12 +116,12 @@ public static class RequestBodyComposer
         path = NormalizePath(path);
         if (path.Length == 0)
         {
-            warnings.Add("extra 的路径为空，已跳过");
+            warnings.Add("Fallback 的路径为空，已跳过");
             return;
         }
         if (ProtectedKeys.Contains(path.Split('.')[0]))
         {
-            warnings.Add($"extra \"{path}\" 是传输独占键，已跳过");
+            warnings.Add($"Fallback \"{path}\" 是传输独占键，已跳过");
             return;
         }
 

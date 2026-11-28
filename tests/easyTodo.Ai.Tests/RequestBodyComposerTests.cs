@@ -76,6 +76,42 @@ public class RequestBodyComposerTests
     }
 
     [Fact]
+    public void Fallback_overrides_provider_model_and_ladder_values()
+    {
+        var provider = Provider(Param("temperature", 0.7));
+        provider.Ladder = new LadderConfig
+        {
+            Path = "temperature",
+            Levels = [new LadderLevel("high", "高", JsonSerializer.SerializeToNode(0.4))],
+        };
+        provider.ActiveLevelId = "high";
+        var model = new AiModelConfig { Id = "m" };
+        model.StaticParams.Add(Param("temperature", 0.2));
+        model.Fallback["temperature"] = JsonSerializer.SerializeToNode(0.1);
+
+        var (body, _) = RequestBodyComposer.ComposeUserLayer(provider, model);
+
+        body["temperature"]!.ToJsonString().ShouldBe("0.1");
+    }
+
+    [Fact]
+    public void Fallback_deep_merge_keeps_siblings_and_skips_protected_key()
+    {
+        var provider = Provider(Param("options.a", 1));
+        var model = new AiModelConfig { Id = "m" };
+        model.Fallback["options.b"] = JsonSerializer.SerializeToNode(2);
+        model.Fallback["stream"] = JsonSerializer.SerializeToNode(true);
+
+        var (body, warnings) = RequestBodyComposer.ComposeUserLayer(provider, model);
+
+        var options = body["options"]!.AsObject();
+        options["a"]!.ToJsonString().ShouldBe("1");
+        options["b"]!.ToJsonString().ShouldBe("2");
+        body.ContainsKey("stream").ShouldBeFalse();
+        warnings.ShouldContain(w => w.Contains("Fallback") && w.Contains("传输独占键"));
+    }
+
+    [Fact]
     public void Ladder_off_level_emits_nothing()
     {
         var provider = Provider();
