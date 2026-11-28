@@ -68,7 +68,7 @@ src/
 │       ├── RecurrenceDeleteDialog.xaml.cs — [任务详情] 删除重复任务三选模态对话框（仅当前/未来所有/全部）
 │       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 到期提醒弹窗：队列、正式类型、去斜纹、放大字号、三档动画、标题区盖章与实际显示音效（次：通知中心）
 │       ├── SaveFailureDialog.xaml.cs — [任务模型与存储] 保存失败原因、未保存警告、导出与退出流程
-│       ├── SettingsDocumentsOverlay.cs — [设置资料卷] 四卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览仅标题 / 纸片按钮与启用状态 / 内联编辑、防抖与滚动恢复 / AI 厂商卡片、Key 星号、连接测试、模型列表、四列参数与四列思考表格 / 二次删除、高级设置分隔线、模型页头返回 / 快捷键紧凑索引、固定页尾与录键位 / 设置检索 MatchEntries（次：快捷键、AI模型配置、局域网同步、桌面组件）
+│       ├── SettingsDocumentsOverlay.cs — [设置资料卷] 四卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览仅标题 / 纸片按钮与启用状态 / 内联编辑、防抖与滚动恢复 / AI 厂商卡片、Key 星号、连接测试、模型列表、四列参数与四列思考表格 / 二次删除、高级设置分隔线、模型页头返回 / 快捷键紧凑索引、页眉恢复默认与录键位 / 设置检索 MatchEntries（次：快捷键、AI模型配置、局域网同步、桌面组件）
 │       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ PlayFlip 目标纸张翻转 + 窄屏字号与预览标题字距（次：日历视图）
 │       ├── StepDependencyDialog.xaml.cs — [任务详情] 分步虚线圆圈三选弹窗（取消 / 仍要完成 / 连同前置一起完成）（次：分步任务与父子关系）
 │       ├── StepViews/
@@ -187,7 +187,7 @@ tests/
 | `src/easyTodo.App/Views/NotificationEnvelope.cs` | [通知中心](features/通知中心.md) | — | 立体信封、正式类型、分类邮戳、字号与展开状态 |
 | `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [通知中心](features/通知中心.md)、[日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md)、[设置资料卷](features/设置资料卷.md)、[快捷键](features/快捷键.md)、[AI任务生成](features/AI任务生成.md) | 自绘标题栏（同步状态、三档动画、通知与设置图标）、通知入口/队列/关闭、搜索与资料卷、布局引擎、级联关闭、列表/日历/画布、详情路由、快捷键与中央输入区 |
 | `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md) | 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ PlayFlip 目标纸张翻转 + 窄屏字号与预览标题字距 |
-| `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs` | [设置资料卷](features/设置资料卷.md) | [快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | 四卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览仅标题 / 纸片按钮与启用状态 / 内联编辑、防抖与滚动恢复 / AI 厂商卡片、Key 星号、连接测试、模型列表、四列参数与四列思考表格 / 二次删除、高级设置分隔线、模型页头返回 / 快捷键紧凑索引、固定页尾与录键位 / 设置检索 MatchEntries |
+| `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs` | [设置资料卷](features/设置资料卷.md) | [快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | 四卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览仅标题 / 纸片按钮与启用状态 / 内联编辑、防抖与滚动恢复 / AI 厂商卡片、Key 星号、连接测试、模型列表、四列参数与四列思考表格 / 二次删除、高级设置分隔线、模型页头返回 / 快捷键紧凑索引、页眉恢复默认与录键位 / 设置检索 MatchEntries |
 | `src/easyTodo.App/Views/TitleSearchBox.cs` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 标题栏中央搜索框：代办/设置条目双模式检索（easytodo.md 任务1）+ ↑/↓ 高亮与 Enter 激活统一走 HandleNavKey（窗级 + 弹层双隧道，焦点在何处都能选） |
 | `src/easyTodo.App/Services/HotkeyService.cs` | [快捷键](features/快捷键.md) | [设置资料卷](features/设置资料卷.md) | 六动作可改绑表 Actions（含 task.create 默认空格）/ Matches 命中 / Bind 冲突校验落盘 / RegisterHotKey 系统级热键 |
 | `src/easyTodo.App/Services/PageNavigationService.cs` | [快捷键](features/快捷键.md) | [纸堆主界面](features/纸堆主界面.md)、[设置资料卷](features/设置资料卷.md) | 当前层页面数字直达：七张代办纸与四卷设置资料、默认数字与自定义数字合并、同层唯一冲突校验、顶部数字行/小键盘映射、settings.json `PageHotkeys` 持久化与重置 |

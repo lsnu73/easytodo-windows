@@ -116,6 +116,9 @@ public sealed class SettingsDocumentStyleTests
                 widgetRow.ActualWidth.ShouldBeGreaterThan(0);
                 Descendants<TextBlock>(syncBody).Any(text => text.Text == "关闭后桌面组件完全停用").ShouldBeTrue();
                 Descendants<TextBlock>(syncBody).Any(text => text.Text == "开启：所有应用前台都显示；关闭：仅在桌面显示").ShouldBeTrue();
+                var longTitle = Descendants<TextBlock>(syncBody).Single(text => text.Text == "在其他应用中显示");
+                longTitle.TextTrimming.ShouldBe(TextTrimming.CharacterEllipsis);
+                longTitle.ToolTip.ShouldBe("在其他应用中显示");
                 var visibleButtons = Descendants<Button>(overlay).Where(button => button.IsVisible).ToArray();
                 visibleButtons.ShouldNotBeEmpty();
                 foreach (var button in visibleButtons)
