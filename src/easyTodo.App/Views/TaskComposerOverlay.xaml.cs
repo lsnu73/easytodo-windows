@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using easyTodo.App.ViewModels;
 using easyTodo.Core.Models;
 using easyTodo.Core.TimeParsing;
@@ -45,7 +47,6 @@ public partial class TaskComposerOverlay : UserControl
     private bool _reminderEdited;
     private bool _recurrenceEdited;
     private bool _syncing;
-    private bool _manualTimeSyncing;
 
     public event Action<NewTaskDraft>? AddRequested;
     public event Action<NewTaskDraft>? AiRequested;
@@ -61,11 +62,21 @@ public partial class TaskComposerOverlay : UserControl
         InitializeComponent();
         ReminderInput.ItemsSource = new ObservableCollection<string>(ReminderOptions.Select(x => x.Label));
         RecurrenceInput.ItemsSource = RecurrenceOptions.Select(x => x.Label).ToArray();
-        for (var hour = 0; hour < 24; hour++) ManualHours.Items.Add($"{hour:00}");
-        for (var minute = 0; minute < 60; minute++) ManualMinutes.Items.Add($"{minute:00}");
         foreach (var (label, rule) in ReminderOptions) _reminderByLabel[label] = rule;
         foreach (var (label, rule) in RecurrenceOptions) _recurrenceByLabel[label] = rule;
         DataObject.AddPastingHandler(TitleInput, OnTitlePasting);
+        Loaded += (_, _) =>
+        {
+            if (Window.GetWindow(this) is { } window)
+            {
+                window.Deactivated -= OnWindowDeactivated;
+                window.Deactivated += OnWindowDeactivated;
+            }
+        };
+        Unloaded += (_, _) =>
+        {
+            if (Window.GetWindow(this) is { } window) window.Deactivated -= OnWindowDeactivated;
+        };
         ResetState();
     }
 
@@ -206,63 +217,37 @@ public partial class TaskComposerOverlay : UserControl
         }
         ReminderInput.SelectedItem = reminderLabel;
         RecurrenceInput.SelectedItem = RecurrenceOptions.FirstOrDefault(x => x.Rule == _recurrence).Label;
-        ManualTimePreview.Text = FormatDue(_dueAt);
         _syncing = false;
     }
 
-    private void OnTimePickClick(object sender, RoutedEventArgs e) => OpenManualTimePicker();
+    private void OnTimePickClick(object sender, RoutedEventArgs e)
+    {
+        if (TimePickerPopup.IsOpen) TimePickerPopup.IsOpen = false;
+        else OpenManualTimePicker();
+    }
 
     private void OpenManualTimePicker()
     {
         var now = Clock.GetLocalNow();
         var date = _dueAt?.LocalDateTime.Date ?? _pendingDate ?? now.LocalDateTime.Date;
-        _manualTimeSyncing = true;
-        try
-        {
-            ManualCalendar.DisplayDate = date;
-            ManualCalendar.SelectedDate = date;
-            ManualHours.SelectedIndex = _dueAt?.LocalDateTime.Hour ?? now.LocalDateTime.Hour;
-            ManualMinutes.SelectedIndex = _dueAt?.LocalDateTime.Minute ?? now.LocalDateTime.Minute;
-            ManualHours.ScrollIntoView(ManualHours.SelectedItem);
-            ManualMinutes.ScrollIntoView(ManualMinutes.SelectedItem);
-            ManualTimePreview.Text = FormatDue(_dueAt);
-        }
-        finally
-        {
-            _manualTimeSyncing = false;
-        }
+        ManualTimePicker.Clock = Clock;
+        ManualTimePicker.Configure(date, _dueAt?.LocalDateTime.Hour ?? now.Hour, _dueAt?.LocalDateTime.Minute ?? now.Minute);
+        PositionTimePickerPopup();
         TimePickerPopup.IsOpen = true;
     }
 
-    private void OnManualDateChanged(object sender, SelectionChangedEventArgs e)
+    private void OnManualTimeChanged(object sender, EventArgs e)
     {
-        if (!_manualTimeSyncing) ApplyManualTime();
-    }
-
-    private void OnManualHourChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_manualTimeSyncing) ApplyManualTime();
-    }
-
-    private void OnManualMinuteChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_manualTimeSyncing) ApplyManualTime();
-    }
-
-    private void ApplyManualTime()
-    {
-        if (ManualCalendar.SelectedDate is not { } date) return;
-        var hour = Math.Max(0, ManualHours.SelectedIndex);
-        var minute = Math.Max(0, ManualMinutes.SelectedIndex);
+        if (ManualTimePicker.SelectedLocalDateTime is not { } date) return;
         var offset = Clock.GetLocalNow().Offset;
-        _dueAt = new DateTimeOffset(date.Year, date.Month, date.Day, hour, minute, 0, offset);
+        _dueAt = new DateTimeOffset(date.Year, date.Month, date.Day, date.Hour, date.Minute, 0, offset);
         _pendingDate = null;
         _dateOnlyPending = false;
         _timeEdited = true;
         RefreshFieldControls();
     }
 
-    private void OnManualTimeClear(object sender, RoutedEventArgs e)
+    private void OnManualTimeClear(object sender, EventArgs e)
     {
         _dueAt = null;
         _pendingDate = null;
@@ -270,6 +255,22 @@ public partial class TaskComposerOverlay : UserControl
         _timeEdited = true;
         RefreshFieldControls();
         TimePickerPopup.IsOpen = false;
+    }
+
+    private void OnTimePickerOpened(object sender, EventArgs e) => PositionTimePickerPopup();
+
+    private void PositionTimePickerPopup()
+    {
+        if (Window.GetWindow(this) is not { } window || window.ActualWidth <= 0) return;
+        var availableWidth = Math.Max(240, window.ActualWidth - 32);
+        ManualTimePicker.AvailableWidth = availableWidth;
+        ManualTimePicker.UpdateLayout();
+        var anchor = TimeValueText.TransformToVisual(window).Transform(new Point(TimeValueText.ActualWidth / 2, 0));
+        var width = Math.Min(ManualTimePicker.ActualWidth, availableWidth);
+        TimePickerPopup.HorizontalOffset = window.ActualWidth / 2 - anchor.X - width / 2;
+        TimePickerPopup.Placement = anchor.Y + ManualTimePicker.ActualHeight + 18 <= window.ActualHeight
+            ? PlacementMode.Bottom
+            : PlacementMode.Top;
     }
 
     private void OnReminderSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -346,7 +347,39 @@ public partial class TaskComposerOverlay : UserControl
 
     private void OnOverlayMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (TimePickerPopup.IsOpen)
+        {
+            if (IsPopupSubtreeClick(e.OriginalSource as DependencyObject)) return;
+            if (IsDescendantOf(e.OriginalSource as DependencyObject, TimeFieldButton))
+            {
+                TimePickerPopup.IsOpen = false;
+                e.Handled = true;
+                return;
+            }
+            TimePickerPopup.IsOpen = false;
+        }
         if (ReferenceEquals(e.OriginalSource, OverlayRoot)) Close();
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e) => TimePickerPopup.IsOpen = false;
+
+    private static bool IsPopupSubtreeClick(DependencyObject? source)
+    {
+        for (var current = source; current is Visual; current = VisualTreeHelper.GetParent(current))
+        {
+            if (VisualTreeHelper.GetParent(current) is null) return current is not Window;
+        }
+        return false;
+    }
+
+    private static bool IsDescendantOf(DependencyObject? source, DependencyObject target)
+    {
+        for (var current = source; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, target)) return true;
+        }
+        return false;
     }
 
     private static string FormatDue(DateTimeOffset? due) => due is null

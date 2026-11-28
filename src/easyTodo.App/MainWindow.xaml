@@ -28,11 +28,11 @@
     </Window.Background>
     <!--
       RootGrid：桌面叠层根。
-      - PreviewMouseLeftButtonDown（隧道）：搜索结果弹层的外部点击自收（INV-012 模式：弹层子树来源放行，
+      - PreviewMouseDown（隧道）：搜索结果弹层的外部点击自收（INV-012 模式：弹层子树来源放行，
         只收真外部点击；绝不设 Handled，避免干扰 INV-010 的纸面级联兜底）。
       - SettingsDocumentsOverlay（设置资料卷）与 FlyLayer（记下越界小纸条）由代码在构造时加入。
     -->
-    <Grid x:Name="RootGrid" Focusable="True" FocusVisualStyle="{x:Null}" PreviewMouseLeftButtonDown="OnRootPreviewMouseDown" PreviewMouseRightButtonDown="OnRootPreviewMouseDown">
+    <Grid x:Name="RootGrid" Focusable="True" FocusVisualStyle="{x:Null}" PreviewMouseDown="OnRootPreviewMouseDown">
         <!-- ===== 桌面叠层（设计文档 §3.1，自下而上） ===== -->
         <Rectangle x:Name="DeskFineLines" IsHitTestVisible="False" />
         <Rectangle x:Name="DeskPlankSeams" IsHitTestVisible="False" />

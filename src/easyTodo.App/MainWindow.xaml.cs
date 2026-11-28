@@ -156,6 +156,7 @@ public partial class MainWindow : Window
         _settings = settings;
         _notifications = notifications;
         _clock = clock ?? TimeProvider.System;
+        DetailPaper.Clock = NodePaper.Clock = _clock;
         _holidays = holidays ?? Core.Scheduling.HolidayCalendar.Builtin; // 官方节假日（API 拉取/内置兜底），台历假/班角标用（任务6/7）
         TaskComposer.Clock = _clock;
         TaskComposer.AddRequested += async draft => await AddFromComposerAsync(draft);
@@ -1787,7 +1788,9 @@ public partial class MainWindow : Window
     private FrameworkElement BuildCalendarBody()
     {
         _calCells.Clear();
-        var root = new StackPanel { Margin = new Thickness(26, 10, 18, 18) };
+        var root = new Grid { Margin = new Thickness(26, 10, 18, 18) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         // 月份导航（calnav）
         var today = _clock.GetLocalNow().LocalDateTime.Date;
@@ -1838,6 +1841,8 @@ public partial class MainWindow : Window
             BorderThickness = new Thickness(1),
             Child = grid,
         };
+        gridHost.VerticalAlignment = VerticalAlignment.Stretch;
+        Grid.SetRow(gridHost, 1);
         root.Children.Add(gridHost);
 
         string[] weekdays = { "一", "二", "三", "四", "五", "六", "日" };
@@ -1870,7 +1875,6 @@ public partial class MainWindow : Window
                 Background = ArtBrushes.CalendarDim,
                 BorderBrush = cellBorder,
                 BorderThickness = new Thickness(1),
-                Height = 58,
             });
         }
 
@@ -1888,7 +1892,6 @@ public partial class MainWindow : Window
                 Background = (Brush)FindResource("WhiteBrush"),
                 BorderBrush = cellBorder,
                 BorderThickness = new Thickness(1),
-                Height = 58,
                 Cursor = Cursors.Hand,
                 Tag = date,
             };
@@ -1982,30 +1985,13 @@ public partial class MainWindow : Window
             grid.Children.Add(cell);
         }
 
-        grid.SizeChanged += (_, _) => AdjustCalendarCells(grid, firstOffset);
-        grid.Loaded += (_, _) => AdjustCalendarCells(grid, firstOffset);
-
-        // 选中日任务不在日历下方展示：点日期抽右侧「当日纸」（OnCalDayClick → OpenDay）
         return new ScrollViewer
         {
             Content = root,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-    }
-
-    private void AdjustCalendarCells(UniformGrid grid, int firstOffset)
-    {
-        var width = grid.ActualWidth;
-        if (width <= 0) return;
-        var h = Math.Max(30, width / 7 / 1.15);
-        for (var i = 0; i < grid.Children.Count; i++)
-        {
-            if (i < 7) continue;
-            if (grid.Children[i] is Border b) b.Height = h;
-        }
-        _ = firstOffset;
     }
 
     /// <summary>本会话已因 API 数据就位触发过日历重建的年份（每年至多重建一次）。</summary>
@@ -3677,15 +3663,14 @@ public partial class MainWindow : Window
     /// 且不在搜索框本体 → 收弹层；绝不设 Handled，纸面级联兜底（INV-010）照常工作。</summary>
     private void OnRootPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (e.ChangedButton is not (MouseButton.Left or MouseButton.Right)) return;
         if (_notificationToastPopup.IsOpen && IsInWindowSubtree(e.OriginalSource as DependencyObject))
             DismissNotificationToast();
 
-        if (_notificationCenterPopup.IsOpen)
-        {
-            if (ClickRoutesItself(e.OriginalSource as DependencyObject, NotificationButton)) return;
-            if (ClickRoutesItself(e.OriginalSource as DependencyObject, _notificationCenter)) return;
-            if (IsInWindowSubtree(e.OriginalSource as DependencyObject)) CloseNotificationCenter();
-        }
+        if (_notificationCenterPopup.IsOpen &&
+            IsInWindowSubtree(e.OriginalSource as DependencyObject) &&
+            !IsDescendantOf(e.OriginalSource as DependencyObject, NotificationButton))
+            CloseNotificationCenter();
 
         if (TitleSearch.PopupOpen)
         {
@@ -3707,6 +3692,15 @@ public partial class MainWindow : Window
         {
             if (d is Window) return true;
             d = VisualTreeHelper.GetParent(d);
+        }
+        return false;
+    }
+
+    private static bool IsDescendantOf(DependencyObject? source, DependencyObject target)
+    {
+        for (var current = source; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, target)) return true;
         }
         return false;
     }

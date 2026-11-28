@@ -148,7 +148,7 @@ public sealed class TitleBarPolishTests
                 center.IsOpen.ShouldBeTrue();
                 ((Grid)window.FindName("RootGrid")).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
                 {
-                    RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
+                    RoutedEvent = Mouse.PreviewMouseDownEvent,
                 });
                 center.IsOpen.ShouldBeFalse();
 
@@ -159,7 +159,7 @@ public sealed class TitleBarPolishTests
                 toast.IsOpen.ShouldBeTrue();
                 ((Grid)window.FindName("RootGrid")).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right)
                 {
-                    RoutedEvent = UIElement.PreviewMouseRightButtonDownEvent,
+                    RoutedEvent = Mouse.PreviewMouseDownEvent,
                 });
                 toast.IsOpen.ShouldBeFalse();
             }

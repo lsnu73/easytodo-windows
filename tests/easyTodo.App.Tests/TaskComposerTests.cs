@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using easyTodo.App.ViewModels;
 using easyTodo.App.Views;
 using easyTodo.Core.Models;
@@ -95,7 +96,7 @@ public sealed class TaskComposerTests
         WpfTestRunner.Run(() =>
         {
             var composer = new TaskComposerOverlay { Clock = new FixedTimeProvider(Now) };
-            var window = new Window { Content = composer, Width = 800, Height = 600, ShowActivated = false };
+            var window = new Window { Content = composer, Width = 1200, Height = 800, ShowActivated = false };
             window.Show();
             window.Activate();
             try
@@ -108,14 +109,15 @@ public sealed class TaskComposerTests
                 var popup = (Popup)composer.FindName("TimePickerPopup");
                 var card = (Border)composer.FindName("ComposerCard");
                 var cardHeight = card.ActualHeight;
-                var calendar = (Calendar)composer.FindName("ManualCalendar");
-                var hours = (ListBox)composer.FindName("ManualHours");
-                var minutes = (ListBox)composer.FindName("ManualMinutes");
-                var preview = (TextBlock)composer.FindName("ManualTimePreview");
+                var picker = (PaperDateTimePicker)composer.FindName("ManualTimePicker");
+                var calendar = (PaperCalendar)picker.FindName("CalendarPart");
+                var hourDial = (PaperDial)picker.FindName("HourDial");
+                var minuteDial = (PaperDial)picker.FindName("MinuteDial");
                 NewTaskDraft? emitted = null;
                 composer.AddRequested += draft => emitted = draft;
 
                 composer.FindName("TimeInput").ShouldBeNull();
+                composer.FindName("ManualHours").ShouldBeNull();
                 title.Text = "准备分享会";
                 composer.UpdateLayout();
                 time.Text.ShouldBe("未定时");
@@ -124,13 +126,25 @@ public sealed class TaskComposerTests
                 popup.Placement.ShouldBe(PlacementMode.Bottom);
                 popup.VerticalOffset.ShouldBe(6);
                 card.ActualHeight.ShouldBe(cardHeight);
+                ((Border)picker.FindName("TimePanel")).Visibility.ShouldBe(Visibility.Visible);
 
-                calendar.SelectedDate = new DateTime(2026, 11, 28);
-                hours.SelectedIndex = 14;
-                minutes.SelectedIndex = 30;
-                hours.Height.ShouldBe(128);
-                preview.Text.ShouldBe("2026-11-28 14:30");
+                DayButton(calendar, new DateTime(2026, 11, 28)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                hourDial.SetValue(14, animate: false);
+                minuteDial.SetValue(30, animate: false);
                 time.Text.ShouldBe("2026-11-28 14:30");
+                popup.IsOpen.ShouldBeTrue();
+
+                var outsideClick = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                {
+                    RoutedEvent = Mouse.PreviewMouseDownEvent,
+                };
+                var outsideHandled = false;
+                ((Grid)composer.FindName("OverlayRoot")).PreviewMouseDown += (_, _) => outsideHandled = true;
+                title.RaiseEvent(outsideClick);
+                outsideClick.Source.ShouldBeSameAs(title);
+                outsideHandled.ShouldBeTrue();
+                popup.IsOpen.ShouldBeFalse();
+                composer.IsOpen.ShouldBeTrue();
 
                 add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 emitted.ShouldNotBeNull();
@@ -210,6 +224,47 @@ public sealed class TaskComposerTests
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public void Picker_clear_action_restores_undated_state()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var composer = new TaskComposerOverlay { Clock = new FixedTimeProvider(Now) };
+            var window = new Window { Content = composer, Width = 1200, Height = 800, ShowActivated = false };
+            window.Show();
+            try
+            {
+                composer.Open();
+                ((TextBox)composer.FindName("TitleInput")).Text = "准备分享会";
+                ((Button)composer.FindName("TimeFieldButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var picker = (PaperDateTimePicker)composer.FindName("ManualTimePicker");
+                var calendar = (PaperCalendar)picker.FindName("CalendarPart");
+                DayButton(calendar, new DateTime(2026, 11, 28)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ((Button)picker.FindName("ClearTimeButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                ((Popup)composer.FindName("TimePickerPopup")).IsOpen.ShouldBeFalse();
+                ((TextBlock)composer.FindName("TimeValueText")).Text.ShouldBe("未定时");
+                NewTaskDraft? emitted = null;
+                composer.AddRequested += draft => emitted = draft;
+                ((Button)composer.FindName("AddButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                emitted.ShouldNotBeNull();
+                emitted.DueAt.ShouldBeNull();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    private static Button DayButton(PaperCalendar calendar, DateTime date)
+    {
+        var grid = (Grid)calendar.FindName("DayGrid");
+        return grid.Children.OfType<Grid>()
+            .Select(cell => (Button)cell.Children[0])
+            .Single(button => Equals(button.DataContext, date));
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

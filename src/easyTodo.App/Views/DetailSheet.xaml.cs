@@ -56,8 +56,6 @@ public partial class DetailSheet : UserControl
         InitDash(DelStrike, 130);
         InitDash(GradeLine1, 95);
         InitDash(GradeLine2, 95);
-        for (var h = 0; h < 24; h++) PopHours.Items.Add($"{h:00} 时");
-        for (var m = 0; m < 60; m++) PopMinutes.Items.Add($"{m:00} 分");
         SizeChanged += (_, _) =>
         {
             UpdateShadow();
@@ -109,6 +107,7 @@ public partial class DetailSheet : UserControl
     public event EventHandler<DetailAction>? DetailRequested;
 
     private DetailViewModel? Vm => DataContext as DetailViewModel;
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
     private string? _leftTarget;
     private bool _compact;
 
@@ -518,27 +517,13 @@ public partial class DetailSheet : UserControl
     }
 
     // ===== 字段就地弹层（互斥，外部点击关闭） =====
-    private bool _popTimeSyncing;
-
     private void OnTimeFieldClick(object sender, MouseButtonEventArgs e)
     {
         if (_struck || Vm is null) return;
-        // 程序化同步当前日期/时/分到选择器（不触发 SelectionChanged 回写）；选中即应用，无输入框
-        _popTimeSyncing = true;
-        try
-        {
-            PopCalendar.DisplayDate = Vm.DatePart ?? DateTime.Today;
-            PopCalendar.SelectedDate = Vm.DatePart;
-            PopHours.SelectedIndex = Vm.TimePart.Hours;
-            PopMinutes.SelectedIndex = Vm.TimePart.Minutes;
-            PopHours.ScrollIntoView(PopHours.SelectedItem);
-            PopMinutes.ScrollIntoView(PopMinutes.SelectedItem);
-        }
-        finally
-        {
-            _popTimeSyncing = false;
-        }
+        TimePicker.Clock = Clock;
+        TimePicker.Configure(Vm.DatePart, Vm.TimePart.Hours, Vm.TimePart.Minutes);
         OpenPop(TimePop, TimeValue);
+        PositionTimePickerPopup();
     }
 
     private void OnRemFieldClick(object sender, MouseButtonEventArgs e)
@@ -613,27 +598,30 @@ public partial class DetailSheet : UserControl
         return true;
     }
 
-    /// <summary>选日期即应用（2026-11-22 选择式时间弹层）：写入 VM DatePart 走既有防抖落库；取消选择（再次点击
-    /// 选中日）忽略，不清空日期——清空走「未定时」按钮，防误触。</summary>
-    private void OnPopDateChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnTimePickerSelectionChanged(object? sender, EventArgs e)
     {
-        if (_popTimeSyncing || Vm is null) return;
-        if (PopCalendar.SelectedDate is { } d) Vm.DatePart = d.Date;
+        if (Vm is null || TimePicker.SelectedLocalDateTime is not { } value) return;
+        Vm.DatePart = value.Date;
+        Vm.TimePart = new TimeSpan(value.Hour, value.Minute, 0);
     }
 
-    private void OnPopHourChanged(object sender, SelectionChangedEventArgs e)
+    private void OnTimePickerOpened(object? sender, EventArgs e) => PositionTimePickerPopup();
+
+    private void PositionTimePickerPopup()
     {
-        if (_popTimeSyncing || Vm is null) return;
-        Vm.TimePart = new TimeSpan(Math.Max(0, PopHours.SelectedIndex), Vm.TimePart.Minutes, 0);
+        if (Window.GetWindow(this) is not { } window || window.ActualWidth <= 0) return;
+        var availableWidth = Math.Max(240, window.ActualWidth - 32);
+        TimePicker.AvailableWidth = availableWidth;
+        TimePicker.UpdateLayout();
+        var anchor = TimeValue.TransformToVisual(window).Transform(new Point(TimeValue.ActualWidth / 2, 0));
+        var width = Math.Min(TimePicker.ActualWidth, availableWidth);
+        TimePop.HorizontalOffset = window.ActualWidth / 2 - anchor.X - width / 2;
+        TimePop.Placement = anchor.Y + TimePicker.ActualHeight + 18 <= window.ActualHeight
+            ? PlacementMode.Bottom
+            : PlacementMode.Top;
     }
 
-    private void OnPopMinuteChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_popTimeSyncing || Vm is null) return;
-        Vm.TimePart = new TimeSpan(Vm.TimePart.Hours, Math.Max(0, PopMinutes.SelectedIndex), 0);
-    }
-
-    private void OnClearTime(object sender, RoutedEventArgs e)
+    private void OnClearTime(object? sender, EventArgs e)
     {
         if (Vm is not null) Vm.DatePart = null;
         ClosePopups();

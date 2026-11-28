@@ -1,6 +1,7 @@
 <UserControl x:Class="easyTodo.App.Views.TaskComposerOverlay"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:easyTodo.App.Views"
              Visibility="Collapsed">
     <UserControl.Resources>
         <Style x:Key="ComposerAddButtonStyle" TargetType="Button" BasedOn="{StaticResource BrassBtn}">
@@ -25,55 +26,8 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="PopSmallBtn" TargetType="Button">
-            <Setter Property="FontFamily" Value="{StaticResource SerifFont}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="5" Background="Transparent"
-                                BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1" Padding="10,4">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BlueBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="PopPickItem" TargetType="ListBoxItem">
-            <Setter Property="FontFamily" Value="{StaticResource ReadableFont}" />
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-            <Setter Property="Padding" Value="2,4" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" CornerRadius="5" Background="Transparent" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#29C9A227" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#33C9A227" />
-                                <Setter Property="Foreground" Value="{StaticResource RedBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
-    <Grid x:Name="OverlayRoot" Background="#66000000" PreviewMouseLeftButtonDown="OnOverlayMouseDown">
+    <Grid x:Name="OverlayRoot" Background="#66000000" PreviewMouseDown="OnOverlayMouseDown">
         <Border x:Name="ComposerCard" Width="560" Margin="24,0" HorizontalAlignment="Center" VerticalAlignment="Center"
                 Background="{StaticResource PaperGradient}" BorderBrush="{StaticResource BrassBrush}" BorderThickness="1"
                 CornerRadius="10" Padding="18">
@@ -114,39 +68,10 @@
                 </WrapPanel>
 
                 <Popup x:Name="TimePickerPopup" PlacementTarget="{Binding ElementName=TimeValueText}" Placement="Bottom"
-                       StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="6">
-                    <Border Background="{StaticResource WhiteBrush}" BorderBrush="{StaticResource BrassBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="8" MinWidth="204">
-                        <Border.Effect>
-                            <DropShadowEffect BlurRadius="26" ShadowDepth="12" Direction="270" Opacity="0.3" />
-                        </Border.Effect>
-                        <StackPanel>
-                            <Calendar x:Name="ManualCalendar" FontFamily="{StaticResource SerifFont}"
-                                      SelectionMode="SingleDate" SelectedDatesChanged="OnManualDateChanged" />
-                            <Grid Margin="0,6,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <ListBox x:Name="ManualHours" Height="128" BorderBrush="{StaticResource Ink3Brush}"
-                                         BorderThickness="1" ItemContainerStyle="{StaticResource PopPickItem}"
-                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                         SelectionChanged="OnManualHourChanged" />
-                                <ListBox x:Name="ManualMinutes" Grid.Column="1" Margin="6,0,0,0" Height="128"
-                                         BorderBrush="{StaticResource Ink3Brush}" BorderThickness="1"
-                                         ItemContainerStyle="{StaticResource PopPickItem}"
-                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                         SelectionChanged="OnManualMinuteChanged" />
-                            </Grid>
-                            <TextBlock x:Name="ManualTimePreview" FontFamily="{StaticResource ReadableFont}"
-                                       FontSize="13" Foreground="{StaticResource Ink2Brush}" HorizontalAlignment="Center"
-                                       Margin="0,6,0,0" />
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0" HorizontalAlignment="Center">
-                                <Button x:Name="ManualClearButton" Content="未定时" Style="{StaticResource PopSmallBtn}"
-                                        Click="OnManualTimeClear" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
+                       StaysOpen="True" AllowsTransparency="True" PopupAnimation="None" VerticalOffset="6"
+                       Opened="OnTimePickerOpened">
+                    <views:PaperDateTimePicker x:Name="ManualTimePicker" SelectionChanged="OnManualTimeChanged"
+                                               ClearRequested="OnManualTimeClear" />
                 </Popup>
 
                 <TextBox x:Name="TitleInput" Grid.Row="1" FontFamily="{StaticResource ReadableFont}" FontSize="17"

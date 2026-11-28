@@ -90,7 +90,7 @@ public sealed class TaskComposerIntegrationTests
                 ((TextBox)composer.FindName("TitleInput")).Text = "准备分享会";
                 ((Button)composer.FindName("TimeFieldButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var timePopup = (Popup)composer.FindName("TimePickerPopup");
-                timePopup.Placement.ShouldBe(PlacementMode.Bottom);
+                (timePopup.Placement is PlacementMode.Bottom or PlacementMode.Top).ShouldBeTrue();
                 timePopup.VerticalOffset.ShouldBe(6);
 
                 composer.Close();
@@ -98,7 +98,7 @@ public sealed class TaskComposerIntegrationTests
                 Keyboard.FocusedElement.ShouldBeSameAs(root);
                 root.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
                 {
-                    RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
+                    RoutedEvent = Mouse.PreviewMouseDownEvent,
                 });
                 Keyboard.FocusedElement.ShouldBeSameAs(root);
                 var reopenArgs = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, Key.Space)

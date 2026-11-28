@@ -1,0 +1,112 @@
+<UserControl x:Class="easyTodo.App.Views.PaperCalendar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:easyTodo.App.Views"
+             Width="440" Background="#FDFAF1"
+             FontFamily="Georgia, Songti SC, STSong, SimSun" FontSize="16" SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="PickerRed" Color="#C23B2E" />
+        <SolidColorBrush x:Key="PickerInk" Color="#3A3128" />
+        <SolidColorBrush x:Key="PickerMuted" Color="#C5BBA6" />
+        <SolidColorBrush x:Key="PickerSelected" Color="#9AA7B8" />
+        <Style x:Key="CalendarNavButton" TargetType="Button">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="FontFamily" Value="Georgia, Songti SC, STSong, SimSun" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="Foreground" Value="{StaticResource PickerRed}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="RenderTransform">
+                <Setter.Value><ScaleTransform ScaleX="1" ScaleY="1" /></Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CalendarDayButton" TargetType="Button">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="46" />
+            <Setter Property="FontFamily" Value="Georgia, Songti SC, STSong, SimSun" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{StaticResource PickerInk}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="RenderTransform">
+                <Setter.Value><ScaleTransform ScaleX="1" ScaleY="1" /></Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="DayCircle" Width="40" Height="40" CornerRadius="20"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1.5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="muted">
+                                <Setter Property="Foreground" Value="{StaticResource PickerMuted}" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="weekend">
+                                <Setter Property="Foreground" Value="{StaticResource PickerRed}" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="selected">
+                                <Setter TargetName="DayCircle" Property="Background" Value="#FFFFFF" />
+                                <Setter TargetName="DayCircle" Property="BorderBrush" Value="{StaticResource PickerSelected}" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="selected-weekend">
+                                <Setter Property="Foreground" Value="{StaticResource PickerRed}" />
+                                <Setter TargetName="DayCircle" Property="Background" Value="#FFFFFF" />
+                                <Setter TargetName="DayCircle" Property="BorderBrush" Value="{StaticResource PickerSelected}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="26,26,26,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid x:Name="TitleRow" Height="34" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="40" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="40" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="PreviousMonth" Style="{StaticResource CalendarNavButton}" Content="‹"
+                    AutomationProperties.Name="上个月" Click="OnPreviousMonthClick"
+                    MouseEnter="OnNavMouseEnter" MouseLeave="OnNavMouseLeave" />
+            <views:TrackingTextBlock x:Name="MonthText" Grid.Column="1" Tracking="3"
+                                     FontFamily="Georgia, Songti SC, STSong, SimSun" FontSize="26"
+                                     FontWeight="Bold" Foreground="{StaticResource PickerRed}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Button x:Name="NextMonth" Grid.Column="2" Style="{StaticResource CalendarNavButton}" Content="›"
+                    AutomationProperties.Name="下个月" Click="OnNextMonthClick"
+                    MouseEnter="OnNavMouseEnter" MouseLeave="OnNavMouseLeave" />
+        </Grid>
+        <UniformGrid x:Name="WeekdayGrid" Grid.Row="1" Columns="7" Height="22" Margin="0,14,0,6">
+            <views:TrackingTextBlock Text="一" Tracking="1" FontSize="15" Foreground="#4A3F33" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <views:TrackingTextBlock Text="二" Tracking="1" FontSize="15" Foreground="#4A3F33" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <views:TrackingTextBlock Text="三" Tracking="1" FontSize="15" Foreground="#4A3F33" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <views:TrackingTextBlock Text="四" Tracking="1" FontSize="15" Foreground="#4A3F33" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <views:TrackingTextBlock Text="五" Tracking="1" FontSize="15" Foreground="#4A3F33" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <views:TrackingTextBlock Text="六" Tracking="1" FontSize="15" Foreground="{StaticResource PickerRed}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <views:TrackingTextBlock Text="日" Tracking="1" FontSize="15" Foreground="{StaticResource PickerRed}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </UniformGrid>
+        <Grid x:Name="DayGrid" Grid.Row="2" />
+    </Grid>
+</UserControl>

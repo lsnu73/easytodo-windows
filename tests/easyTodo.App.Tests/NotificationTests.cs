@@ -543,6 +543,71 @@ public sealed class NotificationTests
         });
     }
 
+    [Fact]
+    public void Notification_center_closes_on_background_click_but_stays_open_inside()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var animationsEnabled = MainWindow.AnimationsEnabled;
+            MainWindow.AnimationsEnabled = false;
+            var dir = TempDir();
+            IHost? host = null;
+            MainWindow? window = null;
+            var hostField = typeof(App).GetField("_hostStatic", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var oldHost = hostField.GetValue(null);
+            try
+            {
+                host = BuildHost(dir, new SettingsStore(Path.Combine(dir, "settings.json")));
+                hostField.SetValue(null, host);
+                window = host.Services.GetRequiredService<MainWindow>();
+                PrepareWindow(window);
+                host.Services.GetRequiredService<NotificationService>().Publish(
+                    NotificationKind.SoftwareError, "测试通知", "点击外部应关闭通知中心");
+                PumpDispatcher();
+                var notificationButton = (Button)window.FindName("NotificationButton");
+                notificationButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var popup = GetField<Popup>(window, "_notificationCenterPopup");
+                var center = (NotificationCenter)popup.Child!;
+                popup.IsOpen.ShouldBeTrue();
+
+                var markAll = Descendants<Button>(center).Single(button => Equals(button.Content, "全部已读"));
+                markAll.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                {
+                    RoutedEvent = Mouse.PreviewMouseDownEvent,
+                });
+                popup.IsOpen.ShouldBeTrue();
+
+                var settingsButton = (Button)window.FindName("SettingsButton");
+                var outsideClick = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                {
+                    RoutedEvent = Mouse.PreviewMouseDownEvent,
+                };
+                var outsideHandled = false;
+                ((Grid)window.FindName("RootGrid")).PreviewMouseLeftButtonDown += (_, _) => outsideHandled = true;
+                settingsButton.RaiseEvent(outsideClick);
+                outsideClick.Source.ShouldBeSameAs(settingsButton);
+                outsideHandled.ShouldBeTrue();
+                popup.IsOpen.ShouldBeFalse();
+
+                notificationButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                popup.IsOpen.ShouldBeTrue();
+                ((UIElement)window.FindName("DeskCanvas")).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right)
+                {
+                    RoutedEvent = Mouse.PreviewMouseDownEvent,
+                });
+                popup.IsOpen.ShouldBeFalse();
+            }
+            finally
+            {
+                window?.Close();
+                host?.Dispose();
+                hostField.SetValue(null, oldHost);
+                DeleteDir(dir);
+                MainWindow.AnimationsEnabled = animationsEnabled;
+            }
+        });
+    }
+
     private static IHost BuildHost(string dir, SettingsStore settings, IReadOnlyCollection<TodoTask>? initialTasks = null)
     {
         var taskPath = Path.Combine(dir, "tasks.json");
