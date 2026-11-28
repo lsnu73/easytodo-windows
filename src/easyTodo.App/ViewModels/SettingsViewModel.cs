@@ -92,6 +92,7 @@ public partial class SettingsViewModel : ObservableObject
         _syncToken = settings.Settings.SyncToken;
         _widgetPinned = settings.Settings.WidgetPinned;
         _widgetHideWhenOtherAppActive = settings.Settings.WidgetHideWhenOtherAppActive;
+        _notificationsShowImmediately = settings.Settings.NotificationsShowImmediately;
 
         ReloadProviderOptions();
         var provider = _aiConfig.ActiveProvider();
@@ -1280,6 +1281,18 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private bool _widgetPinned;
     [ObservableProperty] private bool _widgetHideWhenOtherAppActive;
+
+    [ObservableProperty] private bool _notificationsShowImmediately;
+
+    [RelayCommand]
+    private void SaveNotifications() => SaveNotifications(notify: true);
+
+    public void SaveNotifications(bool notify)
+    {
+        _settings.Settings.NotificationsShowImmediately = NotificationsShowImmediately;
+        _settings.Save();
+        if (notify) Notify?.Invoke("通知设置已保存");
+    }
 
     [RelayCommand]
     private void SaveWidget() => SaveWidget(notify: true);

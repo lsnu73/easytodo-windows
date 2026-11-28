@@ -46,6 +46,7 @@ public sealed class TaskComposerIntegrationTests
                         services.AddSingleton<TimeProvider>(TimeProvider.System);
                         services.AddSingleton<ITodoStore>(new JsonFileStore(taskPath));
                         services.AddSingleton<TodoService>();
+                        services.AddSingleton(new NotificationService(Path.Combine(dir, "notifications.json")));
                         services.AddSingleton(new SettingsStore(Path.Combine(dir, "settings.json")));
                         services.AddSingleton(new CanvasLayoutStore(Path.Combine(dir, "canvas-layout.json")));
                         services.AddSingleton(new AiConfigFileService(Path.Combine(dir, "providers.json"), _ => new byte[32]));

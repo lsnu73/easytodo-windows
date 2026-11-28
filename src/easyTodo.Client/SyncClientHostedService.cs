@@ -19,6 +19,7 @@ namespace easyTodo.Client;
 internal sealed class SyncClientHostedService : IHostedService
 {
     private readonly SyncOptions _options;
+    private readonly TimeProvider _clock;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly string _statePath;
     private Timer? _heartbeat;
@@ -26,8 +27,8 @@ internal sealed class SyncClientHostedService : IHostedService
     private long _cursor;
     private Dictionary<string, long> _snapshot = []; // taskId → 上次成功上传时的 UpdatedAt.UtcTicks
     private bool _snapshotLoaded;
-    private bool _syncing;
-    private bool _dirty;
+    private int _syncing;
+    private int _dirty;
     private int _backoffSeconds;
     private bool _wasOffline = true;
     private SyncTrigger? _trigger;
@@ -40,9 +41,10 @@ internal sealed class SyncClientHostedService : IHostedService
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public SyncClientHostedService(SyncOptions options)
+    public SyncClientHostedService(SyncOptions options, TimeProvider? clock = null)
     {
         _options = options;
+        _clock = clock ?? TimeProvider.System;
         _statePath = options.ClientStatePath;
         LoadState();
         // 变更触发经 SyncTrigger 防抖（12.6-①）：
@@ -165,17 +167,18 @@ internal sealed class SyncClientHostedService : IHostedService
     /// </summary>
     private async Task SyncOnceAsync()
     {
-        if (_syncing)
+        if (Interlocked.CompareExchange(ref _syncing, 1, 0) != 0)
         {
-            _dirty = true;
+            Volatile.Write(ref _dirty, 1);
             return;
         }
-        _syncing = true;
+        ReportStatus(true, null, null);
+        var statusReported = false;
         try
         {
             do
             {
-                _dirty = false;
+                Interlocked.Exchange(ref _dirty, 0);
                 var store = _options.StoreFactory?.Invoke();
                 if (store is null) return;
 
@@ -218,19 +221,28 @@ internal sealed class SyncClientHostedService : IHostedService
                 _snapshotLoaded = true;
                 SaveState();
                 _backoffSeconds = 0;
-            } while (_dirty);
+            } while (Volatile.Read(ref _dirty) != 0);
+            ReportStatus(false, _clock.GetUtcNow(), true);
+            statusReported = true;
         }
         catch (Exception)
         {
             // 即时 sync 失败 → 静默转离线，按退避重试（5s/15s/60s 封顶），不弹错打扰（12.6）
+            ReportStatus(false, null, false);
+            statusReported = true;
             _backoffSeconds = _backoffSeconds == 0 ? 5 : Math.Min(_backoffSeconds * 3, 60);
             _ = Task.Delay(TimeSpan.FromSeconds(_backoffSeconds)).ContinueWith(_ => SyncOnceAsync());
         }
         finally
         {
-            _syncing = false;
+            if (!statusReported) ReportStatus(false, null, false);
+            Interlocked.Exchange(ref _syncing, 0);
+            if (Volatile.Read(ref _dirty) != 0) _ = SyncOnceAsync();
         }
     }
+
+    private void ReportStatus(bool isSyncing, DateTimeOffset? lastSyncedAt, bool? succeeded) =>
+        _options.StatusChanged?.Invoke(new SyncStatus(isSyncing, lastSyncedAt, succeeded));
 
     private void LoadState()
     {

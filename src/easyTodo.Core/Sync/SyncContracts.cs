@@ -20,6 +20,9 @@ public sealed class SyncOptions
     /// <summary>Bearer 配对令牌（12.2 配对签发；骨架期可空 = 不鉴权 ?）。</summary>
     public string? Token { get; set; }
 
+    /// <summary>客户端同步状态回调（是否开始、最近成功时间、成功/失败）；UI 层只消费，不参与协议。</summary>
+    public Action<SyncStatus>? StatusChanged { get; set; }
+
     /// <summary>
     /// 客户端侧存储工厂（客户端引擎取本地任务用；App 注入，Client 类库不直接依赖具体存储实现）。
     /// </summary>
@@ -55,6 +58,8 @@ public sealed record SyncResponse(
     IReadOnlyList<string> Applied,
     IReadOnlyList<RejectedItem> Rejected,
     IReadOnlyList<TodoTask> Changes);
+
+public sealed record SyncStatus(bool IsSyncing, DateTimeOffset? LastSyncedAt, bool? Succeeded);
 
 /// <summary>被拒绝的变更（older = 本地已有更新版本）。</summary>
 public sealed record RejectedItem(Guid Id, string Reason);

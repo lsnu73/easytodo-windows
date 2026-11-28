@@ -99,7 +99,17 @@
   - ⚠️ 禁止直接 `Console.WriteLine` 和敏感信息过滤目前依赖代码检查，没有编译期强制。
   - 代码索引：见 [atlas/features/运行日志.md](../atlas/features/运行日志.md)
 
-- **INV-019** 纸张过渡必须统一使用 `PaperMotion.StandardDuration`（300ms），不得在代办纸切换、详情/当日纸级联、设置资料卷开合与换位、AI 模型级联、画布展开折叠等入口分别写死时长；设置卷开合不得使用 stagger 延长整体过渡。
-  - 违反代价：同类交互速度不一致，用户感知卡顿；后续调整标准时长时多处遗漏，再次出现时长漂移。
-  - 强制点：`src/easyTodo.App/Infrastructure/PaperMotion.cs:5`（唯一时长真源）、`src/easyTodo.App/MainWindow.xaml.cs`（PlaceSheet/PlaceDetail/FoldAnim）、`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs`（Open/Close/FlyDoc/CloseAiCascade）。
+- **INV-019** 全局动画必须读取 `PaperMotion`：`StandardDuration` 固定为 300ms，`CurrentDuration` 按关闭/极速/完全返回 0/150ms/300ms，其他全局动画使用 `Scale`；不得在代办纸切换、详情/当日纸级联、设置资料卷、AI 模型级联、画布展开折叠、详情特效、提醒或组件入口分别写死时长。关闭档必须直接显示最终状态，设置卷开合不得使用 stagger 延长整体过渡。
+  - 违反代价：同类交互速度不一致，极速档被硬编码动画打断，关闭档仍有残留动画。
+  - 强制点：`src/easyTodo.App/Infrastructure/PaperMotion.cs:5`（基准与时长真源）、`src/easyTodo.App/MainWindow.xaml.cs`（AnimationMode 与各动画入口）、`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs`、`DetailSheet.xaml.cs`、`ReminderPopupWindow.xaml.cs`、`DesktopWidgetWindow.xaml.cs`。
   - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
+
+- **INV-020** 通知只保留近 7 天且不进入同步；非到期通知只在主窗可见时直接显示，静默通知只增加未读；直接显示的通知在实际弹出时标记已读。通知中心与临时通知在点击外部、窗口尺寸/位置/状态变化、主窗失活或打开设置时关闭。
+  - 违反代价：历史通知无限增长或污染其他设备；后台通知突然弹出；未读数量失真；弹窗遮挡设置或窗口操作。
+  - 强制点：`src/easyTodo.App/Services/NotificationService.cs:49`（7 天清理与本地存储）、`src/easyTodo.App/MainWindow.xaml.cs:3842`（弹出与关闭策略）、`src/easyTodo.App/Views/NotificationCenter.cs:170`（列表交互）。
+  - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)
+
+- **INV-021** 同步状态只能由真实同步会话回调驱动，禁止用本地保存后的定时器伪造“同步中/已同步”；会话获取、dirty 标记与退出补发必须原子，退出边界不得丢失变更。
+  - 违反代价：用户误以为已同步；失败被隐藏；会话边界变更只能等待心跳，延长收敛时间。
+  - 强制点：`src/easyTodo.Client/SyncClientHostedService.cs:170`（Interlocked/Volatile 会话与 dirty 补发）、`src/easyTodo.App/ViewModels/TaskListViewModel.cs:102`（真实状态展示）。
+  - 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)

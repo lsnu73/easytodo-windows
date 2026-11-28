@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using easyTodo.App.Infrastructure;
 using easyTodo.App.Services;
 using easyTodo.Core;
 using easyTodo.Core.Models;
@@ -174,7 +175,7 @@ public partial class ReminderPopupWindow : Window
         _busy = true;
         HideFlyout();
         PlayFlyOut();
-        await Task.Delay(480);
+        await Task.Delay(Motion(480));
         _current = null;
         _busy = false;
         ShowNext();
@@ -183,9 +184,9 @@ public partial class ReminderPopupWindow : Window
     /// <summary>盖章展示 1.5s（定稿时长）→ 滑出（430ms）→ 下一封或关窗。</summary>
     private async Task SettleAndAdvanceAsync()
     {
-        await Task.Delay(700);
+        await Task.Delay(Motion(700));
         PlayFlyOut();
-        await Task.Delay(430);
+        await Task.Delay(Motion(430));
         _current = null;
         _busy = false;
         ShowNext();
@@ -219,6 +220,12 @@ public partial class ReminderPopupWindow : Window
     {
         Paper.BeginAnimation(OpacityProperty, null);
         Paper.Opacity = 1;
+        if (!MainWindow.AnimationsEnabled)
+        {
+            PaperShift.X = PaperShift.Y = 0;
+            PaperScale.ScaleX = PaperScale.ScaleY = 1;
+            return;
+        }
         PaperShift.X = 12;
         PaperShift.Y = 6;
         PaperScale.ScaleX = PaperScale.ScaleY = 0.955;
@@ -235,6 +242,12 @@ public partial class ReminderPopupWindow : Window
     /// <summary>滑出：向右平移淡出（时长 520ms 的 2/3 ≈ 350ms），无旋转（保持与屏幕平行）。</summary>
     private void PlayFlyOut()
     {
+        if (!MainWindow.AnimationsEnabled)
+        {
+            Paper.BeginAnimation(OpacityProperty, null);
+            Paper.Opacity = 0;
+            return;
+        }
         var ease = new QuadraticEase { EasingMode = EasingMode.EaseInOut };
         var sb = new Storyboard();
         Add(sb, Paper, OpacityProperty, Dbl(0, 300, ease, 80));
@@ -253,6 +266,15 @@ public partial class ReminderPopupWindow : Window
         SealStamp.Visibility = Visibility.Visible;
         SealStamp.BeginAnimation(OpacityProperty, null);
         SealStamp.Opacity = .86;
+        if (!MainWindow.AnimationsEnabled)
+        {
+            SealScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            SealScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            SealRot.BeginAnimation(RotateTransform.AngleProperty, null);
+            SealScale.ScaleX = SealScale.ScaleY = 1;
+            SealRot.Angle = -8;
+            return;
+        }
 
         // 印章落点中心与标题区域重合（34+105, 68+30）
         const double cx = 139, cy = 98;
@@ -285,10 +307,10 @@ public partial class ReminderPopupWindow : Window
         _sealTransients.Add(ripple);
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var sb = new Storyboard { Duration = TimeSpan.FromMilliseconds(540) };
-        Add(sb, scale, ScaleTransform.ScaleXProperty, new DoubleAnimation(0.2, 7, TimeSpan.FromMilliseconds(540)) { EasingFunction = ease });
-        Add(sb, scale, ScaleTransform.ScaleYProperty, new DoubleAnimation(0.2, 7, TimeSpan.FromMilliseconds(540)) { EasingFunction = ease });
-        Add(sb, ripple, OpacityProperty, new DoubleAnimation(.32, 0, TimeSpan.FromMilliseconds(540)));
+        var sb = new Storyboard { Duration = Motion(540) };
+        Add(sb, scale, ScaleTransform.ScaleXProperty, new DoubleAnimation(0.2, 7, Motion(540)) { EasingFunction = ease });
+        Add(sb, scale, ScaleTransform.ScaleYProperty, new DoubleAnimation(0.2, 7, Motion(540)) { EasingFunction = ease });
+        Add(sb, ripple, OpacityProperty, new DoubleAnimation(.32, 0, Motion(540)));
         sb.Completed += (_, _) => SealLayer.Children.Remove(ripple);
         sb.Begin(SealLayer, true);
     }
@@ -309,10 +331,10 @@ public partial class ReminderPopupWindow : Window
             SealLayer.Children.Add(line);
             _sealTransients.Add(line);
 
-            var sb = new Storyboard { Duration = TimeSpan.FromMilliseconds(540) };
+            var sb = new Storyboard { Duration = Motion(540) };
             Add(sb, shift, TranslateTransform.YProperty,
-                new DoubleAnimation(-8, -dist, TimeSpan.FromMilliseconds(540)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            Add(sb, line, OpacityProperty, new DoubleAnimation(.5, 0, TimeSpan.FromMilliseconds(540)));
+                new DoubleAnimation(-8, -dist, Motion(540)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            Add(sb, line, OpacityProperty, new DoubleAnimation(.5, 0, Motion(540)));
             sb.Completed += (_, _) => SealLayer.Children.Remove(line);
             sb.Begin(SealLayer, true);
         }
@@ -327,20 +349,23 @@ public partial class ReminderPopupWindow : Window
 
     // ---------- 动画小工具 ----------
 
+    private static TimeSpan Motion(int milliseconds) =>
+        PaperMotion.Scale(TimeSpan.FromMilliseconds(milliseconds));
+
     private static DoubleAnimation Dbl(double to, int ms, IEasingFunction? ease = null, int beginMs = 0) =>
-        new(to, TimeSpan.FromMilliseconds(ms))
+        new(to, Motion(ms))
         {
             EasingFunction = ease,
-            BeginTime = beginMs > 0 ? TimeSpan.FromMilliseconds(beginMs) : null,
+            BeginTime = beginMs > 0 ? Motion(beginMs) : null,
         };
 
     /// <summary>关键帧动画（末帧时刻即总时长），段间用减速曲线近似设计稿的 cubic-bezier。</summary>
     private static DoubleAnimationUsingKeyFrames Frames(params (double Value, int Ms)[] frames)
     {
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var kf = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(frames[^1].Ms) };
+        var kf = new DoubleAnimationUsingKeyFrames { Duration = Motion(frames[^1].Ms) };
         foreach (var (value, ms) in frames)
-            kf.KeyFrames.Add(new EasingDoubleKeyFrame(value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms))) { EasingFunction = ease });
+            kf.KeyFrames.Add(new EasingDoubleKeyFrame(value, KeyTime.FromTimeSpan(Motion(ms))) { EasingFunction = ease });
         return kf;
     }
 

@@ -15,16 +15,6 @@
         <SolidColorBrush x:Key="AirRed" Color="#7FAE97" />
         <SolidColorBrush x:Key="AirMuted" Color="#93A79E" />
 
-        <!-- 浅绿斜纹：仅用于纸面边缘，保持低对比度。 -->
-        <DrawingBrush x:Key="AirmailStripes" TileMode="Tile" Viewport="0,0,33.94,33.94" ViewportUnits="Absolute">
-            <DrawingBrush.Drawing>
-                <DrawingGroup>
-                    <GeometryDrawing Brush="#D8E9E1" Geometry="M0,33.94 L33.94,0 L25.46,0 L0,25.46 Z" />
-                    <GeometryDrawing Brush="#EDF4F0" Geometry="M16.97,0 L0,16.97 L0,8.48 L8.48,0 Z" />
-                </DrawingGroup>
-            </DrawingBrush.Drawing>
-        </DrawingBrush>
-
         <!-- 裸按钮（透明底，仅内容） -->
         <Style x:Key="MailBtnNaked" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
@@ -115,7 +105,7 @@
                     <DropShadowEffect BlurRadius="16" ShadowDepth="6" Direction="300" Opacity="0.24" />
                 </Border.Effect>
                 <Grid>
-                    <Border Background="{StaticResource AirmailStripes}" />
+                    <Border Background="#D8E9E1" />
                     <Border Margin="6" CornerRadius="1.5">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
@@ -128,6 +118,15 @@
             </Border>
 
             <Canvas>
+                <Border Canvas.Left="2" Canvas.Top="30" Width="20" Height="120" Background="#6F9484" CornerRadius="2" />
+                <TextBlock x:Name="NotificationTypeLabel" Canvas.Left="-44" Canvas.Top="81" Width="112" Height="18" Text="待办到期"
+                           FontFamily="{StaticResource SansFont}" FontSize="9" FontWeight="Bold" Foreground="#F7FBF8"
+                           TextAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                    <TextBlock.RenderTransform>
+                        <RotateTransform Angle="-90" />
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+
                 <!-- 三角封口（合拢静止，压痕加深） -->
                 <Path Data="M6,6 L354,6 L180,57 Z" StrokeThickness="0">
                     <Path.Fill>
@@ -138,7 +137,6 @@
                     </Path.Fill>
                 </Path>
                 <Path Data="M6,6 L180,57 L354,6" Stroke="#8FB7A6" StrokeThickness="1" Opacity=".32" />
-                <Path Data="M17,6 L180,51 L343,6" Stroke="#8FB7A6" StrokeThickness="1" StrokeDashArray="6 5" Opacity=".16" />
 
                 <!-- 头部标签 -->
                 <StackPanel Canvas.Left="39" Canvas.Top="11" Orientation="Horizontal">
@@ -157,7 +155,6 @@
                         <Rectangle Canvas.Left="3.5" Canvas.Top="3.5" Width="57" Height="77" Stroke="#F7FBF8" StrokeThickness="7"
                                    StrokeDashArray="0.23 0.91" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                         <Rectangle Canvas.Left="11" Canvas.Top="11" Width="42" Height="62" Stroke="#F7FBF8" StrokeThickness="1" Opacity=".45" />
-                        <Path Data="M14,62 q10,-14 20,-22 t16,-14" Stroke="#F7FBF8" StrokeThickness="1" StrokeDashArray="2.4 3.2" Opacity=".45" />
                         <Path Data="M32,15 c1.7,0 2.9,2.3 2.9,5.1 v8.4 l16.2,10.6 v4.7 l-16.2,-4.9 v9.4 l5.4,3.9 v3.7 l-8.5,-2.4 l-8.5,2.4 v-3.7 l5.4,-3.9 v-9.4 l-16.2,4.9 v-4.7 l16.2,-10.6 v-8.4 c0,-2.8 1.2,-5.1 2.9,-5.1 z"
                               Fill="#F7FBF8" Opacity=".82" />
                         <TextBlock Canvas.Left="0" Canvas.Top="63" Width="64" Text="AIR MAIL" TextAlignment="Center"
@@ -188,15 +185,15 @@
                 </StackPanel>
 
                 <!-- 标题（两行截断） -->
-                <TextBlock x:Name="TaskTitle" Canvas.Left="39" Canvas.Top="77" Width="210" MaxHeight="42"
-                           FontFamily="{StaticResource SerifFont}" FontSize="14.5" FontWeight="Bold" LineHeight="20"
+                <TextBlock x:Name="TaskTitle" Canvas.Left="39" Canvas.Top="70" Width="210" MaxHeight="44"
+                           FontFamily="{StaticResource SerifFont}" FontSize="16.5" FontWeight="Bold" LineHeight="22"
                            Foreground="#263A32" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
 
                 <!-- 时间行 -->
-                <StackPanel Canvas.Left="39" Canvas.Bottom="45" Orientation="Horizontal">
-                    <TextBlock Text="设置时间" FontFamily="{StaticResource MonoFont}" FontSize="8"
+                <StackPanel Canvas.Left="39" Canvas.Bottom="44" Orientation="Horizontal">
+                    <TextBlock Text="设置时间" FontFamily="{StaticResource MonoFont}" FontSize="10"
                                Foreground="#93A79E" VerticalAlignment="Center" />
-                    <TextBlock x:Name="DueTimeText" Margin="7,0,0,0" FontFamily="{StaticResource MonoFont}" FontSize="10"
+                    <TextBlock x:Name="DueTimeText" Margin="7,0,0,0" FontFamily="{StaticResource MonoFont}" FontSize="12"
                                FontWeight="600" Foreground="#3F6656" VerticalAlignment="Center" />
                     <Border Margin="7,0,0,0" BorderBrush="#7FAE97" BorderThickness="1.2" CornerRadius="8"
                             Background="#80FFFFFF" Padding="8,4" VerticalAlignment="Center">

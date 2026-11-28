@@ -25,6 +25,12 @@ public sealed class ReminderScheduler : IHostedService
     /// <summary>到期提醒事件（UI 层订阅并弹窗；回调在工作线程，需自行切 UI 线程）。</summary>
     public event Action<TodoTask>? ReminderDue;
 
+    /// <summary>活动任务超过截止时间仍未完成；通知服务按任务与截止时间去重。</summary>
+    public event Action<TodoTask>? TaskOverdue;
+
+    /// <summary>本轮扫描失败；UI 层发布可重扫的通知。</summary>
+    public event Action<string>? ScanFailed;
+
     public ReminderScheduler(TodoService service, string? statePath = null, TimeProvider? clock = null)
     {
         _service = service;
@@ -58,12 +64,15 @@ public sealed class ReminderScheduler : IHostedService
             var now = _clock.GetLocalNow();
             PruneState(now);
             var due = new List<TodoTask>();
+            var overdue = new List<TodoTask>();
 
             lock (_gate)
             {
                 foreach (var task in _service.All())
                 {
                     if (task.DeletedAt is not null || task.Status != TaskStatus.Active) continue;
+                    if (task.DueAt is { } dueAt && dueAt < now && now - dueAt <= TimeSpan.FromDays(7))
+                        overdue.Add(task);
                     if (task.ReminderAt is not { } at || at > now) continue;
 
                     var key = FireKey(task.Id, at);
@@ -82,21 +91,24 @@ public sealed class ReminderScheduler : IHostedService
                 }
             }
 
+            SaveState();
             if (due.Count > 0)
             {
-                SaveState();
                 Log.Information("到期提醒已触发，数量 {Count}", due.Count);
                 foreach (var task in due)
                     ReminderDue?.Invoke(task);
             }
-            else
+            if (overdue.Count > 0)
             {
-                SaveState();
+                Log.Information("过期未完成代办已检查，数量 {Count}", overdue.Count);
+                foreach (var task in overdue)
+                    TaskOverdue?.Invoke(task);
             }
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "提醒扫描异常，调度继续运行");
+            ScanFailed?.Invoke("提醒扫描失败，请检查运行日志后重试");
         }
     }
 

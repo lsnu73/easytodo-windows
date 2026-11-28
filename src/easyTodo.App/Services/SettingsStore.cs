@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Serilog;
 
 namespace easyTodo.App.Services;
@@ -31,6 +32,9 @@ public sealed class AppSettings
     /// <summary>AI 建任务首次使用隐私确认（8.6：任务内容将发送至所选厂商）。</summary>
     public bool AiPrivacyConfirmed { get; set; }
 
+    /// <summary>通知发生时直接显示；关闭后只在标题栏累计未读数量。</summary>
+    public bool NotificationsShowImmediately { get; set; } = true;
+
     /// <summary>快捷键覆盖表（动作 Id → 键位文本，如 "Ctrl+Alt+S"）；缺项用 HotkeyService 默认键位。</summary>
     public Dictionary<string, string> Hotkeys { get; set; } = [];
 
@@ -40,6 +44,12 @@ public sealed class AppSettings
 
 public sealed class SettingsStore
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
+
     private readonly string _filePath;
     public AppSettings Settings { get; private set; } = new();
 
@@ -56,7 +66,7 @@ public sealed class SettingsStore
         {
             if (!File.Exists(_filePath)) return;
             var json = File.ReadAllText(_filePath);
-            var loaded = JsonSerializer.Deserialize<AppSettings>(json);
+            var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
             if (loaded is not null)
             {
                 Settings = loaded;
@@ -75,7 +85,7 @@ public sealed class SettingsStore
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
             var tmp = _filePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(Settings, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(Settings, JsonOptions));
             File.Move(tmp, _filePath, overwrite: true);
             Log.Information("设置保存完成，文件 {FilePath}", _filePath);
         }

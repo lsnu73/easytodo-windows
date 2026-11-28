@@ -110,7 +110,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         new("ai", "AI 任务生成", ["添加模型厂商", "模型厂商", "Base URL", "API Key（加密落盘）", "获取模型列表", "自定义参数", "思考强度", "高级配置", "重新加载配置文件"], "把一句话拆成分步任务"),
         new("widget", "桌面组件", ["钉住（置顶常显）", "其他应用前台时隐藏", "胶囊最小化"], "桌面常显的迷你清单"),
         new("hotkey", "快捷键", HotkeySearchEntries(), "键位可自定义"),
-        new("about", "关于", ["easyTodo · 纸堆原型", "数据目录 %APPDATA%\\easyTodo", "木纹桌面 + 七张纸 + 详情作文纸"], "一张木桌，一叠纸"),
+        new("about", "关于", ["easyTodo · 纸堆原型", "通知", "即时弹出通知", "仅显示未读通知数量", "近7天通知", "数据目录 %APPDATA%\\easyTodo", "木纹桌面 + 七张纸 + 详情作文纸"], "一张木桌，一叠纸"),
     ];
 
     /// <summary>散落态槽位（窗口够宽时用，按资料卷号一一对应，换位时其余资料不动）：
@@ -153,6 +153,8 @@ public sealed class SettingsDocumentsOverlay : Grid
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = [];
     private DocSheet? _frontDoc;
     private DocSheet? _aiDetailDoc;
+    private string? _pendingCategoryKey;
+    private bool _openAfterClose;
     private bool _aiCascadeOpen;
     private bool _aiDetailClosing;
     private string? _expandedAiProviderId;
@@ -297,16 +299,21 @@ public sealed class SettingsDocumentsOverlay : Grid
         }
 
         _busy = true;
-        var t = new DispatcherTimer { Interval = PaperMotion.StandardDuration + TimeSpan.FromMilliseconds(80) };
-        t.Tick += (_, _) => { t.Stop(); _busy = false; };
+        var t = new DispatcherTimer { Interval = PaperMotion.CurrentDuration + TimeSpan.FromMilliseconds(80) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            _busy = false;
+            FlushPendingCategory();
+        };
         t.Start();
 
         // 提示条与资料纸同时淡入，统一使用纸张切换标准时长
         _hint.Opacity = 0;
-        Choreograph(_hint, OpacityProperty, 1, animate: true, PaperMotion.StandardDuration, TimeSpan.Zero);
+        Choreograph(_hint, OpacityProperty, 1, animate: true, PaperMotion.CurrentDuration, TimeSpan.Zero);
 
         // 所有资料从按钮处的一小摞纸起飞：位移带轻微过冲（Snack 曲线）、倾角从歪斜回正到各自槽位
-        var durMs = PaperMotion.StandardDuration.TotalMilliseconds;
+        var durMs = PaperMotion.CurrentDuration.TotalMilliseconds;
         for (var i = 0; i < _docs.Count; i++)
         {
             var doc = _docs[i];
@@ -332,6 +339,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     public void Close()
     {
         if (!IsOpen || _busy) return;
+        _pendingCategoryKey = null;
         if (_aiCascadeOpen) CloseAiCascade();
         IsOpen = false;
         _aiCascadeOpen = false;
@@ -343,19 +351,24 @@ public sealed class SettingsDocumentsOverlay : Grid
         if (animate)
         {
             _busy = true;
-            var t = new DispatcherTimer { Interval = PaperMotion.StandardDuration + TimeSpan.FromMilliseconds(30) };
+            var t = new DispatcherTimer { Interval = PaperMotion.CurrentDuration + TimeSpan.FromMilliseconds(30) };
             t.Tick += (_, _) =>
             {
                 t.Stop();
                 _busy = false;
                 Visibility = Visibility.Collapsed;
                 IsHitTestVisible = false;
+                if (_openAfterClose)
+                {
+                    _openAfterClose = false;
+                    Open(_origin);
+                }
             };
             t.Start();
-            Choreograph(_hint, OpacityProperty, 0, animate: true, PaperMotion.StandardDuration, TimeSpan.Zero);
+            Choreograph(_hint, OpacityProperty, 0, animate: true, PaperMotion.CurrentDuration, TimeSpan.Zero);
 
             // 所有资料同时飞回设置按钮处，统一使用纸张切换标准时长
-            var durMs = PaperMotion.StandardDuration.TotalMilliseconds;
+            var durMs = PaperMotion.CurrentDuration.TotalMilliseconds;
             for (var i = 0; i < _docs.Count; i++)
             {
                 var doc = _docs[i];
@@ -470,7 +483,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             doc.SlotRot = rot;
             doc.SlotScale = scale;
             doc.SlotOpacity = front ? 1 : .94;
-            FlyDoc(doc, x, y, rot, scale, doc.SlotOpacity, animate, PaperMotion.StandardDuration, TimeSpan.Zero);
+            FlyDoc(doc, x, y, rot, scale, doc.SlotOpacity, animate, PaperMotion.CurrentDuration, TimeSpan.Zero);
         }
 
         if (_aiDetailDoc is { } detail)
@@ -500,7 +513,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                 : Math.Clamp(frontLeft + _paperW - CascadeOverlap, SideGutter, Math.Max(SideGutter, w - detailW - SideGutter));
             if (double.IsNaN(Canvas.GetLeft(detail))) Canvas.SetLeft(detail, x);
             if (double.IsNaN(Canvas.GetTop(detail))) Canvas.SetTop(detail, cTop);
-            FlyDoc(detail, x, cTop, 0, 1, 1, animate, PaperMotion.StandardDuration, TimeSpan.Zero);
+            FlyDoc(detail, x, cTop, 0, 1, 1, animate, PaperMotion.CurrentDuration, TimeSpan.Zero);
         }
     }
 
@@ -546,12 +559,12 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         _aiDetailClosing = true;
         ApplyLayout(animate: true);
-        var duration = PaperMotion.StandardDuration.TotalMilliseconds;
+        var duration = PaperMotion.CurrentDuration.TotalMilliseconds;
         Animate(detail.Scale, ScaleTransform.ScaleXProperty, .96, duration, TimeSpan.Zero, CubicBezierEase.Paper);
         Animate(detail.Scale, ScaleTransform.ScaleYProperty, .96, duration, TimeSpan.Zero, CubicBezierEase.Paper);
         Animate(detail.Trans, TranslateTransform.XProperty, 24, duration, TimeSpan.Zero, CubicBezierEase.Paper);
         Animate(detail.Rot, RotateTransform.AngleProperty, 1.5, duration, TimeSpan.Zero, CubicBezierEase.Paper);
-        var finish = new DoubleAnimation(0, PaperMotion.StandardDuration)
+        var finish = new DoubleAnimation(0, PaperMotion.CurrentDuration)
         {
             EasingFunction = CubicBezierEase.Paper,
             FillBehavior = FillBehavior.HoldEnd,
@@ -626,6 +639,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         _deleteArmedThinkingLevel = null;
         _frontDoc = doc;
         _lastFrontKey = doc.Category.Key;
+        _pendingCategoryKey = null;
         ApplyLayout(animate: MainWindow.AnimationsEnabled);
     }
 
@@ -634,8 +648,32 @@ public sealed class SettingsDocumentsOverlay : Grid
     {
         var doc = _docs.Find(d => d.Category.Key == key);
         if (doc is null || !IsOpen) return false;
+        if (_busy)
+        {
+            _pendingCategoryKey = key;
+            return true;
+        }
         BringToFront(doc);
         return true;
+    }
+
+    public bool RequestCategory(string key)
+    {
+        if (_docs.All(doc => doc.Category.Key != key)) return false;
+        if (!IsOpen)
+        {
+            _pendingCategoryKey = key;
+            _openAfterClose = true;
+            return true;
+        }
+        return ShowCategory(key);
+    }
+
+    private void FlushPendingCategory()
+    {
+        var key = _pendingCategoryKey;
+        _pendingCategoryKey = null;
+        if (key is not null && IsOpen) ShowCategory(key);
     }
 
     private void FlyDoc(DocSheet doc, double x, double y, double rot, double scale, double opacity, bool animate, TimeSpan dur, TimeSpan delay)
@@ -2235,6 +2273,15 @@ public sealed class SettingsDocumentsOverlay : Grid
         var version = GetType().Assembly.GetName().Version;
         var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo");
         var stack = new StackPanel();
+        stack.Children.Add(SectionLabel("通知"));
+        stack.Children.Add(FieldRow("即时弹出", ToggleSwitch(_vm.NotificationsShowImmediately, v =>
+        {
+            _vm.NotificationsShowImmediately = v;
+            _vm.SaveNotifications(notify: false);
+        }), "开启后通知发生时直接显示；关闭后仅在标题栏通知图标上累计未读数量"));
+        stack.Children.Add(NoteLine("通知仅保留近 7 天且不会同步；软件未打开时，非到期提醒只累计未读。", top: 8));
+
+        stack.Children.Add(SectionLabel("应用"));
         stack.Children.Add(StaticRow("应用", "easyTodo · 纸堆原型"));
         stack.Children.Add(StaticRow("版本", "v" + (version is null ? "0.1" : version.ToString(3))));
         stack.Children.Add(StaticRow("数据目录", dataDir));
@@ -2525,7 +2572,10 @@ public sealed class SettingsDocumentsOverlay : Grid
         doc.SavedNote.Opacity = 1;
         if (MainWindow.AnimationsEnabled)
         {
-            var anim = new DoubleAnimation(0, TimeSpan.FromMilliseconds(1400)) { BeginTime = TimeSpan.FromMilliseconds(1100) };
+            var anim = new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(1400)))
+            {
+                BeginTime = PaperMotion.Scale(TimeSpan.FromMilliseconds(1100)),
+            };
             doc.SavedNote.BeginAnimation(OpacityProperty, anim, HandoffBehavior.SnapshotAndReplace);
         }
         else

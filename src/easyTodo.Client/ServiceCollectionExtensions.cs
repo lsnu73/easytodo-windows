@@ -11,7 +11,7 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddTodoSyncClient(this IServiceCollection services, Func<IServiceProvider, SyncOptions> optionsFactory)
     {
-        services.AddHostedService(sp => new SyncClientHostedService(optionsFactory(sp)));
+        services.AddHostedService(sp => new SyncClientHostedService(optionsFactory(sp), sp.GetService<TimeProvider>()));
         return services;
     }
 }

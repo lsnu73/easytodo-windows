@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Threading;
 using easyTodo.App.Services;
 using easyTodo.App.ViewModels;
 using easyTodo.Core;
@@ -22,6 +23,7 @@ public partial class App : Application
     private Views.ReminderPopupWindow? _popup;
     private Mutex? _singleInstanceMutex;
     private bool _saveFailureOpen;
+    private DispatcherTimer? _notificationPruneTimer;
 
     /// <summary>退出标记：托盘「退出」后允许主窗真正关闭。</summary>
     public static bool IsExiting { get; private set; }
@@ -43,10 +45,14 @@ public partial class App : Application
         DispatcherUnhandledException += (_, e) =>
         {
             Log.Error(e.Exception, "UI 线程未捕获异常");
+            PublishErrorNotification("界面操作遇到错误，详情已写入运行日志");
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
             Log.Fatal(e.ExceptionObject as Exception, "AppDomain 未捕获异常，终止={IsTerminating}", e.IsTerminating);
+            PublishErrorNotification("软件发生严重错误，详情已写入运行日志");
+        };
 
         // 单实例保护：数据目录共用同一份 json，双开会双写竞态（TD-3）
         _singleInstanceMutex = new Mutex(true, @"Local\easyTodo-single-instance", out var isNew);
@@ -88,6 +94,7 @@ public partial class App : Application
                 services.AddSingleton(sp =>
                 {
                     var settings = sp.GetRequiredService<SettingsStore>();
+                    var viewModel = sp.GetRequiredService<TaskListViewModel>();
                     return new SyncOptions
                     {
                         Role = settings.Settings.Role,
@@ -97,6 +104,7 @@ public partial class App : Application
                         Token = string.IsNullOrWhiteSpace(settings.Settings.SyncToken) ? null : settings.Settings.SyncToken,
                         DeviceId = Environment.MachineName,
                         StoreFactory = () => sp.GetRequiredService<ITodoStore>(),
+                        StatusChanged = viewModel.UpdateSyncStatus,
                     };
                 });
                 services.AddTodoSyncServer(sp => sp.GetRequiredService<SyncOptions>());
@@ -108,6 +116,7 @@ public partial class App : Application
                 // 提醒 / AI / 更新 / 组件可见性 / 设置
                 services.AddSingleton<ReminderScheduler>();
                 services.AddHostedService(sp => sp.GetRequiredService<ReminderScheduler>());
+                services.AddSingleton<NotificationService>();
                 services.AddSingleton<TrayIconService>();
                 services.AddSingleton<HotkeyService>();
                 services.AddSingleton<PageNavigationService>();
@@ -137,6 +146,54 @@ public partial class App : Application
                 failure.Stage, failure.FilePath, failure.TaskCount);
             Dispatcher.BeginInvoke(() => ShowSaveFailure(failure));
         };
+        // 先订阅再启动宿主，避免启动补偿扫描早于订阅而丢通知。
+        var scheduler = _host.Services.GetRequiredService<ReminderScheduler>();
+        var toast = _host.Services.GetRequiredService<ToastService>();
+        var notifications = _host.Services.GetRequiredService<NotificationService>();
+        var appSettings = _host.Services.GetRequiredService<SettingsStore>();
+        var clock = _host.Services.GetRequiredService<TimeProvider>();
+
+        scheduler.ReminderDue += task =>
+            Dispatcher.Invoke(() =>
+            {
+                var notification = notifications.Publish(
+                    NotificationKind.TodoDue,
+                    "待办到期",
+                    task.Title,
+                    task.Id,
+                    $"{task.Id:N}@{task.ReminderAt:O}",
+                    new NotificationAction("查看代办", NotificationActionKind.OpenTask));
+                if (!appSettings.Settings.NotificationsShowImmediately) return;
+                if (notification is not null) notifications.MarkRead(notification.Id);
+                toast.ShowReminder(task.Title, task.Id);
+                GetPopup().AddRange([task]);
+            });
+
+        scheduler.TaskOverdue += task =>
+            Dispatcher.Invoke(() => notifications.Publish(
+                NotificationKind.Overdue,
+                "待办逾期",
+                $"{task.Title} 已过截止时间，仍未完成。",
+                task.Id,
+                $"{task.Id:N}@{task.DueAt:O}",
+                new NotificationAction("完成代办", NotificationActionKind.CompleteTask),
+                task.DueAt));
+
+        scheduler.ScanFailed += message =>
+            Dispatcher.Invoke(() => notifications.Publish(
+                NotificationKind.ReminderScan,
+                "提醒扫描异常",
+                message,
+                sourceKey: $"reminder-scan:{clock.GetLocalNow():yyyy-MM-dd}",
+                action: new NotificationAction("重新扫描", NotificationActionKind.RescanReminders)));
+
+        _notificationPruneTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromHours(1),
+        };
+        _notificationPruneTimer.Tick += (_, _) => notifications.PruneExpired();
+        _notificationPruneTimer.Start();
+
         await _host.StartAsync();
         Log.Information("应用宿主启动完成");
 
@@ -160,17 +217,6 @@ public partial class App : Application
                 Log.Information("mDNS 发现主机 {DeviceId}，地址 {Address}:{Port}", deviceId, ip, port);
             discovery.Start();
         }
-
-        // 到期提醒 → 应用内弹窗 + 系统 Toast（绿色版自动降级，开发文档 10.2）
-        var scheduler = _host.Services.GetRequiredService<ReminderScheduler>();
-        var toast = _host.Services.GetRequiredService<ToastService>();
-        
-        scheduler.ReminderDue += task =>
-            Dispatcher.Invoke(() =>
-            {
-                toast.ShowReminder(task.Title, task.Id);
-                GetPopup().AddRange([task]);
-            });
 
         mainWindow.Show();
 
@@ -221,12 +267,26 @@ public partial class App : Application
         });
     }
 
+    private void PublishErrorNotification(string message)
+    {
+        try
+        {
+            _host?.Services.GetService<NotificationService>()?.Publish(
+                NotificationKind.SoftwareError, "系统错误", message);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "错误通知写入失败");
+        }
+    }
+
     private void ShowSaveFailure(Core.Abstractions.TaskSaveFailure failure)
     {
         if (_saveFailureOpen || IsExiting) return;
         _saveFailureOpen = true;
         try
         {
+            PublishErrorNotification("任务保存失败，请先导出备份再关闭软件。");
             Views.SaveFailureDialog.Show(MainWindow, failure, _host?.Services.GetService<TimeProvider>());
         }
         finally
@@ -247,6 +307,7 @@ public partial class App : Application
         Log.Information("应用退出");
         try
         {
+            _notificationPruneTimer?.Stop();
             try
             {
                 _singleInstanceMutex?.ReleaseMutex();

@@ -2,6 +2,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using easyTodo.App.Services;
 using easyTodo.App.Views;
 using easyTodo.Core;
@@ -77,9 +78,15 @@ public sealed class ReminderPopupTests
                 var seal = (Grid)popup.FindName("SealStamp");
                 var postmark = (FrameworkElement)popup.FindName("PostmarkCanvas");
 
-                title.FontSize.ShouldBe(14.5);
-                time.FontSize.ShouldBe(10);
+                title.FontSize.ShouldBe(16.5);
+                time.FontSize.ShouldBe(12);
+                popup.Resources.Contains("AirmailStripes").ShouldBeFalse();
                 postmark.Opacity.ShouldBeLessThanOrEqualTo(0.6);
+                var typeLabel = (TextBlock)popup.FindName("NotificationTypeLabel");
+                typeLabel.FontSize.ShouldBeLessThan(title.FontSize);
+                typeLabel.Text.ShouldBe("待办到期");
+                ((RotateTransform)typeLabel.RenderTransform).Angle.ShouldBe(-90);
+                Assert.Equal(12, Canvas.GetLeft(typeLabel) + typeLabel.Width / 2, 2);
 
                 var sealCenterX = Canvas.GetLeft(seal) + seal.Width / 2;
                 var sealCenterY = Canvas.GetTop(seal) + seal.Height / 2;
@@ -95,4 +102,5 @@ public sealed class ReminderPopupTests
             }
         });
     }
+
 }

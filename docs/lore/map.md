@@ -22,6 +22,13 @@
 - 易错点：见 [pitfalls/2026-11-18-DI自引用注册导致启动卡死.md](pitfalls/2026-11-18-DI自引用注册导致启动卡死.md)
 - 决策依据：见 [decisions/2026-11-18-托盘与WinForms混用.md](decisions/2026-11-18-托盘与WinForms混用.md)（同属 App 层混用决策）
 
+### 同步真实状态与会话退出边界
+- 职责：标题栏同步状态只反映真实网络会话，本地保存仅表示“等待同步”
+- 关键依赖：`SyncTrigger` 30 秒防抖 → `SyncClientHostedService.SyncOnceAsync` → `SyncOptions.StatusChanged` → `TaskListViewModel.UpdateSyncStatus` → `MainWindow.ApplySyncState`；会话获取、dirty 标记与退出补发共用原子状态
+- 易错点：不得用本地保存后的 600ms 定时器伪造同步状态；`_syncing` 清零后必须再检查 dirty，否则退出边界变更只能等待心跳；状态文字必须保留“同步模型”前缀
+- 决策依据：见 [decisions/2026-11-28-同步状态只报告真实会话.md](decisions/2026-11-28-同步状态只报告真实会话.md)
+- 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)
+
 ### UseWindowsForms 混用（App 项目）
 - 职责：托盘 NotifyIcon 用 WinForms 实现（csproj `<UseWindowsForms>`）
 - 关键依赖：csproj `<Using Remove="System.Windows.Forms/System.Drawing" />` + `<Using Include="System.IO / System.Net.Http" />`（SDK 会移除它们，见 pitfalls）
@@ -41,11 +48,11 @@
 - 决策依据：见 [decisions/2026-11-18-双详情纸与画布背纸.md](decisions/2026-11-18-双详情纸与画布背纸.md)
 - 代码索引：见 [atlas/features/任务详情.md](../atlas/features/任务详情.md)
 
-### 纸张过渡时长真源 `PaperMotion.StandardDuration`
-- 职责：代办纸切换、详情/当日纸级联、设置资料卷开合与换位、AI 模型级联、画布展开折叠统一使用 300ms
-- 关键依赖：`MainWindow.PlaceSheet/PlaceDetail/StartUnfold/StartFold` 与 `SettingsDocumentsOverlay.Open/Close/FlyDoc/CloseAiCascade` 必须读取同一个 `PaperMotion.StandardDuration`；`FoldDurMs` 与 `FoldSettleMs` 由该常量派生
-- 易错点：在单个动画入口重新写 `TimeSpan.FromMilliseconds(...)` 会造成速度漂移；设置卷开合不得加 stagger，否则整体过渡仍会被拉长；纸张内部特效（打分、划线、提醒弹窗）不属于该约束范围
-- 决策依据：见 [decisions/2026-11-27-纸张过渡统一300ms标准时长.md](decisions/2026-11-27-纸张过渡统一300ms标准时长.md)
+### 全局动画时长真源 `PaperMotion`
+- 职责：`StandardDuration` 保持 300ms 完全档基准，`CurrentDuration` 按关闭/极速/完全返回 0/150ms/300ms，`Scale` 供其他全局动画使用
+- 关键依赖：`MainWindow.AnimationMode` → `PaperMotion.Speed` → `CurrentDuration/Scale` → 纸张、设置、详情、提醒、组件等所有动画入口；`FoldDurMs` 与 `FoldSettleMs` 必须从 `CurrentDuration` 派生
+- 易错点：在单个入口重新写 `TimeSpan.FromMilliseconds(...)` 会造成速度漂移；关闭档必须直接设置最终状态，不能只把时长设为 0；设置卷开合不得加 stagger；修改任一动画入口时同步检查 `DetailSheet`、`ReminderPopupWindow`、`DesktopWidgetWindow`，它们曾遗漏三档适配
+- 决策依据：见 [decisions/2026-11-28-全局动画三档时长.md](decisions/2026-11-28-全局动画三档时长.md)
 - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
 
 ### 画布展开态复位点
@@ -78,9 +85,16 @@
 
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）
-- 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）；ReminderDue 事件 → ToastService + ReminderPopupWindow 双通道（弹窗队列展示，动作回写走同一 SnoozeAsync/CompleteAsync）
-- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；托盘「测试提醒」的演示任务不落库，别把它当真实任务调试写路径；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)（2026-11-28 修订为清新低饱和视觉与标题区盖章）；**音效只在 ShowNext 实际弹出队首时播放一次**，AddRange 只入队，排队提醒不提前响，重复 Id 不发声
-- 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
+- 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；Toast「延期」直接改 ReminderAt（一次性覆盖，不回写策略）；ReminderDue/TaskOverdue/ScanFailed → NotificationService 写本地历史；ReminderDue → ToastService + ReminderPopupWindow 双通道（弹窗队列展示，动作回写走同一 SnoozeAsync/CompleteAsync）
+- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；托盘「测试提醒」的演示任务不落库，别把它当真实任务调试写路径；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)（2026-11-28 修订为无斜纹、正式类型、放大字号与三档动画）；**音效只在 ShowNext 实际弹出队首时播放一次**，AddRange 只入队，排队提醒不提前响，重复 Id 不发声
+- 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/通知中心.md](../atlas/features/通知中心.md)
+
+### 通知来源、存储与弹出策略
+- 职责：把到期、逾期、系统错误、AI 配置错误和扫描异常统一写入本地通知中心，再按类型与主窗可见性决定弹出或只增加未读
+- 关键依赖：`ReminderScheduler` / `AiTaskGenerator` / `App` 全局异常 → `NotificationService.Publish` → `MainWindow.OnNotificationPublished` → 标题栏角标、按钮下队列或桌面提醒；`SettingsStore.NotificationsShowImmediately` 是直接显示与静默的分支
+- 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；扫描失败按日期去重，避免每 45 秒重复入库；堆叠布局的负下边距只能用于非末卡；直接显示时标记已读，静默时保持未读
+- 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)
+- 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)、[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
 ### 节假日日历单例共享 `HolidayCalendar`
 - 职责：法定节假日/调休数据（官方 API 按年拉取 + 内置兜底）是三处消费的同一份事实：重复推进（CompleteAsync/Skip 的 WorkdaysOnly/HolidaysOnly）、重复任务未来虚拟展开（日历/当日纸 `TasksDueOn` + 今天/明天/近7天列表纸 `TaskListViewModel.Refresh`，2026-11-22 起双消费 → OccursOn）、台历假/班角标（BuildCalendarBody → GetKind）
@@ -130,7 +144,7 @@
 
 ### 设置入口链（标题栏钮 → 资料卷 → 三节存档）
 - 职责：设置只有一个入口——标题栏「设置」钮 / Ctrl+Alt+S，二者必须同路径
-- 关键依赖：`MainWindow.OnSettingsClick :3657` → `ToggleSettings :3660`（算按钮中心 = 抛出起点）→ `SettingsDocumentsOverlay.Toggle :266`；`HotkeyHit("settings.toggle") :4092` 也调 `ToggleSettings`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
+- 关键依赖：`MainWindow.OnSettingsClick :3657` → `ToggleSettings :3660`（算按钮中心 = 抛出起点）→ `SettingsDocumentsOverlay.Toggle :266`；`HotkeyHit("settings.toggle") :4092` 也调 `ToggleSettings`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget/SaveNotifications(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
 - 易错点：新增设置项要改**三处**——`SettingsDocumentsOverlay.Categories :107`（卷与条目清单，供搜索）、`BuildFrontBody :773` 里对应 `BuildXxxBody`（真实表单）、以及 `SettingsStore` 字段；只加表单不加 Categories 条目 → 搜不到该项；只加条目不加表单 → 中央页显示空。`notify:false` 是资料卷内联专用静默重载，误传 true 会在每次敲字后弹底部撤销纸条（存档反馈走 `ShowSaved :2247` 页眉注记）。旧 SettingsWindow/SettingsView 已删除，不要另建第二套表单
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)
 - 决策依据：见 [decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md](decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md)（修订同日之前的档案袋决策）

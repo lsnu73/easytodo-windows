@@ -32,7 +32,7 @@
         只收真外部点击；绝不设 Handled，避免干扰 INV-010 的纸面级联兜底）。
       - SettingsDocumentsOverlay（设置资料卷）与 FlyLayer（记下越界小纸条）由代码在构造时加入。
     -->
-    <Grid x:Name="RootGrid" Focusable="True" FocusVisualStyle="{x:Null}" PreviewMouseLeftButtonDown="OnRootPreviewMouseDown">
+    <Grid x:Name="RootGrid" Focusable="True" FocusVisualStyle="{x:Null}" PreviewMouseLeftButtonDown="OnRootPreviewMouseDown" PreviewMouseRightButtonDown="OnRootPreviewMouseDown">
         <!-- ===== 桌面叠层（设计文档 §3.1，自下而上） ===== -->
         <Rectangle x:Name="DeskFineLines" IsHitTestVisible="False" />
         <Rectangle x:Name="DeskPlankSeams" IsHitTestVisible="False" />
@@ -151,12 +151,10 @@
                 <DropShadowEffect BlurRadius="8" ShadowDepth="3" Direction="270" Opacity="0.4" />
             </Border.Effect>
             <Grid Margin="14,0,0,0">
-                <!-- 左侧：标题 + 同步状态 + 动画开关 + 设置（窄窗按阈值收纳：先收同步芯片再收动画开关，见 UpdateTitleBarLayout） -->
+                <!-- 左侧：同步状态 + 三档动画 + 通知 + 设置（窄窗先收同步芯片再收动画档位）。 -->
                 <StackPanel x:Name="TitleLeftStack" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <TextBlock Text="easyTodo" FontFamily="{StaticResource SerifFont}" FontWeight="Black" FontSize="14"
-                               Foreground="#e8c95a" VerticalAlignment="Center" />
-                    <Border x:Name="SyncChip" Background="#59000000" BorderBrush="#55432a" BorderThickness="1" CornerRadius="12"
-                            Padding="9,3" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <Border x:Name="SyncChip" Background="#59000000" BorderBrush="#55432a" BorderThickness="1" CornerRadius="2"
+                            Padding="8,2" Margin="0,0,0,0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse x:Name="SyncDot" Width="6" Height="6" Fill="#5ba382" VerticalAlignment="Center"
                                      Margin="0,0,6,0">
@@ -164,21 +162,72 @@
                                     <DropShadowEffect BlurRadius="5" ShadowDepth="0" Direction="0" Opacity="1" Color="#5ba382" />
                                 </Ellipse.Effect>
                             </Ellipse>
-                            <TextBlock x:Name="SyncChipText" Text="同步模型 · 已同步" FontSize="10" Foreground="#cbb684" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SyncChipText" Text="同步模型 · 等待同步" FontSize="10" Foreground="#cbb684" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
-                    <Button x:Name="AnimButton" Content="动画：开" Margin="12,0,0,0" Foreground="#e8c95a" FontFamily="{StaticResource SerifFont}" FontSize="12"
-                            Style="{StaticResource TitleBarButton}" BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnAnimToggleClick"
-                            ToolTip="动画：开（点击关闭全局 UI 动画；会话级开关，不持久化）"
-                            shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center" />
-                    <Button x:Name="SettingsButton" Content="设置" Margin="10,0,0,0" Foreground="#e8c95a" FontFamily="{StaticResource SerifFont}" FontSize="12"
-                            Style="{StaticResource TitleBarButton}" BorderBrush="#6b5433" BorderThickness="1" Background="#59000000" Cursor="Hand" Click="OnSettingsClick"
-                            ToolTip="开合设置资料卷（五张资料从按钮处摊到桌上，中央一张可直接编辑）"
-                            shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center" />
+                    <Border x:Name="AnimModeControl" Width="72" Height="22" Margin="8,0,0,0" CornerRadius="2"
+                            Background="#59000000" BorderBrush="#6b5433" BorderThickness="1"
+                            ToolTip="动画档位：关闭 / 极速 / 完全"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="AnimOffButton" Tag="Off" Margin="1" Background="Transparent" BorderThickness="0"
+                                    Cursor="Hand" Focusable="False" Click="OnAnimModeClick" ToolTip="动画：关闭（无动画效果）"
+                                    AutomationProperties.Name="关闭动画">
+                                <Path Data="M4,4 L14,14 M14,4 L4,14" Stroke="#e8c95a" StrokeThickness="1.2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Button>
+                            <Button x:Name="AnimFastButton" Grid.Column="1" Tag="Fast" Margin="1" Background="Transparent" BorderThickness="0"
+                                    Cursor="Hand" Focusable="False" Click="OnAnimModeClick" ToolTip="动画：极速（完全时长的一半）"
+                                    AutomationProperties.Name="极速动画">
+                                <Path Data="M3,4 L7,9 L3,14 M9,4 L13,9 L9,14" Stroke="#e8c95a" StrokeThickness="1.2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Button>
+                            <Button x:Name="AnimFullButton" Grid.Column="2" Tag="Full" Margin="1" Background="Transparent" BorderThickness="0"
+                                    Cursor="Hand" Focusable="False" Click="OnAnimModeClick" ToolTip="动画：完全（完整动画时长）"
+                                    AutomationProperties.Name="完全动画">
+                                <Path Data="M5,3 L14,9 L5,15 Z" Stroke="#e8c95a" StrokeThickness="1.1"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <Button x:Name="NotificationButton" Width="32" Height="22" Margin="8,0,0,0" Background="#59000000"
+                            BorderBrush="#6b5433" BorderThickness="1" Cursor="Hand" Focusable="False"
+                            Style="{StaticResource TitleBarButton}" Click="OnNotificationClick"
+                            ToolTip="通知（近 7 天）" shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            VerticalAlignment="Center">
+                        <Grid Width="18" Height="18">
+                            <Path Data="M5,15 C6.2,13.8 6.5,12.4 6.5,10 C6.5,7.2 7.8,5.5 9,5 C9.2,3.4 10.1,2.5 11.5,2.5 C12.9,2.5 13.8,3.4 14,5 C15.2,5.5 16.5,7.2 16.5,10 C16.5,12.4 16.8,13.8 18,15 Z M8.5,17.5 C9.7,18.7 13.3,18.7 14.5,17.5"
+                                  Stroke="#e8c95a" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            <Border x:Name="NotificationBadge" MinWidth="14" Height="14" CornerRadius="7"
+                                    Background="#b03a3a" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Visibility="Collapsed" ToolTip="未读通知">
+                                <TextBlock x:Name="NotificationBadgeText" Text="1" FontSize="8" FontWeight="Bold"
+                                           Foreground="#fffaf0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button x:Name="SettingsButton" Width="32" Height="22" Margin="8,0,0,0" Foreground="#e8c95a"
+                            Style="{StaticResource TitleBarButton}" BorderBrush="#6b5433" BorderThickness="1" Background="#59000000"
+                            Cursor="Hand" Focusable="False" Click="OnSettingsClick"
+                            ToolTip="设置（开合设置资料卷）" AutomationProperties.Name="设置"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center">
+                        <Viewbox Width="18" Height="18">
+                            <Canvas Width="18" Height="18">
+                                <Path Data="M8,1.5 L9.3,1.5 L9.6,3.1 L10.8,3.6 L12.2,3 L13.3,4.1 L12.7,5.5 L13.2,6.7 L14.8,7 L14.8,8.3 L13.2,8.6 L12.7,9.8 L13.3,11.2 L12.2,12.3 L10.8,11.7 L9.6,12.2 L9.3,13.8 L8,13.8 L7.7,12.2 L6.5,11.7 L5.1,12.3 L4,11.2 L4.6,9.8 L4.1,8.6 L2.5,8.3 L2.5,7 L4.1,6.7 L4.6,5.5 L4,4.1 L5.1,3 L6.5,3.6 L7.7,3.1 Z"
+                                      Stroke="#e8c95a" StrokeThickness="1" StrokeLineJoin="Round" />
+                                <Ellipse Canvas.Left="7" Canvas.Top="7" Width="4" Height="4" Stroke="#e8c95a" StrokeThickness="1" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
                 </StackPanel>
 
                 <!-- 中央：搜索框（任务1）——平时驻留标题栏；档案袋打开时由代码移宿到封口处（INV-009 先断旧宿主） -->
-                <Border x:Name="SearchHostBar" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border x:Name="SearchHostBar" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <views:TitleSearchBox x:Name="TitleSearch" />
                 </Border>
 

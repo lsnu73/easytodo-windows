@@ -29,7 +29,7 @@ public partial class TaskListViewModel : ObservableObject
         WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) =>
         {
             Refresh(dataChanged: true);
-            PulseSync();
+            MarkSyncWaiting();
         });
         Refresh();
     }
@@ -76,7 +76,8 @@ public partial class TaskListViewModel : ObservableObject
     // ===== 同步状态（设计文档 §8.5） =====
     [ObservableProperty] private bool _syncBusy;
 
-    [ObservableProperty] private string _syncText = "同步模型 · 已同步 " + DateTime.Now.ToString("HH:mm");
+    [ObservableProperty] private string _syncText = "同步模型 · 等待同步";
+    private DateTimeOffset? _lastSyncedAt;
 
     // ===== 布局联动 =====
     public event Action? LayoutInvalidated;
@@ -87,28 +88,39 @@ public partial class TaskListViewModel : ObservableObject
     /// MainWindow 的纸面控件树按 (视图, 版本) 缓存复用——切纸零重建（2026-11-19 内存优化）。</summary>
     public int DataVersion { get; private set; }
 
-    private void PulseSync()
+    private void MarkSyncWaiting()
     {
         var dispatcher = Application.Current?.Dispatcher;
-        void Busy()
+        void Waiting()
         {
-            SyncBusy = true;
-            SyncText = "同步中…";
+            SyncText = SyncBusy ? "同步模型 · 同步中…" : "同步模型 · 等待同步";
         }
-        if (dispatcher is null) Busy();
-        else dispatcher.BeginInvoke(Busy);
-
-        _ = Task.Delay(600).ContinueWith(_ =>
-        {
-            void Idle()
-            {
-                SyncBusy = false;
-                SyncText = "同步模型 · 已同步 " + DateTime.Now.ToString("HH:mm");
-            }
-            if (dispatcher is null) Idle();
-            else dispatcher.BeginInvoke(Idle);
-        });
+        if (dispatcher is null) Waiting();
+        else dispatcher.BeginInvoke(Waiting);
     }
+
+    public void UpdateSyncStatus(SyncStatus status)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        void Apply()
+        {
+            if (status.LastSyncedAt is { } lastSyncedAt) _lastSyncedAt = lastSyncedAt;
+            SyncBusy = status.IsSyncing;
+            SyncText = status.IsSyncing
+                ? "同步模型 · 同步中…"
+                : status.Succeeded == false
+                    ? $"同步模型 · 同步失败{LastSyncedSuffix()}"
+                    : _lastSyncedAt is { } last
+                        ? $"同步模型 · 已同步 {last.ToLocalTime():HH:mm}"
+                        : "同步模型 · 等待同步";
+        }
+        if (dispatcher is null) Apply();
+        else dispatcher.BeginInvoke(Apply);
+    }
+
+    private string LastSyncedSuffix() => _lastSyncedAt is { } last
+        ? $"（上次 {last.ToLocalTime():HH:mm}）"
+        : "";
 
     // ===== 视图数据 =====
     public void Refresh(bool dataChanged = true)

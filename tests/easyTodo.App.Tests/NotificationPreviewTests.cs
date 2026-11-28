@@ -1,0 +1,111 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using easyTodo.App.Services;
+using easyTodo.App.Views;
+using easyTodo.Core;
+using easyTodo.Core.Models;
+using easyTodo.Core.Storage;
+using Shouldly;
+using Xunit;
+
+namespace easyTodo.App.Tests;
+
+[Collection("WPF")]
+public sealed class NotificationPreviewTests
+{
+    [Fact]
+    public void Render_notification_center_preview()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var center = new NotificationCenter { Width = 410, Height = 560 };
+            var now = TimeProvider.System.GetLocalNow();
+            center.Refresh([
+                new AppNotification(Guid.NewGuid(), NotificationKind.TodoDue, "准备项目周会", "会议将在 10 分钟后开始。", now.AddMinutes(-1), false, null, null, new NotificationAction("查看代办", NotificationActionKind.OpenTask)),
+                new AppNotification(Guid.NewGuid(), NotificationKind.Overdue, "提交报销单", "已过截止时间，仍未完成。", now.AddHours(-2), false, null, null, new NotificationAction("完成代办", NotificationActionKind.CompleteTask)),
+                new AppNotification(Guid.NewGuid(), NotificationKind.SoftwareError, "界面操作遇到错误", "详情已写入运行日志。", now.AddHours(-3), true, null, null, null),
+                new AppNotification(Guid.NewGuid(), NotificationKind.AiConfiguration, "AI 拆解未能完成", "未配置 AI 厂商，已按本地解析创建。", now.AddHours(-4), false, null, null, new NotificationAction("打开模型设置", NotificationActionKind.OpenAiSettings)),
+                new AppNotification(Guid.NewGuid(), NotificationKind.ReminderScan, "提醒扫描异常", "提醒扫描失败，请检查运行日志后重试。", now.AddDays(-1), true, null, null, new NotificationAction("重新扫描", NotificationActionKind.RescanReminders)),
+            ]);
+            var window = new Window
+            {
+                Width = 430,
+                Height = 600,
+                Content = center,
+                Background = new SolidColorBrush(Color.FromRgb(0x6B, 0x4A, 0x2F)),
+                ShowActivated = false,
+                WindowStyle = WindowStyle.None,
+                Left = -10000,
+                Top = -10000,
+            };
+            window.Show();
+            window.UpdateLayout();
+            center.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(430, 600, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(window);
+            bitmap.PixelWidth.ShouldBe(430);
+            if (Environment.GetEnvironmentVariable("EASYTODO_NOTIFICATION_PREVIEW") == "1")
+                SavePreview(bitmap, "easyTodo-notification-stack.png");
+
+            var cards = Descendants<NotificationEnvelope>(center).ToArray();
+            cards[1].SetExpanded(true);
+            center.UpdateLayout();
+            var expanded = new RenderTargetBitmap(430, 600, 96, 96, PixelFormats.Pbgra32);
+            expanded.Render(window);
+            if (Environment.GetEnvironmentVariable("EASYTODO_NOTIFICATION_PREVIEW") == "1")
+                SavePreview(expanded, "easyTodo-notification-expanded.png");
+            window.Close();
+
+            var dir = Path.Combine(Path.GetTempPath(), "easyTodo-notification-preview", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var service = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")));
+                var scheduler = new ReminderScheduler(service, Path.Combine(dir, "reminder-state.json"));
+                var popup = new ReminderPopupWindow(service, scheduler, () => { })
+                {
+                    ShowActivated = false,
+                    Left = -10000,
+                    Top = -10000,
+                };
+                popup.AddRange([new TodoTask
+                {
+                    Id = Guid.NewGuid(), Title = "准备项目周会", DeviceId = "preview",
+                    ReminderAt = now,
+                }]);
+                popup.UpdateLayout();
+                var mail = new RenderTargetBitmap(392, 208, 96, 96, PixelFormats.Pbgra32);
+                mail.Render(popup);
+                mail.PixelWidth.ShouldBe(392);
+                if (Environment.GetEnvironmentVariable("EASYTODO_NOTIFICATION_PREVIEW") == "1")
+                    SavePreview(mail, "easyTodo-reminder-preview.png");
+                popup.Close();
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            }
+        });
+    }
+
+    private static void SavePreview(BitmapSource bitmap, string fileName)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(Path.Combine(Path.GetTempPath(), fileName));
+        encoder.Save(stream);
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) yield return match;
+            foreach (var descendant in Descendants<T>(child)) yield return descendant;
+        }
+    }
+}

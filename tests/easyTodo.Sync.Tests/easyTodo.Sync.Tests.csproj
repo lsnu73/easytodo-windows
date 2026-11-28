@@ -14,5 +14,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\easyTodo.SyncServer\easyTodo.SyncServer.csproj" />
     <ProjectReference Include="..\..\src\easyTodo.Core\easyTodo.Core.csproj" />
+    <ProjectReference Include="..\..\src\easyTodo.Client\easyTodo.Client.csproj" />
   </ItemGroup>
 </Project>

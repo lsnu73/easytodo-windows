@@ -67,6 +67,13 @@ public partial class MainWindow : Window
     private readonly SettingsDocumentsOverlay _settingsDocs;          // 设置资料卷（设置隐喻 2026-11-23 重构，取代档案袋）
     private readonly Services.HotkeyService _hotkeys;                 // 可自定义快捷键（含 Ctrl+Alt+A 全局显隐）
     private readonly Services.PageNavigationService _pageNavigation; // 数字键直达当前层页面
+    private readonly Services.NotificationService _notifications;
+    private readonly NotificationCenter _notificationCenter;
+    private readonly Popup _notificationCenterPopup;
+    private readonly Popup _notificationToastPopup;
+    private readonly Queue<AppNotification> _notificationToastQueue = new();
+    private readonly DispatcherTimer _notificationToastTimer;
+    private NotificationEnvelope? _currentNotificationToast;
     private List<Guid> _searchTaskIds = [];                           // 搜索结果（代办模式）并行 id 列表
     private List<string> _searchCatKeys = [];                         // 搜索结果（档案袋模式）并行分类 Key 列表
     private bool _chainCanvasFront;
@@ -79,17 +86,32 @@ public partial class MainWindow : Window
     private bool _pendingChainToggle;
     private Button? _canvasExpandBtn;
 
-    /// <summary>全局 UI 动画开关（标题栏「动画：开/关」按钮；会话级，不持久化）。
-    /// 关闭时动画统一入口（Choreograph / FoldAnim / 画布展开折叠 Clip / SnackBar 升降等）直接把目标值赋给属性，不播放动画。</summary>
-    public static bool AnimationsEnabled = true;
+    /// <summary>全局 UI 动画档位；关闭时统一入口直接落位，极速档位使用一半时长。</summary>
+    private static AnimationSpeed _animationMode = AnimationSpeed.Full;
+
+    public static AnimationSpeed AnimationMode
+    {
+        get => _animationMode;
+        set
+        {
+            _animationMode = value;
+            PaperMotion.Speed = value;
+        }
+    }
+
+    public static bool AnimationsEnabled
+    {
+        get => AnimationMode != AnimationSpeed.Off;
+        set => AnimationMode = value ? AnimationSpeed.Full : AnimationSpeed.Off;
+    }
 
     /// <summary>自绘标题栏高度，与 MainWindow.xaml 中 WindowChrome.CaptionHeight / TitleBar.Height 保持一致。</summary>
     private const double TitleBarHeight = 38;
 
     /// <summary>收起画布（折叠）动画时长与代办纸切换共用标准时长。收尾延时恒为 FoldSettleMs = 时长 + 30ms 余量。</summary>
-    private static readonly int FoldDurMs = (int)PaperMotion.StandardDuration.TotalMilliseconds;
+    private static int FoldDurMs => (int)PaperMotion.CurrentDuration.TotalMilliseconds;
 
-    private static readonly int FoldSettleMs = FoldDurMs + 30;
+    private static int FoldSettleMs => FoldDurMs + 30;
 
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
     private readonly Dictionary<UIElement, long> _cacheEpoch = new();
@@ -124,12 +146,15 @@ public partial class MainWindow : Window
     private readonly TimeProvider _clock;
     private readonly Core.Scheduling.HolidayCalendar _holidays;
 
-    public MainWindow(TaskListViewModel vm, CanvasViewModel canvas, Services.SettingsStore settings, TimeProvider? clock = null, Core.Scheduling.HolidayCalendar? holidays = null)
+    public MainWindow(TaskListViewModel vm, CanvasViewModel canvas, Services.SettingsStore settings,
+        Services.NotificationService notifications, TimeProvider? clock = null,
+        Core.Scheduling.HolidayCalendar? holidays = null)
     {
         InitializeComponent();
         _vm = vm;
         _canvas = canvas;
         _settings = settings;
+        _notifications = notifications;
         _clock = clock ?? TimeProvider.System;
         _holidays = holidays ?? Core.Scheduling.HolidayCalendar.Builtin; // 官方节假日（API 拉取/内置兜底），台历假/班角标用（任务6/7）
         TaskComposer.Clock = _clock;
@@ -233,7 +258,15 @@ public partial class MainWindow : Window
         // ===== 设置资料卷（2026-11-23 重构：资料=纸张模型大小卷宗直接摊桌、内联编辑，档案袋退场）+ 标题栏搜索框 + 记下越界小纸条 =====
         var settingsVm = App.Services.GetRequiredService<ViewModels.SettingsViewModel>();
         settingsVm.Notify += m => _vm.ShowSnackManual(m); // 显式操作（轮换主密钥等）的轻提示；资料卷内联防抖存档走静默重载
-        App.Services.GetRequiredService<Ai.AiTaskGenerator>().Notify += message => _vm.ShowSnackManual(message);
+        App.Services.GetRequiredService<Ai.AiTaskGenerator>().Notify += message =>
+        {
+            _vm.ShowSnackManual(message);
+            _notifications.Publish(
+                NotificationKind.AiConfiguration,
+                "AI 拆解未能完成",
+                message,
+                action: new NotificationAction("打开模型设置", NotificationActionKind.OpenAiSettings));
+        };
         _hotkeys = App.Services.GetRequiredService<Services.HotkeyService>();
         _pageNavigation = App.Services.GetRequiredService<Services.PageNavigationService>();
         // 系统级热键（默认 Ctrl+Alt+A）：主窗可见时收进托盘，隐藏或最小化时恢复
@@ -250,7 +283,52 @@ public partial class MainWindow : Window
         TitleSearch.QueryChanged += OnSearchQueryChanged;
         TitleSearch.ResultActivated += OnSearchResultActivated;
         // 搜索弹层是独立 HWND（StaysOpen=True）：主窗一失焦立即收起，不再浮在别的软件之上（用户口径 2026-11-21）
-        Deactivated += (_, _) => TitleSearch.CloseResults();
+        Deactivated += (_, _) =>
+        {
+            TitleSearch.CloseResults();
+            CloseNotificationCenter();
+            DismissNotificationToast();
+        };
+
+        _notificationCenter = new NotificationCenter();
+        _notificationCenter.CloseRequested += CloseNotificationCenter;
+        _notificationCenter.NotificationActivated += ActivateNotification;
+        _notificationCenter.NotificationActionRequested += async notification => await ExecuteNotificationAction(notification);
+        _notificationCenter.MarkAllReadRequested += () =>
+        {
+            _notifications.MarkAllRead();
+            RefreshNotificationCenter();
+        };
+        _notificationCenterPopup = new Popup
+        {
+            Child = _notificationCenter,
+            PlacementTarget = NotificationButton,
+            Placement = PlacementMode.Bottom,
+            VerticalOffset = 6,
+            StaysOpen = true,
+            AllowsTransparency = true,
+            PopupAnimation = PopupAnimation.None,
+            IsOpen = false,
+        };
+        _notificationToastPopup = new Popup
+        {
+            PlacementTarget = NotificationButton,
+            Placement = PlacementMode.Bottom,
+            VerticalOffset = 6,
+            StaysOpen = true,
+            AllowsTransparency = true,
+            PopupAnimation = PopupAnimation.None,
+            IsOpen = false,
+        };
+        _notificationToastTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(8),
+        };
+        _notificationToastTimer.Tick += (_, _) => AdvanceNotificationToast();
+        _notifications.Published += OnNotificationPublished;
+        _notifications.Changed += OnNotificationsChanged;
+        _notifications.PruneExpired();
+        UpdateNotificationBadge();
 
         Loaded += (_, _) =>
         {
@@ -258,7 +336,18 @@ public partial class MainWindow : Window
             RefreshAllSheets();
             UpdateTitleBarLayout(); // 首帧算一次标题栏自适应宽度（左侧元素实测宽要等布局）
         };
-        SizeChanged += (_, _) => { ApplyLayout(); UpdateTitleBarLayout(); };
+        SizeChanged += (_, _) =>
+        {
+            CloseNotificationCenter();
+            DismissNotificationToast();
+            ApplyLayout();
+            UpdateTitleBarLayout();
+        };
+        LocationChanged += (_, _) =>
+        {
+            CloseNotificationCenter();
+            DismissNotificationToast();
+        };
         // 收纳/展开改变左组实测宽后重算一次（ActualWidth 在下一布局轮才更新，靠自身的 SizeChanged 追平）
         TitleLeftStack.SizeChanged += (_, _) => UpdateTitleBarLayout();
         RefreshAllSheets();
@@ -270,9 +359,13 @@ public partial class MainWindow : Window
         if (!App.IsExiting)
         {
             e.Cancel = true;
+            CloseNotificationCenter();
+            DismissNotificationToast();
             Hide();
             return;
         }
+        CloseNotificationCenter();
+        DismissNotificationToast();
         base.OnClosing(e);
     }
 
@@ -292,9 +385,14 @@ public partial class MainWindow : Window
         if (Scrap2.Child is Rectangle r2) r2.Fill = ArtBrushes.ScrapLines;
         if (Scrap3.Child is Rectangle r3) r3.Fill = ArtBrushes.ScrapLines;
         ApplyAnimButtonVisual();
-        SyncChipText.Text = "同步模型 · 已同步 " + DateTime.Now.ToString("HH:mm");
+        SyncChipText.Text = _vm.SyncText;
         // 自绘标题栏：最大化/还原图标随窗口状态刷新（启动即 Maximized，需先把还原图标点亮）
-        StateChanged += (_, _) => UpdateMaxButtonVisual();
+        StateChanged += (_, _) =>
+        {
+            UpdateMaxButtonVisual();
+            CloseNotificationCenter();
+            DismissNotificationToast();
+        };
         UpdateMaxButtonVisual();
     }
 
@@ -618,7 +716,7 @@ public partial class MainWindow : Window
     private void PlaceSheet(SheetView sheet, double left, double top, double rot, double scale, bool animate)
     {
         var (r, s) = _sheetTransforms[sheet];
-        var dur = PaperMotion.StandardDuration;
+        var dur = PaperMotion.CurrentDuration;
         if (animate && AnimationsEnabled) CacheDuringAnimation(sheet, dur);
         Choreograph(sheet, Canvas.LeftProperty, left, animate, dur);
         Choreograph(sheet, Canvas.TopProperty, top, animate, dur);
@@ -660,7 +758,7 @@ public partial class MainWindow : Window
         double left, double top, double rot, double scale, bool open, bool animate, int zOpen)
     {
         var (r, s) = transform;
-        var dur = PaperMotion.StandardDuration;
+        var dur = PaperMotion.CurrentDuration;
         if (animate && AnimationsEnabled) CacheDuringAnimation(paper, dur);
         Choreograph(paper, Canvas.LeftProperty, left, animate, dur);
         Choreograph(paper, Canvas.TopProperty, top, animate, dur);
@@ -891,6 +989,11 @@ public partial class MainWindow : Window
     private void UpdateExpandedChrome()
     {
         var hide = _canvasExpanded || _chainExpanded;
+        if (hide)
+        {
+            CloseNotificationCenter();
+            DismissNotificationToast();
+        }
         TitleBar.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
         HintBar.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
         var chrome = WindowChrome.GetWindowChrome(this);
@@ -920,7 +1023,7 @@ public partial class MainWindow : Window
         paper.Clip = clip;
         if (AnimationsEnabled)
         {
-            var dur = PaperMotion.StandardDuration;
+            var dur = PaperMotion.CurrentDuration;
             CacheDuringAnimation(paper, dur);
             clip.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(new Rect(0, 0, w, h), dur)
             {
@@ -933,7 +1036,7 @@ public partial class MainWindow : Window
             // 动画关闭：目标值直接赋给 Clip 矩形，不播动画
             clip.Rect = new Rect(0, 0, w, h);
         }
-        var foldDurMs = (int)PaperMotion.StandardDuration.TotalMilliseconds;
+        var foldDurMs = (int)PaperMotion.CurrentDuration.TotalMilliseconds;
         FoldAnim(r, RotateTransform.AngleProperty, 0, foldDurMs);
         FoldAnim(paper, Canvas.LeftProperty, 0, foldDurMs);
         FoldAnim(paper, Canvas.TopProperty, 0, foldDurMs);
@@ -1567,7 +1670,7 @@ public partial class MainWindow : Window
                 return;
             }
             tx.BeginAnimation(UIElement.OpacityProperty,
-                new DoubleAnimation(to, TimeSpan.FromMilliseconds(150)) { FillBehavior = FillBehavior.HoldEnd });
+                new DoubleAnimation(to, PaperMotion.Scale(TimeSpan.FromMilliseconds(150))) { FillBehavior = FillBehavior.HoldEnd });
         }
 
         row.MouseEnter += (_, _) =>
@@ -3390,7 +3493,7 @@ public partial class MainWindow : Window
                 if (AnimationsEnabled)
                 {
                     SnackTranslate.Y = 90;
-                    SnackTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, PaperMotion.StandardDuration)
+                    SnackTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, PaperMotion.CurrentDuration)
                     {
                         EasingFunction = CubicBezierEase.Snack,
                         FillBehavior = FillBehavior.HoldEnd,
@@ -3415,7 +3518,7 @@ public partial class MainWindow : Window
                 SnackBar.Visibility = Visibility.Collapsed;
                 return;
             }
-            var anim = new DoubleAnimation(90, PaperMotion.StandardDuration)
+            var anim = new DoubleAnimation(90, PaperMotion.CurrentDuration)
             {
                 EasingFunction = CubicBezierEase.Snack,
                 FillBehavior = FillBehavior.Stop,
@@ -3483,6 +3586,8 @@ public partial class MainWindow : Window
     /// <summary>资料卷摊开：搜索框常驻标题栏不移宿（2026-11-23 重构），只清残留查询并切换占位提示为搜设置条目。</summary>
     private void OnSettingsOpened()
     {
+        CloseNotificationCenter();
+        DismissNotificationToast();
         TitleSearch.ClearQuery();
         TitleSearch.SetPlaceholder("搜索设置项…");
     }
@@ -3505,10 +3610,18 @@ public partial class MainWindow : Window
     private void UpdateTitleBarLayout()
     {
         SyncChip.Visibility = ActualWidth < 940 ? Visibility.Collapsed : Visibility.Visible;
-        AnimButton.Visibility = ActualWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
+        AnimModeControl.Visibility = ActualWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
 
-        var available = ActualWidth - TitleLeftStack.ActualWidth - TitleBarRightWidth - 48;
-        TitleSearch.Width = Math.Clamp(available, 180, 320);
+        var leftWidth = TitleLeftStack.ActualWidth;
+        var available = ActualWidth - leftWidth - TitleBarRightWidth - 48;
+        var searchWidth = Math.Clamp(available, 180, 320);
+        var searchLeft = leftWidth + 12 + Math.Max(0, (available - searchWidth) / 2);
+        SearchHostBar.Margin = new Thickness(searchLeft, 0, 0, 0);
+        TitleSearch.Width = searchWidth;
+        if (_notificationCenterPopup.IsOpen)
+            ConfigureNotificationPopupPlacement(_notificationCenterPopup, _notificationCenter.Width);
+        if (_notificationToastPopup.IsOpen && _currentNotificationToast is { } toast)
+            ConfigureNotificationPopupPlacement(_notificationToastPopup, toast.Width + 6);
     }
 
     // ===== 搜索（任务1）：代办清单态搜代办项，资料卷开着时搜设置条目 =====
@@ -3564,6 +3677,16 @@ public partial class MainWindow : Window
     /// 且不在搜索框本体 → 收弹层；绝不设 Handled，纸面级联兜底（INV-010）照常工作。</summary>
     private void OnRootPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (_notificationToastPopup.IsOpen && IsInWindowSubtree(e.OriginalSource as DependencyObject))
+            DismissNotificationToast();
+
+        if (_notificationCenterPopup.IsOpen)
+        {
+            if (ClickRoutesItself(e.OriginalSource as DependencyObject, NotificationButton)) return;
+            if (ClickRoutesItself(e.OriginalSource as DependencyObject, _notificationCenter)) return;
+            if (IsInWindowSubtree(e.OriginalSource as DependencyObject)) CloseNotificationCenter();
+        }
+
         if (TitleSearch.PopupOpen)
         {
             if (ClickRoutesItself(e.OriginalSource as DependencyObject, TitleSearch)) return;
@@ -3632,7 +3755,7 @@ public partial class MainWindow : Window
             Canvas.SetLeft(strip, start.X - stripW / 2);
             Canvas.SetTop(strip, start.Y - stripH / 2);
 
-            var dur = TimeSpan.FromMilliseconds(560);
+            var dur = PaperMotion.Scale(TimeSpan.FromMilliseconds(560));
             var ease = CubicBezierEase.Snack;
             void Go(IAnimatable o, DependencyProperty p, double to)
             {
@@ -3692,6 +3815,178 @@ public partial class MainWindow : Window
 
     // ===== 自绘标题栏（WindowChrome.CaptionHeight=38 提供拖拽/双击最大化；下方为三枚系统按钮 + 动画开关） =====
 
+    private void OnNotificationClick(object sender, RoutedEventArgs e)
+    {
+        if (_notificationCenterPopup.IsOpen) CloseNotificationCenter();
+        else OpenNotificationCenter();
+    }
+
+    private void OpenNotificationCenter()
+    {
+        TitleSearch.CloseResults();
+        DismissNotificationToast();
+        _notificationCenter.Height = Math.Clamp(SystemParameters.WorkArea.Height - 70, 260, 560);
+        RefreshNotificationCenter();
+        ConfigureNotificationPopupPlacement(_notificationCenterPopup, _notificationCenter.Width);
+        _notificationCenterPopup.IsOpen = true;
+    }
+
+    private void CloseNotificationCenter() => _notificationCenterPopup.IsOpen = false;
+
+    private void RefreshNotificationCenter()
+    {
+        _notificationCenter.Refresh(_notifications.Notifications);
+        UpdateNotificationBadge();
+    }
+
+    private void OnNotificationPublished(AppNotification notification)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            UpdateNotificationBadge();
+            if (_notificationCenterPopup.IsOpen) RefreshNotificationCenter();
+            if (notification.Kind == NotificationKind.TodoDue || !_settings.Settings.NotificationsShowImmediately ||
+                !IsVisible || WindowState == WindowState.Minimized || _canvasExpanded || _chainExpanded ||
+                _notificationCenterPopup.IsOpen)
+                return;
+            if (_notificationToastQueue.Any(item => item.Id == notification.Id) ||
+                _currentNotificationToast?.Notification.Id == notification.Id)
+                return;
+            _notificationToastQueue.Enqueue(notification);
+            if (!_notificationToastPopup.IsOpen) ShowNextNotificationToast();
+        });
+    }
+
+    private void OnNotificationsChanged()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            UpdateNotificationBadge();
+            if (_notificationCenterPopup.IsOpen) RefreshNotificationCenter();
+        });
+    }
+
+    private void UpdateNotificationBadge()
+    {
+        var count = _notifications.UnreadCount;
+        NotificationBadge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NotificationBadgeText.Text = count > 99 ? "99+" : count.ToString();
+        NotificationBadge.ToolTip = $"{count} 条未读通知";
+        NotificationButton.ToolTip = count > 0 ? $"通知（{count} 条未读）" : "通知（近 7 天）";
+    }
+
+    private void ShowNextNotificationToast()
+    {
+        _notificationToastTimer.Stop();
+        _notificationToastPopup.IsOpen = false;
+        _currentNotificationToast = null;
+        if (_notificationToastQueue.Count == 0) return;
+
+        var notification = _notificationToastQueue.Dequeue();
+        var card = new NotificationEnvelope();
+        card.SetNotification(notification, showCloseButton: true);
+        card.Activated += ActivateNotification;
+        card.ActionRequested += async item => await ExecuteNotificationAction(item);
+        card.CloseRequested += _ => AdvanceNotificationToast();
+        _currentNotificationToast = card;
+        _notificationToastPopup.Child = card;
+        ConfigureNotificationPopupPlacement(_notificationToastPopup, card.Width + 6);
+        _notificationToastPopup.IsOpen = true;
+        _notifications.MarkRead(notification.Id);
+        _notificationToastTimer.Start();
+    }
+
+    private void AdvanceNotificationToast()
+    {
+        _notificationToastTimer.Stop();
+        _notificationToastPopup.IsOpen = false;
+        _currentNotificationToast = null;
+        if (_notificationToastQueue.Count > 0) ShowNextNotificationToast();
+    }
+
+    private void DismissNotificationToast()
+    {
+        _notificationToastTimer.Stop();
+        _notificationToastPopup.IsOpen = false;
+        _currentNotificationToast = null;
+        _notificationToastQueue.Clear();
+    }
+
+    private void ConfigureNotificationPopupPlacement(Popup popup, double width)
+    {
+        var origin = NotificationButton.TranslatePoint(new Point(0, 0), RootGrid);
+        var maxLeft = Math.Max(8, ActualWidth - width - 8);
+        var left = Math.Clamp(origin.X + NotificationButton.ActualWidth - width, 8, maxLeft);
+        popup.HorizontalOffset = left - origin.X;
+    }
+
+    private void ActivateNotification(AppNotification notification)
+    {
+        _notifications.MarkRead(notification.Id);
+        CloseNotificationCenter();
+        DismissNotificationToast();
+        if (notification.TaskId is { } taskId)
+            OpenNotificationTask(taskId);
+        else if (notification.Action is not null)
+            _ = ExecuteNotificationAction(notification, markRead: false);
+    }
+
+    private async Task ExecuteNotificationAction(AppNotification notification, bool markRead = true)
+    {
+        if (markRead) _notifications.MarkRead(notification.Id);
+        CloseNotificationCenter();
+        DismissNotificationToast();
+        var action = notification.Action;
+        if (action is null) return;
+        try
+        {
+            switch (action.Kind)
+            {
+                case NotificationActionKind.OpenAiSettings:
+                    OpenNotificationAiSettings();
+                    break;
+                case NotificationActionKind.OpenTask when notification.TaskId is { } taskId:
+                    OpenNotificationTask(taskId);
+                    break;
+                case NotificationActionKind.CompleteTask when notification.TaskId is { } completedId:
+                    await App.Services.GetRequiredService<Core.TodoService>().CompleteAsync(completedId);
+                    _vm.ShowSnackManual("已完成通知中的代办");
+                    break;
+                case NotificationActionKind.RescanReminders:
+                    await App.Services.GetRequiredService<Services.ReminderScheduler>().ScanAsync();
+                    _vm.ShowSnackManual("提醒已重新扫描");
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "通知动作执行失败，通知 {NotificationId}，动作 {ActionKind}", notification.Id, action.Kind);
+            _vm.ShowSnackManual("通知操作失败，详情已写入运行日志");
+        }
+    }
+
+    private void OpenNotificationAiSettings()
+    {
+        if (!_settingsDocs.IsOpen) ToggleSettings();
+        _settingsDocs.RequestCategory("ai");
+    }
+
+    private void OpenNotificationTask(Guid taskId)
+    {
+        if (_settingsDocs.IsOpen) _settingsDocs.Close();
+        var task = _vm.AllTasks().FirstOrDefault(item => item.Id == taskId);
+        if (task is null)
+        {
+            _vm.ShowSnackManual("该代办已不存在");
+            return;
+        }
+        var target = task.DeletedAt is not null
+            ? SheetViewId.Trash
+            : _vm.ViewForDue(task.DueAt, _clock.GetLocalNow());
+        if (_vm.CurrentView != target) _vm.SwitchView(target);
+        _vm.OpenDetail(taskId);
+    }
+
     private void OnCaptionMinClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void OnCaptionMaxClick(object sender, RoutedEventArgs e)
@@ -3709,22 +4004,26 @@ public partial class MainWindow : Window
         if (MaxButton is not null) MaxButton.ToolTip = max ? "还原" : "最大化";
     }
 
-    private void OnAnimToggleClick(object sender, RoutedEventArgs e)
+    private void OnAnimModeClick(object sender, RoutedEventArgs e)
     {
-        AnimationsEnabled = !AnimationsEnabled;
+        if ((sender as Button)?.Tag is not string tag ||
+            !Enum.TryParse<AnimationSpeed>(tag, out var mode)) return;
+        AnimationMode = mode;
         ApplyAnimButtonVisual();
     }
 
-    /// <summary>按 AnimationsEnabled 渲染动画开关按钮的文案与提示（会话级开关，不持久化）。</summary>
     private void ApplyAnimButtonVisual()
     {
-        AnimButton.Content = AnimationsEnabled ? "动画：开" : "动画：关";
-        AnimButton.Foreground = AnimationsEnabled
-            ? new SolidColorBrush(Color.FromRgb(0xE8, 0xC9, 0x5A))
-            : new SolidColorBrush(Color.FromRgb(0x7A, 0x62, 0x48));
-        AnimButton.ToolTip = AnimationsEnabled
-            ? "动画：开（点击关闭全局 UI 动画；会话级开关，不持久化）"
-            : "动画：关（点击开启全局 UI 动画；会话级开关，不持久化）";
+        var selected = new SolidColorBrush(Color.FromArgb(0x66, 0xE8, 0xC9, 0x5A));
+        AnimOffButton.Background = AnimationMode == AnimationSpeed.Off ? selected : Brushes.Transparent;
+        AnimFastButton.Background = AnimationMode == AnimationSpeed.Fast ? selected : Brushes.Transparent;
+        AnimFullButton.Background = AnimationMode == AnimationSpeed.Full ? selected : Brushes.Transparent;
+        AnimModeControl.ToolTip = AnimationMode switch
+        {
+            AnimationSpeed.Off => "动画：关闭（无动画效果）",
+            AnimationSpeed.Fast => "动画：极速（完全时长的一半）",
+            _ => "动画：完全（完整动画时长）",
+        };
     }
 
     // ===== 详情纸操作 =====
@@ -3876,6 +4175,17 @@ public partial class MainWindow : Window
         // 设置页录键位期间：按键全部归录入器（窗级隧道在此不拦会先收纸/切纸）
         if (_settingsDocs.IsCapturingHotkey)
         {
+            e.Handled = true;
+            return;
+        }
+
+        if (_notificationCenterPopup.IsOpen || _notificationToastPopup.IsOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (_notificationCenterPopup.IsOpen) CloseNotificationCenter();
+                else DismissNotificationToast();
+            }
             e.Handled = true;
             return;
         }

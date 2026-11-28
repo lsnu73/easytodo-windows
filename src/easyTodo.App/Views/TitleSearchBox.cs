@@ -46,7 +46,7 @@ public sealed class TitleSearchBox : Border
     {
         Width = 320;
         Height = 26;
-        CornerRadius = new CornerRadius(13);
+        CornerRadius = new CornerRadius(2);
         Background = new SolidColorBrush(Color.FromArgb(0x59, 0x00, 0x00, 0x00));
         BorderBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x55, 0x43, 0x2A));
         BorderThickness = new Thickness(1);
