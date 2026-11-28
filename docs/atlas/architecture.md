@@ -1,6 +1,6 @@
 # 技术架构
 
-最后校验：2026-11-27
+最后校验：2026-11-28
 
 ## 技术栈
 
@@ -38,10 +38,10 @@ easyTodo.App ──→ easyTodo.Client
 | `src/easyTodo.Core/Storage` | JsonFileStore 全量原子写 + 收敛加载 + 保存失败事件与只读快照 |
 | `src/easyTodo.SyncServer/` | 进程内 Kestrel 承载同步 API |
 | `src/easyTodo.Client/` | 心跳/对账/notify 监听/防抖触发/mDNS |
-| `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形 |
+| `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形、通知中心与信封 |
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
 | `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes） |
-| `src/easyTodo.App/Services` | ReminderScheduler / Toast / TrayIcon / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / Update / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
+| `src/easyTodo.App/Services` | ReminderScheduler / NotificationService / Toast / TrayIcon / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / Update / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
 
@@ -54,7 +54,7 @@ easyTodo.App ──→ easyTodo.Client
 - 音效边界：软件内部交互保持静音；只有桌面右下角的待办提醒在实际显示时播放系统提示音，排队或重复提醒不发声
 - 纸面装饰全部程序化生成（`ArtBrushes`：噪点/桌纹/横线纸/装订环），不依赖图片资源
 - 纸张/详情纸阴影用 `ArtBrushes.PaperShadow` 烘焙成冻结位图（按尺寸+形态缓存）；**禁止在会动画的元素上挂实时 `DropShadowEffect`**——BitmapEffect 逐帧重算整面模糊，是切纸卡顿的根源
-- 纸张过渡统一走 `Choreograph`（MainWindow）与 `PaperMotion.StandardDuration`：代办纸切换、详情/当日纸级联、设置资料卷开合与换位、AI 模型级联、画布展开折叠均为 300ms；首次布局前 NaN 起点直接落位，目标值未变时不重启动画时钟
+- 纸张过渡统一走 `Choreograph`（MainWindow）与 `PaperMotion`：`StandardDuration` 固定为 300ms，`CurrentDuration` 按关闭/极速/完全三档返回 0/150ms/300ms，`Scale` 用于其他全局动画；首次布局前 NaN 起点直接落位，目标值未变时不重启动画时钟。设计取舍见 [../lore/decisions/2026-11-28-全局动画三档时长.md](../lore/decisions/2026-11-28-全局动画三档时长.md)
 - 纸面动画期间挂 `BitmapCache`（`MainWindow.CacheDuringAnimation`，PlaceSheet/PlaceDetail/StartUnfold/StartFold 入口），动画结束即移除——WPF 对旋转/缩放默认逐帧重栅格化整纸矢量内容（换纸风扇狂转的根因）；**不要改成常驻缓存**（画布拖卡/光标闪烁会变成每次失效整纸重栅格化），决策见 [../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md](../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md)
 - 任务保存失败统一由 `ITodoStore.SaveFailed` 通知 App，事件必须携带失败阶段、路径、原始异常和故障时只读 JSON 快照；应用显示原因并提供导出，导出成功前不得关闭软件。保存失败不回滚内存修改，也不发送 `TasksChangedMessage`
 - **WinForms 物理像素与 WPF DIP 必须显式换算**（缩放 ≠100% 时 1 DIP = 物理/缩放系数）：WinForms `Screen` 返回物理像素，WPF `Left/Top/Width/Height` 是 DIP——跨这两套坐标赋值/比较必须经 `CompositionTarget.TransformToDevice/FromDevice`（桌面组件 `CurrentWorkArea`/`IsOnAnyScreen` 是样板）；**拖拽窗口时的位移增量禁止用窗口相对坐标**（窗口自己每帧在动，形成反馈环——半速跟随+振荡），一律用屏幕坐标。见 [../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
@@ -68,7 +68,7 @@ easyTodo.App ──→ easyTodo.Client
 - 画布坐标空间分离：卡片摆位/持久化用**世界坐标** `GetPosition(_canvasBoard)`（WPF 自动反变换 RenderTransform）；视口平移增量、拖拽阈值判定用**宿主屏幕坐标** `GetPosition(_canvasBoardHost)`——混用即平移反馈环漂移或按下瞬移，见 [../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md](../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md)
 - 画布「按住持续移动」手势（拖卡/平移/框选/连线）一律 `CaptureMouse` 并在 `LostMouseCapture` 统一清理状态；板级用 `PreviewMouseDown/Up + e.ChangedButton` 分发左/中键（WPF 无 MouseMiddleButtonDown/Up CLR 事件）；组移统一 dx/dy 只 clamp leader；**收尾顺序=先清自身手势状态再 ReleaseMouseCapture**（释放同步触发 LostMouseCapture 兜底，先释放会把起点清掉致业务早退），见 [../lore/pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md](../lore/pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md)
 - 纸面展开/折叠动画用 **Clip 矩形 RectAnimation、ScaleTransform 恒 1**（render-only 不触发布局）；禁止非均匀 ScaleX/ScaleY 承载内容形变（压扁文字+收尾跳变），见 [../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md](../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md)
-- 主窗自绘标题栏用 **WindowChrome**（CaptionHeight=38 / GlassFrameThickness=0 / UseAeroCaptionButtons=false），禁用 `WindowStyle=None`（最大化盖任务栏）；标题带内交互元素必须设 `WindowChrome.IsHitTestVisibleInChrome="True"` 否则点击被 caption 拖拽带吞掉；任何收起标题栏的路径（画布展开态 `UpdateExpandedChrome`）必须同步把 `WindowChrome.CaptionHeight` 置 0，否则顶部 38px 仍吞纸头部工具行点击，复位还原——新增顶部浮层/工具行时自查这条联动。全局 UI 动画开关 `MainWindow.AnimationsEnabled`：新增主窗级动画一律走统一入口（Choreograph 等）并判断该开关，禁止绕过入口各写各的 BeginAnimation
+- 主窗自绘标题栏用 **WindowChrome**（CaptionHeight=38 / GlassFrameThickness=0 / UseAeroCaptionButtons=false），禁用 `WindowStyle=None`（最大化盖任务栏）；标题带内交互元素必须设 `WindowChrome.IsHitTestVisibleInChrome="True"` 否则点击被 caption 拖拽带吞掉；任何收起标题栏的路径（画布展开态 `UpdateExpandedChrome`）必须同步把 `WindowChrome.CaptionHeight` 置 0，否则顶部 38px 仍吞纸头部工具行点击，复位还原——新增顶部浮层/工具行时自查这条联动。全局 UI 动画由 `MainWindow.AnimationMode` 分为关闭/极速/完全三档，`AnimationsEnabled` 为关闭档的兼容判定；新增主窗级动画一律走统一入口（Choreograph、`PaperMotion.Scale` 等）并判断开关，禁止绕过入口各写各的 BeginAnimation
 - 「内存缓存+落盘」存储写路径同一步更新内存投影与磁盘（INV-011，`CanvasLayoutStore.Save`）；只写盘不改内存 = UI 静默读旧数据
 - 活页纸列表行距对齐（任务6，2026-11-21 实测增距）：列表行（BuildItemRow）一行恒 **42px** = `ArtBrushes.LooseLeafPitch`（单行标题省略号，芯片右移），分组头/chainhide 同取 42px（原 28px，用户口径「行高增加 1/2」，行数增减只动该常量）；横格画在**滚动内容背景**（`StackPanel.Background = LooseLeafRuling`）随内容走，行恒坐线——新增列表类纸面照此办理，禁止再叠静态横格层（双层画重）；列表内容左缘 ≥66 让开 46px 朱红装订线、右缘 26（原型 .pc）
 - 对「刚被同步重建、尚未完成 Loaded」的元素禁做坐标计算（`TransformToVisual` 等）：数据广播（TasksChangedMessage）会在记下/更新瞬间同步重建控件树，新元素未挂入呈现树时与主窗「不共享共同的上级」直接抛 InvalidOperationException——此类坐标动画一律延迟 `DispatcherPriority.Loaded` 执行并判 `IsLoaded`，见 [../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)

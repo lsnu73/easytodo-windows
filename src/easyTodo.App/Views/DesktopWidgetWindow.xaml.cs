@@ -10,6 +10,7 @@ using easyTodo.Core.Sync;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using easyTodo.Core.Abstractions;
 using easyTodo.Core.Models;
+using easyTodo.App.Infrastructure;
 using easyTodo.App.Services;
 
 namespace easyTodo.App.Views;
@@ -396,7 +397,14 @@ public partial class DesktopWidgetWindow : Window
         WidgetLog.Write($"set-visible: {visible} (opacity={Opacity:0.00})");
         var target = visible ? 1.0 : 0.0;
         if (Math.Abs(Opacity - target) < 0.01) return;
-        var anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(150)) { FillBehavior = FillBehavior.HoldEnd };
+        BeginAnimation(OpacityProperty, null);
+        if (!MainWindow.AnimationsEnabled)
+        {
+            Opacity = target;
+            IsHitTestVisible = visible;
+            return;
+        }
+        var anim = new DoubleAnimation(target, PaperMotion.Scale(TimeSpan.FromMilliseconds(150))) { FillBehavior = FillBehavior.HoldEnd };
         BeginAnimation(OpacityProperty, anim);
         IsHitTestVisible = visible;
     }

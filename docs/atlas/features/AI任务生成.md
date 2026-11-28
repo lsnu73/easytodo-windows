@@ -68,7 +68,7 @@ AI 厂商、模型和思考强度只在设置资料卷配置；待办页不承�
 ## 对外接口
 
 - HTTP：OpenAI 兼容 `POST {baseUrl}/chat/completions`，完整契约见 [interfaces.md](../interfaces.md#openai-兼容模型接口)。
-- 事件：`AiTaskGenerator.Notify` 在本地降级时发布原因文本；`MainWindow` 在构造时订阅并显示，AI 成功时由 `AddViaAiAsync` 显示成功提示。
+- 事件：`AiTaskGenerator.Notify` 在本地降级时发布原因文本；`MainWindow` 同时显示底部提示并写入[通知中心](通知中心.md)，通知提供“打开模型设置”动作；AI 成功时由 `AddViaAiAsync` 显示成功提示。
 - 定时任务：无。
 
 ## 配置与依赖
@@ -90,6 +90,7 @@ AI 厂商、模型和思考强度只在设置资料卷配置；待办页不承�
 
 ## 变更记录
 
+- 2026-11-28：AI 本地降级原因接入通知中心，并提供打开模型设置的操作入口。
 - 2026-11-28：中央添加代办输入区把标题与任务细节分别发送给 AI；`CreateFromAiJsonAsync` 把细节写入首条生成任务，`LocalFallbackAsync` 保留细节、提醒和重复规则。补请求内容与本地降级回归。
 - 2026-11-27：纸张过渡时长统一为 300ms；AI 请求和降级行为不变。
 - 2026-11-27：应用启动、主窗和设置相关日志接入 Serilog；AI 请求与降级行为不变，日志不记录 API Key 或任务标题。

@@ -1,6 +1,6 @@
 # 术语表
 
-最后校验：2026-11-27
+最后校验：2026-11-28
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@
 | 画布背纸（ChainCanvasSheet） | 「时间线背面的画布纸」「画布这张纸」 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs:64` 的 `SetData` | 垫在时间线纸背后的子树画布（白板外壳），露边点击/切换钮与时间线交换前后；头部「＋ 放置任务」（2026-11-22，PlaceTask 手动放置走会话级 _extraIds） | 全局画布页（SheetCanvas） |
 | 当日纸（DaySheet） | 「日历点日期右边那张纸」「显示当日代办的纸」「当日代办」「日期纸」 | `src/easyTodo.App/Views/DaySheet.xaml.cs` 的 `DaySheet`；填充 `src/easyTodo.App/MainWindow.xaml.cs:715` 的 `FillDayPaper` | 日历选中日右侧抽出的任务列表纸；活动任务按当前步骤过滤，行点击与列表纸同路由 | 详情纸、日历页身 |
 | 纸级联（cascade） | 「三纸态」「三张纸」「每多一张纸原先的往左移」 | `src/easyTodo.App/MainWindow.xaml.cs:374` 的 `paperCount` / `:497` 的 `cascade` | 右侧当日/详情/节点详情纸按数量排槽、整体左移让位的布局（k=1/2/3 三档同缩放 .95，2026-11-21 起四纸态不缩纸） | 窄屏降级（最右纸独占详情槽位）、级联关闭 |
-| 纸张过渡标准时长（standard paper motion duration） | 「纸张切换速度」「代办纸切换时间」「过渡时长」 | `src/easyTodo.App/Infrastructure/PaperMotion.cs:5` 的 `StandardDuration` | 所有纸张过渡的统一时长 300ms，覆盖代办纸切换、详情/当日纸级联、设置卷开合与换位、AI 模型级联和画布展开折叠 | 纸张内部特效时长（打分、划线、提醒弹窗） |
+| 纸张过渡标准时长（standard paper motion duration） | 「纸张切换速度」「代办纸切换时间」「过渡时长」「极速动画」 | `src/easyTodo.App/Infrastructure/PaperMotion.cs:5` 的 `StandardDuration` 与 `:16` 的 `CurrentDuration` | 完全动画基准 300ms；关闭/极速/完全三档分别返回 0/150ms/300ms，其他全局动画通过 `Scale` 同比例缩放 | 单次动画的固定时长、纸张内部已移除的旧开关 |
 | 级联关闭（cascade close） | 「点纸收右边」「聚焦收回」「点未定时把时间线和详情关掉」 | `src/easyTodo.App/MainWindow.xaml.cs:754` 的 `OnChainPaperFocusClick` / `:769` 的 `ClickRoutesItself`（注册 :163/:175/:188） | 聚焦哪张纸其右侧全部收回；空白点击走隧道事件兜底，交互子元素按来源跳过 | 纸级联（布局）、Esc 逐张收回 |
 | 完成圆（check circle） | 「圆圈点击标完成」「每行左边那个圈」「21px 圆圈」 | `src/easyTodo.App/MainWindow.xaml.cs:1397` 的 `ck`（BuildItemRow 内，Tag=任务 VM）→ `:3411` 的 `OnToggleClick` | 任务行左侧完成切换钮：点击即完成/取消，完成绿勾、未完成 hover 绿环 | 详情纸完成打分按钮 |
 | 画布展开态（expanded）/ 折叠快照幽灵（fold ghost） | 「放大画布」「展开画布」「画布铺满窗口」「平滑展开/平滑缩小」「缩小文字变扁」「收起时文字按钮不动/跟着窗口一起动」 | `src/easyTodo.App/MainWindow.xaml.cs:799` 的 `ToggleCanvasExpand`（折叠入口 `StartFold :917`） | 画布页/画布背纸改窗口尺寸；展开 = Clip 矩形单段敞开（缩放恒 1），折叠 = `CaptureFoldGhost :930` 截展开态纸面位图挂 FlyLayer，等比收拢 + 尾段淡出交给已就位的折叠态小纸（背纸入口 `ToggleChainExpand :831`） | 画布视口缩放/平移（世界坐标）、浏览器 zoom |
@@ -37,13 +37,16 @@
 | 官方节假日数据（holiday api） | 「API 获取真实节假日」「官方放假数据」「调休数据」 | `src/easyTodo.Core/Scheduling/HolidayApiClient.cs:45` 的 `FetchYearAsync`；缓存 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:311` 的 `EnsureYearAsync` | 每年从 apisbo API 拉取法定放假日/调休上班日（10 秒超时），成功覆盖内置数据；失败降级内置 BuiltinJson 或周末判断 | 内置 BuiltinJson（降级兜底）、用户 holidays.json |
 | 假/班角标（holiday badge） | 「假字图标」「班字图标」「右上角的假/班」 | `src/easyTodo.App/MainWindow.xaml.cs:1782` 的 `BuildCalendarBody`（判定 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:294` 的 `GetKind`） | 台历日格右上角：官方放假日红「假」、调休上班日（原本放假需上班）蓝「班」；普通周末不标 | 周末红字（既有样式）、法定节假日 |
 | 重复删除三选（recurrence delete） | 「删除重复时三选」「只删这次」「删未来所有」「全删」 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs:29` 的 `Show` → `src/easyTodo.App/MainWindow.xaml.cs:4020` 的 `DetailDeleteRecurringAsync` | 删除重复任务时弹三选：仅当前（推进到下一次）/未来所有（终止重复留当前）/全部（墓碑级联删除）；列表行与详情纸删除同路由 | 普通删除（无弹窗）、级联墓碑（INV-006） |
-| 自绘标题栏（title bar） | 「左上角的纸堆原型」「顶部那条」「动画开关」 | `src/easyTodo.App/MainWindow.xaml:18`（WindowChrome）+ `src/easyTodo.App/MainWindow.xaml.cs:83` 的 `AnimationsEnabled`；动画/设置钮共用 `src/easyTodo.App/App.xaml:82` 的 `TitleBarButton`（圆角 12） | 替代系统标题栏与铜牌（2026-11-20）：左侧同步时间/动画开关/设置（2026-11-23 起「设置」钮=开合资料卷，非档案袋封口；2026-11-26 起动画与设置钮圆角一致），右侧最小化/最大化/关闭；画布展开态收栏并联动 CaptionHeight=0 | 铜牌（已删除）、托盘常驻 |
+| 自绘标题栏（title bar） | 「顶部那条」「动画开关」「通知按钮」「设置图标」 | `src/easyTodo.App/MainWindow.xaml:155` 的 `TitleLeftStack`；`src/easyTodo.App/MainWindow.xaml.cs:92` 的 `AnimationMode` | 替代系统标题栏：左侧同步状态、三档动画、通知与设置图标，右侧最小化/最大化/关闭；按钮统一 22px 高、2px 微圆角，画布展开态收栏并联动 CaptionHeight=0 | 铜牌（已删除）、托盘常驻 |
+| 通知中心（notification center） | 「通知弹窗」「通知列表」「堆叠信封」「悬停手风琴」 | `src/easyTodo.App/Views/NotificationCenter.cs:11` 的 `NotificationCenter`；`src/easyTodo.App/Views/NotificationEnvelope.cs:12` 的 `NotificationEnvelope` | 标题栏通知按钮打开的近 7 天本地通知列表；信封竖向堆叠，悬停展开，支持筛选、已读与通知动作 | 桌面到期提醒弹窗、系统 Toast |
+| 动画档位（animation speed） | 「关闭动画」「极速动画」「完全动画」「三档动画」 | `src/easyTodo.App/MainWindow.xaml.cs:92` 的 `AnimationMode`；`src/easyTodo.App/Infrastructure/PaperMotion.cs:3` 的 `AnimationSpeed` | 全局 UI 动画的关闭/极速/完全三档；极速为完全时长的一半，关闭时直接显示最终状态 | 单个控件的一次性动画、纸张过渡基准时长 |
+| 同步状态（sync status） | 「同步模型」「同步时间」「等待同步」「同步中」 | `src/easyTodo.App/ViewModels/TaskListViewModel.cs:102` 的 `UpdateSyncStatus` | 标题栏根据客户端真实同步会话显示等待、同步中、成功时间或失败状态 | 本地任务保存状态、30 秒防抖计时 |
 | 背纸露头重叠（overlap reveal） | 「时间线和画布重叠」「只露出头部」「上下重叠」 | `src/easyTodo.App/MainWindow.xaml.cs:541` 的 `BackHeadH` / `:547`（chainMode 背纸 PlaceDetail） | 时间线纸与画布背纸上下重叠：被覆盖的纸同水平位旋转 0°、只向上露出头部条 68px，点露出的头部交换前后 | 级联槽位（左右让位）、画布展开态（占满窗口） |
 | 重复虚拟展开（recurrence expansion） | 「日历未来日期显示重复任务」「重复的代办日历上看不到」「明天/近7天看不到每天重复的代办」「正常情况需要显示」 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs:46` 的 `OccursOn` → `src/easyTodo.App/ViewModels/TaskListViewModel.cs:431` 的 `TasksDueOn`（日历/当日纸）+ `:114` 的 `Refresh`（今天/明天/近7天列表纸，2026-11-22 起同口径展开） | 日历/当日纸/列表纸对未来日期按重复规则虚拟展开任务（同任务可按发生日多行各归组），不落库不改数据；滚动实例从当前 DueAt 起算 | 滚动实例（完成推进同一条记录）、完成历史不追溯 |
 | 逾期红（overdue chip） | 「时间过时了变红」「时间颜色改红」「过期的红字」 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs:52` 的 `RefreshChips`（kind=timeod）→ `src/easyTodo.App/MainWindow.xaml.cs:1547` 的 `BuildChip` 红色样式 | 未完成代办的截止时间已过 → 列表时间芯片转红色；已完成与未来虚拟实例不染红；随刷新重算（非秒级计时） | 节点详情「已完成」褪灰、AI 红头台历 |
 | 时间选择弹层（time picker popup） | 「设置时间弹窗」「日期选择框」「选时间」 | `src/easyTodo.App/Views/DetailSheet.xaml:751` 的 `TimePop`；`src/easyTodo.App/Views/TaskComposerOverlay.xaml:116` 的 `TimePickerPopup` | 任务详情与添加代办输入区共用的选择式时间弹层：月历 + 时/分两列，选中即应用，无时间文本输入框；添加代办输入区用 Popup 绑定时间显示区域并显示在下方 |
 | 运行日志（runtime log） | 「日志」「日志文件」「运行记录」 | `src/easyTodo.App/Services/AppLogging.cs:13` 的 `Configure` | Serilog 本地日志：按级别记录调试、操作、警告和错误，按天滚动并保留 30 天，文件位于 `%APPDATA%\easyTodo\logs\` | 组件诊断日志（已并入）、任务数据备份 |
-| 应用内提醒弹窗（in-app reminder） | 「通知」「提醒弹窗」「测试提醒」「航空信封通知」（旧称） | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:22` 的 `ReminderPopupWindow`（AddRange :81 队列入口；ShowNext :102 发声；PlayPopIn :218；Stamp :247） | 到期提醒的 360×180 清新低饱和弹窗：右下滑入、不随失焦关闭；完成 / 延期15分钟（下拉 30分钟·1小时·2小时·1天）/ 关闭，动作在标题区域盖浅绿章后滑出；多任务队列逐封，每封实际显示时播放一次系统提示音 | 系统通知（ToastService，另一条通道）、撤销纸条（snack） |
+| 应用内提醒弹窗（in-app reminder） | 「通知」「提醒弹窗」「测试提醒」「航空信封通知」（旧称） | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:22` 的 `ReminderPopupWindow`（AddRange :81 队列入口；ShowNext :102 发声；PlayPopIn :218；Stamp :247） | 到期提醒的 360×180 清新低饱和弹窗：无斜纹、正式“待办到期”类型、标题 16.5px/时间 12px；完成 / 延期15分钟（下拉 30分钟·1小时·2小时·1天）/ 关闭，多任务队列逐封，实际显示时播放一次系统提示音 | 通知中心（历史通知与操作入口）、系统 Toast、撤销纸条 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
 > 复核于 2026-11-27（运行日志）：新增 运行日志 1 个术语，用户原话「日志」对应 `AppLogging.Configure`；组件诊断日志已并入 Serilog。

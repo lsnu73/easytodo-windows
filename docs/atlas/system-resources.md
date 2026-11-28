@@ -1,6 +1,6 @@
 # 系统资源清单
 
-最后校验：2026-11-27
+最后校验：2026-11-28
 适用项目类型：C 端客户端（WPF 桌面 App）
 
 > 登记 easyTodo 在用户设备上实际写入、占用或监听的资源。退出应用不等于删除用户数据；安装/卸载行为未找到脚本依据的部分标 `?`。
@@ -22,12 +22,13 @@
 | 路径 | 内容 | 何时创建 | 是否必须保留 | 卸载 / 退出时是否清除 |
 |---|---|---|---|---|
 | %APPDATA%\easyTodo\config\providers.json | AI 厂商/模型配置与 API Key 密文 | 首次加载 AI 配置或保存设置 | 迁移配置时应保留 | 退出不删；卸载 ? |
-| %APPDATA%\easyTodo\config\settings.json | 同步、组件、快捷键、页面数字、隐私确认等设置 | 首次保存设置 | 是 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\config\settings.json | 同步、组件、通知、快捷键、页面数字、隐私确认等设置 | 首次保存设置 | 是 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\config\holidays.json | 用户节假日覆盖数据 | 数据加载/保存时 | 是 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\config\holidays-cache.json | 官方节假日年度缓存 | 成功拉取或手动刷新 | 否，可重新拉取 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\tasks.json | 任务全量数据 | 首次保存任务 | 是，核心用户数据 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\canvas-layout.json | 画布卡片与视口布局 | 保存画布布局 | 建议保留 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\reminder-state.json | 提醒调度游标/状态 | 提醒服务运行 | 否 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\data\notifications.json | 近 7 天通知、已读状态与通知动作 | 首次产生通知 | 否 | 退出不删；过期记录由通知服务清理；卸载 ? |
 | %APPDATA%\easyTodo\logs\easyTodo-*.log | Serilog 运行日志，按日期和文件大小滚动 | 应用启动后首次写日志 | 否 | 退出不删；保留 30 天；卸载 ? |
 
 ## 持久化数据
@@ -39,6 +40,7 @@
 | 应用设置 | config\settings.json | JSON | 用户自行备份 | 缺字段使用默认值；不同步 AI Key |
 | 画布布局 | data\canvas-layout.json | JSON | 用户自行备份 | 无效项收敛，不阻止任务数据 |
 | 提醒状态 | data\reminder-state.json | JSON | 无需迁移 | 过期记录由提醒服务清理 |
+| 通知 | data\notifications.json | JSON | 无需迁移；不参与局域网同步 | 仅保留近 7 天，坏记录收敛加载 |
 
 ## 缓存与日志
 
@@ -75,7 +77,7 @@
 ## 卸载与残留清单
 
 - 卸载时应当删除：? 未找到安装器/卸载脚本，无法确认是否删除 `%APPDATA%\easyTodo`、凭据账户和日志。
-- 按设计保留：退出应用不删除任务、配置、画布布局或凭据；「删除 `%APPDATA%\easyTodo` 即重置」仅适用于文件数据。
+- 按设计保留：退出应用不删除任务、配置、画布布局、通知或凭据；「删除 `%APPDATA%\easyTodo` 即重置」仅适用于文件数据。
 - 已知残留（登记进 [tech-debt.md](tech-debt.md)）：仅删除应用数据目录不会删除 Credential Manager 主密钥；需要单独清理 `easytodo/crypto-key` 与被引用的 `easytodo/ai-key/*` 账户。
 - 换机迁移：providers.json 的密文依赖原主密钥；仅复制 JSON 无法解密，应重新录入 API Key，或在受控环境迁移对应凭据。
 

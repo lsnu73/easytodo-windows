@@ -21,6 +21,8 @@
 | 改主窗纸堆 UI / 列表交互 | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改添加代办输入区 / 快捷键 / 标题与细节 / AI 拆解 | [features/添加代办.md](features/添加代办.md) |
 | 改标题栏搜索框（含 ↑/↓ 导航） | [features/纸堆主界面.md](features/纸堆主界面.md) |
+| 改标题栏图标、按钮布局或动画三档 | [features/纸堆主界面.md](features/纸堆主界面.md) |
+| 改通知中心、堆叠信封、通知类型或通知动作 | [features/通知中心.md](features/通知中心.md) |
 | 改设置入口 / 设置资料卷五页与内联编辑 | [features/设置资料卷.md](features/设置资料卷.md) |
 | 改快捷键（可改绑动作 / 系统级热键 / 固定键位链 / 页面数字直达） | [features/快捷键.md](features/快捷键.md) |
 | 改任务详情纸（字段弹层/完成打分/删除划线/DAG rail） | [features/任务详情.md](features/任务详情.md) |
@@ -33,7 +35,7 @@
 | 改画布视图/连线/展开态 | [features/画布视图.md](features/画布视图.md) |
 | 改 AI 生成任务 | [features/AI任务生成.md](features/AI任务生成.md) |
 | 改 AI 厂商/模型/Key/思考强度/模型列表 | [features/AI模型配置.md](features/AI模型配置.md) |
-| 改局域网同步 | [features/局域网同步.md](features/局域网同步.md) |
+| 改局域网同步或同步状态显示 | [features/局域网同步.md](features/局域网同步.md) |
 | 改桌面组件 | [features/桌面组件.md](features/桌面组件.md) |
 | 改运行日志级别、路径、滚动或保留期 | [features/运行日志.md](features/运行日志.md) |
 | 遇到编译/运行问题 | [getting-started.md](getting-started.md) 排障节 |

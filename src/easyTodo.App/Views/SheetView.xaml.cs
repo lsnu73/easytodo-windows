@@ -265,8 +265,8 @@ public partial class SheetView : UserControl
         Root.RenderTransformOrigin = new Point(0.5, 0.5);
         Root.RenderTransform = flip;
 
-        var dur = TimeSpan.FromMilliseconds(907);
-        var animation = new DoubleAnimationUsingKeyFrames();
+        var dur = PaperMotion.Scale(TimeSpan.FromMilliseconds(907));
+        var animation = new DoubleAnimationUsingKeyFrames { Duration = dur };
         animation.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0)));
         animation.KeyFrames.Add(new LinearDoubleKeyFrame(-1, KeyTime.FromPercent(0.5)));
         animation.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(1)));

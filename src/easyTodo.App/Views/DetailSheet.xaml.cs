@@ -224,10 +224,15 @@ public partial class DetailSheet : UserControl
     private void PlayTitleLine()
     {
         TitleLineScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        TitleLineScale.ScaleX = 0;
-        TitleLineScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(800))
+        if (!MainWindow.AnimationsEnabled)
         {
-            BeginTime = TimeSpan.FromMilliseconds(250),
+            TitleLineScale.ScaleX = 1;
+            return;
+        }
+        TitleLineScale.ScaleX = 0;
+        TitleLineScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, PaperMotion.Scale(TimeSpan.FromMilliseconds(800)))
+        {
+            BeginTime = PaperMotion.Scale(TimeSpan.FromMilliseconds(250)),
             EasingFunction = CubicBezierEase.Paper,
             FillBehavior = FillBehavior.HoldEnd,
         });
@@ -243,10 +248,10 @@ public partial class DetailSheet : UserControl
             _gradeShown = true;
             GradeLayer.BeginAnimation(OpacityProperty, null);
             GradeLayer.Opacity = 1;
-            if (animate)
+            if (animate && MainWindow.AnimationsEnabled)
             {
                 var ease = new CubicBezierEase { X1 = .2, Y1 = 1.45, X2 = .4, Y2 = 1 };
-                var dur = TimeSpan.FromMilliseconds(550);
+                var dur = PaperMotion.Scale(TimeSpan.FromMilliseconds(550));
                 foreach (var prop in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
                 {
                     GradeScale.BeginAnimation(prop, null);
@@ -272,7 +277,13 @@ public partial class DetailSheet : UserControl
         else if (_gradeShown)
         {
             _gradeShown = false;
-            GradeLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(300))
+            GradeLayer.BeginAnimation(OpacityProperty, null);
+            if (!MainWindow.AnimationsEnabled)
+            {
+                GradeLayer.Opacity = 0;
+                return;
+            }
+            GradeLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(300)))
             {
                 FillBehavior = FillBehavior.HoldEnd,
             });
@@ -301,9 +312,15 @@ public partial class DetailSheet : UserControl
         SetStruckText(true);
         ComposeContent.IsHitTestVisible = false;
         DoneAct.IsEnabled = false;
-        BuildStrikePaths(animate: true);
+        var animate = MainWindow.AnimationsEnabled;
+        BuildStrikePaths(animate: animate);
         StrikeCanvas.BeginAnimation(OpacityProperty, null);
-        StrikeCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(320)) { FillBehavior = FillBehavior.HoldEnd });
+        if (!animate)
+        {
+            StrikeCanvas.Opacity = 1;
+            return;
+        }
+        StrikeCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(1, PaperMotion.Scale(TimeSpan.FromMilliseconds(320))) { FillBehavior = FillBehavior.HoldEnd });
     }
 
     /// <summary>撤销恢复：红线淡出、文字复原（done 态保留）。</summary>
@@ -319,7 +336,14 @@ public partial class DetailSheet : UserControl
         SetStruckText(false);
         ComposeContent.IsHitTestVisible = true;
         DoneAct.IsEnabled = true;
-        var anim = new DoubleAnimation(0, TimeSpan.FromMilliseconds(320)) { FillBehavior = FillBehavior.HoldEnd };
+        StrikeCanvas.BeginAnimation(OpacityProperty, null);
+        if (!MainWindow.AnimationsEnabled)
+        {
+            StrikeCanvas.Opacity = 0;
+            StrikeCanvas.Children.Clear();
+            return;
+        }
+        var anim = new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(320))) { FillBehavior = FillBehavior.HoldEnd };
         anim.Completed += (_, _) =>
         {
             if (!_struck) StrikeCanvas.Children.Clear();
@@ -377,9 +401,9 @@ public partial class DetailSheet : UserControl
             if (animate)
             {
                 path.StrokeDashOffset = dash;
-                path.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(550))
+                path.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(550)))
                 {
-                    BeginTime = TimeSpan.FromMilliseconds(i * 140),
+                    BeginTime = PaperMotion.Scale(TimeSpan.FromMilliseconds(i * 140)),
                     EasingFunction = CubicBezierEase.Paper,
                     FillBehavior = FillBehavior.HoldEnd,
                 });
@@ -410,9 +434,14 @@ public partial class DetailSheet : UserControl
     {
         p.BeginAnimation(Shape.StrokeDashOffsetProperty, null);
         p.StrokeDashOffset = p.StrokeDashArray[0];
-        p.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(ms))
+        if (!MainWindow.AnimationsEnabled)
         {
-            BeginTime = TimeSpan.FromMilliseconds(delayMs),
+            p.StrokeDashOffset = 0;
+            return;
+        }
+        p.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(ms)))
+        {
+            BeginTime = PaperMotion.Scale(TimeSpan.FromMilliseconds(delayMs)),
             EasingFunction = ease,
             FillBehavior = FillBehavior.HoldEnd,
         });
@@ -431,14 +460,26 @@ public partial class DetailSheet : UserControl
     {
         AnimateAct(DoneMove, DoneRotT, -2, -.6);
         DashOn(DoneCircle, 550, 0, CubicBezierEase.Paper);
-        DoneUnderScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(350)) { FillBehavior = FillBehavior.HoldEnd });
+        DoneUnderScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        if (!MainWindow.AnimationsEnabled)
+        {
+            DoneUnderScale.ScaleX = 1;
+            return;
+        }
+        DoneUnderScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, PaperMotion.Scale(TimeSpan.FromMilliseconds(350))) { FillBehavior = FillBehavior.HoldEnd });
     }
 
     private void OnDoneLeave(object sender, MouseEventArgs e)
     {
         AnimateAct(DoneMove, DoneRotT, 0, 0);
         DashReset(DoneCircle);
-        DoneUnderScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(200)) { FillBehavior = FillBehavior.HoldEnd });
+        DoneUnderScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        if (!MainWindow.AnimationsEnabled)
+        {
+            DoneUnderScale.ScaleX = 0;
+            return;
+        }
+        DoneUnderScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(200))) { FillBehavior = FillBehavior.HoldEnd });
     }
 
     private void OnDelEnter(object sender, MouseEventArgs e)
@@ -463,7 +504,15 @@ public partial class DetailSheet : UserControl
 
     private static void AnimateAct(TranslateTransform move, RotateTransform rot, double y, double angle)
     {
-        var dur = TimeSpan.FromMilliseconds(180);
+        move.BeginAnimation(TranslateTransform.YProperty, null);
+        rot.BeginAnimation(RotateTransform.AngleProperty, null);
+        if (!MainWindow.AnimationsEnabled)
+        {
+            move.Y = y;
+            rot.Angle = angle;
+            return;
+        }
+        var dur = PaperMotion.Scale(TimeSpan.FromMilliseconds(180));
         move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(y, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
         rot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(angle, dur) { EasingFunction = CubicBezierEase.Paper, FillBehavior = FillBehavior.HoldEnd });
     }
