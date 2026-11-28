@@ -1,6 +1,6 @@
 # 术语表
 
-最后校验：2026-11-28
+最后校验：2026-11-29
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@
 | 假/班角标（holiday badge） | 「假字图标」「班字图标」「右上角的假/班」 | `src/easyTodo.App/MainWindow.xaml.cs:1782` 的 `BuildCalendarBody`（判定 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:294` 的 `GetKind`） | 台历日格右上角：官方放假日红「假」、调休上班日（原本放假需上班）蓝「班」；普通周末不标 | 周末红字（既有样式）、法定节假日 |
 | 重复删除三选（recurrence delete） | 「删除重复时三选」「只删这次」「删未来所有」「全删」 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs:29` 的 `Show` → `src/easyTodo.App/MainWindow.xaml.cs:4020` 的 `DetailDeleteRecurringAsync` | 删除重复任务时弹三选：仅当前（推进到下一次）/未来所有（终止重复留当前）/全部（墓碑级联删除）；列表行与详情纸删除同路由 | 普通删除（无弹窗）、级联墓碑（INV-006） |
 | 自绘标题栏（title bar） | 「顶部那条」「动画开关」「通知按钮」「设置图标」 | `src/easyTodo.App/MainWindow.xaml:155` 的 `TitleLeftStack`；`src/easyTodo.App/MainWindow.xaml.cs:92` 的 `AnimationMode` | 替代系统标题栏：左侧同步状态、三档动画、通知与设置图标，右侧最小化/最大化/关闭；按钮统一 22px 高、2px 微圆角，画布展开态收栏并联动 CaptionHeight=0 | 铜牌（已删除）、托盘常驻 |
-| 通知中心（notification center） | 「通知弹窗」「通知列表」「堆叠信封」「悬停手风琴」 | `src/easyTodo.App/Views/NotificationCenter.cs:11` 的 `NotificationCenter`；`src/easyTodo.App/Views/NotificationEnvelope.cs:12` 的 `NotificationEnvelope` | 标题栏通知按钮打开的近 7 天本地通知列表；信封竖向堆叠，悬停展开，支持筛选、已读与通知动作 | 桌面到期提醒弹窗、系统 Toast |
+| 通知中心（notification center） | 「通知弹窗」「通知列表」「堆叠信封」「悬停手风琴」「航空信封通知中心」 | `src/easyTodo.App/Views/NotificationCenter.cs:15` 的 `NotificationCenter`；`src/easyTodo.App/Views/NotificationEnvelope.cs:16` 的 `NotificationEnvelope` | 标题栏通知按钮打开的近 7 天本地通知列表；航空信封竖向堆叠，悬停展开，点击抽出信纸，支持筛选、已读与通知动作 | 桌面到期提醒弹窗、系统 Toast |
 | 动画档位（animation speed） | 「关闭动画」「极速动画」「完全动画」「三档动画」 | `src/easyTodo.App/MainWindow.xaml.cs:92` 的 `AnimationMode`；`src/easyTodo.App/Infrastructure/PaperMotion.cs:3` 的 `AnimationSpeed` | 全局 UI 动画的关闭/极速/完全三档；极速为完全时长的一半，关闭时直接显示最终状态 | 单个控件的一次性动画、纸张过渡基准时长 |
 | 同步状态（sync status） | 「同步模型」「同步时间」「等待同步」「同步中」 | `src/easyTodo.App/ViewModels/TaskListViewModel.cs:102` 的 `UpdateSyncStatus` | 标题栏根据客户端真实同步会话显示等待、同步中、成功时间或失败状态 | 本地任务保存状态、30 秒防抖计时 |
 | 背纸露头重叠（overlap reveal） | 「时间线和画布重叠」「只露出头部」「上下重叠」 | `src/easyTodo.App/MainWindow.xaml.cs:541` 的 `BackHeadH` / `:547`（chainMode 背纸 PlaceDetail） | 时间线纸与画布背纸上下重叠：被覆盖的纸同水平位旋转 0°、只向上露出头部条 68px，点露出的头部交换前后 | 级联槽位（左右让位）、画布展开态（占满窗口） |
@@ -50,6 +50,7 @@
 | 应用内提醒弹窗（in-app reminder） | 「通知」「提醒弹窗」「测试提醒」「航空信封通知」（旧称） | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:22` 的 `ReminderPopupWindow`（AddRange :81 队列入口；ShowNext :102 发声；PlayPopIn :218；Stamp :247） | 到期提醒的 360×180 清新低饱和弹窗：无斜纹、正式“待办到期”类型、标题 16.5px/时间 12px；完成 / 延期15分钟（下拉 30分钟·1小时·2小时·1天）/ 关闭，多任务队列逐封，实际显示时播放一次系统提示音 | 通知中心（历史通知与操作入口）、系统 Toast、撤销纸条 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
+> 复核于 2026-11-29（通知中心）：新增「航空信封通知中心」别名，通知中心锚点更新到航空信封舞台与取信实现。
 > 复核于 2026-11-28（设置与桌面组件）：新增 桌面组件显示范围；设置资料卷改四卷，思考阶梯改四列且首个档位默认生效，模型资料卷补页头返回与滚动位置保持；校准 AI、快捷键和设置搜索锚点。
 > 复核于 2026-11-27（运行日志）：新增 运行日志 1 个术语，用户原话「日志」对应 `AppLogging.Configure`；组件诊断日志已并入 Serilog。
 > 复核于 2026-11-27（未决项收口）：新增 任务数据备份、级联左侧导航 2 个术语；航空信封通知补每封实际显示时播放系统提示音；快捷键术语补修饰键精确匹配。

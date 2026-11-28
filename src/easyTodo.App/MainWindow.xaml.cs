@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Path = System.Windows.Shapes.Path;
 using Microsoft.Extensions.DependencyInjection;
 using System.Windows;
@@ -292,10 +293,12 @@ public partial class MainWindow : Window
             DismissNotificationToast();
         };
 
-        _notificationCenter = new NotificationCenter();
+        _notificationCenter = new NotificationCenter(_clock);
         _notificationCenter.CloseRequested += CloseNotificationCenter;
-        _notificationCenter.NotificationActivated += ActivateNotification;
         _notificationCenter.NotificationActionRequested += async notification => await ExecuteNotificationAction(notification);
+        _notificationCenter.NotificationAdditionalActionRequested += async (notification, action) =>
+            await ExecuteNotificationAdditionalAction(notification, action);
+        _notificationCenter.NotificationReadRequested += notification => _notifications.MarkRead(notification.Id);
         _notificationCenter.MarkAllReadRequested += () =>
         {
             _notifications.MarkAllRead();
@@ -3826,7 +3829,7 @@ public partial class MainWindow : Window
     {
         TitleSearch.CloseResults();
         DismissNotificationToast();
-        _notificationCenter.Height = Math.Clamp(SystemParameters.WorkArea.Height - 70, 260, 560);
+        _notificationCenter.FitToWorkArea();
         RefreshNotificationCenter();
         ConfigureNotificationPopupPlacement(_notificationCenterPopup, _notificationCenter.Width);
         _notificationCenterPopup.IsOpen = true;
@@ -3836,6 +3839,10 @@ public partial class MainWindow : Window
 
     private void RefreshNotificationCenter()
     {
+        var today = _clock.GetLocalNow().Date;
+        _notificationCenter.SetTodayTaskCount(_vm.AllTasks().Count(task =>
+            task.DeletedAt is null && task.Status != TaskStatus.Completed &&
+            task.DueAt is { } due && due.LocalDateTime.Date == today));
         _notificationCenter.Refresh(_notifications.Notifications);
         UpdateNotificationBadge();
     }
@@ -3863,7 +3870,7 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             UpdateNotificationBadge();
-            if (_notificationCenterPopup.IsOpen) RefreshNotificationCenter();
+            if (_notificationCenterPopup.IsOpen) _notificationCenter.UpdateReadStates(_notifications.Notifications);
         });
     }
 
@@ -3962,6 +3969,31 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Error(ex, "通知动作执行失败，通知 {NotificationId}，动作 {ActionKind}", notification.Id, action.Kind);
+            _vm.ShowSnackManual("通知操作失败，详情已写入运行日志");
+        }
+    }
+
+    private async Task ExecuteNotificationAdditionalAction(AppNotification notification, NotificationAction action)
+    {
+        _notifications.MarkRead(notification.Id);
+        try
+        {
+            switch (action.Kind)
+            {
+                case NotificationActionKind.SnoozeTask when notification.TaskId is { } taskId &&
+                                                         int.TryParse(action.Payload, out var minutes):
+                    await App.Services.GetRequiredService<Services.ReminderScheduler>().SnoozeAsync(taskId, minutes);
+                    _vm.ShowSnackManual(minutes >= 1440 ? "已延期到明天" : $"已延期 {minutes} 分钟");
+                    break;
+                case NotificationActionKind.OpenLogs:
+                    Directory.CreateDirectory(AppLogging.LogDirectory);
+                    Process.Start(new ProcessStartInfo(AppLogging.LogDirectory) { UseShellExecute = true });
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "通知附加动作执行失败，通知 {NotificationId}，动作 {ActionKind}", notification.Id, action.Kind);
             _vm.ShowSnackManual("通知操作失败，详情已写入运行日志");
         }
     }

@@ -12,6 +12,7 @@ public enum NotificationKind
     SoftwareError,
     AiConfiguration,
     ReminderScan,
+    Milestone,
 }
 
 public enum NotificationActionKind
@@ -20,6 +21,8 @@ public enum NotificationActionKind
     OpenAiSettings,
     CompleteTask,
     RescanReminders,
+    SnoozeTask,
+    OpenLogs,
 }
 
 public sealed record NotificationAction(string Label, NotificationActionKind Kind, string? Payload = null);
@@ -42,6 +45,7 @@ public sealed record AppNotification(
         NotificationKind.SoftwareError => "系统错误",
         NotificationKind.AiConfiguration => "AI 配置错误",
         NotificationKind.ReminderScan => "提醒扫描异常",
+        NotificationKind.Milestone => "里程碑",
         _ => "通知",
     };
 }

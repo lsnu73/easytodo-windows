@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-11-29（航空信封通知中心与提醒延期） | 通知中心重做为 1180px 航空信封舞台，支持六类类型外观、55px 信耳、悬停渐进披露、信纸抽取/装回、窄窗口模态、全部已读、延期与查看日志；新增 TodoService.SnoozeReminderAsync，避免延期时间被提醒规则重算覆盖；修复短列表居中、末卡滚动裁切和 WPF 动画时钟残留。修订 通知中心、提醒调度与托盘常驻、architecture、glossary、file-map、_index |
 | 2026-11-28（窗口缩放与纸张阴影） | 主窗 resize 合并到 Render 优先级并强制无动画布局，不再挂动画期 BitmapCache；新增 PaperShadowUpdater，四类纸张停止缩放 120ms 后按最终尺寸重烘阴影。修订 纸堆主界面、architecture、file-map、glossary、任务详情、日历视图、画布视图；新增 PaperResizeTests、主窗 resize 回归与 lore 坑点 |
 | 2026-11-28（设置页眉与键位签边框） | 删除资料页眉右上角的 01/04 卷号文本，保留 ET-SET-xx 和“资料 · xx”编号；快捷键键位签右侧增加 3px 边距并启用像素对齐，修复右边框显示不完整；系统级动作不再在快捷键行标题重复标注。修订 设置资料卷、快捷键、AI模型配置、glossary 与相关 lore 锚点 |
 | 2026-11-28（删除 Fallback） | 删除模型 Fallback 配置、设置编辑入口、旧 extra 别名和请求合并逻辑；用户参数层只保留厂商参数、模型参数和思考档位。修订 AI模型配置、AI任务生成、interfaces、file-map、glossary、开发文档与 lore 参数分层约束/决策 |

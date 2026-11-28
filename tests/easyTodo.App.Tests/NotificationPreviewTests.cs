@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using easyTodo.App.Services;
@@ -21,7 +22,11 @@ public sealed class NotificationPreviewTests
     {
         WpfTestRunner.Run(() =>
         {
-            var center = new NotificationCenter { Width = 410, Height = 560 };
+            var animations = MainWindow.AnimationsEnabled;
+            MainWindow.AnimationsEnabled = false;
+            try
+            {
+            var center = new NotificationCenter { Width = 1220, Height = 720 };
             var now = TimeProvider.System.GetLocalNow();
             center.Refresh([
                 new AppNotification(Guid.NewGuid(), NotificationKind.TodoDue, "准备项目周会", "会议将在 10 分钟后开始。", now.AddMinutes(-1), false, null, null, new NotificationAction("查看代办", NotificationActionKind.OpenTask)),
@@ -29,11 +34,12 @@ public sealed class NotificationPreviewTests
                 new AppNotification(Guid.NewGuid(), NotificationKind.SoftwareError, "界面操作遇到错误", "详情已写入运行日志。", now.AddHours(-3), true, null, null, null),
                 new AppNotification(Guid.NewGuid(), NotificationKind.AiConfiguration, "AI 拆解未能完成", "未配置 AI 厂商，已按本地解析创建。", now.AddHours(-4), false, null, null, new NotificationAction("打开模型设置", NotificationActionKind.OpenAiSettings)),
                 new AppNotification(Guid.NewGuid(), NotificationKind.ReminderScan, "提醒扫描异常", "提醒扫描失败，请检查运行日志后重试。", now.AddDays(-1), true, null, null, new NotificationAction("重新扫描", NotificationActionKind.RescanReminders)),
+                new AppNotification(Guid.NewGuid(), NotificationKind.Milestone, "本周已完成 12 项", "比上周多 3 项，连续打卡 5 天。", now.AddDays(-2), true, null, null, null),
             ]);
             var window = new Window
             {
-                Width = 430,
-                Height = 600,
+                Width = 1260,
+                Height = 760,
                 Content = center,
                 Background = new SolidColorBrush(Color.FromRgb(0x6B, 0x4A, 0x2F)),
                 ShowActivated = false,
@@ -44,19 +50,32 @@ public sealed class NotificationPreviewTests
             window.Show();
             window.UpdateLayout();
             center.UpdateLayout();
-            var bitmap = new RenderTargetBitmap(430, 600, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap(1260, 760, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(window);
-            bitmap.PixelWidth.ShouldBe(430);
+            bitmap.PixelWidth.ShouldBe(1260);
             if (Environment.GetEnvironmentVariable("EASYTODO_NOTIFICATION_PREVIEW") == "1")
                 SavePreview(bitmap, "easyTodo-notification-stack.png");
 
             var cards = Descendants<NotificationEnvelope>(center).ToArray();
-            cards[1].SetExpanded(true);
+            cards[1].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+            {
+                RoutedEvent = UIElement.MouseEnterEvent,
+            });
             center.UpdateLayout();
-            var expanded = new RenderTargetBitmap(430, 600, 96, 96, PixelFormats.Pbgra32);
+            var expanded = new RenderTargetBitmap(1260, 760, 96, 96, PixelFormats.Pbgra32);
             expanded.Render(window);
             if (Environment.GetEnvironmentVariable("EASYTODO_NOTIFICATION_PREVIEW") == "1")
                 SavePreview(expanded, "easyTodo-notification-expanded.png");
+
+            cards[0].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            {
+                RoutedEvent = UIElement.MouseLeftButtonDownEvent,
+            });
+            center.UpdateLayout();
+            var letter = new RenderTargetBitmap(1260, 760, 96, 96, PixelFormats.Pbgra32);
+            letter.Render(window);
+            if (Environment.GetEnvironmentVariable("EASYTODO_NOTIFICATION_PREVIEW") == "1")
+                SavePreview(letter, "easyTodo-notification-letter.png");
             window.Close();
 
             var dir = Path.Combine(Path.GetTempPath(), "easyTodo-notification-preview", Guid.NewGuid().ToString("N"));
@@ -88,6 +107,8 @@ public sealed class NotificationPreviewTests
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
             }
+            }
+            finally { MainWindow.AnimationsEnabled = animations; }
         });
     }
 
