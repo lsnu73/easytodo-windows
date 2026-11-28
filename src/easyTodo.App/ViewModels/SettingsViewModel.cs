@@ -156,6 +156,7 @@ public partial class SettingsViewModel : ObservableObject
 
     public bool IsEditingModel => _editingModelId is not null;
     public string ModelDetailTitle => IsEditingModel ? "修改模型" : "添加模型";
+    public string? ModelActiveLevelId { get; private set; }
 
     public string AiConfigPath => _aiConfig.FilePath;
 
@@ -518,9 +519,11 @@ public partial class SettingsViewModel : ObservableObject
         AiModelParamDrafts = [];
         LoadThinkingDraftFromLadder(provider.Ladder);
         SelectedLevel = provider.ActiveLevelId ?? provider.Ladder?.Default;
+        ModelActiveLevelId = SelectedLevel;
         AiConfigStatus = "";
         OnPropertyChanged(nameof(IsEditingModel));
         OnPropertyChanged(nameof(ModelDetailTitle));
+        OnPropertyChanged(nameof(ModelActiveLevelId));
         return true;
     }
 
@@ -541,9 +544,11 @@ public partial class SettingsViewModel : ObservableObject
         AiModelParamDrafts = new ObservableCollection<AiParamDraft>(model.StaticParams.Select(param => new AiParamDraft(param)));
         LoadThinkingDraftFromLadder(model.Ladder);
         SelectedLevel = model.ActiveLevelId;
+        ModelActiveLevelId = model.ActiveLevelId ?? model.Ladder?.Default;
         AiConfigStatus = "";
         OnPropertyChanged(nameof(IsEditingModel));
         OnPropertyChanged(nameof(ModelDetailTitle));
+        OnPropertyChanged(nameof(ModelActiveLevelId));
         return true;
     }
 
@@ -636,11 +641,13 @@ public partial class SettingsViewModel : ObservableObject
             return false;
         }
         if (!keepEditing) _editingModelId = null;
-        LoadThinkingDraft();
+        ModelActiveLevelId = model.ActiveLevelId ?? model.Ladder?.Default;
+        LoadThinkingDraftFromLadder(model.Ladder);
         ReloadLevels();
         AiConfigStatus = oldId is null ? $"已添加模型「{id}」" : $"已保存模型「{id}」";
         OnPropertyChanged(nameof(IsEditingModel));
         OnPropertyChanged(nameof(ModelDetailTitle));
+        OnPropertyChanged(nameof(ModelActiveLevelId));
         return true;
     }
 

@@ -273,6 +273,20 @@ public sealed class AiSettingsCascadeTests
             Descendants<TextBox>(detail).Any(box => Equals(box.Tag, "ai-model-level:id:high")).ShouldBeTrue();
             Descendants<TextBox>(detail).Any(box => Equals(box.Tag, "ai-model-level:label:high")).ShouldBeTrue();
             Descendants<TextBox>(detail).Any(box => Equals(box.Tag, "ai-model-level:value:high")).ShouldBeTrue();
+            FindButton(detail, "ai-model-level:activate:off").Content.ShouldBe("已生效");
+            FindButton(detail, "ai-model-level:activate:high").Content.ShouldBe("生效");
+            FindButton(detail, "ai-model-level:activate:high").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            overlay.UpdateLayout();
+            FindButton(detail, "ai-model-level:activate:high").Content.ShouldBe("已生效");
+            FindButton(detail, "ai-model-level:activate:off").Content.ShouldBe("生效");
+            FindButton(detail, "ai-model-level:activate:off").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            overlay.UpdateLayout();
+            FindButton(detail, "ai-model-level:activate:off").Content.ShouldBe("已生效");
+            FindButton(detail, "ai-model-level:activate:high").Content.ShouldBe("生效");
+            vm.ModelActiveLevelId.ShouldBe("off");
+
             FindButton(detail, "ai-model-level:delete:high").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
             overlay.UpdateLayout();

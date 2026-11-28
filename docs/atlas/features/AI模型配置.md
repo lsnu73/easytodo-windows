@@ -16,13 +16,13 @@
 ## 2. 入口与调用链
 
 - 设置入口：标题栏「设置」或 `Ctrl+Alt+S` → [设置资料卷](设置资料卷.md) → 切到 AI 卷。该卷初始只有「＋ 添加模型厂商 ▾」；无厂商时不自动创建草稿。
-- 添加厂商：点击下拉按钮选择内置模板或「自定义 / 本地」→ `BuildAiBody`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:916`）调用 `PrepareAiProviderSwitch` → `SettingsViewModel.NewProviderFromTemplate` 或 `NewProviderCommand` → `SaveProvider(false)` 持久化并展开卡片。
-- 厂商卡片：`BuildAiProviderCard`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:979`）负责展开、使用与两次点击删除。展开后才显示名称、Base URL、Bearer / X-Api-Key / 无鉴权、API Key、获取模型、添加模型和高级配置；未保存草稿不会显示为「已生效」。
-- API Key 与连接测试：`BuildAiProviderEditor`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1063`）用 `HasSavedApiKey` / `AiApiKeyPlaceholder` 显示已保存密钥的星号；`CanTestConnection` 控制「测试连接」按钮。点击后先保存当前厂商配置并解密 Key，再由 `AiModelListClient.TestConnectionAsync`（`src/easyTodo.App/Ai/AiModelListClient.cs:20`）请求 `{baseUrl}/models`。404 视为端点可达但不提供模型列表，401/403 报告鉴权失败，其他非 2xx 报告 HTTP 错误。
+- 添加厂商：点击下拉按钮选择内置模板或「自定义 / 本地」→ `BuildAiBody`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1035`）调用 `PrepareAiProviderSwitch` → `SettingsViewModel.NewProviderFromTemplate` 或 `NewProviderCommand` → `SaveProvider(false)` 持久化并展开卡片。
+- 厂商卡片：`BuildAiProviderCard`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1098`）负责展开、使用与两次点击删除。展开后才显示名称、Base URL、Bearer / X-Api-Key / 无鉴权、API Key、获取模型、添加模型和高级配置；未保存草稿不会显示为「已生效」。
+- API Key 与连接测试：`BuildAiProviderEditor`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1182`）用 `HasSavedApiKey` / `AiApiKeyPlaceholder` 显示已保存密钥的星号；`CanTestConnection` 控制「测试连接」按钮。点击后先保存当前厂商配置并解密 Key，再由 `AiModelListClient.TestConnectionAsync`（`src/easyTodo.App/Ai/AiModelListClient.cs:20`）请求 `{baseUrl}/models`。404 视为端点可达但不提供模型列表，401/403 报告鉴权失败，其他非 2xx 报告 HTTP 错误。
 - 获取模型：`BuildAiProviderEditor` 的「获取模型列表」→ `SettingsViewModel.FetchModelsAsync`（`src/easyTodo.App/ViewModels/SettingsViewModel.cs:771`）先保存当前连接配置和解密 Key → `AiModelListClient.FetchAsync`（`src/easyTodo.App/Ai/AiModelListClient.cs:64`）请求 `{baseUrl}/models` → 结果进入 `AvailableAiModels`，逐项添加或显示错误。Base URL、鉴权、Key 或厂商变化会使上一代请求失效，旧响应不能覆盖当前列表。
-- 模型操作：获取结果「添加」→ `AddFetchedModel`；「添加模型 / 修改」→ `OpenAiModelDetail`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:515`）进入右侧模型资料卷；「设为生效」→ `SelectModel`；「删除」→ `RemoveModel`。删除生效模型时改选同厂商下一模型；删除厂商时同步清理当前选择和级联状态。
-- 模型资料卷：`BuildAiDetailBody`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1424`）编辑模型 ID、显示名称、自定义参数、Fallback、思考路径、默认档位和档位表。输入框失焦后由 `BindAiModelBlurSave` 自动调用 `SaveModelDraft`（`src/easyTodo.App/ViewModels/SettingsViewModel.cs:556`）并持久化；某档「生效」也走同一保存链。关闭资料卷或切厂商前先 `FlushSave` 落盘防抖编辑。
-- 逐档生效：`BuildThinkingEditor`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1616`）以「档位 ID / 显示名称 / 参数值 / 删除 / 生效」五列表格编辑；删除需两次点击。模型有独立阶梯时写模型 `ActiveLevelId`；没有独立阶梯时写厂商 `ActiveLevelId` 并继承厂商阶梯。
+- 模型操作：获取结果「添加」→ `AddFetchedModel`；「添加模型 / 修改」→ `OpenAiModelDetail`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:525`）进入右侧模型资料卷；「设为生效」→ `SelectModel`；「删除」→ `RemoveModel`。删除生效模型时改选同厂商下一模型；删除厂商时同步清理当前选择和级联状态。
+- 模型资料卷：`BuildAiDetailBody`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1544`）编辑模型 ID、显示名称、自定义参数、Fallback、思考路径、默认档位和档位表。输入框失焦后由 `BindAiModelBlurSave` 自动调用 `SaveModelDraft`（`src/easyTodo.App/ViewModels/SettingsViewModel.cs:562`）并持久化；某档「生效」也走同一保存链。关闭资料卷或切厂商前先 `FlushSave` 落盘防抖编辑。
+- 逐档生效：`BuildThinkingEditor`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1737`）以「档位 ID / 显示名称 / 参数值 / 删除 / 生效」五列表格编辑；删除需两次点击。模型有独立阶梯时写模型 `ActiveLevelId`；没有独立阶梯时写厂商 `ActiveLevelId` 并继承厂商阶梯。`SettingsViewModel.ModelActiveLevelId` 保存当前编辑模型的实际生效档位，按钮显示「已生效」或「生效」。
 - 生成消费：中央添加代办输入区「AI 拆解」→ [AI 任务生成](AI任务生成.md) 的 `MainWindow.AddViaAiAsync` → `AiTaskGenerator.GenerateAsync` 读取 `AiConfigFileService.ActiveProvider` / `DefaultModel`，解密 Key 后用 `RequestBodyComposer` 组装请求。
 - 键盘：设置卷打开时 `Esc` 先调用 `SettingsDocumentsOverlay.CloseTopLayer` 收起模型资料卷；仍由设置层吞掉，不穿透关闭背景待办纸。焦点在输入框时正常文字输入优先。
 
@@ -30,7 +30,7 @@
 
 | 文件 | 角色 | 备注 |
 |---|---|---|
-| `src/easyTodo.App/ViewModels/SettingsViewModel.cs` | 配置状态与命令 | 厂商/模型草稿、保存回滚、API Key 星号状态、连接测试、获取模型代次隔离、档位归属 |
+| `src/easyTodo.App/ViewModels/SettingsViewModel.cs` | 配置状态与命令 | 厂商/模型草稿、保存回滚、API Key 星号状态、连接测试、获取模型代次隔离、档位归属与 `ModelActiveLevelId` |
 | `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs` | AI 卷与模型资料卷 UI | 厂商卡片、Key 星号、连接测试、五档位表、参数列表、失焦自动保存、右侧叠页动画与 Esc 顶层关闭 |
 | `src/easyTodo.App/Ai/ProviderModels.cs` | 配置模型与内置模板 | schema v2、`Vendors`、认证、模型、阶梯与兼容别名 |
 | `src/easyTodo.App/Ai/ProviderCatalog.cs` | 配置解析与收敛 | 旧字段兼容、默认值、非法项降级、迁移标记 |
@@ -80,6 +80,7 @@
 
 ## 8. 变更记录（功能级）
 
+- 2026-11-28：模型资料卷显示当前实际生效的思考档位；切换档位后按钮文案与 `ModelActiveLevelId` 同步更新，保存与继承规则不变。
 - 2026-11-28：设置卷与 AI 模型级联动画接入关闭/极速/完全三档；AI 配置、加密、参数合并和模型列表行为不变。
 - 2026-11-27：设置卷与 AI 模型级联过渡时长统一为 300ms；配置、加密和模型列表行为不变。
 - 2026-11-27：应用启动与设置保存日志接入 Serilog；配置、加密、参数合并和模型列表行为不变。

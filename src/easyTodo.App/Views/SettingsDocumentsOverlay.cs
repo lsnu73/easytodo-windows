@@ -331,7 +331,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             Animate(doc.Rot, RotateTransform.AngleProperty, doc.SlotRot, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
             Animate(doc.Scale, ScaleTransform.ScaleXProperty, doc.SlotScale, durMs, TimeSpan.Zero, CubicBezierEase.Snack);
             Animate(doc.Scale, ScaleTransform.ScaleYProperty, doc.SlotScale, durMs, TimeSpan.Zero, CubicBezierEase.Snack);
-            Animate(doc, OpacityProperty, doc.SlotOpacity, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
+            AnimateOpacity(doc, doc.SlotOpacity);
         }
         Opened?.Invoke();
     }
@@ -380,7 +380,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                 Animate(doc.Rot, RotateTransform.AngleProperty, doc.SlotRot + (i % 2 == 0 ? -14 : 12), durMs, TimeSpan.Zero, CubicBezierEase.Paper);
                 Animate(doc.Scale, ScaleTransform.ScaleXProperty, .1, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
                 Animate(doc.Scale, ScaleTransform.ScaleYProperty, .1, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
-                Animate(doc, OpacityProperty, 0, durMs, TimeSpan.Zero, CubicBezierEase.Paper);
+                AnimateOpacity(doc, 0);
             }
         }
         else
@@ -504,7 +504,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             detail.TitleText.FontSize = 23;
             detail.HintText.FontSize = 11;
             detail.IndexText.FontSize = 10.5;
-            detail.BodyW = Math.Max(160, detailW - 52);
+            detail.BodyW = Math.Max(150, detailW - 70);
             detail.BodyH = BodyHeight(detail, detail.BodyW, _paperH);
             if (detail.BodyHost.Content is null) detail.BodyHost.Content = BuildAiDetailBody(detail);
             Panel.SetZIndex(detail, 65);
@@ -579,7 +579,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             detail.Trans.BeginAnimation(TranslateTransform.XProperty, null);
             detail.Rot.BeginAnimation(RotateTransform.AngleProperty, null);
         };
-        detail.BeginAnimation(OpacityProperty, finish, HandoffBehavior.SnapshotAndReplace);
+        AnimateOpacity(detail, 0, finish);
     }
 
     private void PrepareAiDetailEntrance()
@@ -711,53 +711,108 @@ public sealed class SettingsDocumentsOverlay : Grid
     private DocSheet BuildSheet(DocSheet doc)
     {
         var cat = doc.Category;
-        doc.Background = KraftBrush(0xEA, 0xDB, 0xBA, 0xDA, 0xC5, 0x9C);
-        doc.BorderBrush = new SolidColorBrush(Brown);
+        doc.Background = KraftBrush(0xE6, 0xD7, 0xB4, 0xD3, 0xC1, 0x99);
+        doc.BorderBrush = new SolidColorBrush(Color.FromRgb(0x5B, 0x4C, 0x31));
         doc.BorderThickness = new Thickness(1.2);
-        doc.CornerRadius = new CornerRadius(10);
+        doc.CornerRadius = new CornerRadius(3);
+        doc.Tag = $"settings-doc:{cat.Key}";
         // 先缩放/旋转、最后平移：开合动画的位移量在最外层，不会被缩小倍数吃掉
         doc.RenderTransform = new TransformGroup { Children = { doc.Scale, doc.Rot, doc.Trans } };
         doc.RenderTransformOrigin = new Point(.5, .5);
 
         var root = new Grid();
 
-        // 内框线（卷宗感；不参与命中）
         root.Children.Add(new Border
         {
-            Margin = new Thickness(6),
+            Margin = new Thickness(8),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x59, 0x8A, 0x6A, 0x3F)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(7),
             IsHitTestVisible = false,
         });
 
-        var layout = new Grid { Margin = new Thickness(26, 18, 26, 20) };
+        var punchBand = new StackPanel
+        {
+            Tag = "settings-punch-band",
+            Width = 22,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 0),
+            IsHitTestVisible = false,
+        };
+        for (var i = 0; i < 3; i++)
+        {
+            punchBand.Children.Add(new Ellipse
+            {
+                Width = 14,
+                Height = 14,
+                Fill = new SolidColorBrush(Color.FromArgb(0xB8, 0x5E, 0x50, 0x3B)),
+                Stroke = new SolidColorBrush(Color.FromArgb(0x9C, 0xF7, 0xEE, 0xDC)),
+                StrokeThickness = .8,
+                Margin = new Thickness(0, i == 0 ? 0 : 42, 0, 0),
+            });
+        }
+        root.Children.Add(punchBand);
+
+        var tab = new Border
+        {
+            Tag = "settings-archive-tab",
+            Background = new SolidColorBrush(Color.FromRgb(0xC9, 0xB5, 0x8C)),
+            BorderBrush = new SolidColorBrush(Brown),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(10, 3, 10, 4),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(34, -17, 0, 0),
+            IsHitTestVisible = false,
+            Child = new TextBlock
+            {
+                Text = $"SET · {doc.Index + 1:00}",
+                FontFamily = Mono(),
+                FontSize = 9.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Ink),
+            },
+        };
+        root.Children.Add(tab);
+        root.Children.Add(CreatePaperclip());
+
+        var stamp = CreateArchiveStamp();
+        stamp.Visibility = Visibility.Collapsed;
+        root.Children.Add(stamp);
+        doc.Stamp = stamp;
+
+        var layout = new Grid { Margin = new Thickness(46, 22, 24, 22) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        // 页眉第 0 行：资料标签 + 标题 …… 右侧卷号 + 存档注记
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var headLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var headLeft = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        doc.MetaText.Text = $"ET-SET-{doc.Index + 1:00}  ·  本地配置";
+        doc.MetaText.Margin = new Thickness(0, 0, 0, 4);
+        headLeft.Children.Add(doc.MetaText);
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var chip = new Border
         {
             Background = new SolidColorBrush(Brown),
-            CornerRadius = new CornerRadius(3),
-            Padding = new Thickness(9, 3, 9, 4),
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(8, 2, 8, 3),
             VerticalAlignment = VerticalAlignment.Center,
             Child = doc.ChipText,
         };
-        doc.ChipText.Text = "资 料";
-        headLeft.Children.Add(chip);
+        doc.ChipText.Text = cat.Key == "ai-detail" ? "级 联" : $"资料 · {doc.Index + 1:00}";
+        titleRow.Children.Add(chip);
         doc.TitleText.Text = cat.Title;
         doc.TitleText.Margin = new Thickness(12, 0, 0, 0);
         doc.TitleText.VerticalAlignment = VerticalAlignment.Center;
-        headLeft.Children.Add(doc.TitleText);
+        titleRow.Children.Add(doc.TitleText);
+        headLeft.Children.Add(titleRow);
         Grid.SetColumn(headLeft, 0);
         head.Children.Add(headLeft);
 
@@ -774,40 +829,61 @@ public sealed class SettingsDocumentsOverlay : Grid
         layout.Children.Add(head);
         doc.HeaderRow = head;
 
-        // 页眉第 1 行：分类提示语
         doc.HintText.Text = cat.Hint;
         doc.HintText.Margin = new Thickness(0, 7, 0, 0);
         Grid.SetRow(doc.HintText, 1);
         layout.Children.Add(doc.HintText);
 
-        // 页眉第 2 行：双细线（公文分隔）
         var rule = new StackPanel { Margin = new Thickness(0, 9, 0, 0) };
-        rule.Children.Add(new Border { Height = 1.6, Background = new SolidColorBrush(Color.FromArgb(0xD9, 0x8A, 0x6A, 0x3F)) });
-        rule.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x59, 0x8A, 0x6A, 0x3F)), Margin = new Thickness(0, 2.5, 0, 0) });
+        rule.Children.Add(new Border { Height = 2.4, Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x6F, 0x62, 0x47)) });
+        rule.Children.Add(new Border { Height = .8, Background = new SolidColorBrush(Color.FromArgb(0x8C, 0x6F, 0x62, 0x47)), Margin = new Thickness(0, 3, 0, 0) });
         Grid.SetRow(rule, 2);
         layout.Children.Add(rule);
         doc.RulePanel = rule;
 
-        // 第 3 行：正文（表单 / 预览）
         Grid.SetRow(doc.BodyHost, 3);
         layout.Children.Add(doc.BodyHost);
 
-        // 预览态封面：标题正好压在纸张几何中心——上下两侧的预览纸被窗口缘和中央纸各遮一头，
-        // 露出的条带以纸心中线为基准，标题因此始终可见（具体设置项留到居中可编辑时再展开）
+        var previewBody = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
         doc.PreviewTitle.Text = cat.Title;
         doc.PreviewTitle.HorizontalAlignment = HorizontalAlignment.Center;
         doc.PreviewTitle.VerticalAlignment = VerticalAlignment.Center;
         doc.PreviewTitle.TextAlignment = TextAlignment.Center;
         doc.PreviewTitle.TextWrapping = TextWrapping.Wrap;
-        doc.PreviewTitle.Margin = new Thickness(18, 6, 18, 6);
+        doc.PreviewTitle.Margin = new Thickness(18, 6, 18, 10);
         doc.PreviewTitle.Visibility = Visibility.Collapsed;
-        Grid.SetRow(doc.PreviewTitle, 0);
-        Grid.SetRowSpan(doc.PreviewTitle, 4);
-        layout.Children.Add(doc.PreviewTitle);
+        previewBody.Children.Add(doc.PreviewTitle);
+        doc.PreviewRules = new StackPanel
+        {
+            Width = 112,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+        };
+        doc.PreviewRules.Children.Add(new Border
+        {
+            Height = 1,
+            Background = new SolidColorBrush(Color.FromArgb(0x66, 0x6F, 0x62, 0x47)),
+        });
+        doc.PreviewRules.Children.Add(new Border
+        {
+            Height = 1,
+            Width = 72,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Background = new SolidColorBrush(Color.FromArgb(0x4D, 0x6F, 0x62, 0x47)),
+            Margin = new Thickness(0, 5, 0, 0),
+        });
+        previewBody.Children.Add(doc.PreviewRules);
+        Grid.SetRow(previewBody, 0);
+        Grid.SetRowSpan(previewBody, 4);
+        layout.Children.Add(previewBody);
 
         root.Children.Add(layout);
 
-        // 预览态的换位命中层：盖住整张资料（当前资料收起它，表单才可编辑）
         doc.SwapCatcher.Background = Brushes.Transparent;
         doc.SwapCatcher.MouseLeftButtonDown += (_, e) =>
         {
@@ -866,23 +942,27 @@ public sealed class SettingsDocumentsOverlay : Grid
         doc.Width = paperW;
         doc.Height = paperH;
         doc.SwapCatcher.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
-        doc.ChipText.FontSize = front ? 11 : 15;
-        doc.TitleText.FontSize = front ? 25 : 16.5;
+        doc.ChipText.Text = doc.Category.Key == "ai-detail" ? "级 联" : front ? $"资料 · {doc.Index + 1:00}" : "资料";
+        doc.ChipText.FontSize = front ? 10.5 : 15;
+        doc.TitleText.FontSize = front ? 28 : 16.5;
         doc.TitleText.FontWeight = front ? FontWeights.Bold : FontWeights.Normal;
         doc.HintText.FontSize = front ? 11 : 9;
         doc.IndexText.FontSize = front ? 10.5 : 13;
         doc.SavedNote.FontSize = front ? 10.5 : 8.5;
+        doc.MetaText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.Stamp.Visibility = front && doc.Category.Key == "about" ? Visibility.Visible : Visibility.Collapsed;
 
-        // 预览资料只留「资料」标签 + 卷号 + 居中标题：具体设置项折叠到换到中央后再显示
+        // 预览资料只留档号、卷号与居中标题：具体设置项折叠到换到中央后再显示
         doc.TitleText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.HintText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.RulePanel.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.BodyHost.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.SavedNote.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.PreviewTitle.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
+        doc.PreviewRules.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
         doc.PreviewTitle.FontSize = previewFont;
 
-        var innerW = Math.Max(120, paperW - 52); // 正文宽 = 纸宽 - 左右内边距（26+26）
+        var innerW = Math.Max(120, paperW - 70); // 正文宽 = 纸宽 - 左侧打孔带与右边距
         var bodyH = front ? BodyHeight(doc, innerW, paperH) : doc.BodyH;
         // 快捷键页正文按实测宽高装箱分页，纸面宽高变化都要重排；其余页含文本输入框，尺寸变化不重建以免丢焦点
         var repaginate = !changed && front && doc.Category.Key == "hotkey" && (Math.Abs(bodyH - doc.BodyH) > 0.5 || Math.Abs(innerW - doc.BodyW) > 0.5);
@@ -1389,6 +1469,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         stack.Children.Add(BuildThinkingEditor(
             _vm.AiProviderThinkingPath,
             _vm.AiProviderThinkingDefaultLevel,
+            _vm.SelectedLevel,
             _vm.AiProviderThinkingLevels,
             value => _vm.AiProviderThinkingPath = value,
             value => _vm.AiProviderThinkingDefaultLevel = value,
@@ -1485,6 +1566,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         stack.Children.Add(BuildThinkingEditor(
             _vm.AiThinkingPath,
             _vm.AiThinkingDefaultLevel,
+            _vm.ModelActiveLevelId,
             _vm.AiThinkingLevels,
             value => _vm.AiThinkingPath = value,
             value => _vm.AiThinkingDefaultLevel = value,
@@ -1655,6 +1737,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     private FrameworkElement BuildThinkingEditor(
         string path,
         string? defaultLevel,
+        string? activeLevel,
         ObservableCollection<AiThinkingLevelDraft> levels,
         Action<string> setPath,
         Action<string?> setDefault,
@@ -1762,7 +1845,8 @@ public sealed class SettingsDocumentsOverlay : Grid
 
             if (activateLevel is not null)
             {
-                var activate = GhostButton("生效");
+                var isActive = level.Id == activeLevel;
+                var activate = GhostButton(isActive ? "已生效" : "生效");
                 activate.Tag = $"{tagPrefix}:activate:{level.Id}";
                 activate.Padding = new Thickness(10, 4, 10, 4);
                 activate.Margin = new Thickness(6, 4, 3, 4);
@@ -1818,15 +1902,51 @@ public sealed class SettingsDocumentsOverlay : Grid
         table.Children.Add(header);
     }
 
-    private static TextBlock SectionLabel(string text) => new()
+    private static FrameworkElement SectionLabel(string text)
     {
-        Text = text,
-        FontFamily = Serif(),
-        FontSize = 12.5,
-        FontWeight = FontWeights.Bold,
-        Foreground = new SolidColorBrush(Body),
-        Margin = new Thickness(0, 12, 0, 0),
-    };
+        var grid = new Grid { Margin = new Thickness(0, 16, 0, 7) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(new Border
+        {
+            Width = 18,
+            Height = 18,
+            Background = new SolidColorBrush(Red),
+            Child = new TextBlock
+            {
+                Text = "§",
+                FontFamily = Serif(),
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xE0)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+        var title = new TextBlock
+        {
+            Text = text,
+            FontFamily = Readable(),
+            FontSize = 13,
+            FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(Ink),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 10, 0),
+        };
+        Grid.SetColumn(title, 1);
+        grid.Children.Add(title);
+        var line = new Border
+        {
+            Height = 1,
+            Background = new SolidColorBrush(Color.FromArgb(0x66, 0x6F, 0x62, 0x47)),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+        Grid.SetColumn(line, 2);
+        grid.Children.Add(line);
+        return grid;
+    }
 
     private FrameworkElement BuildWidgetBody()
     {
@@ -2322,46 +2442,61 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static FrameworkElement FieldRow(string label, FrameworkElement editor, string? note = null)
     {
-        var stack = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var labelPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var lab = new TextBlock
         {
             Text = label,
-            FontSize = 13,
+            FontSize = 12.5,
             FontFamily = Serif(),
             Foreground = new SolidColorBrush(Body),
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 14, 0),
-            MinWidth = 88,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        labelPanel.Children.Add(lab);
+        if (note is not null)
+        {
+            var help = HelpTip(note);
+            help.Margin = new Thickness(5, 0, 0, 0);
+            labelPanel.Children.Add(help);
+        }
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(108) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var keyCell = new Border
+        {
+            Tag = "settings-form-key",
+            Background = new SolidColorBrush(Color.FromArgb(0x2E, 0x8A, 0x6A, 0x3F)),
+            BorderBrush = new SolidColorBrush(Brown),
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Padding = new Thickness(8, 6, 8, 6),
+            Child = labelPanel,
+        };
+        var valueCell = new Border
+        {
+            Tag = "settings-form-value",
+            Background = new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xFD, 0xF6)),
+            Padding = new Thickness(6, 4, 6, 4),
+            Child = editor,
+        };
+        grid.Children.Add(keyCell);
+        Grid.SetColumn(valueCell, 1);
+        grid.Children.Add(valueCell);
+        var row = new Border
+        {
+            Tag = "settings-form-row",
+            MinHeight = 42,
+            Margin = new Thickness(0, 6, 0, 0),
+            BorderBrush = new SolidColorBrush(Brown),
+            BorderThickness = new Thickness(1),
+            Child = grid,
         };
         if (note is not null)
         {
-            var labelRow = new Grid { VerticalAlignment = VerticalAlignment.Top };
-            labelRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            labelRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            lab.MinWidth = 0;
-            lab.Margin = new Thickness(0, 0, 4, 0);
-            lab.VerticalAlignment = VerticalAlignment.Top;
-            labelRow.Children.Add(lab);
-            var help = HelpTip(note);
-            help.HorizontalAlignment = HorizontalAlignment.Right;
-            Grid.SetColumn(help, 1);
-            labelRow.Children.Add(help);
-            Grid.SetColumn(labelRow, 0);
-            grid.Children.Add(labelRow);
+            row.ToolTip = note;
+            editor.ToolTip = note;
         }
-        else
-        {
-            Grid.SetColumn(lab, 0);
-            grid.Children.Add(lab);
-        }
-        Grid.SetColumn(editor, 1);
-        grid.Children.Add(editor);
-        stack.Children.Add(grid);
-        if (note is not null) editor.ToolTip = note;
-        return stack;
+        return row;
     }
 
     /// <summary>资料文本框（暖白纸片嵌在牛皮纸上）；改动即提交 VM + 防抖存档。</summary>
@@ -2391,11 +2526,13 @@ public sealed class SettingsDocumentsOverlay : Grid
         var box = new TextBox
         {
             Text = initial,
-            Height = 32,
+            Height = 34,
             VerticalContentAlignment = VerticalAlignment.Center,
+            FontFamily = Serif(),
             FontSize = 13,
-            Background = new SolidColorBrush(Color.FromArgb(0xC8, 0xFF, 0xFD, 0xF6)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0xB4, 0x9A, 0x6A)),
+            Foreground = new SolidColorBrush(Ink),
+            Background = new SolidColorBrush(Color.FromArgb(0xD8, 0xFF, 0xFD, 0xF6)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xB9, 0xA3, 0x77)),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(8, 4, 8, 4),
             CaretBrush = new SolidColorBrush(Color.FromRgb(0x6B, 0x54, 0x33)),
@@ -2415,14 +2552,13 @@ public sealed class SettingsDocumentsOverlay : Grid
         var selected = current;
         var panel = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var pills = new List<(Border B, TextBlock T, string V)>();
-        var brass = TryRes<Brush>("BrassButton") ?? new SolidColorBrush(Brass);
         foreach (var (label, value) in options)
         {
             var b = new Border
             {
-                CornerRadius = new CornerRadius(13),
+                CornerRadius = new CornerRadius(2),
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(13, 4, 13, 5),
+                Padding = new Thickness(12, 5, 12, 6),
                 Margin = new Thickness(0, 0, 8, 0),
                 Cursor = Cursors.Hand,
             };
@@ -2444,9 +2580,10 @@ public sealed class SettingsDocumentsOverlay : Grid
             foreach (var (b, t, v) in pills)
             {
                 var on = v == selected;
-                b.Background = on ? brass : new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFD, 0xF6));
-                b.BorderBrush = new SolidColorBrush(on ? Color.FromRgb(0x5F, 0x4B, 0x10) : Brown);
-                t.Foreground = new SolidColorBrush(on ? Color.FromRgb(0x3A, 0x2C, 0x10) : Body);
+                b.Background = on ? new SolidColorBrush(Color.FromArgb(0x5C, 0xFF, 0xFD, 0xF6)) : new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFD, 0xF6));
+                b.BorderBrush = new SolidColorBrush(on ? Red : Brown);
+                b.BorderThickness = new Thickness(on ? 2 : 1, 1, 1, 1);
+                t.Foreground = new SolidColorBrush(on ? Red : Body);
                 t.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
             }
         }
@@ -2454,73 +2591,74 @@ public sealed class SettingsDocumentsOverlay : Grid
         return panel;
     }
 
-    /// <summary>开关（桌面组件）：轨道 + 旋钮，点击即切换 + 即时存档。</summary>
+    /// <summary>纸质勾选框：方框 + 红勾，点击即切换 + 即时存档。</summary>
     private FrameworkElement ToggleSwitch(bool isOn, Action<bool> onChanged)
     {
-        var on = isOn;
-        var knob = new Ellipse
+        var box = new FrameworkElementFactory(typeof(Border));
+        box.Name = "Box";
+        box.SetValue(FrameworkElement.WidthProperty, 22d);
+        box.SetValue(FrameworkElement.HeightProperty, 22d);
+        box.SetValue(Border.BorderThicknessProperty, new Thickness(1.5));
+        box.SetValue(Border.CornerRadiusProperty, new CornerRadius(1));
+        box.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFD, 0xF6)));
+        box.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Brown));
+        box.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        var mark = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
+        mark.Name = "Mark";
+        mark.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M 4,11 L 9,16 L 19,6"));
+        mark.SetValue(System.Windows.Shapes.Path.StrokeProperty, new SolidColorBrush(Red));
+        mark.SetValue(System.Windows.Shapes.Path.StrokeThicknessProperty, 2.4d);
+        mark.SetValue(System.Windows.Shapes.Path.StrokeStartLineCapProperty, PenLineCap.Round);
+        mark.SetValue(System.Windows.Shapes.Path.StrokeEndLineCapProperty, PenLineCap.Round);
+        mark.SetValue(FrameworkElement.VisibilityProperty, Visibility.Collapsed);
+        box.AppendChild(mark);
+
+        var row = new FrameworkElementFactory(typeof(StackPanel));
+        row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        row.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        row.AppendChild(box);
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        presenter.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
+        row.AppendChild(presenter);
+
+        var outer = new FrameworkElementFactory(typeof(Border));
+        outer.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        outer.SetValue(Border.PaddingProperty, new Thickness(2));
+        outer.AppendChild(row);
+
+        var template = new ControlTemplate(typeof(CheckBox)) { VisualTree = outer };
+        var checkedTrigger = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+        checkedTrigger.Setters.Add(new Setter(FrameworkElement.VisibilityProperty, Visibility.Visible, "Mark"));
+        checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x33, 0xB3, 0x35, 0x2C)), "Box"));
+        checkedTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(Red), "Box"));
+        template.Triggers.Add(checkedTrigger);
+        var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hoverTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(Red), "Box"));
+        template.Triggers.Add(hoverTrigger);
+
+        var check = new CheckBox
         {
-            Width = 16,
-            Height = 16,
-            Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xFD, 0xF6)),
-            Stroke = new SolidColorBrush(Color.FromRgb(0x8A, 0x6A, 0x3F)),
-            StrokeThickness = 1,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        var track = new Border
-        {
-            Width = 44,
-            Height = 22,
-            CornerRadius = new CornerRadius(11),
+            Tag = "settings-check-box",
+            IsChecked = isOn,
+            Content = "启用",
+            Template = template,
+            FontFamily = Serif(),
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Body),
             Cursor = Cursors.Hand,
-            HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            Child = knob,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            SnapsToDevicePixels = true,
         };
-        void Paint()
-        {
-            track.Background = new SolidColorBrush(on ? Brass : Color.FromRgb(0xC2, 0xB2, 0x8D));
-            knob.Fill = new SolidColorBrush(on ? Color.FromRgb(0xFF, 0xFD, 0xF6) : Color.FromRgb(0xEA, 0xDB, 0xBA));
-            knob.HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-            knob.Margin = new Thickness(3, 0, 3, 0);
-        }
-        track.MouseLeftButtonDown += (_, e) =>
-        {
-            e.Handled = true;
-            on = !on;
-            Paint();
-            onChanged(on);
-        };
-        Paint();
-        return track;
+        check.Click += (_, _) => onChanged(check.IsChecked == true);
+        return check;
     }
 
-    /// <summary>静态资料行（快捷键 / 关于）：键位小签 + 说明。</summary>
+    /// <summary>静态资料行（快捷键 / 关于）：键格 + 说明值，与可编辑表单共用纸质表格边框。</summary>
     private static FrameworkElement StaticRow(string key, string desc)
     {
-        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var tag = new Border
-        {
-            Background = new SolidColorBrush(Color.FromArgb(0x55, 0x8A, 0x6A, 0x3F)),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(10, 3, 10, 4),
-            VerticalAlignment = VerticalAlignment.Top,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            MinWidth = 62,
-            Child = new TextBlock
-            {
-                Text = key,
-                FontSize = 11,
-                FontFamily = Serif(),
-                Foreground = new SolidColorBrush(Color.FromRgb(0x3A, 0x2C, 0x10)),
-                FontWeight = FontWeights.Bold,
-                TextAlignment = TextAlignment.Center,
-            },
-        };
-        Grid.SetColumn(tag, 0);
-        grid.Children.Add(tag);
         var text = new TextBlock
         {
             Text = desc,
@@ -2528,12 +2666,9 @@ public sealed class SettingsDocumentsOverlay : Grid
             FontFamily = Serif(),
             Foreground = new SolidColorBrush(Body),
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(14, 0, 0, 0),
             TextWrapping = TextWrapping.Wrap,
         };
-        Grid.SetColumn(text, 1);
-        grid.Children.Add(text);
-        return grid;
+        return FieldRow(key, text);
     }
 
     private static TextBlock NoteLine(string text, double top = 10)
@@ -2651,6 +2786,16 @@ public sealed class SettingsDocumentsOverlay : Grid
         (target as IAnimatable)?.BeginAnimation(prop, anim, HandoffBehavior.SnapshotAndReplace);
     }
 
+    private static void AnimateOpacity(DependencyObject target, double to, DoubleAnimation? animation = null)
+    {
+        animation ??= new DoubleAnimation();
+        animation.To = to;
+        animation.Duration = PaperMotion.CurrentDuration;
+        animation.EasingFunction = CubicBezierEase.Paper;
+        animation.FillBehavior = FillBehavior.HoldEnd;
+        (target as IAnimatable)?.BeginAnimation(OpacityProperty, animation, HandoffBehavior.SnapshotAndReplace);
+    }
+
     // ===== 资料纸张本体 =====
 
     private sealed class DocSheet : Border
@@ -2662,6 +2807,14 @@ public sealed class SettingsDocumentsOverlay : Grid
         {
             FontFamily = Serif(),
             Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xE0)),
+        };
+        public readonly TextBlock MetaText = new()
+        {
+            Tag = "settings-archive-meta",
+            FontFamily = Mono(),
+            FontSize = 9.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x4F, 0x35)),
         };
         public readonly TextBlock TitleText = new()
         {
@@ -2695,6 +2848,8 @@ public sealed class SettingsDocumentsOverlay : Grid
             FontFamily = Readable(),
             Foreground = new SolidColorBrush(Ink),
         };
+        public StackPanel PreviewRules = null!;
+        public Border Stamp = null!;
         public StackPanel RulePanel = null!;
         public Grid HeaderRow = null!;
         public double BodyW = 520;  // 正文可用宽（纸张宽 - 左右内边距），分页装箱用
@@ -2713,11 +2868,87 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     // ===== 静态资源 =====
 
-    private static Color Ink => Color.FromRgb(0x33, 0x29, 0x1F);
-    private static Color Body => Color.FromRgb(0x5C, 0x4F, 0x3C);
-    private static Color Muted => Color.FromRgb(0x9C, 0x85, 0x60);
-    private static Color Brown => Color.FromRgb(0x8A, 0x6A, 0x3F);
+    private static Color Ink => Color.FromRgb(0x2E, 0x26, 0x17);
+    private static Color Body => Color.FromRgb(0x5D, 0x4C, 0x38);
+    private static Color Muted => Color.FromRgb(0x8A, 0x7A, 0x5C);
+    private static Color Brown => Color.FromRgb(0x6F, 0x62, 0x47);
     private static Color Brass => Color.FromRgb(0xC9, 0xA2, 0x27);
+    private static Color Red => Color.FromRgb(0xB3, 0x35, 0x2C);
+
+    private static Border CreatePaperclip()
+    {
+        var clip = new Grid
+        {
+            Tag = "settings-paperclip",
+            Width = 26,
+            Height = 44,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -12, 18, 0),
+            IsHitTestVisible = false,
+            RenderTransform = new RotateTransform(12),
+            RenderTransformOrigin = new Point(.5, .5),
+        };
+        clip.Children.Add(new Border
+        {
+            Width = 13,
+            Height = 36,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x7E, 0x79, 0x6D)),
+            BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(7),
+        });
+        clip.Children.Add(new Border
+        {
+            Width = 7,
+            Height = 26,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xC9, 0xC5, 0xB8)),
+            BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(4),
+        });
+        return new Border
+        {
+            Width = 26,
+            Height = 44,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -12, 18, 0),
+            IsHitTestVisible = false,
+            Child = clip,
+        };
+    }
+
+    private static Border CreateArchiveStamp()
+    {
+        return new Border
+        {
+            Tag = "settings-archive-stamp",
+            Width = 92,
+            Height = 92,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 20, 16),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x2E, 0xB3, 0x35, 0x2C)),
+            BorderThickness = new Thickness(3),
+            CornerRadius = new CornerRadius(46),
+            IsHitTestVisible = false,
+            RenderTransform = new RotateTransform(-14),
+            RenderTransformOrigin = new Point(.5, .5),
+            Child = new TextBlock
+            {
+                Text = "easyTodo\n资料\n专用章",
+                FontFamily = Serif(),
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromArgb(0x38, 0xB3, 0x35, 0x2C)),
+                TextAlignment = TextAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+    }
 
     /// <summary>键位索引行中间的虚线引导（点状铺满，不用 Line 是为了避免横向拉伸把线宽一起放大）。</summary>
     private static readonly Brush LeaderDots = LeaderDotsBrush();
@@ -2757,4 +2988,6 @@ public sealed class SettingsDocumentsOverlay : Grid
     private static FontFamily Readable() => TryRes<FontFamily>("ReadableFont") ?? new FontFamily("Microsoft YaHei UI");
 
     private static FontFamily Serif() => TryRes<FontFamily>("SerifFont") ?? new FontFamily("SimSun");
+
+    private static FontFamily Mono() => new("Cascadia Mono, Consolas, Courier New");
 }
