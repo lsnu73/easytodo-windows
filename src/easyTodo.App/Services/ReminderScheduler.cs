@@ -114,11 +114,7 @@ public sealed class ReminderScheduler : IHostedService
 
     /// <summary>Toast「延期」/应用内延期入口：ReminderAt += minutes（正常写路径，自然进同步）。</summary>
     public Task SnoozeAsync(Guid id, int minutes) =>
-        _service.UpdateAsync(id, t =>
-        {
-            if (t.ReminderAt is { } at)
-                t.ReminderAt = at.AddMinutes(minutes);
-        });
+        _service.SnoozeReminderAsync(id, TimeSpan.FromMinutes(minutes));
 
     private static string FireKey(Guid id, DateTimeOffset at) => $"{id:N}@{at:O}";
 

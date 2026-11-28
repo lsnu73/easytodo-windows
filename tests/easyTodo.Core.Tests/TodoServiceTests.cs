@@ -106,6 +106,23 @@ public class TodoServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Snooze_reminder_adds_time_without_recomputing_rule()
+    {
+        var due = _clock.GetLocalNow().AddHours(1);
+        var task = await _service.AddAsync("牙医复诊", due);
+        var reminderAt = task.ReminderAt!.Value;
+
+        await _service.SnoozeReminderAsync(task.Id, TimeSpan.FromMinutes(15));
+
+        var updated = _service.All().Single(t => t.Id == task.Id);
+        updated.ReminderAt.ShouldBe(reminderAt.AddMinutes(15));
+        updated.DueAt.ShouldBe(due);
+        updated.Reminder.ShouldBe(task.Reminder);
+        var reloaded = new TodoService(new JsonFileStore(Path.Combine(_dir, "tasks.json")), _clock, "test-device");
+        reloaded.All().Single(t => t.Id == task.Id).ReminderAt.ShouldBe(reminderAt.AddMinutes(15));
+    }
+
+    [Fact]
     public async Task Complete_simple_task_marks_completed()
     {
         var task = await _service.AddAsync("读完第 6 章", null);

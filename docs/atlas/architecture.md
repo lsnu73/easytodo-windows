@@ -1,6 +1,6 @@
 # 技术架构
 
-最后校验：2026-11-28
+最后校验：2026-11-29
 
 ## 技术栈
 
@@ -48,13 +48,14 @@ easyTodo.App ──→ easyTodo.Client
 ## 编码约定
 
 - 时间一律注入 `TimeProvider`（.NET 10 内置），禁用 `DateTime.Now` 直取（单测可控时钟）——App 注册 `TimeProvider` 单例，VM/服务/窗口全量注入（诊断日志行除外，2026-11-19 起已强制）
-- 写路径统一走 `TodoService`：改字段 → 校验 → 重算 ReminderAt → 刷 UpdatedAt/DeviceId → Save → TasksChangedMessage
+- 写路径统一走 `TodoService`：普通字段更新 → 校验 → 重算 ReminderAt → 刷 UpdatedAt/DeviceId → Save → TasksChangedMessage；提醒延期走 `SnoozeReminderAsync`，直接增加当前 `ReminderAt`，不再按规则重算
 - 存储与配置加载一律"收敛式"：只丢弃、不抛错、逐条 warning，坏文件永不崩溃
 - 主资源色板/字体复刻交互模型：木纹 `#6b4a2f` 系、纸 `#f7f1e1`、墨 `#33291f`、红 `#b03a3a`、绿 `#3e7a5e`、蓝 `#2f5d8a`、黄铜 `#c9a227`；标题和任务内容使用 Microsoft YaHei UI 等常规字体，正文说明可用宋体系
 - 音效边界：软件内部交互保持静音；只有桌面右下角的待办提醒在实际显示时播放系统提示音，排队或重复提醒不发声
 - 纸面装饰全部程序化生成（`ArtBrushes`：噪点/桌纹/横线纸/装订环），不依赖图片资源
 - 纸张/详情纸阴影用 `ArtBrushes.PaperShadow` 烘焙成冻结位图（按尺寸+形态缓存）；**禁止在会动画的元素上挂实时 `DropShadowEffect`**——BitmapEffect 逐帧重算整面模糊，是切纸卡顿的根源
 - 纸张过渡统一走 `Choreograph`（MainWindow）与 `PaperMotion`：`StandardDuration` 固定为 300ms，`CurrentDuration` 按关闭/极速/完全三档返回 0/150ms/300ms，`Scale` 用于其他全局动画；首次布局前 NaN 起点直接落位，目标值未变时不重启动画时钟。设计取舍见 [../lore/decisions/2026-11-28-全局动画三档时长.md](../lore/decisions/2026-11-28-全局动画三档时长.md)
+- WPF 数值动画完成或控件卸载时必须释放动画时钟；布局动画不得长期使用 `HoldEnd`，带延迟的披露动画使用关键帧保留等待段。否则已完成的高度/位移动画会继续参与后续布局，导致滚动偏移等跨控件回归，见 [../lore/pitfalls/2026-11-29-WPF布局动画完成后残留致滚动偏移.md](../lore/pitfalls/2026-11-29-WPF布局动画完成后残留致滚动偏移.md)
 - 纸面动画期间挂 `BitmapCache`（`MainWindow.CacheDuringAnimation`，PlaceSheet/PlaceDetail/StartUnfold/StartFold 入口），动画结束即移除——WPF 对旋转/缩放默认逐帧重栅格化整纸矢量内容（换纸风扇狂转的根因）；**不要改成常驻缓存**（画布拖卡/光标闪烁会变成每次失效整纸重栅格化），决策见 [../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md](../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md)
 - 任务保存失败统一由 `ITodoStore.SaveFailed` 通知 App，事件必须携带失败阶段、路径、原始异常和故障时只读 JSON 快照；应用显示原因并提供导出，导出成功前不得关闭软件。保存失败不回滚内存修改，也不发送 `TasksChangedMessage`
 - **WinForms 物理像素与 WPF DIP 必须显式换算**（缩放 ≠100% 时 1 DIP = 物理/缩放系数）：WinForms `Screen` 返回物理像素，WPF `Left/Top/Width/Height` 是 DIP——跨这两套坐标赋值/比较必须经 `CompositionTarget.TransformToDevice/FromDevice`（桌面组件 `CurrentWorkArea`/`IsOnAnyScreen` 是样板）；**拖拽窗口时的位移增量禁止用窗口相对坐标**（窗口自己每帧在动，形成反馈环——半速跟随+振荡），一律用屏幕坐标。见 [../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)

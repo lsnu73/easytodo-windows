@@ -104,12 +104,22 @@
   - 强制点：`src/easyTodo.App/Infrastructure/PaperMotion.cs:5`（基准与时长真源）、`src/easyTodo.App/MainWindow.xaml.cs`（AnimationMode 与各动画入口）、`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs`、`DetailSheet.xaml.cs`、`ReminderPopupWindow.xaml.cs`、`DesktopWidgetWindow.xaml.cs`。
   - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
 
-- **INV-020** 通知只保留近 7 天且不进入同步；非到期通知只在主窗可见时直接显示，静默通知只增加未读；直接显示的通知在实际弹出时标记已读。通知中心与临时通知在点击外部、窗口尺寸/位置/状态变化、主窗失活或打开设置时关闭。
+- **INV-020** 通知只保留近 7 天且不进入同步；非到期通知只在主窗可见时直接显示，静默通知只增加未读；直接显示的通知在实际弹出时标记已读，打开信纸时也标记已读。通知中心与临时通知在点击外部、窗口尺寸/位置/状态变化、主窗失活或打开设置时关闭。
   - 违反代价：历史通知无限增长或污染其他设备；后台通知突然弹出；未读数量失真；弹窗遮挡设置或窗口操作。
-  - 强制点：`src/easyTodo.App/Services/NotificationService.cs:49`（7 天清理与本地存储）、`src/easyTodo.App/MainWindow.xaml.cs:3842`（弹出与关闭策略）、`src/easyTodo.App/Views/NotificationCenter.cs:170`（列表交互）。
+  - 强制点：`src/easyTodo.App/Services/NotificationService.cs:49`（7 天清理与本地存储）、`src/easyTodo.App/MainWindow.xaml.cs:3843`（弹出与关闭策略）、`src/easyTodo.App/Views/NotificationCenter.cs:236`（列表与已读更新）、`src/easyTodo.App/Views/NotificationCenter.cs:356`（打开信纸）。
   - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)
 
 - **INV-021** 同步状态只能由真实同步会话回调驱动，禁止用本地保存后的定时器伪造“同步中/已同步”；会话获取、dirty 标记与退出补发必须原子，退出边界不得丢失变更。
   - 违反代价：用户误以为已同步；失败被隐藏；会话边界变更只能等待心跳，延长收敛时间。
   - 强制点：`src/easyTodo.Client/SyncClientHostedService.cs:170`（Interlocked/Volatile 会话与 dirty 补发）、`src/easyTodo.App/ViewModels/TaskListViewModel.cs:102`（真实状态展示）。
   - 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)
+
+- **INV-022** 提醒延期必须经 `TodoService.SnoozeReminderAsync` 直接增加当前 `ReminderAt`，不得使用会按提醒规则重算的普通 `UpdateAsync`；延期不修改截止时间、提醒规则或重复规则。
+  - 违反代价：延期值被覆盖或清空，用户关闭提醒后仍按原时间再次触发。
+  - 强制点：`src/easyTodo.Core/TodoService.cs:110`（专用写入口）、`src/easyTodo.App/Services/ReminderScheduler.cs:116`（桌面提醒与通知中心共用入口）。
+  - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/通知中心.md](../atlas/features/通知中心.md)
+
+- **INV-023** WPF 数值动画完成或控件卸载时必须释放动画时钟；布局动画不得长期保留 `HoldEnd`，带延迟的动画使用关键帧保留等待段，列表重建前停止卡片动画。
+  - 违反代价：已完成的高度/位置动画继续参与后续布局，造成滚动偏移重置等顺序相关回归。
+  - 强制点：`src/easyTodo.App/Views/NotificationEnvelope.cs:542`（`AnimateDouble` 使用 `FillBehavior.Stop`）、`src/easyTodo.App/Views/NotificationEnvelope.cs:455`（`StopAnimations`）、`src/easyTodo.App/Views/NotificationCenter.cs:236`（重建前停止动画）。
+  - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)

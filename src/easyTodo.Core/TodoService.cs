@@ -107,6 +107,28 @@ public sealed class TodoService : ITodoService
         }
     }
 
+    public async Task SnoozeReminderAsync(Guid id, TimeSpan delay, CancellationToken ct = default)
+    {
+        if (delay <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(delay));
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await EnsureLoadedAsync(ct);
+            var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在: {id}");
+            if (task.ReminderAt is not { } reminderAt)
+                throw new InvalidOperationException("任务没有可延期的提醒");
+            task.ReminderAt = reminderAt.Add(delay);
+            task.UpdatedAt = Now;
+            task.DeviceId = _deviceId;
+            await PersistAsync(ct);
+            Log.Information("任务提醒已延期，任务 {TaskId}，延期 {Delay}", id, delay);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task SetParentAsync(Guid id, Guid? parentId, TaskKind kind = TaskKind.Link, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
