@@ -103,9 +103,10 @@
 - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)、[atlas/features/日历视图.md](../atlas/features/日历视图.md)
 
 ### 桌面组件可见性链 `WidgetVisibilityService → ForegroundWatcher → DesktopWidgetWindow`
-- 职责：组件只在「正在看桌面」时显示——前台类名判定（Progman/WorkerW/任务栏/壳浮层）→ SetVisible（150ms 淡入淡出）；隐藏带 2s 去抖（壳浮层抢前台/焦点风暴下瞬时事件不闪没组件）
-- 关键依赖：`ForegroundWatcher.Report` 的去重（按 hwnd）↔ `WidgetVisibilityService` 的去抖计时器共享同一事件流；`WidgetLog` → Serilog（`%APPDATA%\easyTodo\logs\easyTodo-*.log`）是三方行为的唯一观测点
-- 易错点：**Win+D 明确不支持**（2026-11-21 用户定案）——它是「最小化/还原」切换而非前台切换，常不发前台事件且前台句柄不变，任何「按句柄去重就看不到」的判定对它天然失效；勿再为它加 IsIconic/状态翻转去重等机制（三轮实测失败历史见 [decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md)）；判定坐标必须 WinForms 物理像素 ↔ WPF DIP 显式换算，见 [pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
+- 职责：`WidgetEnabled` 决定组件是否运行；`WidgetShowInOtherApps` 决定所有应用前台都显示还是只在桌面显示；`WidgetPinned` 只控制置顶
+- 关键依赖：`SettingsViewModel.SaveWidget` → `SettingsStore` → `WidgetVisibilityService.Refresh`；关闭时停止窗口、对账轮询与 `ForegroundWatcher`，重新启用时重建；仅桌面模式继续使用前台类名判定与 2 秒隐藏去抖
+- 易错点：旧 `WidgetHideWhenOtherAppActive` 与 `WidgetPinned` 的组合迁移到 `WidgetShowInOtherApps`，新字段存在时不得再读旧字段；不要把图钉重新改成“覆盖可见性常显”。**Win+D 明确不支持**（2026-11-21 用户定案），判定坐标必须 WinForms 物理像素 ↔ WPF DIP 显式换算，见 [pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
+- 决策依据：见 [decisions/2026-11-28-桌面组件启用与显示范围设置.md](decisions/2026-11-28-桌面组件启用与显示范围设置.md)、[decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md)
 - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)
 
 ### 纸面控件树缓存与数据版本 `MainWindow.BuildBodies`
@@ -138,26 +139,26 @@
 ### AI 配置、设置草稿与生成请求的共同真源
 - 职责：设置中的厂商/模型草稿保存后，生成链必须从同一份持久化配置读取生效厂商、默认模型和有效思考档位，不能各自维护一套连接参数
 - 关键依赖：`SettingsViewModel.SaveProvider` → `AiConfigFileService` 原子落盘与明文迁移 → `ActiveProvider/DefaultModel` → `RequestBodyComposer` → `AiTaskGenerator`；模型资料卷关闭/切厂商前的 `FlushSave` 必须完成，否则在途草稿与请求真源不一致
-- 易错点：模型阶梯与厂商阶梯的档位归属不能复制/串写（INV-015）；Key 密文和主密钥的生命周期不能拆开处理（INV-014）；模型列表异步回调必须绑定连接代次，否则旧厂商结果覆盖新状态。旧 SettingsWindow/SettingsView 已删除，新增配置项只接资料卷；漏接 Categories 或 BuildXxxBody 会导致搜索不到或中央页为空。AI 传输保持 `HttpClient` 直连，不引入 `Microsoft.Extensions.AI`；引入新抽象时必须重新验证参数合并、备用模型和降级链
+- 易错点：模型阶梯与厂商阶梯的档位归属不能复制/串写（INV-015）；每个阶梯的第一个档位是默认值和删除生效档位后的回退值，不要再引入第二套默认档位状态；Key 密文和主密钥的生命周期不能拆开处理（INV-014）；模型列表异步回调必须绑定连接代次，否则旧厂商结果覆盖新状态。旧 SettingsWindow/SettingsView 已删除，新增配置项只接资料卷；漏接 Categories 或 BuildXxxBody 会导致搜索不到或中央页为空。AI 正文刷新统一走保留滚动位置的入口。AI 传输保持 `HttpClient` 直连，不引入 `Microsoft.Extensions.AI`；引入新抽象时必须重新验证参数合并、备用模型和降级链
 - 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)、[atlas/features/AI任务生成.md](../atlas/features/AI任务生成.md)
 - 决策依据：见 [decisions/2026-11-26-API-Key密文与凭据主密钥分离.md](decisions/2026-11-26-API-Key密文与凭据主密钥分离.md)、[decisions/2026-11-26-多厂商参数分层与思考档位继承.md](decisions/2026-11-26-多厂商参数分层与思考档位继承.md)、[decisions/2026-11-26-模型列表请求按连接配置失效.md](decisions/2026-11-26-模型列表请求按连接配置失效.md)
 
-### 设置入口链（标题栏钮 → 资料卷 → 三节存档）
-- 职责：设置只有一个入口——标题栏「设置」钮 / Ctrl+Alt+S，二者必须同路径
-- 关键依赖：`MainWindow.OnSettingsClick :3657` → `ToggleSettings :3660`（算按钮中心 = 抛出起点）→ `SettingsDocumentsOverlay.Toggle :266`；`HotkeyHit("settings.toggle") :4092` 也调 `ToggleSettings`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget/SaveNotifications(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
-- 易错点：新增设置项要改**三处**——`SettingsDocumentsOverlay.Categories :107`（卷与条目清单，供搜索）、`BuildFrontBody :773` 里对应 `BuildXxxBody`（真实表单）、以及 `SettingsStore` 字段；只加表单不加 Categories 条目 → 搜不到该项；只加条目不加表单 → 中央页显示空。`notify:false` 是资料卷内联专用静默重载，误传 true 会在每次敲字后弹底部撤销纸条（存档反馈走 `ShowSaved :2247` 页眉注记）。旧 SettingsWindow/SettingsView 已删除，不要另建第二套表单
+### 设置入口链（标题栏钮 → 资料卷 → 四卷存档）
+- 职责：设置只有一个入口——标题栏设置图标 / Ctrl+Alt+S，二者必须同路径
+- 关键依赖：`MainWindow.ToggleSettings :3558` → `SettingsDocumentsOverlay.Toggle :270`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget/SaveNotifications(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
+- 易错点：新增设置项要改三处——`SettingsDocumentsOverlay.Categories :106`（四卷与条目清单，供搜索）、`BuildFrontBody :1071` 对应 `BuildXxxBody`（真实表单）、`SettingsStore` 字段；只加表单不加 Categories 条目会搜不到，只加条目不加表单中央页为空。`notify:false` 是内联编辑静默保存，反馈走页眉 `ShowSaved`。AI 正文刷新必须走 `RefreshFrontContent` / `RefreshAiDetailContent`，否则重建 `Content` 会把滚动位置清零，见 [pitfalls/2026-11-28-设置正文重建后滚动位置回到顶部.md](pitfalls/2026-11-28-设置正文重建后滚动位置回到顶部.md)。旧 SettingsWindow/SettingsView 已删除，不要另建第二套表单
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)
-- 决策依据：见 [decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md](decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md)（修订同日之前的档案袋决策）
+- 决策依据：见 [decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md](decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md)、[decisions/2026-11-28-设置资料卷档案纸视觉.md](decisions/2026-11-28-设置资料卷档案纸视觉.md)
 
 ### 快捷键与页面数字的多处同步
 - 职责：可改绑动作以 `HotkeyService.Actions :22` 为真源；页面数字以 `PageNavigationService.Targets :9` 为真源，两套配置分开持久化、分开校验
-- 关键依赖：动作表 → `Matches :60` 被 `MainWindow.HotkeyHit :3668` 消费 → `Bind :71` 落 `SettingsStore.Hotkeys :34` 并 `RegisterGlobals :129` → `SettingsDocumentsOverlay.BuildHotkeyBody :1608` 渲染动作行；系统级 `GlobalRaised` → `App.ToggleMainWindow :175`。页面目标表 → `FindByKey :41` 被 `MainWindow :4122` 按 `_settingsDocs.IsOpen` 消费 → `Bind :47` 落 `SettingsStore.PageHotkeys :37` → 快捷键页 `HotkeyRow :1805` 录入数字
+- 关键依赖：动作表 → `Matches :61` 被 `MainWindow.HotkeyHit :3566` 消费 → `Bind :72` 落 `SettingsStore.Hotkeys :42` 并 `RegisterGlobals :130` → `SettingsDocumentsOverlay.BuildHotkeyBody :2194` 渲染动作行；系统级 `GlobalRaised` → `App.ToggleMainWindow :236`。页面目标表 → `FindByKey :40` 被 `MainWindow :4250` 按 `_settingsDocs.IsOpen` 消费 → `Bind :46` 落 `SettingsStore.PageHotkeys :45` → 快捷键页 `HotkeyRow :2369` 录入数字
 - 易错点：新增动作要同步 `Actions`、`MainWindow.OnPreviewKeyDown` 命中分支、`HotkeyGroups` 功能块与默认文案；表里有但分发没接 = 能改绑但按了没反应。`task.create` 还同步驱动列表空态提示，改默认键位或文案时必须一起核对。新增页面要同步 `Targets` 与主窗 Id→视图/资料类别的转换，同层默认数字必须唯一；跨层允许复用，不能误用动作表的全表冲突校验。**裸数字只属于页面直达**：动作 Bind 要拒绝，Matches 对旧配置也要守卫；顶部数字行与小键盘必须同时映射，文本框聚焦时数字输入优先。固定键位不抄进 Actions，改用途要同步 HotkeyGroups 与页尾说明。分页功能块不拆页，但页尾必须固定在底部并先量高扣除（见 [pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md](pitfalls/2026-11-26-快捷键页尾整块跳页造成空白.md)）；改分页规则须保留 resize 前 EndCapture、当前页夹取和搜索/文本框/录入优先级。**判定与录入两侧都要还原 Alt 实体键**（`Key.System → SystemKey`，见 [pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md](pitfalls/2026-11-24-Alt组合键实体键报成KeySystem.md)），只改一处会出现「录得上、触发不了」。录键位期间 `MainWindow.OnPreviewKeyDown :4071` 必须整段让路；`Matches` 保持实体键与修饰键完全相等，额外 Shift 或其他修饰键不得命中
 - 代码索引：见 [atlas/features/快捷键.md](../atlas/features/快捷键.md)
 - 决策依据：见 [decisions/2026-11-24-快捷键固定链与可改绑动作分层.md](decisions/2026-11-24-快捷键固定链与可改绑动作分层.md)、[decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md](decisions/2026-11-24-快捷键页紧凑索引与自适应分页.md)、[decisions/2026-11-26-页面数字直达取代左右键循环.md](decisions/2026-11-26-页面数字直达取代左右键循环.md)
 
 ### 浮层键盘与命中遮罩（独立 HWND 的两条连带约束）
 - 职责：凡 `Popup`/顶层浮层参与交互，输入路由与点击穿透都要显式安排
-- 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4078` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞点击盖住背景纸堆；页面数字由主窗按当前顶层路由（设置层切资料，否则切代办纸，`:4122`），不能只靠遮罩；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
+- 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4188` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞点击盖住背景纸堆；页面数字由主窗按当前顶层路由（设置层切资料，否则切代办纸，`:4250`），不能只靠遮罩；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
 - 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；字段日期选择器必须用 `Popup + PlacementTarget + Placement=Bottom`，`ContextMenu` 在嵌套布局中会落到屏幕左上角（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4141`，并先 `CloseTopLayer` 收模型级联），否则会穿透去收背后看不见的详情纸/当日纸；当前层数字命中后必须立即 return，不能继续执行背景切纸。历史左右键无条件切背景纸的坑见 [pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md)，其隔离原则仍适用于数字直达
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)

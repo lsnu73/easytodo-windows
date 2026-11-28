@@ -19,9 +19,9 @@ namespace easyTodo.App.Views;
 public sealed record SettingsCategory(string Key, string Title, string[] Entries, string Hint);
 
 /// <summary>
-/// 设置资料卷（2026-11-23 重构，取代绳扣档案袋）：设置 = 五张「资料」卷宗文档直接摊在桌面上。
-/// - 点标题栏「设置」→ 五张资料从设置按钮处被「扔」到桌上散开（打开动画），其中一张（上次浏览优先）
-///   以纸张模型大小居中可编辑，其余四张歪斜错落压在它左右空档（倾角、大小、高低都不一致，不与台面代办纸槽位对齐；
+/// 设置资料卷（2026-11-23 重构，取代绳扣档案袋）：设置 = 四张「资料」卷宗文档直接摊在桌面上。
+/// - 点标题栏「设置」→ 四张资料从设置按钮处被「扔」到桌上散开（打开动画），其中一张（上次浏览优先）
+///   以纸张模型大小居中可编辑，其余三张歪斜错落压在它左右空档（倾角、大小、高低都不一致，不与台面代办纸槽位对齐；
 ///   窗口缩到左右放不下才改压上下两侧），预览只露纸心标题，点击即换到中央、原中央资料退回自己的槽位（每张有固定卷号槽位，其余资料纹丝不动）。
 /// - 不压暗背景：命中遮罩透明，只吞点击，保留「一层纸堆在另一层纸上」的桌面观感。
 /// - 资料直接改写设置项：同步 / AI / 桌面组件为内联表单（文本防抖 500ms 自动存档、胶囊与开关即时存档），
@@ -77,7 +77,6 @@ public sealed class SettingsDocumentsOverlay : Grid
             [
                 ("page.settings.sync", null, null),
                 ("page.settings.ai", null, null),
-                ("page.settings.widget", null, null),
                 ("page.settings.hotkey", null, null),
                 ("page.settings.about", null, null),
             ]
@@ -106,11 +105,10 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static readonly SettingsCategory[] Categories =
     [
-        new("sync", "同步", ["角色（主机 / 客户端）", "主机地址", "配对令牌", "局域网增量同步"], "两台设备互为备份，改动互通"),
-        new("ai", "AI 任务生成", ["添加模型厂商", "模型厂商", "Base URL", "API Key（加密落盘）", "获取模型列表", "自定义参数", "思考强度", "高级配置", "重新加载配置文件"], "把一句话拆成分步任务"),
-        new("widget", "桌面组件", ["钉住（置顶常显）", "其他应用前台时隐藏", "胶囊最小化"], "桌面常显的迷你清单"),
-        new("hotkey", "快捷键", HotkeySearchEntries(), "键位可自定义"),
-        new("about", "关于", ["easyTodo · 纸堆原型", "通知", "即时弹出通知", "仅显示未读通知数量", "近7天通知", "数据目录 %APPDATA%\\easyTodo", "木纹桌面 + 七张纸 + 详情作文纸"], "一张木桌，一叠纸"),
+        new("sync", "同步与桌面组件", ["角色（主机 / 客户端）", "主机地址", "配对令牌", "局域网增量同步", "启用组件", "在其他应用中显示"], ""),
+        new("ai", "AI 任务生成", ["添加模型厂商", "模型厂商", "Base URL", "API Key（加密落盘）", "获取模型列表", "自定义参数", "思考强度", "高级设置", "重新加载配置文件"], ""),
+        new("hotkey", "快捷键", HotkeySearchEntries(), ""),
+        new("about", "关于", ["easyTodo · 纸堆原型", "通知", "即时弹出通知", "仅显示未读通知数量", "近7天通知", "数据目录 %APPDATA%\\easyTodo"], ""),
     ];
 
     /// <summary>散落态槽位（窗口够宽时用，按资料卷号一一对应，换位时其余资料不动）：
@@ -123,18 +121,16 @@ public sealed class SettingsDocumentsOverlay : Grid
         (.46, .06, 8.5, .53),
         (-.40, .88, 5.5, .49),
         (.55, .94, -10.5, .62),
-        (.48, .44, -9, .56),
     ];
 
     /// <summary>条带态槽位（窗口缩窄、左右放不下预览时退回，同样按卷号对应）：fx = 相对窗口中心的横向比例，fy = 条带内微调，rot = 倾角。
-    /// 0/1 压中央纸上缘、2/3/4 压下缘，纸面跨骑所在条带中线，被窗口缘与中央纸各遮一头，露出的中段就是标题。</summary>
+    /// 0/1 压中央纸上缘、2/3 压下缘，纸面跨骑所在条带中线，被窗口缘与中央纸各遮一头，露出的中段就是标题。</summary>
     private static readonly (double Fx, double Fy, double Rot)[] SideSlots =
     [
         (-.30, -.012, -7),
         (.29, .010, 6),
         (-.34, .012, 5),
         (.31, -.010, -6.5),
-        (0, .020, -3),
     ];
 
     private const double SideGutter = 20;  // 中央纸左右保留
@@ -151,8 +147,11 @@ public sealed class SettingsDocumentsOverlay : Grid
     private readonly TextBlock _hint;
     private readonly List<DocSheet> _docs = [];
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = [];
+    private readonly Dictionary<ContentControl, (double Offset, int Generation)> _scrollRestore = [];
+    private int _scrollRestoreGeneration;
     private DocSheet? _frontDoc;
     private DocSheet? _aiDetailDoc;
+    private Button? _aiDetailBackButton;
     private string? _pendingCategoryKey;
     private bool _openAfterClose;
     private bool _aiCascadeOpen;
@@ -160,7 +159,9 @@ public sealed class SettingsDocumentsOverlay : Grid
     private string? _expandedAiProviderId;
     private string? _expandedAdvancedAiProviderId;
     private string? _deleteArmedAiProviderId;
+    private string? _deleteArmedModelId;
     private (string TagPrefix, AiThinkingLevelDraft Level)? _deleteArmedThinkingLevel;
+    private (string TagPrefix, AiParamDraft Param)? _deleteArmedParam;
     private string? _modelDetailProviderId;
     private string? _lastFrontKey;
     private HotkeyAction? _capturing;          // 快捷键录入中：下一次完整按键（修饰键+实体键）即为新键位
@@ -397,7 +398,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     /// <summary>确定性的小抖动（同一张纸每次落点一致），让纸摞起点不齐。</summary>
     private static double Jitter(int seed, double amp) => Math.Sin(seed * 1.7) * amp;
 
-    /// <summary>资料落位：当前资料居中可编辑（纸张模型大小），其余四张按窗口宽裕度选排法——
+    /// <summary>资料落位：当前资料居中可编辑（纸张模型大小），其余三张按窗口宽裕度选排法——
     /// 左右空档够放纸心 = 散落态（高低错落、倾角与大小各异）；空档不够 = 条带态（压到中央纸上下两侧）。</summary>
     private void ApplyLayout(bool animate)
     {
@@ -482,7 +483,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             var y = cy - sh2 / 2 - (_paperH - sh2) / 2;
             doc.SlotRot = rot;
             doc.SlotScale = scale;
-            doc.SlotOpacity = front ? 1 : .94;
+            doc.SlotOpacity = 1;
             FlyDoc(doc, x, y, rot, scale, doc.SlotOpacity, animate, PaperMotion.CurrentDuration, TimeSpan.Zero);
         }
 
@@ -533,10 +534,13 @@ public sealed class SettingsDocumentsOverlay : Grid
         _modelDetailProviderId = providerId;
         _aiDetailClosing = false;
         _aiCascadeOpen = true;
+        _deleteArmedModelId = null;
+        _deleteArmedParam = null;
         PrepareAiDetailEntrance();
         _aiDetailDoc!.TitleText.Text = _vm.ModelDetailTitle;
         _aiDetailDoc.HintText.Text = $"厂商：{_vm.AiLabel} · 模型信息、自定义参数与思考强度";
-        RefreshAiDetailContent();
+        EnsureAiDetailBackButton();
+        RefreshAiDetailContent(preserveScroll: false);
         RefreshFrontContent();
         ApplyLayout(animate: MainWindow.AnimationsEnabled);
     }
@@ -612,16 +616,75 @@ public sealed class SettingsDocumentsOverlay : Grid
         finally { _aiAutoSaving = false; }
     }
 
+    private void EnsureAiDetailBackButton()
+    {
+        if (_aiDetailBackButton is not null) return;
+        var button = GhostButton("← 返回 AI 设置");
+        button.Tag = "ai-model-back";
+        button.HorizontalAlignment = HorizontalAlignment.Right;
+        button.VerticalAlignment = VerticalAlignment.Center;
+        button.Margin = new Thickness(0, 0, 12, 0);
+        button.Click += (_, e) =>
+        {
+            e.Handled = true;
+            CloseAiCascade();
+        };
+        Grid.SetColumn(button, 1);
+        _aiDetailDoc!.HeaderRow.Children.Add(button);
+        _aiDetailBackButton = button;
+    }
+
     private void RefreshFrontContent()
     {
         if (_frontDoc?.Category.Key == "ai")
-            _frontDoc.BodyHost.Content = BuildFrontBody(_frontDoc);
+            SetBodyContent(_frontDoc.BodyHost, () => BuildFrontBody(_frontDoc));
     }
 
-    private void RefreshAiDetailContent()
+    private void RefreshAiDetailContent(bool preserveScroll = true)
     {
         if (_aiDetailDoc is not null)
-            _aiDetailDoc.BodyHost.Content = BuildAiDetailBody(_aiDetailDoc);
+            SetBodyContent(_aiDetailDoc.BodyHost, () => BuildAiDetailBody(_aiDetailDoc), preserveScroll);
+    }
+
+    private void SetBodyContent(ContentControl host, Func<FrameworkElement> build, bool preserveScroll = true)
+    {
+        if (!preserveScroll)
+        {
+            _scrollRestore.Remove(host);
+            host.Content = build();
+            return;
+        }
+
+        var pending = _scrollRestore.GetValueOrDefault(host);
+        var current = FindScrollViewer(host.Content as DependencyObject);
+        var offset = pending.Generation > 0 ? pending.Offset : current?.VerticalOffset ?? 0;
+        var shouldRestore = pending.Generation > 0 || current is not null;
+        host.Content = build();
+        if (!shouldRestore) return;
+
+        var generation = ++_scrollRestoreGeneration;
+        _scrollRestore[host] = (offset, generation);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!_scrollRestore.TryGetValue(host, out var state) || state.Generation != generation) return;
+            _scrollRestore.Remove(host);
+            host.UpdateLayout();
+            var scroll = FindScrollViewer(host.Content as DependencyObject);
+            if (scroll is not null)
+                scroll.ScrollToVerticalOffset(Math.Clamp(offset, 0, scroll.ScrollableHeight));
+        }));
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject? root)
+    {
+        if (root is null) return null;
+        if (root is ScrollViewer scroll) return scroll;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var found = FindScrollViewer(VisualTreeHelper.GetChild(root, i));
+            if (found is not null) return found;
+        }
+        return null;
     }
 
     /// <summary>换位：点击的预览资料移到中央可编辑，原当前资料退回自己的常驻槽位，其余资料不动。换位前先落盘未存档的防抖编辑。</summary>
@@ -722,36 +785,42 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         var root = new Grid();
 
-        root.Children.Add(new Border
+        var frameDecoration = new Border
         {
             Margin = new Thickness(8),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x59, 0x8A, 0x6A, 0x3F)),
             BorderThickness = new Thickness(1),
             IsHitTestVisible = false,
-        });
+        };
+        root.Children.Add(frameDecoration);
+        doc.FrameDecoration = frameDecoration;
 
-        var punchBand = new StackPanel
+        var punchBand = new Grid
         {
             Tag = "settings-punch-band",
             Width = 22,
             HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Stretch,
             Margin = new Thickness(10, 0, 0, 0),
             IsHitTestVisible = false,
         };
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 4; i++)
         {
-            punchBand.Children.Add(new Ellipse
+            punchBand.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var hole = new Ellipse
             {
                 Width = 14,
                 Height = 14,
                 Fill = new SolidColorBrush(Color.FromArgb(0xB8, 0x5E, 0x50, 0x3B)),
                 Stroke = new SolidColorBrush(Color.FromArgb(0x9C, 0xF7, 0xEE, 0xDC)),
                 StrokeThickness = .8,
-                Margin = new Thickness(0, i == 0 ? 0 : 42, 0, 0),
-            });
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetRow(hole, i);
+            punchBand.Children.Add(hole);
         }
         root.Children.Add(punchBand);
+        doc.PunchBand = punchBand;
 
         var tab = new Border
         {
@@ -775,7 +844,10 @@ public sealed class SettingsDocumentsOverlay : Grid
             },
         };
         root.Children.Add(tab);
-        root.Children.Add(CreatePaperclip());
+        doc.ArchiveTab = tab;
+        var paperclip = CreatePaperclip();
+        root.Children.Add(paperclip);
+        doc.Paperclip = paperclip;
 
         var stamp = CreateArchiveStamp();
         stamp.Visibility = Visibility.Collapsed;
@@ -817,6 +889,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         head.Children.Add(headLeft);
 
         var headRight = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        headRight.Children.Add(doc.HeaderActions);
         doc.IndexText.Text = $"{doc.Index + 1:00} / {Categories.Length:00}";
         headRight.Children.Add(doc.IndexText);
         doc.SavedNote.HorizontalAlignment = HorizontalAlignment.Right;
@@ -831,6 +904,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         doc.HintText.Text = cat.Hint;
         doc.HintText.Margin = new Thickness(0, 7, 0, 0);
+        doc.HintText.Visibility = string.IsNullOrEmpty(cat.Hint) ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetRow(doc.HintText, 1);
         layout.Children.Add(doc.HintText);
 
@@ -951,15 +1025,19 @@ public sealed class SettingsDocumentsOverlay : Grid
         doc.SavedNote.FontSize = front ? 10.5 : 8.5;
         doc.MetaText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.Stamp.Visibility = front && doc.Category.Key == "about" ? Visibility.Visible : Visibility.Collapsed;
+        doc.FrameDecoration.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.PunchBand.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.ArchiveTab.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.Paperclip.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
 
         // 预览资料只留档号、卷号与居中标题：具体设置项折叠到换到中央后再显示
         doc.TitleText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
-        doc.HintText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.HintText.Visibility = front && !string.IsNullOrEmpty(doc.Category.Hint) ? Visibility.Visible : Visibility.Collapsed;
         doc.RulePanel.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.BodyHost.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.SavedNote.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.PreviewTitle.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
-        doc.PreviewRules.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
+        doc.PreviewRules.Visibility = Visibility.Collapsed;
         doc.PreviewTitle.FontSize = previewFont;
 
         var innerW = Math.Max(120, paperW - 70); // 正文宽 = 纸宽 - 左侧打孔带与右边距
@@ -996,7 +1074,6 @@ public sealed class SettingsDocumentsOverlay : Grid
         {
             "sync" => BuildSyncBody(),
             "ai" => BuildAiBody(doc),
-            "widget" => BuildWidgetBody(),
             "hotkey" => BuildHotkeyBody(doc),
             _ => BuildAboutBody(),
         };
@@ -1006,15 +1083,16 @@ public sealed class SettingsDocumentsOverlay : Grid
     {
         Action saveQuiet = () => _vm.SaveSync(notify: false);
         var stack = new StackPanel();
+        stack.Children.Add(SectionLabel("同步"));
 
-        stack.Children.Add(FieldRow("角色", PillGroup(
+        stack.Children.Add(RoleRow(PillGroup(
             [("主机", "host"), ("客户端", "client")], _vm.SyncRole,
             v =>
             {
                 _vm.SyncRole = v;
                 saveQuiet();
                 ShowSaved(_frontDoc, "角色已改，重启应用后生效");
-            }), "主机 = 其他设备连进来；客户端 = 连接主机。修改重启应用后生效"));
+            })));
 
         stack.Children.Add(FieldRow("主机地址", FieldBox(_vm.SyncHostUrl, t =>
         {
@@ -1029,45 +1107,99 @@ public sealed class SettingsDocumentsOverlay : Grid
         })));
 
         stack.Children.Add(NoteLine("两台设备互为备份，改动互通；主机托盘「显示配对码」→ 客户端配对获取令牌。", top: 14));
-        return stack;
+        stack.Children.Add(SectionLabel("桌面组件"));
+        stack.Children.Add(ToggleRow("启用组件", "关闭后桌面组件完全停用", _vm.WidgetEnabled, v =>
+        {
+            _vm.WidgetEnabled = v;
+            _vm.SaveWidget(notify: false);
+        }));
+        stack.Children.Add(ToggleRow("在其他应用中显示", "开启：所有应用前台都显示；关闭：仅在桌面显示", _vm.WidgetShowInOtherApps, v =>
+        {
+            _vm.WidgetShowInOtherApps = v;
+            _vm.SaveWidget(notify: false);
+        }));
+        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    private static FrameworkElement RoleRow(FrameworkElement editor)
+    {
+        var paper = new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xFD, 0xF6));
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(108) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(new Border
+        {
+            Tag = "settings-form-key",
+            Background = new SolidColorBrush(Color.FromArgb(0x2E, 0x8A, 0x6A, 0x3F)),
+            BorderBrush = new SolidColorBrush(Brown),
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Padding = new Thickness(8, 8, 8, 8),
+            Child = new TextBlock
+            {
+                Text = "角色",
+                FontSize = 12.5,
+                FontFamily = Serif(),
+                Foreground = new SolidColorBrush(Body),
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+        var description = new Border
+        {
+            Tag = "settings-role-description",
+            Background = paper,
+            Padding = new Thickness(10, 7, 10, 7),
+            Child = new TextBlock
+            {
+                Text = "主机：其他设备连接到本机；客户端：连接主机。\n修改后需重启应用。",
+                FontSize = 11,
+                FontFamily = Serif(),
+                Foreground = new SolidColorBrush(Muted),
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        Grid.SetColumn(description, 1);
+        grid.Children.Add(description);
+        var value = new Border
+        {
+            Tag = "settings-form-value",
+            Background = paper,
+            BorderBrush = new SolidColorBrush(Brown),
+            BorderThickness = new Thickness(1, 0, 0, 0),
+            Padding = new Thickness(8, 6, 8, 6),
+            Child = editor,
+        };
+        Grid.SetColumn(value, 2);
+        grid.Children.Add(value);
+        return new Border
+        {
+            Tag = "settings-form-row",
+            MinHeight = 56,
+            Margin = new Thickness(0, 6, 0, 0),
+            BorderBrush = new SolidColorBrush(Brown),
+            BorderThickness = new Thickness(1),
+            Child = grid,
+        };
     }
 
     private FrameworkElement BuildAiBody(DocSheet doc)
     {
         var stack = new StackPanel();
         var addProviderButton = GhostButton("＋ 添加模型厂商   ▾");
-        if (TryRes<Style>("DropdownBtn") is { } dropdownStyle) addProviderButton.Style = dropdownStyle;
         addProviderButton.Tag = "ai-add-provider";
         addProviderButton.MinWidth = 176;
-        addProviderButton.HorizontalAlignment = HorizontalAlignment.Left;
+        addProviderButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+        addProviderButton.HorizontalContentAlignment = HorizontalAlignment.Left;
+        addProviderButton.Padding = new Thickness(14, 5, 12, 5);
+        addProviderButton.Margin = new Thickness(0, 12, 0, 0);
         SetToolTip(addProviderButton, "选择内置模型厂商，或添加自定义配置");
-        var providerMenu = new ContextMenu { Placement = PlacementMode.Bottom };
-        foreach (var template in AiProviderTemplates.All.Where(item => item.Id != "custom"))
+        var providerMenu = BuildAiProviderMenu(addProviderButton, id =>
         {
-            var item = new MenuItem { Header = template.Label, Tag = template.Id };
-            item.Click += (_, e) =>
-            {
-                e.Handled = true;
-                PrepareAiProviderSwitch();
-                _vm.NewProviderFromTemplate(template.Id);
-                _vm.SaveProvider(notify: false);
-                _expandedAiProviderId = _vm.AiProviderId;
-                _expandedAdvancedAiProviderId = null;
-                _deleteArmedAiProviderId = null;
-                _aiCascadeOpen = false;
-                RefreshFrontContent();
-                RefreshAiDetailContent();
-                ApplyLayout(animate: MainWindow.AnimationsEnabled);
-            };
-            providerMenu.Items.Add(item);
-        }
-        providerMenu.Items.Add(new Separator());
-        var customItem = new MenuItem { Header = "自定义 / 本地", Tag = "custom" };
-        customItem.Click += (_, e) =>
-        {
-            e.Handled = true;
             PrepareAiProviderSwitch();
-            _vm.NewProviderCommand.Execute(null);
+            if (id == "custom") _vm.NewProviderCommand.Execute(null);
+            else _vm.NewProviderFromTemplate(id);
+            _vm.SaveProvider(notify: false);
             _expandedAiProviderId = _vm.AiProviderId;
             _expandedAdvancedAiProviderId = null;
             _deleteArmedAiProviderId = null;
@@ -1075,8 +1207,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             RefreshFrontContent();
             RefreshAiDetailContent();
             ApplyLayout(animate: MainWindow.AnimationsEnabled);
-        };
-        providerMenu.Items.Add(customItem);
+        });
         addProviderButton.ContextMenu = providerMenu;
         addProviderButton.Click += (_, e) =>
         {
@@ -1084,7 +1215,6 @@ public sealed class SettingsDocumentsOverlay : Grid
             providerMenu.PlacementTarget = addProviderButton;
             providerMenu.IsOpen = true;
         };
-        stack.Children.Add(addProviderButton);
 
         if (_expandedAiProviderId is not null && _vm.AiProviders.All(provider => provider.Id != _expandedAiProviderId))
             _expandedAiProviderId = null;
@@ -1092,7 +1222,92 @@ public sealed class SettingsDocumentsOverlay : Grid
             _vm.SelectProvider(_expandedAiProviderId);
         foreach (var provider in _vm.AiProviders.ToArray())
             stack.Children.Add(BuildAiProviderCard(provider, doc));
+        stack.Children.Add(addProviderButton);
         return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    private static ContextMenu BuildAiProviderMenu(Button anchor, Action<string> onSelect)
+    {
+        var menuTemplate = new ControlTemplate(typeof(ContextMenu));
+        var menuBorder = new FrameworkElementFactory(typeof(Border));
+        menuBorder.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0xF1, 0xE8, 0xD5)));
+        menuBorder.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Brown));
+        menuBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1.5));
+        menuBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+        menuBorder.SetValue(Border.PaddingProperty, new Thickness(4));
+        menuBorder.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+        menuTemplate.VisualTree = menuBorder;
+
+        var itemTemplate = new ControlTemplate(typeof(MenuItem));
+        var itemBorder = new FrameworkElementFactory(typeof(Border));
+        itemBorder.Name = "ItemBorder";
+        itemBorder.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        itemBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+        itemBorder.SetValue(Border.PaddingProperty, new Thickness(12, 5, 12, 5));
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(ContentPresenter.ContentSourceProperty, "Header");
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        itemBorder.AppendChild(presenter);
+        itemTemplate.VisualTree = itemBorder;
+        var highlight = new Trigger { Property = MenuItem.IsHighlightedProperty, Value = true };
+        highlight.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x33, 0xD9, 0xA4, 0x41)), "ItemBorder"));
+        highlight.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Ink)));
+        itemTemplate.Triggers.Add(highlight);
+
+        var menu = new ContextMenu
+        {
+            PlacementTarget = anchor,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = false,
+            HasDropShadow = false,
+            SnapsToDevicePixels = true,
+            Template = menuTemplate,
+            ItemContainerStyle = new Style(typeof(MenuItem))
+            {
+                Setters =
+                {
+                    new Setter(Control.TemplateProperty, itemTemplate),
+                    new Setter(Control.FontFamilyProperty, new FontFamily("Noto Serif SC, Songti SC, STSong, SimSun")),
+                    new Setter(Control.FontSizeProperty, 12.5d),
+                    new Setter(Control.FontWeightProperty, FontWeights.Normal),
+                    new Setter(Control.ForegroundProperty, new SolidColorBrush(Body)),
+                    new Setter(Control.HeightProperty, 32d),
+                },
+            },
+        };
+        foreach (var template in AiProviderTemplates.All.Where(item => item.Id != "custom"))
+        {
+            var id = template.Id;
+            var item = new MenuItem { Header = template.Label, Tag = id };
+            item.Click += (_, _) =>
+            {
+                menu.IsOpen = false;
+                onSelect(id);
+            };
+            menu.Items.Add(item);
+        }
+        var separatorTemplate = new ControlTemplate(typeof(Separator));
+        var separatorLine = new FrameworkElementFactory(typeof(Border));
+        separatorLine.SetValue(FrameworkElement.HeightProperty, 1d);
+        separatorLine.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 4, 6, 4));
+        separatorLine.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x66, Brown.R, Brown.G, Brown.B)));
+        separatorTemplate.VisualTree = separatorLine;
+        var separator = new Separator
+        {
+            Style = new Style(typeof(Separator))
+            {
+                Setters = { new Setter(Control.TemplateProperty, separatorTemplate) },
+            },
+        };
+        menu.Items.Add(separator);
+        var custom = new MenuItem { Header = "自定义 / 本地", Tag = "custom" };
+        custom.Click += (_, _) =>
+        {
+            menu.IsOpen = false;
+            onSelect("custom");
+        };
+        menu.Items.Add(custom);
+        return menu;
     }
 
     private FrameworkElement BuildAiProviderCard(AiProviderOption option, DocSheet doc)
@@ -1102,6 +1317,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         var persisted = _vm.GetAiProvider(option.Id);
         var card = new Border
         {
+            Tag = $"ai-provider-card:{option.Id}",
             Margin = new Thickness(0, 12, 0, 0),
             Padding = new Thickness(10, 8, 10, 10),
             CornerRadius = new CornerRadius(6),
@@ -1116,6 +1332,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var toggle = GhostButton($"{(expanded ? "▾" : "▸")}  {option.Label}");
+        ApplyButtonState(toggle, expanded);
         toggle.Tag = $"ai-provider-toggle:{option.Id}";
         toggle.HorizontalContentAlignment = HorizontalAlignment.Left;
         toggle.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -1135,6 +1352,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         var useButton = GhostButton(active ? "已生效" : "使用此模型");
         useButton.Tag = $"ai-provider-use:{option.Id}";
         useButton.IsEnabled = !active;
+        ApplyButtonState(useButton, active);
         useButton.Margin = new Thickness(6, 0, 0, 0);
         useButton.Click += (_, e) =>
         {
@@ -1148,8 +1366,9 @@ public sealed class SettingsDocumentsOverlay : Grid
         header.Children.Add(useButton);
 
         var armed = _deleteArmedAiProviderId == option.Id;
-        var deleteButton = GhostButton(armed ? "再点删除" : "X");
+        var deleteButton = GhostButton(armed ? "再点删除" : "删除");
         deleteButton.Tag = $"ai-provider-delete:{option.Id}";
+        ApplyButtonState(deleteButton, armed);
         deleteButton.Margin = new Thickness(6, 0, 0, 0);
         deleteButton.Click += (_, e) =>
         {
@@ -1311,6 +1530,9 @@ public sealed class SettingsDocumentsOverlay : Grid
         var addModelButton = GhostButton("添加模型");
         addModelButton.Tag = "ai-add-model";
         addModelButton.Margin = new Thickness(8, 0, 0, 0);
+        addModelButton.Background = new SolidColorBrush(Color.FromArgb(0x33, Red.R, Red.G, Red.B));
+        addModelButton.BorderBrush = new SolidColorBrush(Red);
+        addModelButton.Foreground = new SolidColorBrush(Red);
         addModelButton.Click += (_, e) =>
         {
             e.Handled = true;
@@ -1367,6 +1589,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                 var add = GhostButton(model.IsAdded ? "已添加" : "添加");
                 add.Tag = $"ai-fetched-add:{model.Id}";
                 add.IsEnabled = !model.IsAdded;
+                ApplyButtonState(add, model.IsAdded);
                 add.Margin = new Thickness(8, 0, 0, 0);
                 add.Click += (_, e) =>
                 {
@@ -1384,7 +1607,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         var models = persisted?.Models ?? [];
         if (models.Count == 0)
         {
-            stack.Children.Add(HelpTip("尚未添加模型。可手动添加，或从厂商获取。"));
+            stack.Children.Add(NoteLine("尚未添加模型。可手动添加，或从厂商获取。", top: 4));
         }
         foreach (var model in models)
         {
@@ -1404,14 +1627,17 @@ public sealed class SettingsDocumentsOverlay : Grid
             row.Children.Add(name);
             var actions = new WrapPanel { Orientation = Orientation.Horizontal };
             var effective = _vm.IsModelActive(providerId, model.Id);
+            var armedModel = _deleteArmedModelId == model.Id;
             var useModel = GhostButton(effective ? "已生效" : "设为生效");
             useModel.Tag = $"ai-model-use:{model.Id}";
             useModel.IsEnabled = !effective;
+            ApplyButtonState(useModel, effective);
             useModel.Margin = new Thickness(4, 0, 0, 0);
             useModel.Click += (_, e) =>
             {
                 e.Handled = true;
                 _vm.SelectModel(model.Id);
+                _deleteArmedModelId = null;
                 RefreshFrontContent();
                 RefreshAiDetailContent();
             };
@@ -1421,14 +1647,23 @@ public sealed class SettingsDocumentsOverlay : Grid
             editModel.Click += (_, e) =>
             {
                 e.Handled = true;
+                _deleteArmedModelId = null;
                 OpenAiModelDetail(providerId, model.Id);
             };
-            var removeModel = GhostButton("删除");
+            var removeModel = GhostButton(armedModel ? "再点删除" : "删除");
             removeModel.Tag = $"ai-model-delete:{model.Id}";
+            ApplyButtonState(removeModel, armedModel);
             removeModel.Margin = new Thickness(4, 0, 0, 0);
             removeModel.Click += (_, e) =>
             {
                 e.Handled = true;
+                if (!armedModel)
+                {
+                    _deleteArmedModelId = model.Id;
+                    RefreshFrontContent();
+                    return;
+                }
+                _deleteArmedModelId = null;
                 _vm.RemoveModel(model.Id);
                 _aiCascadeOpen = false;
                 RefreshFrontContent();
@@ -1444,18 +1679,54 @@ public sealed class SettingsDocumentsOverlay : Grid
         }
 
         var advancedOpen = _expandedAdvancedAiProviderId == providerId;
-        var advancedButton = GhostButton($"{(advancedOpen ? "▾" : "▸")} 高级配置");
-        advancedButton.Tag = $"ai-provider-advanced:{providerId}";
-        advancedButton.HorizontalAlignment = HorizontalAlignment.Left;
-        advancedButton.Margin = new Thickness(0, 12, 0, 0);
-        advancedButton.Click += (_, e) =>
+        var advancedHeader = new Grid
+        {
+            Tag = $"ai-provider-advanced:{providerId}",
+            Cursor = Cursors.Hand,
+            Margin = new Thickness(0, 14, 0, 8),
+            ToolTip = "展开或收起高级设置",
+        };
+        advancedHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        advancedHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        advancedHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var advancedLine = new Border
+        {
+            Tag = "ai-provider-advanced-line",
+            Height = 1,
+            Background = new SolidColorBrush(advancedOpen ? Red : Brown),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 10, 0),
+        };
+        var advancedText = new TextBlock
+        {
+            Tag = "ai-provider-advanced-text",
+            Text = advancedOpen ? "▾ 高级设置" : "▸ 高级设置",
+            FontFamily = Serif(),
+            FontSize = 11.5,
+            Foreground = new SolidColorBrush(advancedOpen ? Red : Body),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var advancedLineRight = new Border
+        {
+            Tag = "ai-provider-advanced-line",
+            Height = 1,
+            Background = new SolidColorBrush(advancedOpen ? Red : Brown),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 0),
+        };
+        Grid.SetColumn(advancedText, 1);
+        Grid.SetColumn(advancedLineRight, 2);
+        advancedHeader.Children.Add(advancedLine);
+        advancedHeader.Children.Add(advancedText);
+        advancedHeader.Children.Add(advancedLineRight);
+        advancedHeader.MouseLeftButtonDown += (_, e) =>
         {
             e.Handled = true;
             PrepareAiProviderSwitch();
             _expandedAdvancedAiProviderId = advancedOpen ? null : providerId;
             RefreshFrontContent();
         };
-        stack.Children.Add(advancedButton);
+        stack.Children.Add(advancedHeader);
         if (advancedOpen) stack.Children.Add(BuildAiProviderAdvanced(providerId, persisted, doc, saveAi));
         return stack;
     }
@@ -1463,16 +1734,16 @@ public sealed class SettingsDocumentsOverlay : Grid
     private FrameworkElement BuildAiProviderAdvanced(string providerId, ProviderConfig? persisted, DocSheet doc, Action saveAi)
     {
         var stack = new StackPanel();
-        stack.Children.Add(SectionLabel("厂商默认自定义参数"));
+        var paramsSection = SectionLabel("自定义参数");
+        paramsSection.ToolTip = "自定义参数按厂商 → 模型 → 思考档位 → Fallback 的顺序合并；传输字段不可覆盖。";
+        stack.Children.Add(paramsSection);
         stack.Children.Add(BuildParamEditor(_vm.AiProviderParamDrafts, RefreshFrontContent, "ai-provider-param", saveAi));
         stack.Children.Add(SectionLabel("厂商默认思考强度"));
         stack.Children.Add(BuildThinkingEditor(
             _vm.AiProviderThinkingPath,
-            _vm.AiProviderThinkingDefaultLevel,
             _vm.SelectedLevel,
             _vm.AiProviderThinkingLevels,
             value => _vm.AiProviderThinkingPath = value,
-            value => _vm.AiProviderThinkingDefaultLevel = value,
             () => _vm.AddProviderThinkingLevel(),
             level => _vm.RemoveProviderThinkingLevel(level),
             RefreshFrontContent,
@@ -1483,9 +1754,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                 RefreshFrontContent();
             }));
 
-        stack.Children.Add(HelpTip("自定义参数按厂商 → 模型 → 思考档位 → Fallback 的顺序合并；传输字段不可覆盖。"));
-
-        stack.Children.Add(SectionLabel("全部模型高级配置"));
+        stack.Children.Add(SectionLabel("全部模型高级设置"));
         foreach (var model in persisted?.Models ?? [])
         {
             var summary = $"{model.Label} · 参数 {model.StaticParams.Count} · {(model.Ladder is null ? "无思考阶梯" : $"思考 {model.Ladder.Path}")}";
@@ -1499,6 +1768,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             edit.Click += (_, e) =>
             {
                 e.Handled = true;
+                _deleteArmedModelId = null;
                 OpenAiModelDetail(providerId, model.Id);
             };
             Grid.SetColumn(edit, 1);
@@ -1508,6 +1778,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         var utilities = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
         var reload = GhostButton("重新加载配置");
+        SetToolTip(reload, $"配置文件：{_vm.AiConfigPath}；可直接编辑 vendors 列表与明文 apiKey，重新加载时自动加密迁移。");
         reload.Click += (_, e) =>
         {
             e.Handled = true;
@@ -1537,58 +1808,35 @@ public sealed class SettingsDocumentsOverlay : Grid
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 8, 0, 0),
         });
-        stack.Children.Add(HelpTip($"配置文件：{_vm.AiConfigPath}；可直接编辑 vendors 列表与明文 apiKey，重新加载时自动加密迁移。"));
         return stack;
     }
 
     private FrameworkElement BuildAiDetailBody(DocSheet doc)
     {
         var stack = new StackPanel();
-        var backButton = GhostButton("← 返回 AI 设置");
-        backButton.Tag = "ai-model-back";
-        backButton.HorizontalAlignment = HorizontalAlignment.Left;
-        backButton.Click += (_, e) =>
-        {
-            e.Handled = true;
-            CloseAiCascade();
-        };
-        stack.Children.Add(backButton);
         stack.Children.Add(FieldRow("模型 ID", TaggedFieldBox("ai-model-id", _vm.AiNewModelId, text => _vm.AiNewModelId = text),
             "填写厂商提供的真实模型 ID，例如 deepseek-chat"));
         stack.Children.Add(FieldRow("显示名称", TaggedFieldBox("ai-model-label", _vm.AiModelDraftLabel, text => _vm.AiModelDraftLabel = text)));
 
-        stack.Children.Add(SectionLabel("自定义参数"));
-        stack.Children.Add(BuildParamEditor(_vm.AiModelParamDrafts, RefreshAiDetailContent, "ai-model-param", () => AutoSaveAiModelDraft(doc)));
+        var paramsSection = SectionLabel("自定义参数");
+        paramsSection.ToolTip = "模型级 staticParams 会整条替换厂商同名参数，fallback 优先级最高；传输字段不可覆盖。";
+        stack.Children.Add(paramsSection);
+        stack.Children.Add(BuildParamEditor(_vm.AiModelParamDrafts, () => RefreshAiDetailContent(), "ai-model-param", () => AutoSaveAiModelDraft(doc)));
         stack.Children.Add(FieldRow("Fallback", TaggedFieldBox("ai-model-fallback", _vm.AiModelFallbackJson, text => _vm.AiModelFallbackJson = text),
-            "合法 JSON 对象；优先级高于厂商和模型静态参数"));
+            "Fallback 是模型级兜底参数层：用 JSON 对象补充或覆盖最终请求参数；合并顺序为厂商参数 → 模型参数 → 思考档位 → Fallback，优先级最高。"));
 
         stack.Children.Add(SectionLabel("思考强度"));
         stack.Children.Add(BuildThinkingEditor(
             _vm.AiThinkingPath,
-            _vm.AiThinkingDefaultLevel,
             _vm.ModelActiveLevelId,
             _vm.AiThinkingLevels,
             value => _vm.AiThinkingPath = value,
-            value => _vm.AiThinkingDefaultLevel = value,
             () => _vm.AddThinkingLevel(),
             level => _vm.RemoveThinkingLevel(level),
-            RefreshAiDetailContent,
+            () => RefreshAiDetailContent(),
             "ai-model-level",
             levelId => SaveAiModelDraft(doc, levelId)));
 
-        var clearThinking = GhostButton("清除思考配置");
-        clearThinking.Margin = new Thickness(0, 12, 0, 0);
-        clearThinking.HorizontalAlignment = HorizontalAlignment.Left;
-        clearThinking.Click += (_, e) =>
-        {
-            e.Handled = true;
-            _vm.AiThinkingPath = "";
-            _vm.AiThinkingDefaultLevel = null;
-            _vm.AiThinkingLevels.Clear();
-            RefreshAiDetailContent();
-            AutoSaveAiModelDraft(doc);
-        };
-        stack.Children.Add(clearThinking);
         stack.Children.Add(new TextBlock
         {
             Text = _vm.AiConfigStatus,
@@ -1598,7 +1846,6 @@ public sealed class SettingsDocumentsOverlay : Grid
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 8, 0, 0),
         });
-        stack.Children.Add(HelpTip("模型级 staticParams 会整条替换厂商同名参数，fallback 优先级最高；传输字段不可覆盖。"));
         var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         return scroll;
     }
@@ -1606,6 +1853,8 @@ public sealed class SettingsDocumentsOverlay : Grid
     private void PrepareAiProviderSwitch()
     {
         _deleteArmedThinkingLevel = null;
+        _deleteArmedParam = null;
+        _deleteArmedModelId = null;
         if (_aiCascadeOpen) CloseAiCascade();
         else FlushSave();
     }
@@ -1639,11 +1888,12 @@ public sealed class SettingsDocumentsOverlay : Grid
         var stack = new StackPanel();
         if (drafts.Count > 0)
         {
-            var table = new Grid();
-            table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var table = new Grid { Tag = $"{tagPrefix}:table" };
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star) });
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             AddThinkingHeader(table, 0, 0, "参数名");
             AddThinkingHeader(table, 0, 1, "参数值");
             AddThinkingHeader(table, 0, 2, "状态");
@@ -1655,7 +1905,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                 table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 var rowBackground = new Border
                 {
-                    Background = new SolidColorBrush(Color.FromArgb((byte)(i % 2 == 0 ? 0x18 : 0x08), 0xFF, 0xFD, 0xF6)),
+                    Background = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFD, 0xF6)),
                     Margin = new Thickness(0, 3, 0, 3),
                 };
                 Grid.SetRow(rowBackground, row);
@@ -1679,29 +1929,42 @@ public sealed class SettingsDocumentsOverlay : Grid
 
                 var toggle = GhostButton(param.Enabled ? "启用" : "取消");
                 toggle.Tag = $"{tagPrefix}:toggle:{i}";
-                toggle.Padding = new Thickness(8, 4, 8, 4);
-                toggle.Margin = new Thickness(6, 4, 0, 4);
+                ApplyButtonState(toggle, param.Enabled);
+                toggle.Padding = new Thickness(10, 4, 10, 4);
+                toggle.Margin = new Thickness(6, 4, 3, 4);
                 toggle.VerticalAlignment = VerticalAlignment.Center;
                 toggle.Click += (_, e) =>
                 {
                     e.Handled = true;
                     param.Enabled = !param.Enabled;
                     toggle.Content = param.Enabled ? "启用" : "取消";
+                    ApplyButtonState(toggle, param.Enabled);
                     changed?.Invoke();
                 };
                 Grid.SetRow(toggle, row);
                 Grid.SetColumn(toggle, 2);
                 table.Children.Add(toggle);
 
-                var remove = GhostButton("X");
+                var armedParam = _deleteArmedParam is { } armedParamState
+                    && armedParamState.TagPrefix == tagPrefix
+                    && ReferenceEquals(armedParamState.Param, param);
+                var remove = GhostButton(armedParam ? "再点删除" : "删除");
                 remove.Tag = $"{tagPrefix}:remove:{i}";
+                ApplyButtonState(remove, armedParam);
                 remove.Padding = new Thickness(8, 4, 8, 4);
-                remove.MinWidth = 30;
-                remove.Margin = new Thickness(6, 4, 3, 4);
+                remove.MinWidth = 52;
+                remove.Margin = new Thickness(6, 4, 0, 4);
                 remove.VerticalAlignment = VerticalAlignment.Center;
                 remove.Click += (_, e) =>
                 {
                     e.Handled = true;
+                    if (!armedParam)
+                    {
+                        _deleteArmedParam = (tagPrefix, param);
+                        refresh();
+                        return;
+                    }
+                    _deleteArmedParam = null;
                     if (tagPrefix == "ai-model-param") _vm.RemoveModelParam(param);
                     else _vm.RemoveProviderParam(param);
                     refresh();
@@ -1713,6 +1976,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             }
             stack.Children.Add(new ScrollViewer
             {
+                Tag = $"{tagPrefix}:list",
                 Content = table,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -1721,11 +1985,12 @@ public sealed class SettingsDocumentsOverlay : Grid
         }
         var add = GhostButton("添加参数");
         add.Tag = $"{tagPrefix}:add";
-        add.HorizontalAlignment = HorizontalAlignment.Left;
+        add.HorizontalAlignment = HorizontalAlignment.Stretch;
         add.Margin = new Thickness(0, 6, 0, 0);
         add.Click += (_, e) =>
         {
             e.Handled = true;
+            _deleteArmedParam = null;
             if (tagPrefix == "ai-model-param") _vm.AddModelParam();
             else _vm.AddProviderParam();
             refresh();
@@ -1736,11 +2001,9 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private FrameworkElement BuildThinkingEditor(
         string path,
-        string? defaultLevel,
         string? activeLevel,
         ObservableCollection<AiThinkingLevelDraft> levels,
         Action<string> setPath,
-        Action<string?> setDefault,
         Action addLevel,
         Action<AiThinkingLevelDraft> removeLevel,
         Action refresh,
@@ -1750,36 +2013,18 @@ public sealed class SettingsDocumentsOverlay : Grid
         var stack = new StackPanel();
         stack.Children.Add(FieldRow("参数路径", FieldBox(path, setPath),
             "例如 reasoning_effort、enable_thinking 或 thinking.type"));
-        var defaultCombo = new ComboBox
-        {
-            Tag = $"{tagPrefix}:default",
-            ItemsSource = levels,
-            DisplayMemberPath = nameof(AiThinkingLevelDraft.Label),
-            SelectedValuePath = nameof(AiThinkingLevelDraft.Id),
-            SelectedValue = defaultLevel,
-            MinWidth = 100,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        defaultCombo.SelectionChanged += (_, _) =>
-        {
-            if (_suppress > 0) return;
-            setDefault(defaultCombo.SelectedValue as string);
-        };
-        BindAiModelBlurSave(defaultCombo);
-        stack.Children.Add(FieldRow("默认档位", defaultCombo));
 
-        var table = new Grid();
-        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var table = new Grid { Tag = $"{tagPrefix}:table" };
         table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star) });
         table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         AddThinkingHeader(table, 0, 0, "档位 ID");
-        AddThinkingHeader(table, 0, 1, "显示名称");
-        AddThinkingHeader(table, 0, 2, "参数值");
-        AddThinkingHeader(table, 0, 3, "删除");
-        AddThinkingHeader(table, 0, 4, "生效");
+        AddThinkingHeader(table, 0, 1, "参数值");
+        AddThinkingHeader(table, 0, 2, "删除");
+        AddThinkingHeader(table, 0, 3, "生效");
+        var effectiveActive = activeLevel ?? levels.FirstOrDefault()?.Id;
 
         foreach (var level in levels)
         {
@@ -1791,7 +2036,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                 Margin = new Thickness(0, 3, 0, 3),
             };
             Grid.SetRow(rowBackground, row);
-            Grid.SetColumnSpan(rowBackground, 5);
+            Grid.SetColumnSpan(rowBackground, 4);
             rowBackground.IsHitTestVisible = false;
             table.Children.Add(rowBackground);
 
@@ -1799,31 +2044,24 @@ public sealed class SettingsDocumentsOverlay : Grid
             idBox.Tag = $"{tagPrefix}:id:{level.Id}";
             idBox.Margin = new Thickness(3, 4, 3, 4);
             Grid.SetRow(idBox, row);
-            Grid.SetColumn(idBox, 0);
             table.Children.Add(idBox);
-
-            var labelBox = FieldBox(level.Label, text => level.Label = text);
-            labelBox.Tag = $"{tagPrefix}:label:{level.Id}";
-            labelBox.Margin = new Thickness(3, 4, 3, 4);
-            Grid.SetRow(labelBox, row);
-            Grid.SetColumn(labelBox, 1);
-            table.Children.Add(labelBox);
 
             var valueBox = FieldBox(level.Value, text => level.Value = text);
             valueBox.Tag = $"{tagPrefix}:value:{level.Id}";
             valueBox.ToolTip = "合法 JSON：\"high\"、true、false 或 null";
             valueBox.Margin = new Thickness(3, 4, 3, 4);
             Grid.SetRow(valueBox, row);
-            Grid.SetColumn(valueBox, 2);
+            Grid.SetColumn(valueBox, 1);
             table.Children.Add(valueBox);
 
             var armed = _deleteArmedThinkingLevel is { } armedLevel
                 && armedLevel.TagPrefix == tagPrefix
                 && ReferenceEquals(armedLevel.Level, level);
-            var remove = GhostButton(armed ? "再点删除" : "X");
+            var remove = GhostButton(armed ? "再点删除" : "删除");
             remove.Tag = $"{tagPrefix}:delete:{level.Id}";
+            ApplyButtonState(remove, armed);
             remove.Padding = new Thickness(8, 4, 8, 4);
-            remove.MinWidth = 30;
+            remove.MinWidth = 52;
             remove.Margin = new Thickness(6, 4, 0, 4);
             remove.VerticalAlignment = VerticalAlignment.Center;
             remove.Click += (_, e) =>
@@ -1840,14 +2078,15 @@ public sealed class SettingsDocumentsOverlay : Grid
                 refresh();
             };
             Grid.SetRow(remove, row);
-            Grid.SetColumn(remove, 3);
+            Grid.SetColumn(remove, 2);
             table.Children.Add(remove);
 
             if (activateLevel is not null)
             {
-                var isActive = level.Id == activeLevel;
+                var isActive = level.Id == effectiveActive;
                 var activate = GhostButton(isActive ? "已生效" : "生效");
                 activate.Tag = $"{tagPrefix}:activate:{level.Id}";
+                ApplyButtonState(activate, isActive);
                 activate.Padding = new Thickness(10, 4, 10, 4);
                 activate.Margin = new Thickness(6, 4, 3, 4);
                 activate.VerticalAlignment = VerticalAlignment.Center;
@@ -1857,13 +2096,14 @@ public sealed class SettingsDocumentsOverlay : Grid
                     activateLevel(level.Id);
                 };
                 Grid.SetRow(activate, row);
-                Grid.SetColumn(activate, 4);
+                Grid.SetColumn(activate, 3);
                 table.Children.Add(activate);
             }
         }
 
         stack.Children.Add(new ScrollViewer
         {
+            Tag = $"{tagPrefix}:list",
             Content = table,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -1872,7 +2112,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         var add = GhostButton("添加档位");
         add.Tag = $"{tagPrefix}:add";
-        add.HorizontalAlignment = HorizontalAlignment.Left;
+        add.HorizontalAlignment = HorizontalAlignment.Stretch;
         add.Margin = new Thickness(0, 6, 0, 0);
         add.Click += (_, e) =>
         {
@@ -1904,7 +2144,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static FrameworkElement SectionLabel(string text)
     {
-        var grid = new Grid { Margin = new Thickness(0, 16, 0, 7) };
+        var grid = new Grid { Tag = "settings-section-label", Margin = new Thickness(0, 16, 0, 7) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1948,29 +2188,8 @@ public sealed class SettingsDocumentsOverlay : Grid
         return grid;
     }
 
-    private FrameworkElement BuildWidgetBody()
-    {
-        Action saveQuiet = () => _vm.SaveWidget(notify: false);
-        var stack = new StackPanel();
-
-        stack.Children.Add(FieldRow("钉住", ToggleSwitch(_vm.WidgetPinned, v =>
-        {
-            _vm.WidgetPinned = v;
-            saveQuiet();
-        }), "置顶常显，覆盖自动隐藏"));
-
-        stack.Children.Add(FieldRow("自动隐藏", ToggleSwitch(_vm.WidgetHideWhenOtherAppActive, v =>
-        {
-            _vm.WidgetHideWhenOtherAppActive = v;
-            saveQuiet();
-        }), "其他应用在前台时隐藏组件"));
-
-        stack.Children.Add(NoteLine("桌面常显的迷你清单，改动即时生效。", top: 14));
-        return stack;
-    }
-
     /// <summary>快捷键卷宗：双列键位索引（左=动作名，虚线引导，右=键位签），同功能键位在同一块里。</summary>
-    /// <remarks>功能块按列实测高装箱，同功能键位不拆开；恢复默认与说明常驻页尾，不参与跳页。
+    /// <remarks>功能块按列实测高装箱，同功能键位不拆开；恢复默认按钮常驻页眉，不参与跳页。
     /// 超过一页时在纸右缘挂一张彩色索引贴作翻页开关。可改绑动作点键位签进录入，固定键位只列不改。</remarks>
     private FrameworkElement BuildHotkeyBody(DocSheet doc)
     {
@@ -1978,6 +2197,11 @@ public sealed class SettingsDocumentsOverlay : Grid
         _pageTags.Clear();
         _hotkeyPages.Clear();
         _hotkeyNote = null;
+
+        doc.HeaderActions.Children.Clear();
+        var reset = HotkeyResetBlock();
+        reset.Margin = new Thickness(0, 0, 0, 3);
+        doc.HeaderActions.Children.Add(reset);
 
         var colCount = doc.BodyW >= 400 ? 2 : 1; // 纸窄到放不下两列才退回单列
         const double gap = 22;
@@ -2004,9 +2228,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             }
             AddBlock(HotkeyBlock(title, sub, rows));
         }
-        var footer = HotkeyFooter();
-        footer.Measure(new Size(doc.BodyW, double.PositiveInfinity));
-        var contentH = Math.Max(80, doc.BodyH - footer.DesiredSize.Height - 6); // 页尾先占位，功能块不能把页尾整块挤到下一页
+        var contentH = Math.Max(80, doc.BodyH);
 
         var pages = new List<List<List<FrameworkElement>>>();
         var usedH = new List<List<double>>();
@@ -2082,8 +2304,6 @@ public sealed class SettingsDocumentsOverlay : Grid
         var dock = new DockPanel();
         DockPanel.SetDock(_hotkeyNote, Dock.Bottom);
         dock.Children.Add(_hotkeyNote);
-        DockPanel.SetDock(footer, Dock.Bottom);
-        dock.Children.Add(footer);
         dock.Children.Add(root);
         return dock;
     }
@@ -2140,30 +2360,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     private static FrameworkElement HotkeyBlock(string title, string sub, IEnumerable<FrameworkElement> rows)
     {
         var stack = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
-        var head = new StackPanel { Orientation = Orientation.Horizontal };
-        head.Children.Add(new TextBlock
-        {
-            Text = title,
-            FontFamily = Readable(),
-            FontSize = 14,
-            FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x4F, 0x35)),
-        });
-        head.Children.Add(new TextBlock
-        {
-            Text = sub,
-            FontFamily = Serif(),
-            FontSize = 9.5,
-            Foreground = new SolidColorBrush(Muted),
-            Margin = new Thickness(8, 0, 0, 1.5),
-        });
-        stack.Children.Add(head);
-        stack.Children.Add(new Border
-        {
-            Height = 1,
-            Background = new SolidColorBrush(Color.FromArgb(0x40, 0x8A, 0x6A, 0x3F)),
-            Margin = new Thickness(0, 3, 0, 2),
-        });
+        stack.Children.Add(SectionLabel(title));
         foreach (var row in rows) stack.Children.Add(row);
         return stack;
     }
@@ -2231,9 +2428,12 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static Border FixedKeyChip(string key) => new()
     {
-        Background = new SolidColorBrush(Color.FromArgb(0x55, 0x8A, 0x6A, 0x3F)),
-        CornerRadius = new CornerRadius(4),
-        Padding = new Thickness(8, 2, 8, 3),
+        Tag = "settings-fixed-key",
+        Background = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFD, 0xF6)),
+        CornerRadius = new CornerRadius(2),
+        BorderBrush = new SolidColorBrush(Brown),
+        BorderThickness = new Thickness(1.5),
+        Padding = new Thickness(8, 3, 8, 4),
         MinWidth = 56,
         VerticalAlignment = VerticalAlignment.Center,
         HorizontalAlignment = HorizontalAlignment.Right,
@@ -2243,27 +2443,17 @@ public sealed class SettingsDocumentsOverlay : Grid
             Text = key,
             FontSize = 11,
             FontFamily = Serif(),
-            Foreground = new SolidColorBrush(Color.FromRgb(0x3A, 0x2C, 0x10)),
-            FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(Body),
+            FontWeight = FontWeights.Normal,
             TextAlignment = TextAlignment.Center,
         },
     };
 
-    private FrameworkElement HotkeyFooter()
-    {
-        var reset = HotkeyResetBlock();
-        DockPanel.SetDock(reset, Dock.Left);
-        var dock = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-        dock.Children.Add(reset);
-        dock.Children.Add(HotkeyNotesBlock());
-        return dock;
-    }
-
     private FrameworkElement HotkeyResetBlock()
     {
         var btn = GhostButton("全部恢复默认键位");
-        btn.HorizontalAlignment = HorizontalAlignment.Left;
-        btn.Margin = new Thickness(0, 8, 0, 0);
+        btn.Tag = "settings-hotkey-reset";
+        btn.HorizontalAlignment = HorizontalAlignment.Right;
         btn.Click += (_, _) =>
         {
             EndCapture();
@@ -2274,16 +2464,6 @@ public sealed class SettingsDocumentsOverlay : Grid
             ShowSaved(_frontDoc, "键位已存档");
         };
         return btn;
-    }
-
-    private static FrameworkElement HotkeyNotesBlock()
-    {
-        var stack = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
-        stack.Children.Add(NoteLine("点键位签后按新组合改绑，Esc 取消。", top: 0));
-        stack.Children.Add(NoteLine("牛皮色签为固定键位，不可改绑。", top: 3));
-        stack.Children.Add(NoteLine("数字直达支持顶部数字行与小键盘；文本框输入优先。", top: 3));
-        stack.Children.Add(NoteLine("系统级热键收进托盘后仍有效。", top: 3));
-        return stack;
     }
 
     /// <summary>录入：接住窗级隧道（handledEventsToo，录入期间任何控件都不许先把键吃掉）。</summary>
@@ -2394,55 +2574,24 @@ public sealed class SettingsDocumentsOverlay : Grid
         var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo");
         var stack = new StackPanel();
         stack.Children.Add(SectionLabel("通知"));
-        stack.Children.Add(FieldRow("即时弹出", ToggleSwitch(_vm.NotificationsShowImmediately, v =>
+        stack.Children.Add(ToggleRow("即时弹出", "开启后通知发生时直接显示；关闭后仅在标题栏通知图标上累计未读数量", _vm.NotificationsShowImmediately, v =>
         {
             _vm.NotificationsShowImmediately = v;
             _vm.SaveNotifications(notify: false);
-        }), "开启后通知发生时直接显示；关闭后仅在标题栏通知图标上累计未读数量"));
+        }));
         stack.Children.Add(NoteLine("通知仅保留近 7 天且不会同步；软件未打开时，非到期提醒只累计未读。", top: 8));
 
         stack.Children.Add(SectionLabel("应用"));
         stack.Children.Add(StaticRow("应用", "easyTodo · 纸堆原型"));
         stack.Children.Add(StaticRow("版本", "v" + (version is null ? "0.1" : version.ToString(3))));
         stack.Children.Add(StaticRow("数据目录", dataDir));
-        stack.Children.Add(StaticRow("构成", "木纹桌面 + 七张纸 + 详情作文纸"));
-        stack.Children.Add(NoteLine("一张木桌，一叠纸。", top: 14));
         return stack;
     }
 
     // ===== 编辑器小件 =====
 
-    /// <summary>表单行：左标签 + 右编辑器（可选 Tooltip）。</summary>
-    private static FrameworkElement HelpTip(string text)
-    {
-        var tip = new Border
-        {
-            Width = 16,
-            Height = 16,
-            Margin = new Thickness(0, 1, 0, 0),
-            CornerRadius = new CornerRadius(8),
-            Background = new SolidColorBrush(Color.FromArgb(0x28, 0x8A, 0x6A, 0x3F)),
-            ToolTip = text,
-            Cursor = Cursors.Help,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            Child = new TextBlock
-            {
-                Text = "?",
-                FontSize = 10,
-                FontFamily = Serif(),
-                Foreground = new SolidColorBrush(Muted),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-        ToolTipService.SetPlacement(tip, PlacementMode.Top);
-        return tip;
-    }
-
     private static FrameworkElement FieldRow(string label, FrameworkElement editor, string? note = null)
     {
-        var labelPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var lab = new TextBlock
         {
             Text = label,
@@ -2451,14 +2600,8 @@ public sealed class SettingsDocumentsOverlay : Grid
             Foreground = new SolidColorBrush(Body),
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
+            ToolTip = note,
         };
-        labelPanel.Children.Add(lab);
-        if (note is not null)
-        {
-            var help = HelpTip(note);
-            help.Margin = new Thickness(5, 0, 0, 0);
-            labelPanel.Children.Add(help);
-        }
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(108) });
@@ -2470,7 +2613,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             BorderBrush = new SolidColorBrush(Brown),
             BorderThickness = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(8, 6, 8, 6),
-            Child = labelPanel,
+            Child = lab,
         };
         var valueCell = new Border
         {
@@ -2557,12 +2700,12 @@ public sealed class SettingsDocumentsOverlay : Grid
             var b = new Border
             {
                 CornerRadius = new CornerRadius(2),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(12, 5, 12, 6),
+                BorderThickness = new Thickness(1.5),
+                Padding = new Thickness(10, 4, 10, 5),
                 Margin = new Thickness(0, 0, 8, 0),
                 Cursor = Cursors.Hand,
             };
-            var t = new TextBlock { Text = label, FontSize = 11.5, FontFamily = Serif() };
+            var t = new TextBlock { Text = label, FontSize = 11.5, FontFamily = Serif(), FontWeight = FontWeights.Normal };
             b.Child = t;
             b.MouseLeftButtonDown += (_, e) =>
             {
@@ -2580,80 +2723,100 @@ public sealed class SettingsDocumentsOverlay : Grid
             foreach (var (b, t, v) in pills)
             {
                 var on = v == selected;
-                b.Background = on ? new SolidColorBrush(Color.FromArgb(0x5C, 0xFF, 0xFD, 0xF6)) : new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFD, 0xF6));
+                b.Background = on ? new SolidColorBrush(Color.FromArgb(0x22, Red.R, Red.G, Red.B)) : new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFD, 0xF6));
                 b.BorderBrush = new SolidColorBrush(on ? Red : Brown);
-                b.BorderThickness = new Thickness(on ? 2 : 1, 1, 1, 1);
+                b.BorderThickness = new Thickness(1.5);
                 t.Foreground = new SolidColorBrush(on ? Red : Body);
-                t.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
+                t.FontWeight = FontWeights.Normal;
             }
         }
         Paint();
         return panel;
     }
 
-    /// <summary>纸质勾选框：方框 + 红勾，点击即切换 + 即时存档。</summary>
-    private FrameworkElement ToggleSwitch(bool isOn, Action<bool> onChanged)
+    private FrameworkElement ToggleRow(string label, string description, bool isOn, Action<bool> onChanged)
     {
-        var box = new FrameworkElementFactory(typeof(Border));
-        box.Name = "Box";
-        box.SetValue(FrameworkElement.WidthProperty, 22d);
-        box.SetValue(FrameworkElement.HeightProperty, 22d);
-        box.SetValue(Border.BorderThicknessProperty, new Thickness(1.5));
-        box.SetValue(Border.CornerRadiusProperty, new CornerRadius(1));
-        box.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFD, 0xF6)));
-        box.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Brown));
-        box.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        var mark = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
-        mark.Name = "Mark";
-        mark.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M 4,11 L 9,16 L 19,6"));
-        mark.SetValue(System.Windows.Shapes.Path.StrokeProperty, new SolidColorBrush(Red));
-        mark.SetValue(System.Windows.Shapes.Path.StrokeThicknessProperty, 2.4d);
-        mark.SetValue(System.Windows.Shapes.Path.StrokeStartLineCapProperty, PenLineCap.Round);
-        mark.SetValue(System.Windows.Shapes.Path.StrokeEndLineCapProperty, PenLineCap.Round);
-        mark.SetValue(FrameworkElement.VisibilityProperty, Visibility.Collapsed);
-        box.AppendChild(mark);
-
-        var row = new FrameworkElementFactory(typeof(StackPanel));
-        row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-        row.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        row.AppendChild(box);
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        presenter.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
-        row.AppendChild(presenter);
-
-        var outer = new FrameworkElementFactory(typeof(Border));
-        outer.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        outer.SetValue(Border.PaddingProperty, new Thickness(2));
-        outer.AppendChild(row);
-
-        var template = new ControlTemplate(typeof(CheckBox)) { VisualTree = outer };
-        var checkedTrigger = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-        checkedTrigger.Setters.Add(new Setter(FrameworkElement.VisibilityProperty, Visibility.Visible, "Mark"));
-        checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x33, 0xB3, 0x35, 0x2C)), "Box"));
-        checkedTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(Red), "Box"));
-        template.Triggers.Add(checkedTrigger);
-        var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hoverTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(Red), "Box"));
-        template.Triggers.Add(hoverTrigger);
-
-        var check = new CheckBox
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(108) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var paper = new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xFD, 0xF6));
+        var keyCell = new Border
         {
-            Tag = "settings-check-box",
-            IsChecked = isOn,
-            Content = "启用",
-            Template = template,
-            FontFamily = Serif(),
-            FontSize = 12,
-            Foreground = new SolidColorBrush(Body),
-            Cursor = Cursors.Hand,
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            SnapsToDevicePixels = true,
+            Tag = "settings-form-key",
+            Background = new SolidColorBrush(Color.FromArgb(0x2E, 0x8A, 0x6A, 0x3F)),
+            BorderBrush = new SolidColorBrush(Brown),
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Padding = new Thickness(8, 8, 8, 8),
+            Child = new TextBlock
+            {
+                Text = label,
+                FontSize = 12.5,
+                FontFamily = Serif(),
+                Foreground = new SolidColorBrush(Body),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = label,
+            },
         };
-        check.Click += (_, _) => onChanged(check.IsChecked == true);
-        return check;
+        var descriptionCell = new Border
+        {
+            Tag = "settings-toggle-description",
+            Background = paper,
+            Padding = new Thickness(10, 7, 10, 7),
+            Child = new TextBlock
+            {
+                Text = description,
+                FontSize = 11,
+                FontFamily = Serif(),
+                Foreground = new SolidColorBrush(Muted),
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        Grid.SetColumn(descriptionCell, 1);
+        grid.Children.Add(descriptionCell);
+        var actionCell = new Border
+        {
+            Tag = "settings-form-value",
+            Background = paper,
+            BorderBrush = new SolidColorBrush(Brown),
+            BorderThickness = new Thickness(1, 0, 0, 0),
+            Padding = new Thickness(8, 6, 8, 6),
+            Child = ToggleSwitch(isOn, onChanged),
+        };
+        Grid.SetColumn(actionCell, 2);
+        grid.Children.Add(actionCell);
+        grid.Children.Add(keyCell);
+        return new Border
+        {
+            Tag = "settings-form-row",
+            MinHeight = 48,
+            Margin = new Thickness(0, 6, 0, 0),
+            BorderBrush = new SolidColorBrush(Brown),
+            BorderThickness = new Thickness(1),
+            Child = grid,
+        };
+    }
+
+    private Button ToggleSwitch(bool isOn, Action<bool> onChanged)
+    {
+        var enabled = isOn;
+        var button = GhostButton(enabled ? "已启用" : "启用");
+        button.Tag = "settings-toggle-button";
+        button.Width = 72;
+        button.Height = 32;
+        button.Padding = new Thickness(10, 4, 10, 4);
+        button.VerticalAlignment = VerticalAlignment.Center;
+        ApplyButtonState(button, enabled);
+        button.Click += (_, _) =>
+        {
+            enabled = !enabled;
+            button.Content = enabled ? "已启用" : "启用";
+            ApplyButtonState(button, enabled);
+            onChanged(enabled);
+        };
+        return button;
     }
 
     /// <summary>静态资料行（快捷键 / 关于）：键格 + 说明值，与可编辑表单共用纸质表格边框。</summary>
@@ -2685,15 +2848,22 @@ public sealed class SettingsDocumentsOverlay : Grid
     private static void SetToolTip(FrameworkElement element, string text)
     {
         element.ToolTip = text;
-        if (element is Button button) ToolTipHint.Attach(button);
     }
 
     private Button GhostButton(string text)
     {
-        var btn = new Button { Content = text, Cursor = Cursors.Hand };
-        if (TryRes<Style>("GhostBtn") is { } style) btn.Style = style;
-        btn.Loaded += (_, _) => ToolTipHint.Attach(btn);
-        return btn;
+        return new Button { Content = text, Style = SettingsButtonStyle, Cursor = Cursors.Hand };
+    }
+
+    private static void ApplyButtonState(Button button, bool active)
+    {
+        button.Background = new SolidColorBrush(active
+            ? Color.FromArgb(0x33, Red.R, Red.G, Red.B)
+            : Color.FromArgb(0x66, 0xFF, 0xFD, 0xF6));
+        button.BorderBrush = new SolidColorBrush(active ? Red : Brown);
+        button.Foreground = new SolidColorBrush(active ? Red : Body);
+        if (active) button.Opacity = 1;
+        else button.ClearValue(UIElement.OpacityProperty);
     }
 
     // ===== 存档注记与防抖 =====
@@ -2849,9 +3019,14 @@ public sealed class SettingsDocumentsOverlay : Grid
             Foreground = new SolidColorBrush(Ink),
         };
         public StackPanel PreviewRules = null!;
+        public FrameworkElement FrameDecoration = null!;
+        public FrameworkElement PunchBand = null!;
+        public FrameworkElement ArchiveTab = null!;
+        public FrameworkElement Paperclip = null!;
         public Border Stamp = null!;
         public StackPanel RulePanel = null!;
         public Grid HeaderRow = null!;
+        public readonly StackPanel HeaderActions = new();
         public double BodyW = 520;  // 正文可用宽（纸张宽 - 左右内边距），分页装箱用
         public double BodyH = 420;  // 正文可用高（纸张高 - 内边距 - 页眉实测高 - 快捷键页脚预留）
         public int BodyPage;        // 分页正文当前页（缩放重排时保留，换到别的资料才归零）
@@ -2867,6 +3042,58 @@ public sealed class SettingsDocumentsOverlay : Grid
     }
 
     // ===== 静态资源 =====
+
+    private static readonly Style SettingsButtonStyle = CreateSettingsButtonStyle();
+
+    private static Style CreateSettingsButtonStyle()
+    {
+        var template = new ControlTemplate(typeof(Button));
+        var chrome = new FrameworkElementFactory(typeof(Border));
+        chrome.Name = "Chrome";
+        chrome.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+        chrome.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        chrome.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        chrome.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        chrome.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        chrome.AppendChild(presenter);
+        template.VisualTree = chrome;
+
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x33, 0xD9, 0xA4, 0x41)), "Chrome"));
+        hover.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(0xD9, 0xA4, 0x41)), "Chrome"));
+        hover.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Ink)));
+        template.Triggers.Add(hover);
+        var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+        pressed.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x55, 0xD9, 0xA4, 0x41)), "Chrome"));
+        template.Triggers.Add(pressed);
+        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, .5d));
+        template.Triggers.Add(disabled);
+
+        return new Style(typeof(Button))
+        {
+            Setters =
+            {
+                new Setter(Control.TemplateProperty, template),
+                new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFD, 0xF6))),
+                new Setter(Control.BorderBrushProperty, new SolidColorBrush(Brown)),
+                new Setter(Control.BorderThicknessProperty, new Thickness(1.5)),
+                new Setter(Control.ForegroundProperty, new SolidColorBrush(Body)),
+                new Setter(Control.FontFamilyProperty, new FontFamily("Noto Serif SC, Songti SC, STSong, SimSun")),
+                new Setter(Control.FontSizeProperty, 12d),
+                new Setter(Control.FontWeightProperty, FontWeights.Normal),
+                new Setter(Control.PaddingProperty, new Thickness(12, 4, 12, 4)),
+                new Setter(Control.MinHeightProperty, 28d),
+                new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center),
+                new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center),
+                new Setter(FrameworkElement.CursorProperty, Cursors.Hand),
+                new Setter(UIElement.SnapsToDevicePixelsProperty, true),
+            },
+        };
+    }
 
     private static Color Ink => Color.FromRgb(0x2E, 0x26, 0x17);
     private static Color Body => Color.FromRgb(0x5D, 0x4C, 0x38);

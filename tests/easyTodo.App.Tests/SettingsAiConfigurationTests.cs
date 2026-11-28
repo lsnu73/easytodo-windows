@@ -278,9 +278,32 @@ public sealed class SettingsAiConfigurationTests : IDisposable
         service.Load();
         var ladder = service.FindProvider("a")!.Models.Single().Ladder!;
         ladder.Path.ShouldBe("reasoning_effort");
-        ladder.Default.ShouldBe("high");
+        ladder.Default.ShouldBe("off");
         ladder.Levels.Single(level => level.Id == "off").Value.ShouldBeNull();
         ladder.Levels.Single(level => level.Id == "high").Value!.GetValue<string>().ShouldBe("high");
+    }
+
+    [Fact]
+    public void First_added_thinking_level_is_the_default_active_level()
+    {
+        WriteConfig("""
+            { "vendors": [{ "id": "a", "baseUrl": "https://a.test/v1", "defaultModelId": "m1", "models": [{ "id": "m1" }] }] }
+            """);
+        var vm = NewViewModel();
+        vm.BeginAddModel().ShouldBeTrue();
+        vm.AiNewModelId = "m2";
+        vm.AiThinkingPath = "effort";
+        vm.AddThinkingLevel();
+        vm.AddThinkingLevel();
+
+        vm.AiThinkingDefaultLevel.ShouldBe(vm.AiThinkingLevels[0].Id);
+        vm.SaveModelDraft().ShouldBeTrue();
+
+        var service = NewService();
+        service.Load();
+        var model = service.FindProvider("a")!.Models.Single(item => item.Id == "m2");
+        model.Ladder!.Default.ShouldBe(model.Ladder.Levels[0].Id);
+        model.ActiveLevelId.ShouldBe(model.Ladder.Levels[0].Id);
     }
 
     [Fact]
@@ -530,7 +553,7 @@ public sealed class SettingsAiConfigurationTests : IDisposable
         model.Label.ShouldBe("模型二");
         model.StaticParams.Single().Value!.GetValue<double>().ShouldBe(0.2);
         model.Fallback["top_p"]!.GetValue<double>().ShouldBe(0.9);
-        model.Ladder!.Default.ShouldBe("high");
+        model.Ladder!.Default.ShouldBe("off");
         model.ActiveLevelId.ShouldBe("high");
 
         vm.BeginEditModel("m2").ShouldBeTrue();
@@ -787,8 +810,8 @@ public sealed class SettingsAiConfigurationTests : IDisposable
 
         vm.AiThinkingLevels.Select(level => level.Id).ShouldBe(["level-1", "level-3", "level-2"]);
         vm.AiProviderThinkingLevels.Select(level => level.Id).ShouldBe(["level-1", "level-3", "level-2"]);
-        vm.AiThinkingLevels.Select(level => level.Label).ShouldBe(["档位 1", "档位 3", "档位 2"]);
-        vm.AiProviderThinkingLevels.Select(level => level.Label).ShouldBe(["档位 1", "档位 3", "档位 2"]);
+        vm.AiThinkingLevels.Select(level => level.Label).ShouldBe(["level-1", "level-3", "level-2"]);
+        vm.AiProviderThinkingLevels.Select(level => level.Label).ShouldBe(["level-1", "level-3", "level-2"]);
     }
 
     [Fact]

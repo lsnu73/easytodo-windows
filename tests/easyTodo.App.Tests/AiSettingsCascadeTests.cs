@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using easyTodo.App;
 using easyTodo.App.Ai;
@@ -107,9 +108,18 @@ public sealed class AiSettingsCascadeTests
             buttons[0].Tag.ShouldBe("ai-add-provider");
             buttons[0].Content.ShouldBe("＋ 添加模型厂商   ▾");
             buttons[0].ContextMenu.ShouldNotBeNull();
+            buttons[0].ContextMenu!.Template.ShouldNotBeNull();
+            buttons[0].ContextMenu.ItemContainerStyle.ShouldNotBeNull();
             buttons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             buttons[0].ContextMenu!.IsOpen.ShouldBeTrue();
             buttons[0].ContextMenu.IsOpen = false;
+            if (Environment.GetEnvironmentVariable("EASYTODO_SETTINGS_PREVIEW") == "1")
+            {
+                buttons[0].ContextMenu.IsOpen = true;
+                PumpDispatcher();
+                SavePreview(buttons[0].ContextMenu, "easyTodo-ai-provider-menu-preview.png");
+                buttons[0].ContextMenu.IsOpen = false;
+            }
             Descendants<TextBox>((DependencyObject)body.Content).ShouldBeEmpty();
             Descendants<ComboBox>((DependencyObject)body.Content).ShouldBeEmpty();
         }
@@ -124,7 +134,6 @@ public sealed class AiSettingsCascadeTests
 
     private static void VerifyOnStaThread()
     {
-        ToolTipHint.Initialize();
         var animationsEnabled = MainWindow.AnimationsEnabled;
         MainWindow.AnimationsEnabled = false;
         var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-cascade-tests", Guid.NewGuid().ToString("N"));
@@ -174,10 +183,27 @@ public sealed class AiSettingsCascadeTests
             Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "默认模型").ShouldBeFalse();
             var addProvider = Descendants<Button>((DependencyObject)frontBody.Content).Single(button => Equals(button.Tag, "ai-add-provider"));
             addProvider.ShouldNotBeNull();
+            addProvider.ToolTip.ShouldBe("选择内置模型厂商，或添加自定义配置");
             var tooltipLayer = AdornerLayer.GetAdornerLayer(addProvider);
-            tooltipLayer.ShouldNotBeNull();
-            tooltipLayer.GetAdorners(addProvider).ShouldNotBeEmpty();
+            (tooltipLayer?.GetAdorners(addProvider)?.Any() ?? false).ShouldBeFalse();
             Descendants<Button>((DependencyObject)frontBody.Content).Single(button => Equals(button.Tag, "ai-provider-use:a")).Content.ShouldBe("已生效");
+            ((SolidColorBrush)Descendants<Button>((DependencyObject)frontBody.Content)
+                .Single(button => Equals(button.Tag, "ai-provider-use:a")).Background).Color
+                .ShouldBe(Color.FromArgb(0x33, 0xB3, 0x35, 0x2C));
+            var providerCard = Descendants<Border>((DependencyObject)frontBody.Content)
+                .Single(border => Equals(border.Tag, "ai-provider-card:a"));
+            addProvider.ActualWidth.ShouldBe(providerCard.ActualWidth, .5);
+            addProvider.HorizontalAlignment.ShouldBe(HorizontalAlignment.Stretch);
+            ((SolidColorBrush)addProvider.Background).Color.ShouldNotBe(((SolidColorBrush)providerCard.Background).Color);
+            var aiStack = (StackPanel)((ScrollViewer)frontBody.Content).Content;
+            aiStack.Children.IndexOf(providerCard).ShouldBeLessThan(aiStack.Children.IndexOf(addProvider));
+            aiStack.Children[0].ShouldBeSameAs(providerCard);
+            Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-add-model")).ShouldBeFalse();
+            if (Environment.GetEnvironmentVariable("EASYTODO_SETTINGS_PREVIEW") == "1")
+            {
+                SavePreview(front, "easyTodo-settings-ai-preview.png");
+                SavePreview(window, "easyTodo-settings-ai-window.png");
+            }
 
             FindButton((DependencyObject)frontBody.Content, "ai-provider-toggle:a").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
@@ -188,7 +214,7 @@ public sealed class AiSettingsCascadeTests
             Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-fetch-models")).ShouldBeTrue();
             Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-add-model")).ShouldBeTrue();
             Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-model-edit:m2")).ShouldBeTrue();
-            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "厂商默认自定义参数").ShouldBeFalse();
+            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "自定义参数").ShouldBeFalse();
 
             FindButton((DependencyObject)frontBody.Content, "ai-fetch-models").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
@@ -197,19 +223,30 @@ public sealed class AiSettingsCascadeTests
             Descendants<TextBlock>((DependencyObject)frontBody.Content)
                 .Single(text => Equals(text.Tag, "ai-model-list-status")).Text.ShouldContain("密钥");
 
-            FindButton((DependencyObject)frontBody.Content, "ai-provider-advanced:a").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var advancedHeader = Descendants<FrameworkElement>((DependencyObject)frontBody.Content)
+                .Single(element => Equals(element.Tag, "ai-provider-advanced:a"));
+            advancedHeader.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            {
+                RoutedEvent = UIElement.MouseLeftButtonDownEvent,
+            });
             GetField<string?>(overlay, "_expandedAdvancedAiProviderId").ShouldBe("a");
             GetField<string?>(overlay, "_expandedAiProviderId").ShouldBe("a");
             vm.AiProviderId.ShouldBe("a");
             window.UpdateLayout();
             overlay.UpdateLayout();
             frontBody = GetField<ContentControl>(front, "BodyHost");
-            FindButton((DependencyObject)frontBody.Content, "ai-provider-advanced:a").Content.ShouldBe("▾ 高级配置");
-            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "厂商默认自定义参数").ShouldBeTrue();
-            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "全部模型高级配置").ShouldBeTrue();
+            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "▾ 高级设置").ShouldBeTrue();
+            Descendants<FrameworkElement>((DependencyObject)frontBody.Content)
+                .Count(element => Equals(element.Tag, "ai-provider-advanced-line")).ShouldBe(2);
+            Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-provider-advanced:a")).ShouldBeFalse();
+            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "自定义参数").ShouldBeTrue();
+            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "全部模型高级设置").ShouldBeTrue();
+            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "默认档位").ShouldBeFalse();
             Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-save-provider-advanced")).ShouldBeFalse();
             Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-test-connection")).ShouldBeTrue();
             FindButton((DependencyObject)frontBody.Content, "ai-test-connection").IsEnabled.ShouldBeFalse();
+            if (Environment.GetEnvironmentVariable("EASYTODO_SETTINGS_PREVIEW") == "1")
+                SavePreview(window, "easyTodo-settings-ai-advanced-window.png");
 
             FindButton((DependencyObject)frontBody.Content, "ai-provider-level:add").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
@@ -219,8 +256,14 @@ public sealed class AiSettingsCascadeTests
             window.UpdateLayout();
             overlay.UpdateLayout();
             frontBody = GetField<ContentControl>(front, "BodyHost");
-            foreach (var header in new[] { "档位 ID", "显示名称", "参数值", "删除", "生效" })
+            foreach (var header in new[] { "档位 ID", "参数值", "删除", "生效" })
                 Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == header).ShouldBeTrue();
+            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "显示名称").ShouldBeFalse();
+            var providerAddLevel = FindButton((DependencyObject)frontBody.Content, "ai-provider-level:add");
+            var providerLevelList = Descendants<ScrollViewer>((DependencyObject)frontBody.Content)
+                .Single(scroll => Equals(scroll.Tag, "ai-provider-level:list"));
+            providerAddLevel.ActualWidth.ShouldBe(providerLevelList.ActualWidth, .5);
+            FindButton((DependencyObject)frontBody.Content, "ai-provider-level:delete:level-2").Content.ShouldBe("删除");
             FindButton((DependencyObject)frontBody.Content, "ai-provider-level:delete:level-2").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
             overlay.UpdateLayout();
@@ -268,11 +311,23 @@ public sealed class AiSettingsCascadeTests
             detail.Visibility.ShouldBe(Visibility.Visible);
             ((TextBlock)GetField<TextBlock>(detail, "TitleText")).Text.ShouldBe("修改模型");
             Descendants<TextBlock>(detail).Any(text => text.Text == "思考强度").ShouldBeTrue();
-            foreach (var header in new[] { "档位 ID", "显示名称", "参数值", "删除", "生效" })
+            foreach (var header in new[] { "档位 ID", "参数值", "删除", "生效" })
                 Descendants<TextBlock>(detail).Any(text => text.Text == header).ShouldBeTrue();
+            Descendants<TextBlock>(detail).Any(text => text.Text == "默认档位").ShouldBeFalse();
+            Descendants<Button>(detail).Any(button => button.Content is string text && text.Contains("清除思考配置")).ShouldBeFalse();
+            var backButton = FindButton(detail, "ai-model-back");
+            GetField<Grid>(detail, "HeaderRow").Children.Contains(backButton).ShouldBeTrue();
+            Descendants<Button>((DependencyObject)((FrameworkElement)GetField<ContentControl>(detail, "BodyHost").Content)).Contains(backButton).ShouldBeFalse();
             Descendants<TextBox>(detail).Any(box => Equals(box.Tag, "ai-model-level:id:high")).ShouldBeTrue();
-            Descendants<TextBox>(detail).Any(box => Equals(box.Tag, "ai-model-level:label:high")).ShouldBeTrue();
+            Descendants<TextBox>(detail).Any(box => Equals(box.Tag, "ai-model-level:label:high")).ShouldBeFalse();
             Descendants<TextBox>(detail).Any(box => Equals(box.Tag, "ai-model-level:value:high")).ShouldBeTrue();
+            var modelAddLevel = FindButton(detail, "ai-model-level:add");
+            var modelLevelList = Descendants<ScrollViewer>(detail)
+                .Single(scroll => Equals(scroll.Tag, "ai-model-level:list"));
+            modelAddLevel.ActualWidth.ShouldBe(modelLevelList.ActualWidth, .5);
+            Descendants<TextBlock>(modelLevelList).Any(text => text.Text == "显示名称").ShouldBeFalse();
+            if (Environment.GetEnvironmentVariable("EASYTODO_SETTINGS_PREVIEW") == "1")
+                SavePreview(window, "easyTodo-settings-model-detail-window.png");
             FindButton(detail, "ai-model-level:activate:off").Content.ShouldBe("已生效");
             FindButton(detail, "ai-model-level:activate:high").Content.ShouldBe("生效");
             FindButton(detail, "ai-model-level:activate:high").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -287,6 +342,7 @@ public sealed class AiSettingsCascadeTests
             FindButton(detail, "ai-model-level:activate:high").Content.ShouldBe("生效");
             vm.ModelActiveLevelId.ShouldBe("off");
 
+            FindButton(detail, "ai-model-level:delete:high").Content.ShouldBe("删除");
             FindButton(detail, "ai-model-level:delete:high").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
             overlay.UpdateLayout();
@@ -339,6 +395,15 @@ public sealed class AiSettingsCascadeTests
             overlay.UpdateLayout();
             foreach (var header in new[] { "参数名", "参数值", "状态", "删除" })
                 Descendants<TextBlock>(detail).Any(text => text.Text == header).ShouldBeTrue();
+            var paramTable = (Grid)Descendants<FrameworkElement>(detail)
+                .Single(element => Equals(element.Tag, "ai-model-param:table"));
+            paramTable.ColumnDefinitions[0].Width.IsStar.ShouldBeTrue();
+            paramTable.ColumnDefinitions[1].Width.Value.ShouldBe(1.35);
+            var paramList = Descendants<ScrollViewer>(detail)
+                .Single(scroll => Equals(scroll.Tag, "ai-model-param:list"));
+            FindButton(detail, "ai-model-param:add").ActualWidth.ShouldBe(paramList.ActualWidth, .5);
+            FindButton(detail, "ai-model-param:toggle:0").Padding.ShouldBe(new Thickness(10, 4, 10, 4));
+            FindButton(detail, "ai-model-param:remove:0").Margin.ShouldBe(new Thickness(6, 4, 0, 4));
             var paramKey = Descendants<TextBox>(detail).Single(box => Equals(box.Tag, "ai-model-param:key:0"));
             var paramValue = Descendants<TextBox>(detail).Single(box => Equals(box.Tag, "ai-model-param:value:0"));
             paramKey.Text = "temperature";
@@ -437,6 +502,15 @@ public sealed class AiSettingsCascadeTests
             overlay.ShowCategory("hotkey").ShouldBeTrue();
             overlay.IsAiCascadeOpen.ShouldBeFalse();
             detail.Visibility.ShouldBe(Visibility.Collapsed);
+            window.UpdateLayout();
+            overlay.UpdateLayout();
+            PumpDispatcher();
+            front = GetField<FrameworkElement>(overlay, "_frontDoc");
+            var hotkeyBody = (FrameworkElement)GetField<ContentControl>(front, "BodyHost").Content;
+            Descendants<FrameworkElement>(hotkeyBody).Count(element => Equals(element.Tag, "settings-section-label")).ShouldBeGreaterThan(0);
+            Descendants<TextBlock>(hotkeyBody).Any(text => text.Text == "C A N V A S").ShouldBeFalse();
+            if (Environment.GetEnvironmentVariable("EASYTODO_SETTINGS_PREVIEW") == "1")
+                SavePreview(window, "easyTodo-settings-hotkey-window.png");
         }
         finally
         {
@@ -469,6 +543,17 @@ public sealed class AiSettingsCascadeTests
         };
         timer.Start();
         Dispatcher.PushFrame(frame);
+    }
+
+    private static void SavePreview(FrameworkElement element, string fileName)
+    {
+        element.UpdateLayout();
+        var render = new RenderTargetBitmap((int)element.ActualWidth, (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        render.Render(element);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(render));
+        using var stream = File.Create(Path.Combine(Path.GetTempPath(), fileName));
+        encoder.Save(stream);
     }
 
     private static Button FindButton(DependencyObject root, string tag) =>

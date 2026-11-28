@@ -522,10 +522,10 @@ public sealed class NotificationTests
                 var front = GetField<FrameworkElement>(docs, "_frontDoc");
                 var body = GetField<ContentControl>(front, "BodyHost").Content;
                 Descendants<TextBlock>((DependencyObject)body!).Any(text => text.Text == "即时弹出").ShouldBeTrue();
-                var toggle = Descendants<CheckBox>((DependencyObject)body!)
-                    .Single(check => Equals(check.Tag, "settings-check-box"));
-                toggle.IsChecked = false;
-                toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                var toggle = Descendants<Button>((DependencyObject)body!)
+                    .Single(button => Equals(button.Tag, "settings-toggle-button"));
+                toggle.Content.ShouldBe("已启用");
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
                 host.Services.GetRequiredService<SettingsViewModel>().NotificationsShowImmediately.ShouldBeFalse();
                 new SettingsStore(settingsPath).Settings.NotificationsShowImmediately.ShouldBeFalse();

@@ -19,10 +19,13 @@ public sealed class AppSettings
     /// <summary>配对签发的长期 Bearer token（12.2-3；空 = 未配对不鉴权）。</summary>
     public string SyncToken { get; set; } = "";
 
-    /// <summary>桌面组件可见性策略（11.2）：true=其他应用前台时隐藏（默认）。</summary>
-    public bool WidgetHideWhenOtherAppActive { get; set; } = true;
+    /// <summary>是否启用桌面组件。</summary>
+    public bool WidgetEnabled { get; set; } = true;
 
-    /// <summary>桌面组件钉住（置顶常显，覆盖上一项）。</summary>
+    /// <summary>是否在其他应用前台时也显示；关闭时仅在桌面显示。</summary>
+    public bool WidgetShowInOtherApps { get; set; }
+
+    /// <summary>桌面组件是否置顶。</summary>
     public bool WidgetPinned { get; set; }
 
     /// <summary>桌面组件位置（多显示器物理坐标；显示器拔除回落主屏 ?）。</summary>
@@ -69,6 +72,14 @@ public sealed class SettingsStore
             var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
             if (loaded is not null)
             {
+                using var document = JsonDocument.Parse(json);
+                var root = document.RootElement;
+                if (!root.TryGetProperty(nameof(AppSettings.WidgetShowInOtherApps), out _))
+                {
+                    var pinned = root.TryGetProperty("WidgetPinned", out var pinnedValue) && pinnedValue.GetBoolean();
+                    var hideWhenOtherAppActive = !root.TryGetProperty("WidgetHideWhenOtherAppActive", out var hideValue) || hideValue.GetBoolean();
+                    loaded.WidgetShowInOtherApps = pinned || !hideWhenOtherAppActive;
+                }
                 Settings = loaded;
                 Log.Information("设置加载完成，文件 {FilePath}", _filePath);
             }

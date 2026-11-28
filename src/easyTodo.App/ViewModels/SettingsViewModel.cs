@@ -90,8 +90,8 @@ public partial class SettingsViewModel : ObservableObject
         _syncRole = settings.Settings.Role;
         _syncHostUrl = settings.Settings.SyncHostUrl;
         _syncToken = settings.Settings.SyncToken;
-        _widgetPinned = settings.Settings.WidgetPinned;
-        _widgetHideWhenOtherAppActive = settings.Settings.WidgetHideWhenOtherAppActive;
+        _widgetEnabled = settings.Settings.WidgetEnabled;
+        _widgetShowInOtherApps = settings.Settings.WidgetShowInOtherApps;
         _notificationsShowImmediately = settings.Settings.NotificationsShowImmediately;
 
         ReloadProviderOptions();
@@ -518,7 +518,7 @@ public partial class SettingsViewModel : ObservableObject
         AiModelFallbackJson = "{}";
         AiModelParamDrafts = [];
         LoadThinkingDraftFromLadder(provider.Ladder);
-        SelectedLevel = provider.ActiveLevelId ?? provider.Ladder?.Default;
+        SelectedLevel = provider.ActiveLevelId ?? provider.Ladder?.Levels.FirstOrDefault()?.Id;
         ModelActiveLevelId = SelectedLevel;
         AiConfigStatus = "";
         OnPropertyChanged(nameof(IsEditingModel));
@@ -544,7 +544,7 @@ public partial class SettingsViewModel : ObservableObject
         AiModelParamDrafts = new ObservableCollection<AiParamDraft>(model.StaticParams.Select(param => new AiParamDraft(param)));
         LoadThinkingDraftFromLadder(model.Ladder);
         SelectedLevel = model.ActiveLevelId;
-        ModelActiveLevelId = model.ActiveLevelId ?? model.Ladder?.Default;
+        ModelActiveLevelId = model.ActiveLevelId ?? model.Ladder?.Levels.FirstOrDefault()?.Id;
         AiConfigStatus = "";
         OnPropertyChanged(nameof(IsEditingModel));
         OnPropertyChanged(nameof(ModelDetailTitle));
@@ -556,8 +556,16 @@ public partial class SettingsViewModel : ObservableObject
     public void RemoveModelParam(AiParamDraft param) => AiModelParamDrafts.Remove(param);
     public void AddProviderParam() => AiProviderParamDrafts.Add(new AiParamDraft());
     public void RemoveProviderParam(AiParamDraft param) => AiProviderParamDrafts.Remove(param);
-    public void AddProviderThinkingLevel() => AddThinkingLevel(AiProviderThinkingLevels, () => AiProviderThinkingDefaultLevel, value => AiProviderThinkingDefaultLevel = value);
-    public void RemoveProviderThinkingLevel(AiThinkingLevelDraft level) => RemoveThinkingLevel(AiProviderThinkingLevels, level, () => AiProviderThinkingDefaultLevel, value => AiProviderThinkingDefaultLevel = value);
+    public void AddProviderThinkingLevel() => AddThinkingLevel(AiProviderThinkingLevels, value => AiProviderThinkingDefaultLevel = value);
+    public void RemoveProviderThinkingLevel(AiThinkingLevelDraft level)
+    {
+        RemoveThinkingLevel(AiProviderThinkingLevels, level, value => AiProviderThinkingDefaultLevel = value);
+        if (SelectedLevel == level.Id)
+        {
+            SelectedLevel = AiProviderThinkingLevels.FirstOrDefault()?.Id;
+            OnPropertyChanged(nameof(SelectedLevel));
+        }
+    }
 
     public bool SaveModelDraft(string? activateLevelId = null, bool keepEditing = false)
     {
@@ -584,7 +592,7 @@ public partial class SettingsViewModel : ObservableObject
             AiConfigStatus = error;
             return false;
         }
-        if (!TryBuildLadder(AiThinkingPath, AiThinkingDefaultLevel, AiThinkingLevels, out var ladder, out error))
+        if (!TryBuildLadder(AiThinkingPath, AiThinkingLevels, out var ladder, out error))
         {
             AiConfigStatus = error;
             return false;
@@ -641,7 +649,7 @@ public partial class SettingsViewModel : ObservableObject
             return false;
         }
         if (!keepEditing) _editingModelId = null;
-        ModelActiveLevelId = model.ActiveLevelId ?? model.Ladder?.Default;
+        ModelActiveLevelId = model.ActiveLevelId ?? model.Ladder?.Levels.FirstOrDefault()?.Id;
         LoadThinkingDraftFromLadder(model.Ladder);
         ReloadLevels();
         AiConfigStatus = oldId is null ? $"已添加模型「{id}」" : $"已保存模型「{id}」";
@@ -698,7 +706,7 @@ public partial class SettingsViewModel : ObservableObject
             AiConfigStatus = error;
             return false;
         }
-        if (!TryBuildLadder(AiProviderThinkingPath, AiProviderThinkingDefaultLevel, AiProviderThinkingLevels, out var ladder, out error))
+        if (!TryBuildLadder(AiProviderThinkingPath, AiProviderThinkingLevels, out var ladder, out error))
         {
             AiConfigStatus = error;
             return false;
@@ -871,32 +879,37 @@ public partial class SettingsViewModel : ObservableObject
         AiModelListStatus = $"已添加 {selected.Length} 个模型";
     }
 
-    public void AddThinkingLevel() => AddThinkingLevel(AiThinkingLevels,
-        () => AiThinkingDefaultLevel, value => AiThinkingDefaultLevel = value);
+    public void AddThinkingLevel() => AddThinkingLevel(AiThinkingLevels, value => AiThinkingDefaultLevel = value);
 
     private static void AddThinkingLevel(
         ObservableCollection<AiThinkingLevelDraft> levels,
-        Func<string?> getDefault,
         Action<string?> setDefault)
     {
         var index = 1;
-        while (levels.Any(level => level.Id.Trim() == $"level-{index}" || level.Label.Trim() == $"档位 {index}"))
+        while (levels.Any(level => level.Id.Trim() == $"level-{index}"))
             index++;
-        levels.Add(new AiThinkingLevelDraft($"level-{index}", $"档位 {index}", "null"));
-        if (string.IsNullOrWhiteSpace(getDefault())) setDefault(levels[0].Id);
+        var id = $"level-{index}";
+        levels.Add(new AiThinkingLevelDraft(id, id, "null"));
+        setDefault(levels[0].Id);
     }
 
-    public void RemoveThinkingLevel(AiThinkingLevelDraft level) => RemoveThinkingLevel(AiThinkingLevels, level,
-        () => AiThinkingDefaultLevel, value => AiThinkingDefaultLevel = value);
+    public void RemoveThinkingLevel(AiThinkingLevelDraft level)
+    {
+        RemoveThinkingLevel(AiThinkingLevels, level, value => AiThinkingDefaultLevel = value);
+        if (ModelActiveLevelId == level.Id)
+        {
+            ModelActiveLevelId = AiThinkingLevels.FirstOrDefault()?.Id;
+            OnPropertyChanged(nameof(ModelActiveLevelId));
+        }
+    }
 
     private static void RemoveThinkingLevel(
         ObservableCollection<AiThinkingLevelDraft> levels,
         AiThinkingLevelDraft level,
-        Func<string?> getDefault,
         Action<string?> setDefault)
     {
         levels.Remove(level);
-        if (getDefault() == level.Id) setDefault(levels.FirstOrDefault()?.Id);
+        setDefault(levels.FirstOrDefault()?.Id);
     }
 
     public bool SaveThinkingConfig()
@@ -947,11 +960,12 @@ public partial class SettingsViewModel : ObservableObject
                 AiConfigStatus = $"档位「{id}」的值不是合法 JSON";
                 return false;
             }
-            levels.Add(new LadderLevel(id, string.IsNullOrWhiteSpace(draft.Label) ? id : draft.Label.Trim(), value));
+            levels.Add(new LadderLevel(id, id, value));
         }
 
-        var defaultId = ids.Contains(AiThinkingDefaultLevel ?? "") ? AiThinkingDefaultLevel : levels[0].Id;
+        var defaultId = levels[0].Id;
         model.Ladder = new LadderConfig { Path = path, Default = defaultId, Levels = levels };
+        model.ActiveLevelId = defaultId;
         SelectedLevel = defaultId;
         if (!SaveProvider(notify: false))
         {
@@ -1111,7 +1125,7 @@ public partial class SettingsViewModel : ObservableObject
     private void LoadThinkingDraftFromLadder(LadderConfig? ladder)
     {
         AiThinkingPath = ladder?.Path ?? "";
-        AiThinkingDefaultLevel = ladder?.Default ?? ladder?.Levels.FirstOrDefault()?.Id;
+        AiThinkingDefaultLevel = ladder?.Levels.FirstOrDefault()?.Id;
         AiThinkingLevels = new ObservableCollection<AiThinkingLevelDraft>(
             ladder?.Levels.Select(level => new AiThinkingLevelDraft(
                 level.Id,
@@ -1124,7 +1138,7 @@ public partial class SettingsViewModel : ObservableObject
         var provider = CurrentProvider;
         var ladder = provider?.Ladder ?? _newProviderLadder;
         AiProviderThinkingPath = ladder?.Path ?? "";
-        AiProviderThinkingDefaultLevel = ladder?.Default ?? ladder?.Levels.FirstOrDefault()?.Id;
+        AiProviderThinkingDefaultLevel = ladder?.Levels.FirstOrDefault()?.Id;
         AiProviderThinkingLevels = new ObservableCollection<AiThinkingLevelDraft>(
             ladder?.Levels.Select(level => new AiThinkingLevelDraft(
                 level.Id,
@@ -1177,7 +1191,6 @@ public partial class SettingsViewModel : ObservableObject
 
     private static bool TryBuildLadder(
         string pathText,
-        string? defaultId,
         IEnumerable<AiThinkingLevelDraft> drafts,
         out LadderConfig? ladder,
         out string error)
@@ -1232,12 +1245,12 @@ public partial class SettingsViewModel : ObservableObject
                 error = $"档位「{id}」的值不是合法 JSON";
                 return false;
             }
-            result.Add(new LadderLevel(id, string.IsNullOrWhiteSpace(draft.Label) ? id : draft.Label.Trim(), value));
+            result.Add(new LadderLevel(id, id, value));
         }
         ladder = new LadderConfig
         {
             Path = path,
-            Default = ids.Contains(defaultId ?? "") ? defaultId : result[0].Id,
+            Default = result[0].Id,
             Levels = result,
         };
         return true;
@@ -1286,8 +1299,8 @@ public partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(AiSelectionSummary));
     }
 
-    [ObservableProperty] private bool _widgetPinned;
-    [ObservableProperty] private bool _widgetHideWhenOtherAppActive;
+    [ObservableProperty] private bool _widgetEnabled;
+    [ObservableProperty] private bool _widgetShowInOtherApps;
 
     [ObservableProperty] private bool _notificationsShowImmediately;
 
@@ -1306,8 +1319,8 @@ public partial class SettingsViewModel : ObservableObject
 
     public void SaveWidget(bool notify)
     {
-        _settings.Settings.WidgetPinned = WidgetPinned;
-        _settings.Settings.WidgetHideWhenOtherAppActive = WidgetHideWhenOtherAppActive;
+        _settings.Settings.WidgetEnabled = WidgetEnabled;
+        _settings.Settings.WidgetShowInOtherApps = WidgetShowInOtherApps;
         _settings.Save();
         _widgetService?.Refresh();
         if (notify) Notify?.Invoke("桌面组件设置已保存");

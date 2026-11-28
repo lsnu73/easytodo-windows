@@ -80,8 +80,9 @@ public sealed class HotkeyPaginationTests
             var fullBodyHeight = GetField<double>(doc, "BodyH");
             var bodyHost = GetField<ContentControl>(doc, "BodyHost");
             var fullDock = (DockPanel)bodyHost.Content;
-            Descendants<Button>(fullDock).Single(b => Equals(b.Content, "全部恢复默认键位")).ShouldNotBeNull();
-            Descendants<TextBlock>(fullDock).Single(t => t.Text == "数字直达支持顶部数字行与小键盘；文本框输入优先。").ShouldNotBeNull();
+            var header = GetField<Grid>(doc, "HeaderRow");
+            Descendants<Button>(header).Single(b => Equals(b.Content, "全部恢复默认键位")).ShouldNotBeNull();
+            Descendants<TextBlock>(fullDock).Any(t => t.Text == "数字直达支持顶部数字行与小键盘；文本框输入优先。").ShouldBeFalse();
 
             window.Width = 1926;
             window.Height = 1110;
@@ -89,7 +90,7 @@ public sealed class HotkeyPaginationTests
             overlay.UpdateLayout();
             pages.Count.ShouldBeLessThanOrEqualTo(fullPageCount);
             var widePageCount = pages.Count;
-            Descendants<Button>((DockPanel)bodyHost.Content).Single(b => Equals(b.Content, "全部恢复默认键位")).ShouldNotBeNull();
+            Descendants<Button>(GetField<Grid>(doc, "HeaderRow")).Single(b => Equals(b.Content, "全部恢复默认键位")).ShouldNotBeNull();
 
             window.Width = 820;
             window.Height = 760;

@@ -36,7 +36,6 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        Views.ToolTipHint.Initialize();
         AppLogging.Configure();
         Log.Information("应用启动，版本 {Version}，运行目录 {WorkingDirectory}",
             typeof(App).Assembly.GetName().Version, Environment.CurrentDirectory);
