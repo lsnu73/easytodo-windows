@@ -170,9 +170,8 @@ public sealed class SettingsDocumentStyleTests
                 reset.IsVisible.ShouldBeTrue();
                 reset.ActualWidth.ShouldBeGreaterThan(0);
                 reset.TranslatePoint(new Point(reset.ActualWidth, 0), front).X.ShouldBeLessThanOrEqualTo(front.ActualWidth + .5);
-                var pageIndex = GetField<TextBlock>(front, "IndexText");
-                pageIndex.IsVisible.ShouldBeTrue();
-                pageIndex.TranslatePoint(new Point(pageIndex.ActualWidth, 0), front).X.ShouldBeLessThanOrEqualTo(front.ActualWidth + .5);
+                Descendants<TextBlock>(GetField<Grid>(front, "HeaderRow"))
+                    .Any(text => text.Text?.Contains(" / ") == true).ShouldBeFalse();
                 Descendants<Button>(hotkeyBody).Any(button => Equals(button.Tag, "settings-hotkey-reset")).ShouldBeFalse();
                 Descendants<TextBlock>(hotkeyBody).Any(text => text.Text == "点键位签后按新组合改绑，Esc 取消。").ShouldBeFalse();
                 Descendants<Border>(front).Where(border => Equals(border.Tag, "settings-fixed-key"))

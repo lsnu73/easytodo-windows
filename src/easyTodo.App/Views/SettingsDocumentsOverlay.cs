@@ -258,7 +258,6 @@ public sealed class SettingsDocumentsOverlay : Grid
         };
         BuildSheet(_aiDetailDoc);
         _aiDetailDoc.ChipText.Text = "级 联";
-        _aiDetailDoc.IndexText.Text = "AI 详设";
         _aiDetailDoc.Visibility = Visibility.Collapsed;
         _docsCanvas.Children.Add(_aiDetailDoc);
 
@@ -504,7 +503,6 @@ public sealed class SettingsDocumentsOverlay : Grid
             detail.ChipText.FontSize = 11;
             detail.TitleText.FontSize = 23;
             detail.HintText.FontSize = 11;
-            detail.IndexText.FontSize = 10.5;
             detail.BodyW = Math.Max(150, detailW - 70);
             detail.BodyH = BodyHeight(detail, detail.BodyW, _paperH);
             if (detail.BodyHost.Content is null) detail.BodyHost.Content = BuildAiDetailBody(detail);
@@ -890,8 +888,6 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         var headRight = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         headRight.Children.Add(doc.HeaderActions);
-        doc.IndexText.Text = $"{doc.Index + 1:00} / {Categories.Length:00}";
-        headRight.Children.Add(doc.IndexText);
         doc.SavedNote.HorizontalAlignment = HorizontalAlignment.Right;
         doc.SavedNote.Margin = new Thickness(0, 3, 0, 0);
         headRight.Children.Add(doc.SavedNote);
@@ -1021,7 +1017,6 @@ public sealed class SettingsDocumentsOverlay : Grid
         doc.TitleText.FontSize = front ? 28 : 16.5;
         doc.TitleText.FontWeight = front ? FontWeights.Bold : FontWeights.Normal;
         doc.HintText.FontSize = front ? 11 : 9;
-        doc.IndexText.FontSize = front ? 10.5 : 13;
         doc.SavedNote.FontSize = front ? 10.5 : 8.5;
         doc.MetaText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.Stamp.Visibility = front && doc.Category.Key == "about" ? Visibility.Visible : Visibility.Collapsed;
@@ -2222,7 +2217,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                          PageNavigationService.Find(actionId["page.".Length..]) is { } page)
                     rows.Add(HotkeyRow(page.Title, null, null, page));
                 else if (HotkeyService.Find(actionId) is { } action)
-                    rows.Add(HotkeyRow(TrimGroup(action.Title, title) + (action.Global ? "（系统级）" : ""), null, action));
+                    rows.Add(HotkeyRow(TrimGroup(action.Title, title), null, action));
             }
             AddBlock(HotkeyBlock(title, sub, rows));
         }
@@ -2406,6 +2401,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         tag.MinWidth = 82;
         tag.VerticalAlignment = VerticalAlignment.Center;
         tag.HorizontalAlignment = HorizontalAlignment.Right;
+        tag.Margin = new Thickness(0, 0, 3, 0);
         SetToolTip(tag, $"点击后按下新键位（默认 {action.DefaultGesture}）");
         tag.Click += (_, _) => BeginCapture(action, tag);
         _hotkeyTags[action.Id] = tag;
@@ -2418,6 +2414,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         tag.MinWidth = 82;
         tag.VerticalAlignment = VerticalAlignment.Center;
         tag.HorizontalAlignment = HorizontalAlignment.Right;
+        tag.Margin = new Thickness(0, 0, 3, 0);
         SetToolTip(tag, "点击后按下数字键 0–9；同层编号不能重复，代办纸与设置资料可共用");
         tag.Click += (_, _) => BeginPageCapture(page, tag);
         _pageTags[page.Id] = tag;
@@ -2427,6 +2424,8 @@ public sealed class SettingsDocumentsOverlay : Grid
     private static Border FixedKeyChip(string key) => new()
     {
         Tag = "settings-fixed-key",
+        UseLayoutRounding = true,
+        SnapsToDevicePixels = true,
         Background = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFD, 0xF6)),
         CornerRadius = new CornerRadius(2),
         BorderBrush = new SolidColorBrush(Brown),
@@ -2435,6 +2434,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         MinWidth = 56,
         VerticalAlignment = VerticalAlignment.Center,
         HorizontalAlignment = HorizontalAlignment.Right,
+        Margin = new Thickness(0, 0, 3, 0),
         ToolTip = "固定键位：承担入口或逐层链路，不开放改绑",
         Child = new TextBlock
         {
@@ -2850,7 +2850,14 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private Button GhostButton(string text)
     {
-        return new Button { Content = text, Style = SettingsButtonStyle, Cursor = Cursors.Hand };
+        return new Button
+        {
+            Content = text,
+            Style = SettingsButtonStyle,
+            Cursor = Cursors.Hand,
+            UseLayoutRounding = true,
+            SnapsToDevicePixels = true,
+        };
     }
 
     private static void ApplyButtonState(Button button, bool active)
@@ -2989,11 +2996,6 @@ public sealed class SettingsDocumentsOverlay : Grid
             FontFamily = Readable(),
             Foreground = new SolidColorBrush(Ink),
             TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        public readonly TextBlock IndexText = new()
-        {
-            FontFamily = Serif(),
-            Foreground = new SolidColorBrush(Muted),
         };
         public readonly TextBlock SavedNote = new()
         {

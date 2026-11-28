@@ -16,18 +16,18 @@
 ## 2. 入口与调用链
 
 - 设置入口：标题栏设置图标或 `Ctrl+Alt+S` → [设置资料卷](设置资料卷.md) → AI 卷。无厂商时只显示“＋ 添加模型厂商 ▾”，不自动创建草稿。
-- 添加厂商：按钮位于厂商卡片列表下方。点击自绘下拉菜单选择内置模板或“自定义 / 本地” → `BuildAiBody`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1186`）→ `NewProviderFromTemplate` / `NewProviderCommand` → `SaveProvider(false)` 持久化并展开新卡片。
-- 厂商卡片：`BuildAiProviderCard`（`:1313`）负责展开、使用与两次点击删除。展开后才显示名称、Base URL、鉴权类型、API Key、测试连接、获取模型、添加模型和高级设置；添加模型保留在厂商编辑区内。
-- 状态按钮：厂商“使用此模型 / 已生效”、模型“设为生效 / 已生效”、参数“取消 / 启用”都通过 `ApplyButtonState`（`:2858`）同步文字、边框、底色和前景色；已生效按钮禁用，不能重复点击。
-- API Key 与连接测试：`BuildAiProviderEditor`（`:1401`）用 `HasSavedApiKey` / `AiApiKeyPlaceholder` 显示星号；`CanTestConnection` 控制按钮。点击后先保存当前配置并解密 Key，再由 `AiModelListClient.TestConnectionAsync` 请求 `{baseUrl}/models`。404 表示端点可达但不提供模型列表，401/403 表示鉴权失败，其他非 2xx 显示 HTTP 错误。
+- 添加厂商：按钮位于厂商卡片列表下方。点击自绘下拉菜单选择内置模板或“自定义 / 本地” → `BuildAiBody`（`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:1181`）→ `NewProviderFromTemplate` / `NewProviderCommand` → `SaveProvider(false)` 持久化并展开新卡片。
+- 厂商卡片：`BuildAiProviderCard`（`:1308`）负责展开、使用与两次点击删除。展开后才显示名称、Base URL、鉴权类型、API Key、测试连接、获取模型、添加模型和高级设置；添加模型保留在厂商编辑区内。
+- 状态按钮：厂商“使用此模型 / 已生效”、模型“设为生效 / 已生效”、参数“取消 / 启用”都通过 `ApplyButtonState`（`:2863`）同步文字、边框、底色和前景色；已生效按钮禁用，不能重复点击。
+- API Key 与连接测试：`BuildAiProviderEditor`（`:1396`）用 `HasSavedApiKey` / `AiApiKeyPlaceholder` 显示星号；`CanTestConnection` 控制按钮。点击后先保存当前配置并解密 Key，再由 `AiModelListClient.TestConnectionAsync` 请求 `{baseUrl}/models`。404 表示端点可达但不提供模型列表，401/403 表示鉴权失败，其他非 2xx 显示 HTTP 错误。
 - 获取模型：`SettingsViewModel.FetchModelsAsync` 先保存连接配置和解密 Key → `AiModelListClient.FetchAsync` → `AvailableAiModels`。Base URL、鉴权、Key 或厂商变化会使上一代请求失效，旧响应不能覆盖当前列表。
 - 模型操作：获取结果“添加” → `AddFetchedModel`；“添加模型 / 修改” → `OpenAiModelDetail`（`:526`）打开右侧模型资料卷；“设为生效” → `SelectModel`；“删除” → 二次点击后 `RemoveModel`。删除生效模型时改选同厂商下一模型；删除厂商时清理当前选择和级联状态。
-- 模型资料卷：`BuildAiDetailBody`（`:1814`）编辑模型 ID、显示名称、自定义参数和思考阶梯。“← 返回 AI 设置”位于资料页头右侧。输入框失焦由 `BindAiModelBlurSave`（`:2651`）调用 `SaveModelDraft`；关闭资料或切厂商前先 `FlushSave`。
+- 模型资料卷：`BuildAiDetailBody`（`:1809`）编辑模型 ID、显示名称、自定义参数和思考阶梯。“← 返回 AI 设置”位于资料页头右侧。输入框失焦由 `BindAiModelBlurSave`（`:2651`）调用 `SaveModelDraft`；关闭资料或切厂商前先 `FlushSave`。
 - 高级设置：`BuildAiProviderEditor` 用“横线 + ▸/▾ 高级设置 + 横线”作为整块点击分隔线；展开后显示“自定义参数”和“厂商默认思考强度”。
-- 自定义参数：`BuildParamEditor`（`:1880`）四列为“参数名 / 参数值 / 状态 / 删除”，与思考表格统一行背景、按钮尺寸和添加按钮宽度；参数值接受合法 JSON，关闭状态不发送该参数。
-- 思考档位：`BuildThinkingEditor`（`:2000`）四列为“档位 ID / 参数值 / 删除 / 生效”，无默认档位列、显示名称列和清除按钮。`effectiveActive = activeLevel ?? levels.FirstOrDefault()?.Id`，因此第一个档位默认显示“已生效”；删除当前生效档位后回退第一个档位。
+- 自定义参数：`BuildParamEditor`（`:1875`）四列为“参数名 / 参数值 / 状态 / 删除”，与思考表格统一行背景、按钮尺寸和添加按钮宽度；参数值接受合法 JSON，关闭状态不发送该参数。
+- 思考档位：`BuildThinkingEditor`（`:1995`）四列为“档位 ID / 参数值 / 删除 / 生效”，无默认档位列、显示名称列和清除按钮。`effectiveActive = activeLevel ?? levels.FirstOrDefault()?.Id`，因此第一个档位默认显示“已生效”；删除当前生效档位后回退第一个档位。
 - 档位归属：模型有独立阶梯时写模型 `ActiveLevelId`；没有独立阶梯时写厂商 `ActiveLevelId` 并继承厂商阶梯。`SettingsViewModel.ModelActiveLevelId` 保存当前模型的实际生效档位。
-- 滚动位置：新增参数/档位、切换启用或档位后刷新正文，通过 `SetBodyContent`（`:649`）保留滚动偏移；首次打开模型详情不继承旧位置。
+- 滚动位置：新增参数/档位、切换启用或档位后刷新正文，通过 `SetBodyContent`（`:647`）保留滚动偏移；首次打开模型详情不继承旧位置。
 - 键盘：设置层 `Esc` 先调用 `CloseTopLayer` 收起模型资料卷；仍由设置层吞掉，不穿透关闭背景待办纸。文本框聚焦时文字输入优先。
 
 ## 3. 涉及文件
