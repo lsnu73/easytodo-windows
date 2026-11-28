@@ -40,7 +40,7 @@ easyTodo.App ──→ easyTodo.Client
 | `src/easyTodo.Client/` | 心跳/对账/notify 监听/防抖触发/mDNS |
 | `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形、通知中心与信封 |
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
-| `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes） |
+| `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater） |
 | `src/easyTodo.App/Services` | ReminderScheduler / NotificationService / Toast / TrayIcon / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / Update / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
@@ -60,6 +60,7 @@ easyTodo.App ──→ easyTodo.Client
 - **WinForms 物理像素与 WPF DIP 必须显式换算**（缩放 ≠100% 时 1 DIP = 物理/缩放系数）：WinForms `Screen` 返回物理像素，WPF `Left/Top/Width/Height` 是 DIP——跨这两套坐标赋值/比较必须经 `CompositionTarget.TransformToDevice/FromDevice`（桌面组件 `CurrentWorkArea`/`IsOnAnyScreen` 是样板）；**拖拽窗口时的位移增量禁止用窗口相对坐标**（窗口自己每帧在动，形成反馈环——半速跟随+振荡），一律用屏幕坐标。见 [../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
 - 桌面组件默认只跟随前台窗口类名（名单在 `ForegroundWatcher.IsDesktopShellClass`）+ 隐藏去抖 2s；设置可关闭组件或改为所有应用前台都显示，图钉只控制置顶。**Win+D 明确不在支持范围**（2026-11-21 用户定案，勿再为它加 IsIconic/状态翻转去重等机制），见 [../lore/decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](../lore/decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md) 与 [../lore/decisions/2026-11-28-桌面组件启用与显示范围设置.md](../lore/decisions/2026-11-28-桌面组件启用与显示范围设置.md)
 - 高频 UI 事件（MouseMove/Wheel/Drag/SizeChanged）处理器内**禁止同步写盘或其它重 IO**——逐帧写 JSON 会把拖动卡成幻灯片；落盘走防抖（300ms 静默后写）或交互结束时一次性写，见 [../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md](../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md)
+- 窗口 resize 布局必须合并到 `DispatcherPriority.Render` 并调用 `ApplyLayout(animate: false)`，不得在每个 `SizeChanged` 重启动画或挂 `BitmapCache`；纸张阴影尺寸变化统一经 `PaperShadowUpdater` 延迟 120ms 刷新，缩放期间沿用旧位图，见 [../lore/pitfalls/2026-11-28-窗口缩放同步重烘阴影并重启动画缓存.md](../lore/pitfalls/2026-11-28-窗口缩放同步重烘阴影并重启动画缓存.md)
 - 静态缓存键绝不用 WPF Freezable/Visual 实例（Geometry/Brush 等）——它们每次重建都是新引用，同参数也永远 miss；用「决定该对象的参数组合」做指纹键，见 [../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md](../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md)
 - 容器级「空白点击」兜底（如纸面级联关闭）一律挂**隧道事件** `PreviewMouseLeftButtonDown` + 点击源过滤（`MainWindow.ClickRoutesItself`），禁止用冒泡 `MouseLeftButtonDown`——纸身 ScrollViewer/ButtonBase/TextBoxBase 会吞掉冒泡事件，兜底只剩头部生效（INV-010）；子控件打开新纸的处理器须 `e.Handled=true`，见 [../lore/pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](../lore/pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)
 - 容器内「弹层外点击自收」处理器必须放行弹层子树来源：**Popup 内容虽宿于独立 HWND，其输入事件会被 WPF 拼回宿主逻辑树路由**（PopupRoot 经 GetUIParentCore 挂回 PlacementTarget 侧），容器/纸面的 PreviewMouseDown 同样会收到弹层内的点击——按「点击来源沿可视树上溯的根是否为 Window」判定（弹层子树根是 PopupRoot 而非 Window，嵌套下拉同理），放行弹层内、只收真外部点击，否则弹层一交互即被关闭（2026-11-20 时间弹层消失根因，插桩实证；判定实现在 `DetailSheet.IsPopupSubtreeClick`，INV-012），见 [../lore/pitfalls/2026-11-20-弹层内点击被容器级外部自收误关弹层.md](../lore/pitfalls/2026-11-20-弹层内点击被容器级外部自收误关弹层.md)

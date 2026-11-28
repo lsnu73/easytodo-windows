@@ -44,6 +44,7 @@ public partial class DetailSheet : UserControl
     private bool _gradeShown;
     private Popup? _openPop;
     private TextBlock? _openValue;
+    private readonly PaperShadowUpdater _shadowUpdater = new();
 
     public DetailSheet()
     {
@@ -58,7 +59,7 @@ public partial class DetailSheet : UserControl
         InitDash(GradeLine2, 95);
         SizeChanged += (_, _) =>
         {
-            UpdateShadow();
+            _shadowUpdater.Update(UpdateShadow, defer: true);
             if (_struck) BuildStrikePaths(animate: false);
         };
         DataContextChanged += OnDataContextChanged;

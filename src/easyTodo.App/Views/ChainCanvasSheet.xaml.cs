@@ -49,12 +49,13 @@ public partial class ChainCanvasSheet : UserControl
     private string? _leftTarget;
     private bool _compact;
     private bool _expanded;
+    private readonly PaperShadowUpdater _shadowUpdater = new();
 
     public ChainCanvasSheet()
     {
         InitializeComponent();
         BoardHost.Background = ArtBrushes.WhiteboardDots;
-        SizeChanged += (_, _) => UpdateShadow();
+        SizeChanged += (_, _) => _shadowUpdater.Update(UpdateShadow, defer: true);
     }
 
     private void UpdateShadow()

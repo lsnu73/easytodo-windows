@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Messaging;
@@ -63,6 +64,7 @@ public sealed class TitleBarPolishTests
 
                 window.Width = 940;
                 window.UpdateLayout();
+                PumpDispatcher();
                 var titleBar = (FrameworkElement)window.FindName("TitleBar");
                 var search = (TitleSearchBox)window.FindName("TitleSearch");
                 var searchLeft = search.TranslatePoint(new Point(0, 0), titleBar).X;
@@ -175,6 +177,60 @@ public sealed class TitleBarPolishTests
     }
 
     [Fact]
+    public void Resize_layout_is_immediate_and_does_not_cache_papers()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var previousMode = MainWindow.AnimationMode;
+            MainWindow.AnimationMode = AnimationSpeed.Full;
+            var dir = TempDir();
+            IHost? host = null;
+            MainWindow? window = null;
+            var hostField = typeof(App).GetField("_hostStatic", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var oldHost = hostField.GetValue(null);
+            try
+            {
+                host = BuildHost(dir);
+                hostField.SetValue(null, host);
+                window = host.Services.GetRequiredService<MainWindow>();
+                PrepareWindow(window);
+                WaitForAnimationCaches();
+
+                foreach (var width in new[] { 1000.0, 1100.0, 1250.0 })
+                {
+                    window.Width = width;
+                    window.UpdateLayout();
+                }
+                PumpDispatcher();
+
+                foreach (var name in new[]
+                         {
+                             "SheetToday", "SheetTomorrow", "SheetWeek", "SheetCalendar",
+                             "SheetCanvas", "SheetUndated", "SheetTrash", "DayPaper",
+                             "DetailPaper", "NodePaper", "ChainCanvasPaper",
+                         })
+                {
+                    var paper = (FrameworkElement)window.FindName(name);
+                    paper.CacheMode.ShouldBeNull();
+                    ((IAnimatable)paper).HasAnimatedProperties.ShouldBeFalse();
+                }
+
+                var center = (SheetView)window.FindName("SheetToday");
+                Canvas.GetLeft(center).ShouldBe(window.ActualWidth / 2 - center.Width / 2, 0.001);
+                Canvas.GetTop(center).ShouldBe(window.ActualHeight / 2 - center.Height / 2, 0.001);
+            }
+            finally
+            {
+                window?.Close();
+                host?.Dispose();
+                hostField.SetValue(null, oldHost);
+                DeleteDir(dir);
+                MainWindow.AnimationMode = previousMode;
+            }
+        });
+    }
+
+    [Fact]
     public void Sync_status_waits_for_real_sync_and_keeps_model_prefix()
     {
         WpfTestRunner.Run(() =>
@@ -241,6 +297,22 @@ public sealed class TitleBarPolishTests
         window.ShowActivated = false;
         window.Show();
         window.UpdateLayout();
+    }
+
+    private static void WaitForAnimationCaches()
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(450),
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            frame.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
     }
 
     private static T GetField<T>(object target, string name) =>

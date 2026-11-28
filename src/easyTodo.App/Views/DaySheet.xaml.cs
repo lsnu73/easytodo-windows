@@ -16,6 +16,8 @@ public partial class DaySheet : UserControl
     public event Action? LeftRequested;
     private string? _leftTarget;
     private bool _compact;
+    private readonly PaperShadowUpdater _shadowUpdater = new();
+    private Geometry? _paperGeo;
 
     public DaySheet()
     {
@@ -52,9 +54,16 @@ public partial class DaySheet : UserControl
         ContentPanel.Clip = geo;
         NoiseLayer.Clip = geo;
         LooseLeafOverlay.Clip = geo;
+        _paperGeo = geo;
         ArtBrushes.PositionLooseLeafHoles(LooseLeafHoles, h);
         UpdateLooseLeafPhase();
-        var s = ArtBrushes.PaperShadow(w, h, "detail", geo, "#day-loose");
+        _shadowUpdater.Update(UpdateShadow, defer: true);
+    }
+
+    private void UpdateShadow()
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0) return;
+        var s = ArtBrushes.PaperShadow(ActualWidth, ActualHeight, "detail", _paperGeo, "#day-loose");
         ShadowImage.Source = s.Source;
         ShadowImage.Margin = new Thickness(-s.Pad, -s.Pad, -s.Pad, -(s.Pad + s.ExtraBottom));
     }

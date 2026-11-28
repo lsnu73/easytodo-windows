@@ -22,9 +22,10 @@
 - 明确**不追求常驻缓存**：本应用的纸面是「高频内容变化」（画布拖卡、光标闪烁、hover 金环）与「高频变换动画」混合体，B 方案把缓存失效变成整纸重栅格化事件，得不偿失。
 - 与烘焙阴影决策互补：烘焙解决「模糊逐帧重算」，本决策解决「矢量内容逐帧重栅格化」——两者合起来才消除换纸动画的每帧 CPU 开销。
 - 动画结束时移除缓存即恢复矢量渲染，静止视觉质量与改前一致。
+- 2026-11-28 补充：窗口 resize 不属于换纸动画。`SizeChanged` 合并到 Render 优先级后强制 `ApplyLayout(animate: false)`，不挂动画缓存；纸张阴影改由 `PaperShadowUpdater` 在停止缩放 120ms 后刷新，避免每个中间尺寸重烘位图。
 - 重新评估条件：① 若换纸动画仍有合成线程热点（可用 WPF Performance Suite 验证），下一步是把纸面拆层（阴影层缓存、内容层不缓存）；② 若 Tauri 重写立项，本决策连同阴影烘焙决策一并作废（浏览器侧无对应问题）。
 
 ## 相关功能代码
 
 - 功能文档：[atlas/features/纸堆主界面.md](../../atlas/features/纸堆主界面.md)
-- 核心文件：`src/easyTodo.App/MainWindow.xaml.cs`（`CacheDuringAnimation` :83，字段 `_cacheEpoch`；PlaceSheet :542 / PlaceDetail :583 / StartUnfold :837 / StartFold :859 四个接入点）、`src/easyTodo.App/Infrastructure/ArtBrushes.cs`（PaperShadow 字节预算）
+- 核心文件：`src/easyTodo.App/MainWindow.xaml.cs`（`CacheDuringAnimation` :126，字段 `_cacheEpoch`；PlaceSheet :724 / PlaceDetail :765 / StartUnfold :1012 / StartFold :1057 四个接入点）、`src/easyTodo.App/Infrastructure/ArtBrushes.cs`（PaperShadow 字节预算）、`src/easyTodo.App/Infrastructure/PaperShadowUpdater.cs`（resize 阴影防抖）

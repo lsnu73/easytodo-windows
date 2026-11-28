@@ -2,6 +2,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using easyTodo.App;
 using easyTodo.App.Ai;
 using easyTodo.App.Services;
@@ -140,6 +141,7 @@ public sealed class CascadeNavigationTests
             window.Width = 600;
             window.Height = 800;
             window.UpdateLayout();
+            PumpDispatcher();
             GetField<bool>(window, "_chainCanvasFront").ShouldBeTrue();
             chain.IsHitTestVisible.ShouldBeTrue();
             chain.Opacity.ShouldBe(1);
@@ -157,6 +159,7 @@ public sealed class CascadeNavigationTests
 
             window.Width = 1200;
             window.UpdateLayout();
+            PumpDispatcher();
             vm.OpenNodeDetail(vm.Detail!, childId);
             window.UpdateLayout();
             var nodeBack = (Button)node.FindName("ComposeBack");
@@ -180,6 +183,16 @@ public sealed class CascadeNavigationTests
             hostField.SetValue(null, oldHost);
             MainWindow.AnimationsEnabled = animationsEnabled;
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static void PumpDispatcher()
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            var frame = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => frame.Continue = false));
+            Dispatcher.PushFrame(frame);
         }
     }
 

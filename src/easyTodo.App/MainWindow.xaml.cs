@@ -115,6 +115,7 @@ public partial class MainWindow : Window
 
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
     private readonly Dictionary<UIElement, long> _cacheEpoch = new();
+    private bool _resizeLayoutQueued;
 
     /// <summary>动画期间给纸面挂 BitmapCache：WPF 对旋转/缩放默认逐帧重新栅格化整张纸矢量内容（噪点纹理、波浪轮廓、
     /// 烘焙阴影、列表行），快速换纸时动画永不停歇 → MILCore 合成线程满负荷（CPU%低但风扇狂转）。
@@ -341,8 +342,14 @@ public partial class MainWindow : Window
         {
             CloseNotificationCenter();
             DismissNotificationToast();
-            ApplyLayout();
-            UpdateTitleBarLayout();
+            if (_resizeLayoutQueued) return;
+            _resizeLayoutQueued = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+            {
+                _resizeLayoutQueued = false;
+                ApplyLayout(animate: false);
+                UpdateTitleBarLayout();
+            }));
         };
         LocationChanged += (_, _) =>
         {

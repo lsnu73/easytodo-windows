@@ -46,6 +46,7 @@ public partial class SheetView : UserControl
     private string _shadowVariant = "pile";
     private Geometry? _paperGeo;
     private string _shadowShapeKey = ""; // 轮廓身份指纹（形态/种子/裁角，不含尺寸）——缓存键不能用 Geometry 实例（泄漏）
+    private readonly PaperShadowUpdater _shadowUpdater = new();
 
     public SheetView()
     {
@@ -360,7 +361,7 @@ public partial class SheetView : UserControl
         PaperShade.Clip = geo;
         LooseLeafOverlay.Clip = geo;
         _paperGeo = geo;
-        UpdateShadow();
+        _shadowUpdater.Update(UpdateShadow, defer: true);
     }
 
     /// <summary>活页纸横格相位：锚定页身顶（中央态头部之下），行高对齐只需 LooseLeafPitch 的倍数偏移；
