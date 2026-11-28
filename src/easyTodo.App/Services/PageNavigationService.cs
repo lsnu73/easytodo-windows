@@ -15,9 +15,8 @@ public sealed class PageNavigationService(SettingsStore store)
         new("todo.canvas", "画布", 5, false),
         new("todo.undated", "未定时", 6, false),
         new("todo.trash", "已删除", 7, false),
-        new("settings.sync", "同步", 1, true),
+        new("settings.sync", "同步与桌面组件", 1, true),
         new("settings.ai", "AI 任务生成", 2, true),
-        new("settings.widget", "桌面组件", 3, true),
         new("settings.hotkey", "快捷键", 5, true),
         new("settings.about", "关于", 4, true),
     ];

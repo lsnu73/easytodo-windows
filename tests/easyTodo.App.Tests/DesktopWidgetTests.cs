@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -122,6 +123,101 @@ public sealed class DesktopWidgetTests
         });
     }
 
+    [Fact]
+    public void Widget_settings_default_to_enabled_and_desktop_only()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-widget-settings-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var settings = new SettingsStore(Path.Combine(dir, "settings.json"));
+            settings.Settings.WidgetEnabled.ShouldBeTrue();
+            settings.Settings.WidgetShowInOtherApps.ShouldBeFalse();
+            settings.Settings.WidgetPinned.ShouldBeFalse();
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Legacy_widget_visibility_settings_migrate_to_display_scope()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-widget-settings-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, "settings.json");
+        try
+        {
+            File.WriteAllText(file, """{"WidgetPinned":true,"WidgetHideWhenOtherAppActive":true}""");
+            var migrated = new SettingsStore(file).Settings;
+            migrated.WidgetShowInOtherApps.ShouldBeTrue();
+            migrated.WidgetPinned.ShouldBeTrue();
+
+            File.WriteAllText(file, """{"WidgetPinned":false,"WidgetHideWhenOtherAppActive":false}""");
+            new SettingsStore(file).Settings.WidgetShowInOtherApps.ShouldBeTrue();
+
+            File.WriteAllText(file, """{"WidgetPinned":true,"WidgetShowInOtherApps":false}""");
+            new SettingsStore(file).Settings.WidgetShowInOtherApps.ShouldBeFalse();
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Widget_window_topmost_follows_pin_setting()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            using var scope = new WidgetScope([CreateTask("吃饭", 13, 0, 13, 0)]);
+            scope.Settings.Settings.WidgetPinned = true;
+            var window = scope.CreateWindow();
+            window.Show();
+            window.UpdateLayout();
+            window.Topmost.ShouldBeTrue();
+        });
+    }
+
+    [Fact]
+    public void Visibility_service_creates_and_closes_widget_from_enabled_setting()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            using var scope = new WidgetScope([CreateTask("吃饭", 13, 0, 13, 0)]);
+            scope.Settings.Settings.WidgetEnabled = false;
+            using var watcher = new ForegroundWatcher();
+            var service = new WidgetVisibilityService(scope.Settings, scope.Service, watcher);
+            try
+            {
+                service.Start();
+                GetWidget(service).ShouldBeNull();
+
+                scope.Settings.Settings.WidgetEnabled = true;
+                scope.Settings.Settings.WidgetShowInOtherApps = true;
+                scope.Settings.Settings.WidgetPinned = true;
+                service.Refresh();
+                GetWidget(service).ShouldNotBeNull();
+                GetWidget(service)!.Topmost.ShouldBeTrue();
+
+                scope.Settings.Settings.WidgetEnabled = false;
+                service.Refresh();
+                GetWidget(service).ShouldBeNull();
+            }
+            finally
+            {
+                scope.Settings.Settings.WidgetEnabled = false;
+                service.Refresh();
+            }
+        });
+    }
+
+    private static DesktopWidgetWindow? GetWidget(WidgetVisibilityService service)
+        => (DesktopWidgetWindow?)typeof(WidgetVisibilityService)
+            .GetField("_widget", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(service);
+
     private static TodoTask CreateTask(string title, int dueHour, int dueMinute, int? reminderHour = null, int? reminderMinute = null)
     {
         var due = new DateTimeOffset(Now.Year, Now.Month, Now.Day, dueHour, dueMinute, 0, Now.Offset);
@@ -169,6 +265,7 @@ public sealed class DesktopWidgetTests
         }
 
         public TodoService Service { get; }
+        public SettingsStore Settings => _settings;
 
         public DesktopWidgetWindow CreateWindow()
         {

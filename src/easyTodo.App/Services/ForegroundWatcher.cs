@@ -151,7 +151,7 @@ public sealed class ForegroundWatcher : IDisposable
 
     private static void Warn(string message) => Log.Warning("桌面组件：{Message}", message);
 
-    public void Dispose()
+    public void Stop()
     {
         if (_hook != IntPtr.Zero)
         {
@@ -159,5 +159,10 @@ public sealed class ForegroundWatcher : IDisposable
             _hook = IntPtr.Zero;
         }
         _pollTimer?.Stop();
+        _pollTimer = null;
+        _pollingFallback = false;
+        _lastHwnd = IntPtr.Zero;
     }
+
+    public void Dispose() => Stop();
 }

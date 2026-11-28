@@ -19,7 +19,7 @@ namespace easyTodo.App.Views;
 /// 桌面小组件覆盖窗（开发文档 11.1）：
 /// WS_EX_NOACTIVATE 不抢焦点；按住头部拖动，位置实时保存 + 贴边吸附；
 /// 多显示器物理坐标记忆，显示器拔除回落主屏（11.1）；
-/// 「—」最小化成胶囊吸附屏幕右缘（点击恢复，会话级）；图钉切换置顶（覆盖可见性策略）；
+/// 「—」最小化成胶囊吸附屏幕右缘（点击恢复，会话级）；图钉切换置顶；显示范围由设置页控制；
 /// 可见性切换带 150ms 淡入淡出。
 /// </summary>
 public partial class DesktopWidgetWindow : Window
@@ -64,7 +64,6 @@ public partial class DesktopWidgetWindow : Window
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int newStyle);
 
-    /// <summary>设置页钉住开关即时生效（11.2，C4）。</summary>
     public void ApplyPinned(bool pinned)
     {
         Topmost = pinned;
@@ -381,13 +380,11 @@ public partial class DesktopWidgetWindow : Window
         WidgetLog.Write($"pill-restore: → ({Left:0},{Top:0} {Width:0}x{Height:0})");
     }
 
-    // ===== 钉住 =====
     private void OnTogglePin(object sender, RoutedEventArgs e)
     {
         var settings = _settings.Settings;
         settings.WidgetPinned = !settings.WidgetPinned;
-        Topmost = settings.WidgetPinned;
-        PinButton.Opacity = settings.WidgetPinned ? 1 : 0.45;
+        ApplyPinned(settings.WidgetPinned);
         _settings.Save();
     }
 
@@ -414,8 +411,7 @@ public partial class DesktopWidgetWindow : Window
         base.OnSourceInitialized(e);
         MakeNoActivate();
         RestorePosition();
-        Topmost = _settings.Settings.WidgetPinned;
-        PinButton.Opacity = _settings.Settings.WidgetPinned ? 1 : 0.45;
+        ApplyPinned(_settings.Settings.WidgetPinned);
     }
 
     /// <summary>恢复记忆位置（11.1）：物理坐标必须落在现存显示器内，拔显示器/坐标失效 → 回落主屏右下。</summary>
