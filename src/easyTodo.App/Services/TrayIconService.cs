@@ -14,7 +14,8 @@ public sealed class TrayIconService : IDisposable
 {
     private NotifyIcon? _icon;
 
-    public void Initialize(Action showMainWindow, string? pairingCode = null, Action? testReminder = null)
+    public void Initialize(Action showMainWindow, string? pairingCode = null, Action? testReminder = null,
+        Action? testNotification = null)
     {
         if (_icon is not null) return;
 
@@ -33,6 +34,8 @@ public sealed class TrayIconService : IDisposable
         menu.Items.Add("显示主窗", null, (_, _) => showMainWindow());
         if (testReminder is not null)
             menu.Items.Add("测试提醒", null, (_, _) => testReminder());
+        if (testNotification is not null)
+            menu.Items.Add("测试通知", null, (_, _) => testNotification());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出", null, (_, _) =>
         {

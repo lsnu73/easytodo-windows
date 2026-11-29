@@ -201,7 +201,8 @@ public partial class App : Application
 
         // 托盘常驻（关主窗 = 隐藏，托盘「退出」才结束进程）；主机角色附配对码菜单（12.2-3）
         var syncServer = _host.Services.GetServices<IHostedService>().OfType<SyncServerHostedService>().FirstOrDefault();
-        _host.Services.GetRequiredService<TrayIconService>().Initialize(ShowMainWindow, syncServer?.PairingCode, ShowTestReminder);
+        _host.Services.GetRequiredService<TrayIconService>().Initialize(
+            ShowMainWindow, syncServer?.PairingCode, ShowTestReminder, ShowTestNotification);
 
         // mDNS（12.2-1）：主机注册广告；客户端扫描自动填默认地址（未手编 SyncHostUrl 时）
         if (syncServer is not null)
@@ -263,6 +264,29 @@ public partial class App : Application
                 ReminderAt = TimeProvider.System.GetLocalNow(),
             };
             GetPopup().AddRange([demo]);
+        });
+    }
+
+    private void ShowTestNotification()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            ShowMainWindow();
+            var timer = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromMilliseconds(150),
+            };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                var item = _host?.Services.GetService<NotificationService>()?.Publish(
+                    NotificationKind.TodoDue,
+                    "测试提醒（预览信封通知）",
+                    "这是一条测试通知，用于预览航空信封通知中心。");
+                if (item is not null && MainWindow is easyTodo.App.MainWindow main)
+                    main.ShowNotificationToast(item);
+            };
+            timer.Start();
         });
     }
 
