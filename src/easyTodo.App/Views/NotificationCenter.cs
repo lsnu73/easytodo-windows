@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -14,78 +13,65 @@ namespace easyTodo.App.Views;
 
 public sealed class NotificationCenter : UserControl
 {
-    private enum CenterState
-    {
-        Idle,
-        Busy,
-        Open,
-    }
+    public const double ClosedWidth = 428;
+    public const double ExpandedGap = 55;
+    private const double ListTop = 108;
 
     private readonly Canvas _root = new();
     private readonly Border _stage;
     private readonly Canvas _surface;
     private readonly Grid _topBar;
     private readonly TextBlock _summary;
-    private readonly Rectangle _rule;
-    private readonly Canvas _rail;
-    private readonly TextBlock _railStats;
-    private readonly TextBlock _railDate;
     private readonly Grid _tabs;
     private readonly Button _allButton;
     private readonly Button _unreadButton;
-    private readonly TextBlock _hoverHint;
+    private readonly Button _markAllButton;
+    private readonly Button _deleteAllButton;
     private readonly ScrollViewer _scroll;
     private readonly Canvas _stackCanvas;
     private readonly TextBlock _empty;
-    private readonly Grid _footer;
-    private readonly Button _markAllButton;
-    private readonly Canvas _letterHost;
-    private readonly Border _letterShadow;
-    private readonly NotificationLetter _letter;
     private readonly Rectangle _noise;
     private readonly List<NotificationEnvelope> _cards = [];
-    private readonly TimeProvider _clock;
     private IReadOnlyList<AppNotification> _notifications = [];
     private bool _unreadOnly;
-    private int _todayTaskCount;
     private int _hoverIndex = -1;
-    private int _openIndex = -1;
-    private CenterState _state = CenterState.Idle;
-    private DispatcherTimer? _extractionTimer;
-    private DispatcherTimer? _settleTimer;
-    private Storyboard? _storyboard;
-    private int _generation;
-    private ExtractionGeometry? _saved;
+    private int _hoverCandidate = -1;
+    private int _gapHoverIndex = -1;
+    private NotificationEnvelope? _openCard;
+    private DispatcherTimer? _hoverTimer;
+    private DispatcherTimer? _hoverSettleTimer;
+    private DispatcherTimer? _letterTimer;
 
     public event Action<AppNotification>? NotificationActionRequested;
     public event Action<AppNotification, NotificationAction>? NotificationAdditionalActionRequested;
     public event Action<AppNotification>? NotificationReadRequested;
+    public event Action<AppNotification, int, Rect>? NotificationLetterRequested;
     public event Action? MarkAllReadRequested;
+    public event Action? DeleteAllRequested;
     public event Action? CloseRequested;
 
-    public NotificationCenter(TimeProvider? clock = null)
+    public NotificationCenter()
     {
-        _clock = clock ?? TimeProvider.System;
-        Width = 1220;
-        Height = 720;
+        Width = ClosedWidth;
+        Height = 280;
         Focusable = false;
         ClipToBounds = false;
         Content = _root;
 
         _stage = new Border
         {
-            Width = 1180,
-            Height = 720,
+            Width = ClosedWidth,
+            Height = 280,
             Background = AirMailArt.PaperBrush,
             BorderBrush = AirMailArt.HairlineBrush,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(2),
             Effect = new DropShadowEffect
             {
-                BlurRadius = 60,
-                ShadowDepth = 24,
+                BlurRadius = 22,
+                ShadowDepth = 8,
                 Direction = 270,
-                Opacity = .28,
+                Opacity = .34,
                 Color = Color.FromRgb(0x3A, 0x30, 0x20),
             },
             Tag = "notification-stage",
@@ -97,7 +83,7 @@ public sealed class NotificationCenter : UserControl
 
         var stageStripe = new Rectangle
         {
-            Height = 8,
+            Height = 5,
             VerticalAlignment = VerticalAlignment.Bottom,
             Fill = AirMailArt.StripeBrush,
             Tag = "notification-stage-stripe",
@@ -108,15 +94,13 @@ public sealed class NotificationCenter : UserControl
 
         _topBar = BuildTopBar(out _summary);
         _surface.Children.Add(_topBar);
-        _rule = new Rectangle { Height = 1, Fill = AirMailArt.HairlineBrush };
-        _surface.Children.Add(_rule);
-        _rail = BuildRail(out _railStats, out _railDate);
-        _surface.Children.Add(_rail);
 
         _tabs = new Grid { Height = 36 };
         _tabs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _tabs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _tabs.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _tabs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _tabs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _allButton = FilterButton("全部", true);
         _unreadButton = FilterButton("未读", false);
         _allButton.Click += (_, _) => SetFilter(false);
@@ -124,17 +108,49 @@ public sealed class NotificationCenter : UserControl
         _tabs.Children.Add(_allButton);
         Grid.SetColumn(_unreadButton, 1);
         _tabs.Children.Add(_unreadButton);
-        _hoverHint = new TextBlock
+        _markAllButton = new Button
         {
-            Text = "HOVER / CLICK",
-            FontFamily = AirMailArt.MonoFont,
-            FontSize = 11,
-            Foreground = AirMailArt.MutedBrush,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
+            Content = "全部已读",
+            Height = 28,
+            Padding = new Thickness(6, 0, 6, 0),
+            BorderThickness = new Thickness(0),
+            FontFamily = AirMailArt.SansFont,
+            FontSize = 10.5,
+            Foreground = AirMailArt.TodoBrush,
+            Background = Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            Focusable = false,
+            Tag = "notification-mark-all",
         };
-        Grid.SetColumn(_hoverHint, 2);
-        _tabs.Children.Add(_hoverHint);
+        _markAllButton.Click += (_, e) =>
+        {
+            e.Handled = true;
+            MarkAllReadRequested?.Invoke();
+        };
+        Grid.SetColumn(_markAllButton, 3);
+        _tabs.Children.Add(_markAllButton);
+        _deleteAllButton = new Button
+        {
+            Content = "删除全部",
+            Height = 28,
+            Padding = new Thickness(6, 0, 6, 0),
+            Margin = new Thickness(4, 0, 0, 0),
+            BorderThickness = new Thickness(0),
+            FontFamily = AirMailArt.SansFont,
+            FontSize = 10.5,
+            Foreground = AirMailArt.Brush("#A32B2B"),
+            Background = Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            Focusable = false,
+            Tag = "notification-delete-all",
+        };
+        _deleteAllButton.Click += (_, e) =>
+        {
+            e.Handled = true;
+            DeleteAllRequested?.Invoke();
+        };
+        Grid.SetColumn(_deleteAllButton, 4);
+        _tabs.Children.Add(_deleteAllButton);
 
         _stackCanvas = new Canvas
         {
@@ -158,7 +174,7 @@ public sealed class NotificationCenter : UserControl
         _scroll = new ScrollViewer
         {
             Content = _stackCanvas,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Focusable = false,
             Tag = "notification-stack",
@@ -166,43 +182,13 @@ public sealed class NotificationCenter : UserControl
         var pigeon = new Canvas { Width = NotificationEnvelope.CardWidth };
         pigeon.Children.Add(_tabs);
         pigeon.Children.Add(_scroll);
-        Canvas.SetTop(_scroll, 56);
+        Canvas.SetTop(_scroll, 44);
         Panel.SetZIndex(pigeon, 60);
         _surface.Children.Add(pigeon);
 
-        _footer = BuildFooter(out _markAllButton);
-        _surface.Children.Add(_footer);
-
-        _letterHost = new Canvas { Background = Brushes.Transparent, IsHitTestVisible = false };
-        Panel.SetZIndex(_letterHost, 50);
-        _surface.Children.Add(_letterHost);
-        _letterShadow = new Border
-        {
-            Background = AirMailArt.TodoBrush,
-            BorderThickness = new Thickness(0),
-            Opacity = 0,
-            IsHitTestVisible = false,
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = 64,
-                ShadowDepth = 32,
-                Direction = 270,
-                Opacity = .22,
-                Color = Color.FromRgb(0x2D, 0x26, 0x1A),
-            },
-            Tag = "notification-letter-shadow",
-        };
-        _letterHost.Children.Add(_letterShadow);
-        _letter = new NotificationLetter { Visibility = Visibility.Hidden, IsHitTestVisible = false };
-        _letter.PrimaryActionRequested += notification => NotificationActionRequested?.Invoke(notification);
-        _letter.AdditionalActionRequested += (notification, action) =>
-            NotificationAdditionalActionRequested?.Invoke(notification, action);
-        _letter.CloseRequested += () => CloseLetter(false);
-        _letterHost.Children.Add(_letter);
-
         _noise = new Rectangle
         {
-            Fill = ArtBrushes.Noise(.055),
+            Fill = ArtBrushes.Noise(.04),
             IsHitTestVisible = false,
             Tag = "notification-noise",
         };
@@ -211,31 +197,20 @@ public sealed class NotificationCenter : UserControl
 
         PreviewKeyDown += HandleCenterKeyDown;
         PreviewMouseLeftButtonDown += OnBlankClick;
-        SizeChanged += (_, _) =>
-        {
-            CloseLetter(true);
-            ApplyLayout();
-        };
         Loaded += (_, _) => ApplyLayout();
+        Unloaded += (_, _) => CancelHover();
         ApplyLayout();
     }
 
-    public void FitToWorkArea()
-    {
-        var work = SystemParameters.WorkArea;
-        Width = work.Width >= 1212 ? 1220 : Math.Max(320, work.Width - 32);
-        Height = Math.Clamp(work.Height - 64, 620, 720);
-    }
-
-    public void SetTodayTaskCount(int count)
-    {
-        _todayTaskCount = count;
-        UpdateCounts();
-    }
+    public void FitToWorkArea() => UpdateSize();
 
     public void Refresh(IReadOnlyList<AppNotification> notifications)
     {
-        CloseLetter(true);
+        CancelHover();
+        _letterTimer?.Stop();
+        _letterTimer = null;
+        _openCard = null;
+        _gapHoverIndex = -1;
         _notifications = notifications;
         foreach (var card in _cards) card.StopAnimations();
         _cards.Clear();
@@ -243,7 +218,6 @@ public sealed class NotificationCenter : UserControl
         _stackCanvas.Children.Add(_empty);
         Canvas.SetTop(_empty, 40);
         _hoverIndex = -1;
-        _openIndex = -1;
         UpdateCounts();
 
         var visible = notifications
@@ -255,6 +229,8 @@ public sealed class NotificationCenter : UserControl
         if (visible.Count == 0)
         {
             _stackCanvas.Height = 120;
+            UpdateSize();
+            ApplyLayout();
             _scroll.ScrollToTop();
             return;
         }
@@ -269,27 +245,32 @@ public sealed class NotificationCenter : UserControl
             };
             card.SetNotification(notification, showCloseButton: false);
             card.SetExpanded(false);
-            card.MouseEnter += (_, _) =>
-            {
-                if (_state != CenterState.Idle) return;
-                _hoverIndex = _cards.IndexOf(card);
-                LayoutCards(true);
-            };
+            card.MouseEnter += (_, _) => ScheduleHover(_cards.IndexOf(card));
             card.MouseLeave += (_, _) =>
             {
-                if (_hoverIndex != _cards.IndexOf(card)) return;
+                var index = _cards.IndexOf(card);
+                if (_hoverCandidate == index) CancelHover();
+                if (_hoverIndex != index) return;
+                if (_openCard is null && index + 1 < _cards.Count)
+                {
+                    var pointer = Mouse.GetPosition(_stackCanvas);
+                    var bottom = Canvas.GetTop(card) + card.ActualHeight;
+                    var nextTop = Canvas.GetTop(_cards[index + 1]);
+                    if (pointer.Y >= bottom && pointer.Y <= nextTop) _gapHoverIndex = index + 1;
+                }
                 _hoverIndex = -1;
                 LayoutCards(true);
             };
-            card.Activated += OpenLetter;
+            card.Activated += RequestLetter;
             card.ActionRequested += item => NotificationActionRequested?.Invoke(item);
             card.AdditionalActionRequested += (item, action) =>
                 NotificationAdditionalActionRequested?.Invoke(item, action);
-            card.CloseRequested += _ => CloseLetter(false);
             _cards.Add(card);
             _stackCanvas.Children.Add(card);
         }
         LayoutCards(false);
+        UpdateSize();
+        ApplyLayout();
         _scroll.ScrollToTop();
     }
 
@@ -317,15 +298,52 @@ public sealed class NotificationCenter : UserControl
         _scroll.ScrollToTop();
     }
 
+    private void ScheduleHover(int index)
+    {
+        if (index < 0 || _openCard is not null) return;
+        _gapHoverIndex = -1;
+        CancelHover();
+        _hoverCandidate = index;
+        if (NotificationEnvelope.ReducedMotion)
+        {
+            _hoverIndex = index;
+            _hoverCandidate = -1;
+            LayoutCards(true);
+            return;
+        }
+        _hoverTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = PaperMotion.Scale(TimeSpan.FromMilliseconds(160)),
+        };
+        _hoverTimer.Tick += (_, _) =>
+        {
+            _hoverTimer?.Stop();
+            _hoverTimer = null;
+            if (_hoverCandidate != index) return;
+            _hoverCandidate = -1;
+            _hoverIndex = index;
+            LayoutCards(true);
+        };
+        _hoverTimer.Start();
+    }
+
+    private void CancelHover()
+    {
+        _hoverTimer?.Stop();
+        _hoverTimer = null;
+        _hoverSettleTimer?.Stop();
+        _hoverSettleTimer = null;
+        _hoverCandidate = -1;
+    }
+
     private void UpdateCounts()
     {
         var unread = _notifications.Count(item => !item.IsRead);
-        _summary.Text = $"仅保留近 7 天 · 仅存于本机 · {unread} 条未读";
+        _summary.Text = $"近 7 天 · 仅本机 · {unread} 条未读";
         _allButton.Content = $"全部 {_notifications.Count}";
         _unreadButton.Content = $"未读 {unread}";
         _markAllButton.IsEnabled = unread > 0;
-        _railStats.Text = $"今日待办 {_todayTaskCount} · 未读 {unread}";
-        _railDate.Text = _clock.GetLocalNow().ToString("yyyy-MM-dd");
+        _deleteAllButton.IsEnabled = _notifications.Count > 0;
         PaintFilter();
     }
 
@@ -340,7 +358,7 @@ public sealed class NotificationCenter : UserControl
         for (var index = 0; index < _cards.Count; index++)
         {
             var card = _cards[index];
-            var active = index == _openIndex || (_openIndex == -1 && index == _hoverIndex && _state == CenterState.Idle);
+            var active = ReferenceEquals(card, _openCard) || (_openCard is null && index == _hoverIndex);
             card.SetExpanded(active);
             Panel.SetZIndex(card, index + 1);
             if (animate && !NotificationEnvelope.ReducedMotion)
@@ -348,286 +366,161 @@ public sealed class NotificationCenter : UserControl
                     PaperMotion.Scale(TimeSpan.FromMilliseconds(380)), CubicBezierEase.Paper);
             else
                 card.SetValue(Canvas.TopProperty, y);
-            y += active ? NotificationEnvelope.ExpandedHeight : NotificationEnvelope.StackEar;
+            y += active
+                ? NotificationEnvelope.ExpandedHeight + (index < _cards.Count - 1 ? ExpandedGap : 0)
+                : NotificationEnvelope.StackEar;
         }
         _stackCanvas.Height = Math.Max(1, y + (_cards[^1].IsExpanded ? 0 : NotificationEnvelope.CollapsedHeight - NotificationEnvelope.StackEar));
+        if (animate && _hoverIndex < 0) ScheduleHoverCheck();
     }
 
-    private void OpenLetter(AppNotification notification)
+    private void ScheduleHoverCheck()
     {
-        if (_state != CenterState.Idle) return;
-        var index = _cards.FindIndex(card => card.Notification.Id == notification.Id);
-        if (index < 0) return;
-        _state = CenterState.Busy;
-        _openIndex = index;
-        _hoverIndex = -1;
-        var card = _cards[index];
-        card.SetOpened(true);
-        LayoutCards(true);
-        NotificationReadRequested?.Invoke(notification);
-        _letter.SetNotification(notification, card.Theme, index + 1);
-
-        if (PaperMotion.Speed == AnimationSpeed.Off)
-        {
-            _letter.Visibility = Visibility.Visible;
-            _letter.IsHitTestVisible = true;
-            _letterShadow.Opacity = 1;
-            _state = CenterState.Open;
-            return;
-        }
-
-        var generation = ++_generation;
-        _extractionTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = NotificationEnvelope.ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(280)),
-        };
-        _extractionTimer.Tick += (_, _) =>
-        {
-            _extractionTimer?.Stop();
-            _extractionTimer = null;
-            if (generation == _generation && _state == CenterState.Busy && _openIndex >= 0)
-                BeginExtraction(_cards[_openIndex], generation);
-        };
-        _extractionTimer.Start();
-    }
-
-    private void BeginExtraction(NotificationEnvelope card, int generation)
-    {
-        try
-        {
-            card.UpdateLayout();
-            _letter.UpdateLayout();
-            var envelope = card.TransformToVisual(this).TransformBounds(new Rect(0, 0, card.ActualWidth, card.ActualHeight));
-            var resting = _letter.TransformToVisual(this).TransformBounds(new Rect(0, 0, _letter.ActualWidth, _letter.ActualHeight));
-            var scale = Math.Min(Math.Min(envelope.Width * .82 / resting.Width, envelope.Height * .86 / resting.Height), .5);
-            var dx0 = envelope.Left + envelope.Width / 2 - (resting.Left + resting.Width / 2);
-            var dy0 = envelope.Top + envelope.Height / 2 - (resting.Top + resting.Height / 2);
-            var tx1 = envelope.Right + 46 - resting.Left - resting.Width / 2 - (resting.Width * scale * 1.06) / 2;
-            var ty1 = dy0 - 6;
-            _saved = new ExtractionGeometry(dx0, dy0, tx1, ty1, scale);
-
-            _letter.Visibility = Visibility.Visible;
-            _letter.IsHitTestVisible = false;
-            _letterShadow.Opacity = 0;
-            SetLetterTransform(dx0, dy0, scale, 0);
-            if (NotificationEnvelope.ReducedMotion)
-            {
-                var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180));
-                _letter.BeginAnimation(UIElement.OpacityProperty, fade);
-                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-                timer.Tick += (_, _) =>
-                {
-                    timer.Stop();
-                    if (generation != _generation) return;
-                    FinishOpen();
-                };
-                timer.Start();
-                return;
-            }
-
-            _storyboard?.Stop();
-            _storyboard = new Storyboard();
-            var duration = PaperMotion.Scale(TimeSpan.FromMilliseconds(740));
-            AddExtractionFrame(_storyboard, _letterShift, TranslateTransform.XProperty, dx0, tx1, 0, duration,
-                new CubicBezierEase { X1 = .3, Y1 = .7, X2 = .35, Y2 = 1 }, CubicBezierEase.Paper);
-            AddExtractionFrame(_storyboard, _letterShift, TranslateTransform.YProperty, dy0, ty1, 0, duration,
-                new CubicBezierEase { X1 = .3, Y1 = .7, X2 = .35, Y2 = 1 }, CubicBezierEase.Paper);
-            AddExtractionFrame(_storyboard, _letterScale, ScaleTransform.ScaleXProperty, scale, scale * 1.06, 1, duration,
-                new CubicBezierEase { X1 = .3, Y1 = .7, X2 = .35, Y2 = 1 }, CubicBezierEase.Paper);
-            AddExtractionFrame(_storyboard, _letterScale, ScaleTransform.ScaleYProperty, scale, scale * 1.06, 1, duration,
-                new CubicBezierEase { X1 = .3, Y1 = .7, X2 = .35, Y2 = 1 }, CubicBezierEase.Paper);
-            AddExtractionFrame(_storyboard, _letterRotate, RotateTransform.AngleProperty, 0, -1.5, 0, duration,
-                new CubicBezierEase { X1 = .3, Y1 = .7, X2 = .35, Y2 = 1 }, CubicBezierEase.Paper);
-            var shadow = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(350))
-            {
-                BeginTime = TimeSpan.FromMilliseconds(320),
-            };
-            Storyboard.SetTarget(shadow, _letterShadow);
-            Storyboard.SetTargetProperty(shadow, new PropertyPath(UIElement.OpacityProperty));
-            _storyboard.Children.Add(shadow);
-            _storyboard.Completed += (_, _) =>
-            {
-                if (generation != _generation) return;
-                FinishOpen();
-            };
-            _storyboard.Begin(this, false);
-        }
-        catch (InvalidOperationException)
-        {
-            FinishOpen();
-        }
-    }
-
-    private void FinishOpen()
-    {
-        _storyboard?.Stop();
-        _storyboard = null;
-        ClearLetterAnimations();
-        _letter.BeginAnimation(UIElement.OpacityProperty, null);
-        _letter.Opacity = 1;
-        SetLetterTransform(0, 0, 1, 0);
-        _letter.IsHitTestVisible = true;
-        _letterShadow.Opacity = 1;
-        _state = CenterState.Open;
-    }
-
-    private void CloseLetter(bool instant)
-    {
-        if (_state == CenterState.Idle) return;
-        _generation++;
-        _extractionTimer?.Stop();
-        _extractionTimer = null;
-        _settleTimer?.Stop();
-        _settleTimer = null;
-        _storyboard?.Stop();
-        _storyboard = null;
-        if (instant || _saved is null || PaperMotion.Speed == AnimationSpeed.Off)
-        {
-            SettleLetter();
-            return;
-        }
-        _state = CenterState.Busy;
-        _letter.IsHitTestVisible = false;
-        _letterShadow.Opacity = 0;
+        _hoverSettleTimer?.Stop();
         if (NotificationEnvelope.ReducedMotion)
         {
-            ScheduleSettle(TimeSpan.FromMilliseconds(200));
-            var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(120));
-            fade.Completed += (_, _) => SettleLetter();
-            _letter.BeginAnimation(UIElement.OpacityProperty, fade);
+            Dispatcher.BeginInvoke(ActivateCardUnderMouse, DispatcherPriority.Loaded);
             return;
         }
-
-        var geometry = _saved;
-        _storyboard = new Storyboard();
-        var duration = PaperMotion.Scale(TimeSpan.FromMilliseconds(420));
-        AddExtractionFrame(_storyboard, _letterShift, TranslateTransform.XProperty, 0, geometry.Tx1, geometry.Dx0, duration,
-            new CubicBezierEase { X1 = .4, Y1 = 0, X2 = .7, Y2 = 1 }, new CubicBezierEase { X1 = .45, Y1 = 0, X2 = .6, Y2 = 1 }, .5);
-        AddExtractionFrame(_storyboard, _letterShift, TranslateTransform.YProperty, 0, geometry.Ty1, geometry.Dy0, duration,
-            new CubicBezierEase { X1 = .4, Y1 = 0, X2 = .7, Y2 = 1 }, new CubicBezierEase { X1 = .45, Y1 = 0, X2 = .6, Y2 = 1 }, .5);
-        AddExtractionFrame(_storyboard, _letterScale, ScaleTransform.ScaleXProperty, 1, geometry.Scale * 1.06, geometry.Scale, duration,
-            new CubicBezierEase { X1 = .4, Y1 = 0, X2 = .7, Y2 = 1 }, new CubicBezierEase { X1 = .45, Y1 = 0, X2 = .6, Y2 = 1 }, .5);
-        AddExtractionFrame(_storyboard, _letterScale, ScaleTransform.ScaleYProperty, 1, geometry.Scale * 1.06, geometry.Scale, duration,
-            new CubicBezierEase { X1 = .4, Y1 = 0, X2 = .7, Y2 = 1 }, new CubicBezierEase { X1 = .45, Y1 = 0, X2 = .6, Y2 = 1 }, .5);
-        AddExtractionFrame(_storyboard, _letterRotate, RotateTransform.AngleProperty, 0, -1.5, 0, duration,
-            new CubicBezierEase { X1 = .4, Y1 = 0, X2 = .7, Y2 = 1 }, new CubicBezierEase { X1 = .45, Y1 = 0, X2 = .6, Y2 = 1 }, .5);
-        _storyboard.Completed += (_, _) => SettleLetter();
-        ScheduleSettle(duration + TimeSpan.FromMilliseconds(80));
-        _storyboard.Begin(this, false);
-    }
-
-    private void SettleLetter()
-    {
-        _settleTimer?.Stop();
-        _settleTimer = null;
-        _storyboard?.Stop();
-        _storyboard = null;
-        ClearLetterAnimations();
-        _letter.BeginAnimation(UIElement.OpacityProperty, null);
-        _letter.Opacity = 1;
-        _letter.Visibility = Visibility.Hidden;
-        _letter.IsHitTestVisible = false;
-        _letterShadow.Opacity = 0;
-        SetLetterTransform(0, 0, 1, 0);
-        if (_openIndex >= 0 && _openIndex < _cards.Count) _cards[_openIndex].SetOpened(false);
-        _openIndex = -1;
-        _saved = null;
-        _state = CenterState.Idle;
-        LayoutCards(true);
-    }
-
-    private void ScheduleSettle(TimeSpan delay)
-    {
-        _settleTimer?.Stop();
-        var generation = _generation;
-        _settleTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = delay };
-        _settleTimer.Tick += (_, _) =>
+        _hoverSettleTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            _settleTimer?.Stop();
-            _settleTimer = null;
-            if (generation == _generation && _state == CenterState.Busy) SettleLetter();
+            Interval = PaperMotion.Scale(TimeSpan.FromMilliseconds(380)) + TimeSpan.FromMilliseconds(50),
         };
-        _settleTimer.Start();
+        _hoverSettleTimer.Tick += (_, _) =>
+        {
+            _hoverSettleTimer?.Stop();
+            _hoverSettleTimer = null;
+            ActivateCardUnderMouse();
+        };
+        _hoverSettleTimer.Start();
+    }
+
+    private void ActivateCardUnderMouse()
+    {
+        if (_openCard is not null) return;
+        if (_gapHoverIndex >= 0)
+        {
+            var next = _gapHoverIndex;
+            _gapHoverIndex = -1;
+            ScheduleHover(next);
+            return;
+        }
+        var position = Mouse.GetPosition(this);
+        if (!new Rect(0, 0, ActualWidth, ActualHeight).Contains(position)) return;
+        ActivateCardAt(Mouse.GetPosition(_stackCanvas));
+    }
+
+    private void ActivateCardAt(Point point)
+    {
+        if (_openCard is not null) return;
+        for (var index = _cards.Count - 1; index >= 0; index--)
+        {
+            var card = _cards[index];
+            var top = Canvas.GetTop(card);
+            if (point.X < 0 || point.X > card.ActualWidth || point.Y < top || point.Y > top + card.ActualHeight) continue;
+            if (_hoverIndex != index) ScheduleHover(index);
+            return;
+        }
+    }
+
+    private void RequestLetter(AppNotification notification)
+    {
+        if (_openCard is not null) return;
+        var card = _cards.FirstOrDefault(item => item.Notification.Id == notification.Id);
+        if (card is null) return;
+        CancelHover();
+        _openCard = card;
+        card.SetOpened(true);
+        LayoutCards(true);
+        var origin = PresentationSource.FromVisual(card) is null
+            ? new Point(0, 0)
+            : card.PointToScreen(new Point(0, 0));
+        var letterBounds = new Rect(origin.X, origin.Y, card.ActualWidth, NotificationEnvelope.ExpandedHeight);
+        _letterTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.Zero,
+        };
+        _letterTimer.Tick += (_, _) =>
+        {
+            _letterTimer?.Stop();
+            _letterTimer = null;
+            if (!ReferenceEquals(_openCard, card)) return;
+            NotificationReadRequested?.Invoke(notification);
+            NotificationLetterRequested?.Invoke(notification, card.Sequence, letterBounds);
+        };
+        _letterTimer.Start();
+    }
+
+    public void LetterClosed()
+    {
+        _letterTimer?.Stop();
+        _letterTimer = null;
+        if (_openCard is { } card) card.SetOpened(false);
+        _openCard = null;
+        _gapHoverIndex = -1;
+        LayoutCards(false);
+    }
+
+    public void ResetLetter()
+    {
+        _letterTimer?.Stop();
+        _letterTimer = null;
+        if (_openCard is { } card) card.SetOpened(false);
+        _openCard = null;
+        _gapHoverIndex = -1;
+        _hoverIndex = -1;
+        LayoutCards(false);
+        UpdateSize();
+        ApplyLayout();
+    }
+
+    private void UpdateSize()
+    {
+        var work = SystemParameters.WorkArea;
+        var width = Math.Min(ClosedWidth, Math.Max(320, work.Width - 32));
+        var contentHeight = ListTop + _stackCanvas.Height + 20;
+        Width = width;
+        Height = Math.Min(Math.Max(220, work.Height - 64), Math.Max(240, contentHeight));
+        UpdateLayout();
     }
 
     private void ApplyLayout()
     {
         var width = ActualWidth > 0 ? ActualWidth : Width;
         var height = ActualHeight > 0 ? ActualHeight : Height;
-        var wide = width >= 1212;
-        var stageWidth = wide ? 1180 : width;
-        _stage.Width = stageWidth;
+        _stage.Width = width;
         _stage.Height = height;
-        _surface.Width = stageWidth;
+        _surface.Width = width;
         _surface.Height = height;
         _root.Width = width;
         _root.Height = height;
         _noise.Width = width;
         _noise.Height = height;
 
-        var innerWidth = stageWidth - 56;
-        SetPosition(_topBar, 28, 28, innerWidth, 72);
-        SetPosition(_rule, 28, 106, innerWidth, 1);
-        SetPosition(_rail, 28, 100, 96, Math.Max(200, height - 172));
-        SetPosition(_tabs, wide ? 140 : 0, 0, wide ? 380 : Math.Max(280, stageWidth - 56), 36);
-        var pigeonTop = wide ? 116 : 146;
-        var pigeonWidth = wide ? 380 : Math.Max(280, stageWidth - 56);
-        SetPosition((FrameworkElement)_tabs.Parent, wide ? 168 : 28, pigeonTop, pigeonWidth, Math.Max(280, height - pigeonTop - 84));
-        _scroll.Width = pigeonWidth;
-        _scroll.Height = Math.Max(220, height - pigeonTop - 140);
-        _footer.Margin = new Thickness(0);
-        if (wide)
-        {
-            SetPosition(_footer, 28, height - 72, innerWidth, 44);
-            _footer.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            SetPosition(_footer, 28, Math.Max(height - 72, pigeonTop + 520 + 16), innerWidth, 60);
-            _footer.Visibility = Visibility.Visible;
-        }
-
-        if (wide)
-        {
-            SetPosition(_letterHost, stageWidth - 520, 28, 560, height - 56);
-            Panel.SetZIndex(_letterHost, 50);
-            SetPosition(_letter, 0, 14, 560, Math.Max(320, height - 84));
-            _letter.RenderTransformOrigin = new Point(.5, .5);
-        }
-        else
-        {
-            SetPosition(_letterHost, 0, 0, stageWidth, height);
-            Panel.SetZIndex(_letterHost, 80);
-            var letterWidth = Math.Min(560, stageWidth - 48);
-            SetPosition(_letter, (stageWidth - letterWidth) / 2, 24, letterWidth, Math.Max(320, height - 48));
-            _letter.RenderTransformOrigin = new Point(.5, .3);
-        }
-        SetPosition(_letterShadow, Canvas.GetLeft(_letter), Canvas.GetTop(_letter), _letter.Width, _letter.Height);
-        LayoutCards(false);
+        SetPosition(_topBar, 24, 14, width - 48, 42);
+        SetPosition(_tabs, 0, 0, NotificationEnvelope.CardWidth, 36);
+        var pigeon = (FrameworkElement)_tabs.Parent;
+        SetPosition(pigeon, 24, 64, NotificationEnvelope.CardWidth, Math.Max(120, height - 76));
+        _scroll.Width = NotificationEnvelope.CardWidth;
+        _scroll.Height = Math.Max(120, pigeon.Height - 52);
     }
 
     private void HandleCenterKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
         e.Handled = true;
-        CloseTopLayer();
-    }
-
-    private void CloseTopLayer()
-    {
-        if (_state != CenterState.Idle) CloseLetter(false);
-        else CloseRequested?.Invoke();
+        CloseRequested?.Invoke();
     }
 
     private void OnBlankClick(object sender, MouseButtonEventArgs e)
     {
-        if (_state != CenterState.Open || e.ChangedButton != MouseButton.Left) return;
+        if (e.ChangedButton != MouseButton.Left) return;
         var source = e.OriginalSource as DependencyObject;
         if (source is null) return;
-        if (IsDescendantOf(source, _letter) || _cards.Any(card => IsDescendantOf(source, card)) ||
+        if (_cards.Any(card => IsDescendantOf(source, card)) ||
             IsDescendantOf(source, _tabs) || IsDescendantOf(source, _topBar)) return;
         e.Handled = true;
-        CloseLetter(false);
+        CloseRequested?.Invoke();
     }
 
     private Grid BuildTopBar(out TextBlock summary)
@@ -635,164 +528,37 @@ public sealed class NotificationCenter : UserControl
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
+        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(new TextBlock
         {
             Text = "通知中心",
-            FontFamily = AirMailArt.SerifFont,
-            FontSize = 40,
-            FontWeight = FontWeights.Bold,
+            FontFamily = AirMailArt.SansFont,
+            FontSize = 18,
+            FontWeight = FontWeights.SemiBold,
             Foreground = AirMailArt.InkBrush,
         });
-        var sub = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
         summary = new TextBlock
         {
-            FontFamily = AirMailArt.MonoFont,
-            FontSize = 10,
+            FontFamily = AirMailArt.SansFont,
+            FontSize = 9.5,
             Foreground = AirMailArt.MutedBrush,
+            Margin = new Thickness(0, 3, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Tag = "notification-summary-count",
         };
-        sub.Children.Add(summary);
-        sub.Children.Add(new TextBlock
-        {
-            Text = "/ AIR MAIL · REGISTERED",
-            FontFamily = AirMailArt.MonoFont,
-            FontSize = 10,
-            Foreground = AirMailArt.MutedBrush,
-            Opacity = .5,
-            Margin = new Thickness(10, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        titles.Children.Add(sub);
+        titles.Children.Add(summary);
         grid.Children.Add(titles);
         var close = AirMailArt.CreateCloseButton();
+        close.Width = 28;
+        close.Height = 28;
+        close.VerticalAlignment = VerticalAlignment.Center;
         close.Click += (_, e) =>
         {
             e.Handled = true;
-            CloseTopLayer();
+            CloseRequested?.Invoke();
         };
         Grid.SetColumn(close, 1);
         grid.Children.Add(close);
-        return grid;
-    }
-
-    private Canvas BuildRail(out TextBlock stats, out TextBlock date)
-    {
-        var rail = new Canvas { Width = 96 };
-        Panel.SetZIndex(rail, 20);
-        var stamp = AirMailArt.CreateStamp(72, 96, AirMailArt.PaperBrush);
-        Canvas.SetLeft(stamp, 12);
-        Canvas.SetTop(stamp, -40);
-        stamp.RenderTransformOrigin = new Point(.5, .5);
-        stamp.RenderTransform = new RotateTransform(-3);
-        stamp.Effect = new DropShadowEffect { BlurRadius = 0, ShadowDepth = 2, Direction = 270, Opacity = .18, Color = Colors.Black };
-        rail.Children.Add(stamp);
-        stats = new TextBlock
-        {
-            FontFamily = AirMailArt.SansFont,
-            FontSize = 11,
-            FontWeight = FontWeights.Medium,
-            Foreground = AirMailArt.MutedBrush,
-            Width = 150,
-            Height = 16,
-            TextAlignment = TextAlignment.Center,
-            RenderTransformOrigin = new Point(.5, .5),
-            RenderTransform = new RotateTransform(-90),
-            Tag = "notification-rail-stats",
-        };
-        Canvas.SetLeft(stats, -43);
-        Canvas.SetTop(stats, 85);
-        rail.Children.Add(stats);
-        date = new TextBlock
-        {
-            FontFamily = AirMailArt.MonoFont,
-            FontSize = 11,
-            Foreground = AirMailArt.PostmarkBrush,
-            Opacity = .75,
-            Width = 90,
-            Height = 14,
-            TextAlignment = TextAlignment.Center,
-            RenderTransformOrigin = new Point(.5, .5),
-            RenderTransform = new RotateTransform(-90),
-            Tag = "notification-rail-date",
-        };
-        Canvas.SetLeft(date, -23);
-        Canvas.SetTop(date, 149);
-        rail.Children.Add(date);
-        return rail;
-    }
-
-    private Grid BuildFooter(out Button markAll)
-    {
-        var grid = new Grid { Height = 44, Background = AirMailArt.PaperBrush };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var border = new Border
-        {
-            BorderBrush = AirMailArt.HairlineBrush,
-            BorderThickness = new Thickness(0, 1, 0, 0),
-        };
-        grid.Children.Add(border);
-        var content = new Grid();
-        border.Child = content;
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        left.Children.Add(new TextBlock
-        {
-            Text = "仅保留近 7 天 · 仅存于本机",
-            FontFamily = AirMailArt.MonoFont,
-            FontSize = 10,
-            Foreground = AirMailArt.PostmarkBrush,
-            Opacity = .72,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        left.Children.Add(new TextBlock
-        {
-            Text = "此通知内容不会上传云端",
-            FontFamily = AirMailArt.MonoFont,
-            FontSize = 10,
-            Foreground = AirMailArt.PostmarkBrush,
-            Opacity = .55,
-            Margin = new Thickness(18, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        markAll = new Button
-        {
-            Content = "全部已读",
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            FontFamily = AirMailArt.SansFont,
-            FontSize = 10,
-            Foreground = AirMailArt.TodoBrush,
-            Cursor = Cursors.Hand,
-            Focusable = false,
-            Margin = new Thickness(18, 0, 0, 0),
-            Padding = new Thickness(4, 2, 4, 2),
-            Tag = "notification-mark-all",
-        };
-        markAll.Click += (_, e) =>
-        {
-            e.Handled = true;
-            MarkAllReadRequested?.Invoke();
-        };
-        left.Children.Add(markAll);
-        content.Children.Add(left);
-        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        right.Children.Add(AirMailArt.CreateBarcode(160, 22, 20261128));
-        right.Children.Add(new TextBlock
-        {
-            Text = "REGISTERED · 0001",
-            FontFamily = AirMailArt.MonoFont,
-            FontSize = 10,
-            Foreground = AirMailArt.PostmarkBrush,
-            Opacity = .72,
-            Margin = new Thickness(10, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        Grid.SetColumn(right, 1);
-        content.Children.Add(right);
         return grid;
     }
 
@@ -859,44 +625,6 @@ public sealed class NotificationCenter : UserControl
         return false;
     }
 
-    private static void AddExtractionFrame(Storyboard storyboard, DependencyObject target, DependencyProperty property,
-        double from, double middle, double to, TimeSpan duration, IEasingFunction first, IEasingFunction second,
-        double middlePercent = .32)
-    {
-        var animation = new DoubleAnimationUsingKeyFrames { Duration = duration };
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(from, KeyTime.FromPercent(0)) { EasingFunction = first });
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(middle, KeyTime.FromPercent(middlePercent)) { EasingFunction = second });
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(to, KeyTime.FromPercent(1)));
-        Storyboard.SetTarget(animation, target);
-        Storyboard.SetTargetProperty(animation, new PropertyPath(property));
-        storyboard.Children.Add(animation);
-    }
-
-    private readonly TranslateTransform _letterShift = new();
-    private readonly ScaleTransform _letterScale = new() { ScaleX = 1, ScaleY = 1 };
-    private readonly RotateTransform _letterRotate = new();
-
-    private void ClearLetterAnimations()
-    {
-        _letterShift.BeginAnimation(TranslateTransform.XProperty, null);
-        _letterShift.BeginAnimation(TranslateTransform.YProperty, null);
-        _letterScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        _letterScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-        _letterRotate.BeginAnimation(RotateTransform.AngleProperty, null);
-    }
-
-    private void SetLetterTransform(double x, double y, double scale, double angle)
-    {
-        _letterShift.X = x;
-        _letterShift.Y = y;
-        _letterScale.ScaleX = scale;
-        _letterScale.ScaleY = scale;
-        _letterRotate.Angle = angle;
-        if (_letter.RenderTransform is not TransformGroup)
-            _letter.RenderTransform = new TransformGroup { Children = { _letterShift, _letterRotate, _letterScale } };
-    }
-
-    private sealed record ExtractionGeometry(double Dx0, double Dy0, double Tx1, double Ty1, double Scale);
 }
 
 internal sealed class NotificationLetter : Border
@@ -1205,7 +933,7 @@ internal sealed class NotificationLetter : Border
 
     private static string SupportingCopy(NotificationKind kind) => kind switch
     {
-        NotificationKind.TodoDue => "这封提醒只保存在本机。打开信纸后可在左侧操作栏完成或延期代办。",
+        NotificationKind.TodoDue => "这封提醒只保存在本机。打开信纸后可在下方操作栏完成或延期代办。",
         NotificationKind.Overdue => "完成后通知会留在近 7 天记录中；再次打开仍可查看当时的截止信息。",
         NotificationKind.SoftwareError => "本地通知不会上传云端。若问题持续，请打开运行日志后反馈。",
         NotificationKind.AiConfiguration => "可打开模型设置检查厂商、模型与凭据配置；本地任务数据不会受到影响。",

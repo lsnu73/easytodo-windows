@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using easyTodo.App;
 using easyTodo.App.Ai;
 using easyTodo.App.Services;
@@ -74,8 +75,48 @@ public sealed class TaskComposerIntegrationTests
                 var sheet = (SheetView)window.FindName("SheetToday");
                 var footer = (ContentControl)sheet.FindName("FooterHost");
                 footer.Content.ShouldBeNull();
-                Descendants<TextBlock>(window).Any(t => t.Text == "按下 空格 添加代办").ShouldBeTrue();
+                window.FindName("HintBar").ShouldBeNull();
+                if (Environment.GetEnvironmentVariable("EASYTODO_COMPOSER_PREVIEW") == "1")
+                {
+                    var bitmap = new RenderTargetBitmap((int)sheet.ActualWidth, (int)sheet.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(sheet);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var stream = File.Create(Path.Combine(Path.GetTempPath(), "easyTodo-composer-shortcut.png"));
+                    encoder.Save(stream);
+                }
 
+                var vm = host.Services.GetRequiredService<TaskListViewModel>();
+                foreach (var view in new[]
+                         {
+                             SheetViewId.Today, SheetViewId.Tomorrow, SheetViewId.Week, SheetViewId.Undated,
+                         })
+                {
+                    vm.SwitchView(view);
+                    window.UpdateLayout();
+                    sheet = view switch
+                    {
+                        SheetViewId.Today => (SheetView)window.FindName("SheetToday"),
+                        SheetViewId.Tomorrow => (SheetView)window.FindName("SheetTomorrow"),
+                        SheetViewId.Week => (SheetView)window.FindName("SheetWeek"),
+                        _ => (SheetView)window.FindName("SheetUndated"),
+                    };
+                    var shortcut = Descendants<Button>(sheet).Single(button => Equals(button.Tag, "task-composer-shortcut"));
+                    shortcut.Content.ShouldBe("空格");
+                    ((FrameworkElement)shortcut.Parent).Height.ShouldBe(42);
+                    Descendants<TextBlock>(sheet).Any(text => text.Text == "按下").ShouldBeTrue();
+                    Descendants<TextBlock>(sheet).Any(text => text.Text == "添加代办").ShouldBeTrue();
+
+                    var loopComposer = (TaskComposerOverlay)window.FindName("TaskComposer");
+                    loopComposer.IsOpen.ShouldBeFalse();
+                    shortcut.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    loopComposer.IsOpen.ShouldBeTrue();
+                    loopComposer.Close();
+                }
+
+                vm.SwitchView(SheetViewId.Today);
+                window.UpdateLayout();
+                sheet = (SheetView)window.FindName("SheetToday");
                 var composer = (TaskComposerOverlay)window.FindName("TaskComposer");
                 composer.IsOpen.ShouldBeFalse();
                 Keyboard.ClearFocus();
@@ -110,7 +151,6 @@ public sealed class TaskComposerIntegrationTests
                 composer.IsOpen.ShouldBeTrue();
                 composer.Close();
 
-                var vm = host.Services.GetRequiredService<TaskListViewModel>();
                 vm.SwitchView(SheetViewId.Canvas);
                 window.UpdateLayout();
                 var canvasArgs = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, Key.Space)

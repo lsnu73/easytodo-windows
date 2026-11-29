@@ -70,6 +70,7 @@ public partial class MainWindow : Window
     private readonly Services.PageNavigationService _pageNavigation; // 数字键直达当前层页面
     private readonly Services.NotificationService _notifications;
     private readonly NotificationCenter _notificationCenter;
+    private readonly NotificationLetterWindow _notificationLetterWindow;
     private readonly Popup _notificationCenterPopup;
     private readonly Popup _notificationToastPopup;
     private readonly Queue<AppNotification> _notificationToastQueue = new();
@@ -117,6 +118,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = new();
     private readonly Dictionary<UIElement, long> _cacheEpoch = new();
     private bool _resizeLayoutQueued;
+    private bool _suppressNotificationDeactivate;
+    private DispatcherTimer? _notificationDeactivateTimer;
 
     /// <summary>动画期间给纸面挂 BitmapCache：WPF 对旋转/缩放默认逐帧重新栅格化整张纸矢量内容（噪点纹理、波浪轮廓、
     /// 烘焙阴影、列表行），快速换纸时动画永不停歇 → MILCore 合成线程满负荷（CPU%低但风扇狂转）。
@@ -289,19 +292,57 @@ public partial class MainWindow : Window
         Deactivated += (_, _) =>
         {
             TitleSearch.CloseResults();
-            CloseNotificationCenter();
+            if (!_suppressNotificationDeactivate && _notificationLetterWindow?.IsVisible != true) CloseNotificationCenter();
             DismissNotificationToast();
         };
+        Application.Current.Deactivated += OnApplicationDeactivated;
 
-        _notificationCenter = new NotificationCenter(_clock);
+        _notificationCenter = new NotificationCenter();
+        _notificationLetterWindow = new NotificationLetterWindow(this);
         _notificationCenter.CloseRequested += CloseNotificationCenter;
         _notificationCenter.NotificationActionRequested += async notification => await ExecuteNotificationAction(notification);
         _notificationCenter.NotificationAdditionalActionRequested += async (notification, action) =>
             await ExecuteNotificationAdditionalAction(notification, action);
         _notificationCenter.NotificationReadRequested += notification => _notifications.MarkRead(notification.Id);
+        _notificationCenter.NotificationLetterRequested += (notification, sequence, bounds) =>
+        {
+            SuppressNotificationDeactivate();
+            var origin = _notificationCenter.PointToScreen(new Point(0, 0));
+            var popupWidth = _notificationCenter.ActualWidth > 0 ? _notificationCenter.ActualWidth : _notificationCenter.Width;
+            var popupHeight = _notificationCenter.ActualHeight > 0 ? _notificationCenter.ActualHeight : _notificationCenter.Height;
+            var work = SystemParameters.WorkArea;
+            var letterWidth = Math.Min(560, work.Width - 32) + 24;
+            var desiredLeft = Math.Max(work.Left + 8, work.Right - 8 - letterWidth - 8 - popupWidth);
+            var shift = desiredLeft - origin.X;
+            if (shift < 0)
+            {
+                var buttonOrigin = NotificationButton.TranslatePoint(new Point(0, 0), RootGrid);
+                _notificationCenterPopup!.HorizontalOffset += shift;
+                _notificationCenter.UpdateLayout();
+                origin = _notificationCenter.PointToScreen(new Point(0, 0));
+                bounds = new Rect(bounds.X + shift, bounds.Y, bounds.Width, bounds.Height);
+            }
+            var hostBounds = new Rect(origin.X, origin.Y, popupWidth, popupHeight);
+            _notificationLetterWindow.Open(notification, sequence, bounds, hostBounds);
+        };
+        _notificationLetterWindow.PrimaryActionRequested += async notification => await ExecuteNotificationAction(notification);
+        _notificationLetterWindow.AdditionalActionRequested += async (notification, action) =>
+            await ExecuteNotificationAdditionalAction(notification, action);
+        _notificationLetterWindow.AppDeactivated += CloseNotificationCenter;
+        _notificationLetterWindow.LetterClosed += () =>
+        {
+            SuppressNotificationDeactivate();
+            _notificationCenter.LetterClosed();
+        };
         _notificationCenter.MarkAllReadRequested += () =>
         {
             _notifications.MarkAllRead();
+            RefreshNotificationCenter();
+        };
+        _notificationCenter.DeleteAllRequested += () =>
+        {
+            _notificationLetterWindow.HideInstant();
+            _notifications.DeleteAll();
             RefreshNotificationCenter();
         };
         _notificationCenterPopup = new Popup
@@ -1006,7 +1047,6 @@ public partial class MainWindow : Window
             DismissNotificationToast();
         }
         TitleBar.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
-        HintBar.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
         var chrome = WindowChrome.GetWindowChrome(this);
         if (chrome is not null) chrome.CaptionHeight = hide ? 0 : TitleBarHeight;
     }
@@ -1321,7 +1361,7 @@ public partial class MainWindow : Window
                     break;
                 case SheetViewId.Calendar:
                     // 任务9：台历红头右上角不显示代办数量，该位置换成 wifi 手动刷新钮（BuildCalendarBody 挂 HeadRightHost）
-                    head = ("历", "日历", "按月翻阅", "");
+                    head = ("历", "日历","", "");
                     break;
                 case SheetViewId.Canvas:
                     suffix = "张卡片";
@@ -1450,28 +1490,96 @@ public partial class MainWindow : Window
                 SheetViewId.Trash => ("🧺", "回收站是空的"),
                 _ => ("☕", "暂无内容"),
             };
-            var empty = new StackPanel { Margin = new Thickness(16, 40, 16, 16), HorizontalAlignment = HorizontalAlignment.Center };
-            empty.Children.Add(new TextBlock { Text = icon, FontSize = 30, Opacity = 0.6, HorizontalAlignment = HorizontalAlignment.Center });
+            var empty = new StackPanel { Margin = new Thickness(16, 42, 16, 16), HorizontalAlignment = HorizontalAlignment.Center };
+            empty.Children.Add(new TextBlock
+            {
+                Text = icon,
+                FontSize = 30,
+                Opacity = 0.6,
+                Height = 42,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            });
             empty.Children.Add(new TextBlock
             {
                 Text = text,
                 FontFamily = (FontFamily)FindResource("SerifFont"),
                 FontSize = 12,
                 Foreground = (Brush)FindResource("Ink3Brush"),
-                Margin = new Thickness(0, 8, 0, 0),
+                Height = 42,
+                VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center,
             });
             if (view is SheetViewId.Today or SheetViewId.Tomorrow or SheetViewId.Week or SheetViewId.Undated)
             {
-                empty.Children.Add(new TextBlock
+                var gesture = _hotkeys.GestureFor("task.create");
+                var shortcut = new StackPanel
                 {
-                    Text = $"按下 {_hotkeys.GestureFor("task.create")} 添加代办",
+                    Orientation = Orientation.Horizontal,
+                    Height = 42,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                };
+                shortcut.Children.Add(new TextBlock
+                {
+                    Text = "按下",
                     FontFamily = (FontFamily)FindResource("ReadableFont"),
                     FontSize = 12,
                     Foreground = (Brush)FindResource("Ink2Brush"),
-                    Margin = new Thickness(0, 10, 0, 0),
-                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
                 });
+                var keyCap = new Button
+                {
+                    Content = gesture,
+                    Tag = "task-composer-shortcut",
+                    Height = 26,
+                    MinWidth = 48,
+                    Padding = new Thickness(10, 0, 10, 0),
+                    Margin = new Thickness(7, 0, 7, 0),
+                    FontFamily = (FontFamily)FindResource("ReadableFont"),
+                    FontSize = 12,
+                    FontWeight = FontWeights.Medium,
+                    Foreground = (Brush)FindResource("InkBrush"),
+                    Background = (Brush)FindResource("PaperGradient"),
+                    BorderBrush = (Brush)FindResource("Ink3Brush"),
+                    BorderThickness = new Thickness(1, 1, 1, 2),
+                    Cursor = Cursors.Hand,
+                    Focusable = false,
+                    ToolTip = "添加代办",
+                };
+                var keyTemplate = new ControlTemplate(typeof(Button));
+                keyTemplate.VisualTree = new FrameworkElementFactory(typeof(Border));
+                var keyChrome = keyTemplate.VisualTree;
+                keyChrome.Name = "Chrome";
+                keyChrome.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+                keyChrome.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+                keyChrome.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+                keyChrome.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+                keyChrome.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+                keyChrome.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+                var keyHover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+                keyHover.Setters.Add(new Setter(Border.BackgroundProperty, (Brush)FindResource("WhiteBrush")));
+                keyHover.Setters.Add(new Setter(Control.ForegroundProperty, (Brush)FindResource("RedBrush")));
+                keyTemplate.Triggers.Add(keyHover);
+                var keyPressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+                keyPressed.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(2, 2, 1, 1)));
+                keyTemplate.Triggers.Add(keyPressed);
+                keyCap.Template = keyTemplate;
+                keyCap.Click += (_, e) =>
+                {
+                    e.Handled = true;
+                    ShowTaskComposer();
+                };
+                shortcut.Children.Add(keyCap);
+                shortcut.Children.Add(new TextBlock
+                {
+                    Text = "添加代办",
+                    FontFamily = (FontFamily)FindResource("ReadableFont"),
+                    FontSize = 12,
+                    Foreground = (Brush)FindResource("Ink2Brush"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                empty.Children.Add(shortcut);
             }
             panel.Children.Add(empty);
         }
@@ -3819,6 +3927,28 @@ public partial class MainWindow : Window
 
     // ===== 自绘标题栏（WindowChrome.CaptionHeight=38 提供拖拽/双击最大化；下方为三枚系统按钮 + 动画开关） =====
 
+    private void OnApplicationDeactivated(object? sender, EventArgs e)
+    {
+        if (!_suppressNotificationDeactivate) CloseNotificationCenter();
+    }
+
+    private void SuppressNotificationDeactivate()
+    {
+        _suppressNotificationDeactivate = true;
+        _notificationDeactivateTimer?.Stop();
+        _notificationDeactivateTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(500),
+        };
+        _notificationDeactivateTimer.Tick += (_, _) =>
+        {
+            _notificationDeactivateTimer?.Stop();
+            _notificationDeactivateTimer = null;
+            _suppressNotificationDeactivate = false;
+        };
+        _notificationDeactivateTimer.Start();
+    }
+
     private void OnNotificationClick(object sender, RoutedEventArgs e)
     {
         if (_notificationCenterPopup.IsOpen) CloseNotificationCenter();
@@ -3829,20 +3959,23 @@ public partial class MainWindow : Window
     {
         TitleSearch.CloseResults();
         DismissNotificationToast();
+        _notificationLetterWindow.HideInstant();
         _notificationCenter.FitToWorkArea();
         RefreshNotificationCenter();
         ConfigureNotificationPopupPlacement(_notificationCenterPopup, _notificationCenter.Width);
         _notificationCenterPopup.IsOpen = true;
     }
 
-    private void CloseNotificationCenter() => _notificationCenterPopup.IsOpen = false;
+    private void CloseNotificationCenter()
+    {
+        SuppressNotificationDeactivate();
+        _notificationCenter?.ResetLetter();
+        _notificationLetterWindow?.HideInstant();
+        _notificationCenterPopup.IsOpen = false;
+    }
 
     private void RefreshNotificationCenter()
     {
-        var today = _clock.GetLocalNow().Date;
-        _notificationCenter.SetTodayTaskCount(_vm.AllTasks().Count(task =>
-            task.DeletedAt is null && task.Status != TaskStatus.Completed &&
-            task.DueAt is { } due && due.LocalDateTime.Date == today));
         _notificationCenter.Refresh(_notifications.Notifications);
         UpdateNotificationBadge();
     }
@@ -3881,6 +4014,14 @@ public partial class MainWindow : Window
         NotificationBadgeText.Text = count > 99 ? "99+" : count.ToString();
         NotificationBadge.ToolTip = $"{count} 条未读通知";
         NotificationButton.ToolTip = count > 0 ? $"通知（{count} 条未读）" : "通知（近 7 天）";
+    }
+
+    public void ShowNotificationToast(AppNotification notification)
+    {
+        if (_notificationToastQueue.Any(item => item.Id == notification.Id) ||
+            _currentNotificationToast?.Notification.Id == notification.Id) return;
+        _notificationToastQueue.Enqueue(notification);
+        if (!_notificationToastPopup.IsOpen) ShowNextNotificationToast();
     }
 
     private void ShowNextNotificationToast()

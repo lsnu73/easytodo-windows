@@ -138,6 +138,17 @@ public sealed class NotificationService
         }
     }
 
+    public void DeleteAll()
+    {
+        lock (_gate)
+        {
+            if (_items.Count == 0) return;
+            _items = [];
+            Save();
+            Changed?.Invoke();
+        }
+    }
+
     public void PruneExpired()
     {
         lock (_gate)

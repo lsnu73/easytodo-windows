@@ -153,17 +153,6 @@ public sealed class TitleBarPolishTests
                     RoutedEvent = Mouse.PreviewMouseDownEvent,
                 });
                 center.IsOpen.ShouldBeFalse();
-
-                host.Services.GetRequiredService<NotificationService>().Publish(
-                    NotificationKind.SoftwareError, "错误", "点击外部关闭");
-                PumpDispatcher();
-                var toast = GetField<Popup>(window, "_notificationToastPopup");
-                toast.IsOpen.ShouldBeTrue();
-                ((Grid)window.FindName("RootGrid")).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right)
-                {
-                    RoutedEvent = Mouse.PreviewMouseDownEvent,
-                });
-                toast.IsOpen.ShouldBeFalse();
             }
             finally
             {
@@ -231,7 +220,7 @@ public sealed class TitleBarPolishTests
     }
 
     [Fact]
-    public void Sync_status_waits_for_real_sync_and_keeps_model_prefix()
+    public void Sync_status_waits_for_real_sync_and_reports_failures()
     {
         WpfTestRunner.Run(() =>
         {
@@ -246,15 +235,15 @@ public sealed class TitleBarPolishTests
                 WeakReferenceMessenger.Default.Send(new TasksChangedMessage());
                 PumpDispatcher();
                 vm.SyncBusy.ShouldBeFalse();
-                vm.SyncText.ShouldBe("同步模型 · 等待同步");
+                vm.SyncText.ShouldBe("等待同步");
 
                 vm.UpdateSyncStatus(new SyncStatus(false, now, true));
                 PumpDispatcher();
-                vm.SyncText.ShouldBe($"同步模型 · 已同步 {now.ToLocalTime():HH:mm}");
+                vm.SyncText.ShouldBe($"已同步 {now.ToLocalTime():HH:mm}");
 
                 vm.UpdateSyncStatus(new SyncStatus(false, null, false));
                 PumpDispatcher();
-                vm.SyncText.ShouldStartWith("同步模型 ·");
+                vm.SyncText.ShouldStartWith("同步失败");
                 vm.SyncText.ShouldContain("同步失败");
             }
             finally { DeleteDir(dir); }
@@ -310,6 +299,26 @@ public sealed class TitleBarPolishTests
         {
             timer.Stop();
             frame.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+    }
+
+    private static void WaitUntil(Func<bool> condition, int timeoutMs = 2000)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(10),
+        };
+        var deadline = Environment.TickCount64 + timeoutMs;
+        timer.Tick += (_, _) =>
+        {
+            if (condition() || Environment.TickCount64 >= deadline)
+            {
+                timer.Stop();
+                frame.Continue = false;
+            }
         };
         timer.Start();
         Dispatcher.PushFrame(frame);

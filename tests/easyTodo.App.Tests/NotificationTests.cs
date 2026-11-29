@@ -65,6 +65,24 @@ public sealed class NotificationTests
     }
 
     [Fact]
+    public void Delete_all_clears_notifications_and_persists_empty_state()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "notifications.json");
+            var service = new NotificationService(path);
+            service.Publish(NotificationKind.TodoDue, "到期", "任务");
+            service.Publish(NotificationKind.SoftwareError, "错误", "详情");
+            service.DeleteAll();
+            service.Notifications.ShouldBeEmpty();
+            service.UnreadCount.ShouldBe(0);
+            new NotificationService(path).Notifications.ShouldBeEmpty();
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    [Fact]
     public void Notifications_keep_exactly_seven_days_and_deduplicate_source_keys()
     {
         var dir = TempDir();
@@ -249,12 +267,12 @@ public sealed class NotificationTests
             MainWindow.AnimationsEnabled = false;
             try
             {
-                var center = new NotificationCenter { Width = 1220, Height = 720 };
+                var center = new NotificationCenter();
                 var first = NewNotification(NotificationKind.TodoDue);
                 var second = NewNotification(NotificationKind.SoftwareError);
                 center.Refresh([first, second with { IsRead = true }]);
-                center.Measure(new Size(1220, 720));
-                center.Arrange(new Rect(0, 0, 1220, 720));
+                center.Measure(new Size(center.Width, center.Height));
+                center.Arrange(new Rect(0, 0, center.Width, center.Height));
                 Descendants<NotificationEnvelope>(center).Count().ShouldBe(2);
                 var cards = Descendants<NotificationEnvelope>(center).ToArray();
                 cards[0].IsExpanded.ShouldBeFalse();
@@ -275,7 +293,7 @@ public sealed class NotificationTests
                 cards[0].IsExpanded.ShouldBeTrue();
                 center.UpdateLayout();
                 var expandedSecondTop = cards[1].TranslatePoint(new Point(0, 0), center).Y;
-                Assert.Equal(224, expandedSecondTop - firstTop, 2);
+                Assert.Equal(224 + NotificationCenter.ExpandedGap, expandedSecondTop - firstTop, 2);
 
                 var unread = Descendants<Button>(center).Single(button => button.Content?.ToString()?.StartsWith("未读") == true);
                 unread.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -286,8 +304,120 @@ public sealed class NotificationTests
                 var markAll = Descendants<Button>(center).Single(button => Equals(button.Content, "全部已读"));
                 markAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 requested.ShouldBeTrue();
+
+                var scroll = Descendants<ScrollViewer>(center).Single(viewer => Equals(viewer.Tag, "notification-stack"));
+                scroll.VerticalScrollBarVisibility.ShouldBe(ScrollBarVisibility.Hidden);
+                var deleteAllRequested = false;
+                center.DeleteAllRequested += () => deleteAllRequested = true;
+                var deleteAll = Descendants<Button>(center).Single(button => Equals(button.Tag, "notification-delete-all"));
+                deleteAll.IsEnabled.ShouldBeTrue();
+                deleteAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                deleteAllRequested.ShouldBeTrue();
             }
             finally { MainWindow.AnimationsEnabled = animations; }
+        });
+    }
+
+    [Fact]
+    public void Hover_waits_before_expanding_and_revealing_details()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var previousMode = MainWindow.AnimationMode;
+            MainWindow.AnimationMode = AnimationSpeed.Full;
+            NotificationCenter? center = null;
+            try
+            {
+                center = new NotificationCenter();
+                center.Refresh([NewNotification(NotificationKind.TodoDue), NewNotification(NotificationKind.SoftwareError)]);
+                center.Measure(new Size(center.Width, center.Height));
+                center.Arrange(new Rect(0, 0, center.Width, center.Height));
+                center.UpdateLayout();
+                var card = Descendants<NotificationEnvelope>(center).First();
+                var summary = Descendants<TextBlock>(card).Single(text => Equals(text.Tag, "notification-summary"));
+
+                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+                {
+                    RoutedEvent = UIElement.MouseEnterEvent,
+                });
+                card.IsExpanded.ShouldBeFalse();
+                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+                {
+                    RoutedEvent = UIElement.MouseLeaveEvent,
+                });
+                WaitFor(220);
+                card.IsExpanded.ShouldBeFalse();
+
+                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+                {
+                    RoutedEvent = UIElement.MouseEnterEvent,
+                });
+                card.IsExpanded.ShouldBeFalse();
+                summary.Opacity.ShouldBe(0);
+                WaitUntil(() => card.IsExpanded, 1200);
+                WaitUntil(() => summary.Opacity > .99, 1200);
+
+                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+                {
+                    RoutedEvent = UIElement.MouseLeaveEvent,
+                });
+                card.IsExpanded.ShouldBeFalse();
+            }
+            finally
+            {
+                MainWindow.AnimationMode = AnimationSpeed.Off;
+                center?.Refresh([]);
+                MainWindow.AnimationMode = previousMode;
+            }
+        });
+    }
+
+    [Fact]
+    public void Collapsing_hovered_card_activates_the_card_that_moves_under_the_mouse()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var previousMode = MainWindow.AnimationMode;
+            MainWindow.AnimationMode = AnimationSpeed.Full;
+            NotificationCenter? center = null;
+            try
+            {
+                center = new NotificationCenter();
+                center.Refresh([
+                    NewNotification(NotificationKind.TodoDue),
+                    NewNotification(NotificationKind.SoftwareError),
+                    NewNotification(NotificationKind.Overdue),
+                ]);
+                center.Measure(new Size(center.Width, center.Height));
+                center.Arrange(new Rect(0, 0, center.Width, center.Height));
+                center.UpdateLayout();
+                var cards = Descendants<NotificationEnvelope>(center).ToArray();
+
+                cards[0].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+                {
+                    RoutedEvent = UIElement.MouseEnterEvent,
+                });
+                WaitUntil(() => cards[0].IsExpanded, 1200);
+                WaitFor(450);
+                var expandedBottom = Canvas.GetTop(cards[0]) + cards[0].ActualHeight;
+                Assert.Equal(NotificationCenter.ExpandedGap, Canvas.GetTop(cards[1]) - expandedBottom, 2);
+                cards[0].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+                {
+                    RoutedEvent = UIElement.MouseLeaveEvent,
+                });
+                cards[0].IsExpanded.ShouldBeFalse();
+                typeof(NotificationCenter).GetField("_gapHoverIndex", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(center, 1);
+                WaitUntil(() => cards[1].IsExpanded, 1600);
+                cards[0].IsExpanded.ShouldBeFalse();
+                cards[1].IsExpanded.ShouldBeTrue();
+            }
+            finally
+            {
+                MainWindow.AnimationMode = AnimationSpeed.Off;
+                center?.Refresh([]);
+                MainWindow.AnimationMode = previousMode;
+            }
         });
     }
 
@@ -315,26 +445,46 @@ public sealed class NotificationTests
             stripe.GradientStops.Count(offset => Math.Abs(offset.Offset - 18 / 36.0) < .0001).ShouldBe(2);
             stripe.GradientStops.Count(offset => Math.Abs(offset.Offset - 30 / 36.0) < .0001).ShouldBe(2);
 
-            var center = new NotificationCenter { Width = 1220, Height = 720 };
-            center.Refresh([NewNotification(NotificationKind.TodoDue)]);
-            center.Measure(new Size(1220, 720));
-            center.Arrange(new Rect(0, 0, 1220, 720));
+            var center = new NotificationCenter();
+            var notification = NewNotification(NotificationKind.TodoDue);
+            center.Refresh([notification]);
+            center.Measure(new Size(center.Width, center.Height));
+            center.Arrange(new Rect(0, 0, center.Width, center.Height));
             center.UpdateLayout();
             var stage = Descendants<Border>(center).Single(border => Equals(border.Tag, "notification-stage"));
-            stage.ActualWidth.ShouldBe(1180);
-            stage.ActualHeight.ShouldBe(720);
-            var letter = Descendants<Border>(center).Single(border => Equals(border.Tag, "notification-letter"));
-            letter.Width.ShouldBe(560);
-            letter.TranslatePoint(new Point(letter.ActualWidth, 0), center).X.ShouldBe(1220);
-            Panel.GetZIndex((Canvas)letter.Parent!).ShouldBe(50);
-            Panel.GetZIndex(Descendants<NotificationEnvelope>(center).Single()).ShouldBe(1);
+            var centerCard = Descendants<NotificationEnvelope>(center).Single();
+            stage.ActualWidth.ShouldBe(NotificationCenter.ClosedWidth);
+            center.Width.ShouldBe(NotificationCenter.ClosedWidth);
+            center.Height.ShouldBeLessThan(560);
+            Descendants<Border>(center).Any(border => Equals(border.Tag, "notification-letter")).ShouldBeFalse();
+
+            AppNotification? requested = null;
+            var requestedBounds = Rect.Empty;
+            var requestedSequence = 0;
+            center.NotificationLetterRequested += (item, sequence, bounds) =>
+            {
+                requested = item;
+                requestedSequence = sequence;
+                requestedBounds = bounds;
+            };
+            ClickCard(centerCard);
+            center.UpdateLayout();
+            WaitUntil(() => requested is not null);
+            requested?.Id.ShouldBe(notification.Id);
+            requestedSequence.ShouldBe(1);
+            requestedBounds.Width.ShouldBe(380);
+            requestedBounds.Height.ShouldBe(224);
+            center.Width.ShouldBe(NotificationCenter.ClosedWidth);
+            stage.ActualWidth.ShouldBe(NotificationCenter.ClosedWidth);
+            Descendants<Border>(center).Any(border => Equals(border.Tag, "notification-letter")).ShouldBeFalse();
+            Panel.GetZIndex(centerCard).ShouldBe(1);
             }
             finally { MainWindow.AnimationsEnabled = animations; }
         });
     }
 
     [Fact]
-    public void Center_opens_letter_marks_read_and_routes_letter_actions()
+    public void Center_requests_separate_letter_window_and_marks_read()
     {
         WpfTestRunner.Run(() =>
         {
@@ -342,45 +492,30 @@ public sealed class NotificationTests
             MainWindow.AnimationsEnabled = false;
             try
             {
-                var center = new NotificationCenter { Width = 1220, Height = 720 };
+                var center = new NotificationCenter();
                 var notification = NewNotification(NotificationKind.TodoDue);
                 center.Refresh([notification]);
-                center.Measure(new Size(1220, 720));
-                center.Arrange(new Rect(0, 0, 1220, 720));
+                center.Measure(new Size(center.Width, center.Height));
+                center.Arrange(new Rect(0, 0, center.Width, center.Height));
                 center.UpdateLayout();
                 var card = Descendants<NotificationEnvelope>(center).Single();
-                var letter = Descendants<Border>(center).Single(border => Equals(border.Tag, "notification-letter"));
-                letter.Visibility.ShouldBe(Visibility.Hidden);
                 AppNotification? read = null;
-                AppNotification? activated = null;
+                AppNotification? requested = null;
                 center.NotificationReadRequested += item => read = item;
-                center.NotificationActionRequested += item => activated = item;
+                center.NotificationLetterRequested += (item, _, _) => requested = item;
 
-                card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                {
-                    RoutedEvent = UIElement.MouseLeftButtonDownEvent,
-                });
+                ClickCard(card);
                 center.UpdateLayout();
-                card.IsOpen.ShouldBeTrue();
-                letter.Visibility.ShouldBe(Visibility.Visible);
+                WaitUntil(() => read is not null && requested is not null);
                 read?.Id.ShouldBe(notification.Id);
+                requested?.Id.ShouldBe(notification.Id);
+                Descendants<Border>(center).Any(border => Equals(border.Tag, "notification-letter")).ShouldBeFalse();
 
                 center.UpdateReadStates([notification with { IsRead = true }]);
-                letter.Visibility.ShouldBe(Visibility.Visible);
-                var primary = Descendants<Button>(letter).Single(button => Equals(button.Tag, "letter-action"));
-                primary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                activated?.Id.ShouldBe(notification.Id);
-                letter.Visibility.ShouldBe(Visibility.Hidden);
-                card.IsOpen.ShouldBeFalse();
-
-                card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                {
-                    RoutedEvent = UIElement.MouseLeftButtonDownEvent,
-                });
                 var unread = Descendants<Button>(center).Single(button =>
                     Equals(button.Tag, "notification-filter") && button.Content?.ToString()?.StartsWith("未读") == true);
                 unread.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                letter.Visibility.ShouldBe(Visibility.Hidden);
+                Descendants<NotificationEnvelope>(center).ShouldBeEmpty();
             }
             finally { MainWindow.AnimationsEnabled = animations; }
         });
@@ -395,11 +530,11 @@ public sealed class NotificationTests
             MainWindow.AnimationsEnabled = false;
             try
             {
-                var center = new NotificationCenter { Width = 1220, Height = 720 };
+                var center = new NotificationCenter();
                 var notifications = Enumerable.Range(0, 8).Select(_ => NewNotification(NotificationKind.TodoDue)).ToArray();
                 center.Refresh(notifications);
-                center.Measure(new Size(1220, 720));
-                center.Arrange(new Rect(0, 0, 1220, 720));
+                center.Measure(new Size(center.Width, center.Height));
+                center.Arrange(new Rect(0, 0, center.Width, center.Height));
                 center.UpdateLayout();
                 var scroll = Descendants<ScrollViewer>(center).Single(viewer => Equals(viewer.Tag, "notification-stack"));
                 var stack = (Canvas)scroll.Content!;
@@ -422,64 +557,100 @@ public sealed class NotificationTests
     }
 
     [Fact]
-    public void Narrow_layout_uses_full_width_stack_and_modal_letter_layer()
+    public void Letter_window_opens_to_the_right_and_closes_without_closing_owner()
     {
         WpfTestRunner.Run(() =>
         {
-            var center = new NotificationCenter { Width = 1000, Height = 720 };
-            center.Refresh([NewNotification(NotificationKind.TodoDue)]);
-            center.Measure(new Size(1000, 720));
-            center.Arrange(new Rect(0, 0, 1000, 720));
-            center.UpdateLayout();
-            var stage = Descendants<Border>(center).Single(border => Equals(border.Tag, "notification-stage"));
-            stage.ActualWidth.ShouldBe(1000);
-            var card = Descendants<NotificationEnvelope>(center).Single();
-            card.TranslatePoint(new Point(0, 0), center).X.ShouldBe(28);
-            var letter = Descendants<Border>(center).Single(border => Equals(border.Tag, "notification-letter"));
-            letter.Width.ShouldBe(560);
-            Panel.GetZIndex((Canvas)letter.Parent!).ShouldBe(80);
+            var animations = MainWindow.AnimationsEnabled;
+            MainWindow.AnimationsEnabled = false;
+            var owner = new Window
+            {
+                Width = 1200,
+                Height = 800,
+                ShowActivated = false,
+                Left = -10000,
+                Top = -10000,
+            };
+            owner.Show();
+            var letterWindow = new NotificationLetterWindow(owner);
+            try
+            {
+                var work = SystemParameters.WorkArea;
+                var envelope = new Rect(work.Left + 100, work.Top + 100, 380, 152);
+                letterWindow.Open(NewNotification(NotificationKind.TodoDue), 1, envelope);
+                letterWindow.IsVisible.ShouldBeTrue();
+                if (envelope.Right + 12 + letterWindow.Width <= work.Right - 8)
+                    letterWindow.Left.ShouldBe(envelope.Right + 12);
+                var letter = Descendants<Border>(letterWindow).Single(border => Equals(border.Tag, "notification-letter"));
+                letter.Width.ShouldBe(560);
+
+                letterWindow.CloseLetter(false);
+                letterWindow.IsVisible.ShouldBeFalse();
+                owner.IsVisible.ShouldBeTrue();
+            }
+            finally
+            {
+                letterWindow.Close();
+                owner.Close();
+                MainWindow.AnimationsEnabled = animations;
+            }
         });
     }
 
     [Fact]
-    public void Extraction_animates_busy_state_and_close_returns_letter_to_envelope()
+    public void Letter_window_animates_open_and_close()
     {
         WpfTestRunner.Run(() =>
         {
-            var animations = MainWindow.AnimationMode;
+            var previousMode = MainWindow.AnimationMode;
             MainWindow.AnimationMode = AnimationSpeed.Full;
-            NotificationCenter? center = null;
+            var owner = new Window { ShowActivated = false, Left = -10000, Top = -10000 };
+            owner.Show();
+            var letterWindow = new NotificationLetterWindow(owner);
             try
             {
-                center = new NotificationCenter { Width = 1220, Height = 720 };
-                center.Refresh([NewNotification(NotificationKind.TodoDue), NewNotification(NotificationKind.SoftwareError)]);
-                center.Measure(new Size(1220, 720));
-                center.Arrange(new Rect(0, 0, 1220, 720));
-                center.UpdateLayout();
-                var cards = Descendants<NotificationEnvelope>(center).ToArray();
-                var letter = Descendants<Border>(center).Single(border => Equals(border.Tag, "notification-letter"));
-                ClickCard(cards[0]);
-                cards[0].IsOpen.ShouldBeTrue();
-                letter.Visibility.ShouldBe(Visibility.Hidden);
-                ClickCard(cards[1]);
-                WaitUntil(() => letter.IsHitTestVisible, 3000);
-                cards[0].IsOpen.ShouldBeTrue();
-                cards[1].IsOpen.ShouldBeFalse();
-                letter.Visibility.ShouldBe(Visibility.Visible);
-
-                typeof(NotificationCenter).GetMethod("CloseTopLayer",
-                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)!
-                    .Invoke(center, null);
+                letterWindow.Open(NewNotification(NotificationKind.TodoDue), 1, new Rect(100, 100, 380, 152));
+                var letter = Descendants<Border>(letterWindow).Single(border => Equals(border.Tag, "notification-letter"));
                 letter.IsHitTestVisible.ShouldBeFalse();
-                WaitUntil(() => letter.Visibility == Visibility.Hidden, 3000);
-                GetField<int>(center, "_openIndex").ShouldBe(-1);
-                cards[0].IsOpen.ShouldBeFalse();
+                WaitUntil(() => letter.IsHitTestVisible, 1000);
+
+                letterWindow.CloseLetter();
+                letter.IsHitTestVisible.ShouldBeFalse();
+                WaitUntil(() => !letterWindow.IsVisible, 1000);
+                owner.IsVisible.ShouldBeTrue();
             }
             finally
             {
-                MainWindow.AnimationMode = AnimationSpeed.Off;
-                center?.Refresh([]);
-                MainWindow.AnimationMode = animations;
+                letterWindow.Close();
+                owner.Close();
+                MainWindow.AnimationMode = previousMode;
+            }
+        });
+    }
+
+    [Fact]
+    public void Letter_window_uses_notification_popup_bounds_for_final_position()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var animations = MainWindow.AnimationsEnabled;
+            MainWindow.AnimationsEnabled = false;
+            var owner = new Window { ShowActivated = false, Left = -10000, Top = -10000 };
+            owner.Show();
+            var letterWindow = new NotificationLetterWindow(owner);
+            try
+            {
+                var host = new Rect(100, 100, 428, 400);
+                letterWindow.Open(NewNotification(NotificationKind.TodoDue), 1,
+                    new Rect(120, 140, 380, 224), host);
+                letterWindow.Left.ShouldBe(host.Right + 8);
+                letterWindow.Top.ShouldBe(host.Top + 12);
+            }
+            finally
+            {
+                letterWindow.Close();
+                owner.Close();
+                MainWindow.AnimationsEnabled = animations;
             }
         });
     }
@@ -491,23 +662,26 @@ public sealed class NotificationTests
         {
             var animations = MainWindow.AnimationsEnabled;
             MainWindow.AnimationsEnabled = false;
+            var owner = new Window { ShowActivated = false, Left = -10000, Top = -10000 };
+            owner.Show();
+            var letterWindow = new NotificationLetterWindow(owner);
             try
             {
-                var center = new NotificationCenter { Width = 1220, Height = 720 };
                 var notification = NewNotification(NotificationKind.SoftwareError) with { Action = null };
-                center.Refresh([notification]);
-                center.Measure(new Size(1220, 720));
-                center.Arrange(new Rect(0, 0, 1220, 720));
-                center.UpdateLayout();
-                ClickCard(Descendants<NotificationEnvelope>(center).Single());
                 NotificationAction? requested = null;
-                center.NotificationAdditionalActionRequested += (_, action) => requested = action;
-                var letter = Descendants<Border>(center).Single(border => Equals(border.Tag, "notification-letter"));
+                letterWindow.AdditionalActionRequested += (_, action) => requested = action;
+                letterWindow.Open(notification, 1, new Rect(100, 100, 380, 152));
+                var letter = Descendants<Border>(letterWindow).Single(border => Equals(border.Tag, "notification-letter"));
                 Descendants<Button>(letter).Single(button => Equals(button.Tag, "letter-action"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 requested?.Kind.ShouldBe(NotificationActionKind.OpenLogs);
             }
-            finally { MainWindow.AnimationsEnabled = animations; }
+            finally
+            {
+                letterWindow.Close();
+                owner.Close();
+                MainWindow.AnimationsEnabled = animations;
+            }
         });
     }
 
@@ -520,7 +694,7 @@ public sealed class NotificationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Main_window_pops_ai_notification_below_icon_and_action_opens_model_settings(bool animationsEnabled)
+    public void Main_window_notification_action_opens_model_settings(bool animationsEnabled)
     {
         WpfTestRunner.Run(() =>
         {
@@ -538,18 +712,21 @@ public sealed class NotificationTests
                 hostField.SetValue(null, host);
                 window = host.Services.GetRequiredService<MainWindow>();
                 PrepareWindow(window);
+                WaitFor(350);
                 var notifications = host.Services.GetRequiredService<NotificationService>();
                 var item = notifications.Publish(
                     NotificationKind.AiConfiguration, "AI 拆解未能完成", "未配置 AI 厂商",
                     action: new NotificationAction("打开模型设置", NotificationActionKind.OpenAiSettings))!;
                 PumpDispatcher();
 
-                var toast = GetField<Popup>(window, "_notificationToastPopup");
-                toast.IsOpen.ShouldBeTrue();
-                toast.PlacementTarget.ShouldBeSameAs(window.FindName("NotificationButton"));
-                toast.VerticalOffset.ShouldBe(6);
-                notifications.UnreadCount.ShouldBe(0);
-                var card = (NotificationEnvelope)toast.Child!;
+                ((Button)window.FindName("NotificationButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var center = (NotificationCenter)GetField<Popup>(window, "_notificationCenterPopup").Child!;
+                var card = Descendants<NotificationEnvelope>(center).Single();
+                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+                {
+                    RoutedEvent = UIElement.MouseEnterEvent,
+                });
+                WaitUntil(() => card.IsExpanded);
                 var action = Descendants<Button>(card).Single(button => Equals(button.Tag, "notification-action"));
                 action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 PumpDispatcher();
@@ -742,7 +919,7 @@ public sealed class NotificationTests
     }
 
     [Fact]
-    public void Notification_letter_snooze_updates_reminder_without_closing_center()
+    public void Notification_letter_snooze_updates_reminder()
     {
         WpfTestRunner.Run(() =>
         {
@@ -766,6 +943,7 @@ public sealed class NotificationTests
                 hostField.SetValue(null, host);
                 window = host.Services.GetRequiredService<MainWindow>();
                 PrepareWindow(window);
+                WaitFor(350);
                 var notifications = host.Services.GetRequiredService<NotificationService>();
                 notifications.Publish(NotificationKind.TodoDue, "待办到期", task.Title, task.Id,
                     action: new NotificationAction("查看代办", NotificationActionKind.OpenTask));
@@ -774,7 +952,10 @@ public sealed class NotificationTests
                 var popup = GetField<Popup>(window, "_notificationCenterPopup");
                 var center = (NotificationCenter)popup.Child!;
                 ClickCard(Descendants<NotificationEnvelope>(center).Single());
-                var letter = Descendants<Border>(center).Single(border => Equals(border.Tag, "notification-letter"));
+                var letterWindow = GetField<NotificationLetterWindow>(window, "_notificationLetterWindow");
+                WaitUntil(() => letterWindow.IsVisible);
+                letterWindow.IsVisible.ShouldBeTrue();
+                var letter = Descendants<Border>(letterWindow).Single(border => Equals(border.Tag, "notification-letter"));
                 Descendants<Button>(letter).Single(button => Equals(button.Tag, "letter-secondary-action"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 popup.IsOpen.ShouldBeTrue();
@@ -828,6 +1009,151 @@ public sealed class NotificationTests
 
                 host.Services.GetRequiredService<SettingsViewModel>().NotificationsShowImmediately.ShouldBeFalse();
                 new SettingsStore(settingsPath).Settings.NotificationsShowImmediately.ShouldBeFalse();
+            }
+            finally
+            {
+                window?.Close();
+                host?.Dispose();
+                hostField.SetValue(null, oldHost);
+                DeleteDir(dir);
+                MainWindow.AnimationsEnabled = animations;
+            }
+        });
+    }
+
+    [Fact]
+    public void Tray_test_notification_publishes_demo_record()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var animations = MainWindow.AnimationsEnabled;
+            MainWindow.AnimationsEnabled = false;
+            var dir = TempDir();
+            IHost? host = null;
+            MainWindow? window = null;
+            var hostField = typeof(App).GetField("_hostStatic", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var instanceHostField = typeof(App).GetField("_host", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var oldHost = hostField.GetValue(null);
+            var app = Application.Current!;
+            var oldMainWindow = app.MainWindow;
+            try
+            {
+                host = BuildHost(dir, new SettingsStore(Path.Combine(dir, "settings.json")));
+                hostField.SetValue(null, host);
+                instanceHostField.SetValue(app, host);
+                window = host.Services.GetRequiredService<MainWindow>();
+                PrepareWindow(window);
+                app.MainWindow = window;
+
+                typeof(App).GetMethod("ShowTestNotification", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(app, null);
+                var service = host.Services.GetRequiredService<NotificationService>();
+                WaitUntil(() => service.Notifications.Count == 1);
+                var notification = service.Notifications.Single();
+                notification.Kind.ShouldBe(NotificationKind.TodoDue);
+                notification.Title.ShouldBe("测试提醒（预览信封通知）");
+                var toast = GetField<Popup>(window, "_notificationToastPopup");
+                WaitUntil(() => toast.IsOpen);
+                toast.IsOpen.ShouldBeTrue();
+            }
+            finally
+            {
+                app.MainWindow = oldMainWindow;
+                window?.Close();
+                host?.Dispose();
+                hostField.SetValue(null, oldHost);
+                instanceHostField.SetValue(app, null);
+                DeleteDir(dir);
+                MainWindow.AnimationsEnabled = animations;
+            }
+        });
+    }
+
+    [Fact]
+    public void Switching_software_closes_notification_center_and_letter_window()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var animations = MainWindow.AnimationsEnabled;
+            MainWindow.AnimationsEnabled = false;
+            var dir = TempDir();
+            IHost? host = null;
+            MainWindow? window = null;
+            var hostField = typeof(App).GetField("_hostStatic", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var oldHost = hostField.GetValue(null);
+            try
+            {
+                host = BuildHost(dir, new SettingsStore(Path.Combine(dir, "settings.json")));
+                hostField.SetValue(null, host);
+                window = host.Services.GetRequiredService<MainWindow>();
+                PrepareWindow(window);
+                WaitFor(350);
+                host.Services.GetRequiredService<NotificationService>().Publish(
+                    NotificationKind.SoftwareError, "测试通知", "切换软件应关闭通知");
+                PumpDispatcher();
+                ((Button)window.FindName("NotificationButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var popup = GetField<Popup>(window, "_notificationCenterPopup");
+                var center = (NotificationCenter)popup.Child!;
+                var card = Descendants<NotificationEnvelope>(center).Single();
+                var letterWindow = GetField<NotificationLetterWindow>(window, "_notificationLetterWindow");
+
+                ClickCard(card);
+                WaitUntil(() => letterWindow.IsVisible);
+                WaitFor(600);
+                popup.IsOpen.ShouldBeTrue();
+                var centerOrigin = center.PointToScreen(new Point(0, 0));
+                Math.Abs(letterWindow.Left - (centerOrigin.X + center.ActualWidth + 8)).ShouldBeLessThan(1);
+                typeof(MainWindow).GetMethod("OnApplicationDeactivated", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(window, [Application.Current, EventArgs.Empty]);
+                letterWindow.IsVisible.ShouldBeFalse();
+                popup.IsOpen.ShouldBeFalse();
+            }
+            finally
+            {
+                window?.Close();
+                host?.Dispose();
+                hostField.SetValue(null, oldHost);
+                DeleteDir(dir);
+                MainWindow.AnimationsEnabled = animations;
+            }
+        });
+    }
+
+    [Fact]
+    public void Main_window_delete_all_clears_records()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var animations = MainWindow.AnimationsEnabled;
+            MainWindow.AnimationsEnabled = false;
+            var dir = TempDir();
+            IHost? host = null;
+            MainWindow? window = null;
+            var hostField = typeof(App).GetField("_hostStatic", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var oldHost = hostField.GetValue(null);
+            try
+            {
+                host = BuildHost(dir, new SettingsStore(Path.Combine(dir, "settings.json")));
+                hostField.SetValue(null, host);
+                window = host.Services.GetRequiredService<MainWindow>();
+                PrepareWindow(window);
+                WaitFor(350);
+                var notifications = host.Services.GetRequiredService<NotificationService>();
+                notifications.Publish(NotificationKind.SoftwareError, "错误一", "详情一");
+                notifications.Publish(NotificationKind.Overdue, "错误二", "详情二");
+                PumpDispatcher();
+
+                ((Button)window.FindName("NotificationButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var popup = GetField<Popup>(window, "_notificationCenterPopup");
+                var center = (NotificationCenter)popup.Child!;
+                Descendants<Button>(center).Single(button => Equals(button.Tag, "notification-delete-all"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpDispatcher();
+                notifications.Notifications.ShouldBeEmpty();
+                popup.IsOpen.ShouldBeTrue();
+                Descendants<NotificationEnvelope>(center).ShouldBeEmpty();
+                Descendants<Button>(center).Single(button => Equals(button.Tag, "notification-delete-all"))
+                    .IsEnabled.ShouldBeFalse();
             }
             finally
             {
@@ -942,6 +1268,7 @@ public sealed class NotificationTests
         window.ShowActivated = false;
         window.Show();
         window.UpdateLayout();
+        PumpDispatcher();
     }
 
     private static AppNotification NewNotification(NotificationKind kind) => new(
@@ -969,6 +1296,22 @@ public sealed class NotificationTests
             Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => frame.Continue = false));
             Dispatcher.PushFrame(frame);
         }
+    }
+
+    private static void WaitFor(int milliseconds)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(milliseconds),
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            frame.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
     }
 
     private static void WaitUntil(Func<bool> condition, int timeoutMs = 2000)

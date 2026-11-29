@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using easyTodo.App.Services;
 using easyTodo.App.Views;
 using easyTodo.Core;
@@ -26,7 +27,7 @@ public sealed class NotificationPreviewTests
             MainWindow.AnimationsEnabled = false;
             try
             {
-            var center = new NotificationCenter { Width = 1220, Height = 720 };
+            var center = new NotificationCenter();
             var now = TimeProvider.System.GetLocalNow();
             center.Refresh([
                 new AppNotification(Guid.NewGuid(), NotificationKind.TodoDue, "准备项目周会", "会议将在 10 分钟后开始。", now.AddMinutes(-1), false, null, null, new NotificationAction("查看代办", NotificationActionKind.OpenTask)),
@@ -67,15 +68,25 @@ public sealed class NotificationPreviewTests
             if (Environment.GetEnvironmentVariable("EASYTODO_NOTIFICATION_PREVIEW") == "1")
                 SavePreview(expanded, "easyTodo-notification-expanded.png");
 
+            NotificationLetterWindow? letterWindow = null;
+            center.NotificationLetterRequested += (notification, sequence, bounds) =>
+            {
+                letterWindow = new NotificationLetterWindow(window);
+                letterWindow.Open(notification, sequence, bounds);
+            };
             cards[0].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
             {
                 RoutedEvent = UIElement.MouseLeftButtonDownEvent,
             });
             center.UpdateLayout();
-            var letter = new RenderTargetBitmap(1260, 760, 96, 96, PixelFormats.Pbgra32);
-            letter.Render(window);
+            WaitUntil(() => letterWindow?.IsVisible == true);
+            letterWindow.ShouldNotBeNull();
+            letterWindow.IsVisible.ShouldBeTrue();
+            var letter = new RenderTargetBitmap((int)letterWindow.Width, (int)letterWindow.Height, 96, 96, PixelFormats.Pbgra32);
+            letter.Render(letterWindow);
             if (Environment.GetEnvironmentVariable("EASYTODO_NOTIFICATION_PREVIEW") == "1")
                 SavePreview(letter, "easyTodo-notification-letter.png");
+            letterWindow.CloseLetter(false);
             window.Close();
 
             var dir = Path.Combine(Path.GetTempPath(), "easyTodo-notification-preview", Guid.NewGuid().ToString("N"));
@@ -110,6 +121,26 @@ public sealed class NotificationPreviewTests
             }
             finally { MainWindow.AnimationsEnabled = animations; }
         });
+    }
+
+    private static void WaitUntil(Func<bool> condition, int timeoutMs = 2000)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(10),
+        };
+        var deadline = Environment.TickCount64 + timeoutMs;
+        timer.Tick += (_, _) =>
+        {
+            if (condition() || Environment.TickCount64 >= deadline)
+            {
+                timer.Stop();
+                frame.Continue = false;
+            }
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
     }
 
     private static void SavePreview(BitmapSource bitmap, string fileName)

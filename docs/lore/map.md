@@ -12,7 +12,7 @@
 ### 添加代办输入区与快捷键链
 - 职责：列表纸不再常驻底部输入栏；空态提示与键盘分发共用 `HotkeyService.Actions` 的 `task.create`，中央输入区把标题/细节/时间/提醒/重复交给同一添加链路
 - 关键依赖：`HotkeyService.Actions` → `MainWindow.OnPreviewKeyDown` → `TaskComposerOverlay` → `NewTaskDraft` → `TaskListViewModel.AddFromDraftAsync` → `TodoService.AddAsync(note)`；AI 拆解从同一 `NewTaskDraft` 取标题与细节
-- 易错点：新增添加快捷键必须同步 Actions、主窗分发、HotkeyGroups 和空态提示，否则出现“能改绑但按了没反应”或提示键位与真实绑定不一致；RootGrid 必须保持可聚焦，关闭输入区后焦点回到 RootGrid，否则非纸张区域按空格无效；时间选择器必须用 Popup 绑定 PlacementTarget，不能改用 ContextMenu（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）
+- 易错点：新增添加快捷键必须同步 Actions、主窗分发、HotkeyGroups 和空态提示，否则出现“能改绑但按了没反应”或提示键位与真实绑定不一致；空态键帽还必须在独立 42px 横线行内支持点击打开输入区；RootGrid 必须保持可聚焦，关闭输入区后焦点回到 RootGrid，否则非纸张区域按空格无效；时间选择器必须用 Popup 绑定 PlacementTarget，不能改用 ContextMenu（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）
 - 决策依据：见 [decisions/2026-11-28-添加代办使用中央输入区.md](decisions/2026-11-28-添加代办使用中央输入区.md)
 - 代码索引：见 [atlas/features/添加代办.md](../atlas/features/添加代办.md)、[atlas/features/快捷键.md](../atlas/features/快捷键.md)
 
@@ -25,7 +25,7 @@
 ### 同步真实状态与会话退出边界
 - 职责：标题栏同步状态只反映真实网络会话，本地保存仅表示“等待同步”
 - 关键依赖：`SyncTrigger` 30 秒防抖 → `SyncClientHostedService.SyncOnceAsync` → `SyncOptions.StatusChanged` → `TaskListViewModel.UpdateSyncStatus` → `MainWindow.ApplySyncState`；会话获取、dirty 标记与退出补发共用原子状态
-- 易错点：不得用本地保存后的 600ms 定时器伪造同步状态；`_syncing` 清零后必须再检查 dirty，否则退出边界变更只能等待心跳；状态文字必须保留“同步模型”前缀
+- 易错点：不得用本地保存后的 600ms 定时器伪造同步状态；`_syncing` 清零后必须再检查 dirty，否则退出边界变更只能等待心跳；状态文案只显示等待、同步中、已同步或同步失败，不再添加“同步模型 ·”前缀
 - 决策依据：见 [decisions/2026-11-28-同步状态只报告真实会话.md](decisions/2026-11-28-同步状态只报告真实会话.md)
 - 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)
 
@@ -93,8 +93,8 @@
 ### 通知来源、存储与弹出策略
 - 职责：把到期、逾期、系统错误、AI 配置错误、扫描异常和里程碑统一写入本地通知中心，再按类型与主窗可见性决定弹出或只增加未读
 - 关键依赖：`ReminderScheduler` / `AiTaskGenerator` / `App` 全局异常 → `NotificationService.Publish` → `MainWindow.OnNotificationPublished` → 标题栏角标、按钮下队列或桌面提醒；`SettingsStore.NotificationsShowImmediately` 是直接显示与静默的分支；通知中心信纸动作 → `MainWindow.ExecuteNotificationAction/ExecuteNotificationAdditionalAction` → 任务、设置、提醒扫描、延期或日志
-- 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；扫描失败按日期去重，避免每 45 秒重复入库；堆叠步进为 55px，末卡必须额外保留完整高度，短列表必须顶对齐；打开信纸标记已读，未读筛选下要关闭信纸并重建列表；直接显示时标记已读，静默时保持未读；信纸动画完成后必须释放布局时钟（INV-023）
-- 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)
+- 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；扫描失败按日期去重，避免每 45 秒重复入库；堆叠步进为 55px，展开卡片占 224px 且下方保留 55px 间距，末卡必须额外保留完整高度，短列表必须顶对齐；鼠标进入展开间距时，下一封上移后要自动展开，不能只依赖 `MouseEnter`；点击信封只请求独立信纸窗口，通知 `Popup` 保持打开，主窗负责先左移弹窗再按弹窗右缘定位信纸；应用失活时通知弹窗与信纸窗口必须同时关闭，窗口焦点交接的 500ms 内不得误关；托盘测试通知调用 `ShowNotificationToast` 强制入队，绕过即时弹出设置；打开信纸标记已读，未读筛选下会重建列表；直接显示时标记已读，静默时保持未读；信纸动画完成后必须释放布局时钟（INV-023）
+- 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)、[decisions/2026-11-29-通知中心与信纸使用独立窗口.md](decisions/2026-11-29-通知中心与信纸使用独立窗口.md)
 - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)、[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
 ### 节假日日历单例共享 `HolidayCalendar`
