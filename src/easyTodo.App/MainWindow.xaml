@@ -162,7 +162,7 @@
                                     <DropShadowEffect BlurRadius="5" ShadowDepth="0" Direction="0" Opacity="1" Color="#5ba382" />
                                 </Ellipse.Effect>
                             </Ellipse>
-                            <TextBlock x:Name="SyncChipText" Text="同步模型 · 等待同步" FontSize="10" Foreground="#cbb684" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SyncChipText" Text="等待同步" FontSize="10" Foreground="#cbb684" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
                     <Border x:Name="AnimModeControl" Width="72" Height="22" Margin="8,0,0,0" CornerRadius="2"
@@ -307,15 +307,6 @@
 
         <!-- ===== 中央添加代办输入区 ===== -->
         <views:TaskComposerOverlay x:Name="TaskComposer" Panel.ZIndex="66" />
-
-        <!-- ===== 底部提示（hint） ===== -->
-        <TextBlock x:Name="HintBar" Panel.ZIndex="70" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,8" FontSize="11"
-                   FontFamily="{StaticResource SerifFont}" Foreground="#CCECC8" TextWrapping="Wrap">
-            <TextBlock.Effect>
-                <DropShadowEffect BlurRadius="3" ShadowDepth="1" Direction="270" Opacity="0.7" Color="#000000" />
-            </TextBlock.Effect>
-            <Run Text="点击" Foreground="#CCECC8" /><Run Text="纸堆中的任意纸张" Foreground="#e8c95a" /><Run Text="把它换到中央 · 点击任务 → 右侧抽出" Foreground="#CCECC8" /><Run Text="详情纸" Foreground="#e8c95a" /><Run Text="（分步任务先抽" Foreground="#CCECC8" /><Run Text="时间线" Foreground="#e8c95a" /><Run Text="）· Esc 收回" Foreground="#CCECC8" />
-        </TextBlock>
 
         <!-- ===== 撤销纸条（snack） ===== -->
         <Border x:Name="SnackBar" Panel.ZIndex="90" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,34"

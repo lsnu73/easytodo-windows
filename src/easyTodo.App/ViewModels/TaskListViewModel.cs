@@ -76,7 +76,7 @@ public partial class TaskListViewModel : ObservableObject
     // ===== 同步状态（设计文档 §8.5） =====
     [ObservableProperty] private bool _syncBusy;
 
-    [ObservableProperty] private string _syncText = "同步模型 · 等待同步";
+    [ObservableProperty] private string _syncText = "等待同步";
     private DateTimeOffset? _lastSyncedAt;
 
     // ===== 布局联动 =====
@@ -93,7 +93,7 @@ public partial class TaskListViewModel : ObservableObject
         var dispatcher = Application.Current?.Dispatcher;
         void Waiting()
         {
-            SyncText = SyncBusy ? "同步模型 · 同步中…" : "同步模型 · 等待同步";
+            SyncText = SyncBusy ? "同步中…" : "等待同步";
         }
         if (dispatcher is null) Waiting();
         else dispatcher.BeginInvoke(Waiting);
@@ -107,12 +107,12 @@ public partial class TaskListViewModel : ObservableObject
             if (status.LastSyncedAt is { } lastSyncedAt) _lastSyncedAt = lastSyncedAt;
             SyncBusy = status.IsSyncing;
             SyncText = status.IsSyncing
-                ? "同步模型 · 同步中…"
+                ? "同步中…"
                 : status.Succeeded == false
-                    ? $"同步模型 · 同步失败{LastSyncedSuffix()}"
+                    ? $"同步失败{LastSyncedSuffix()}"
                     : _lastSyncedAt is { } last
-                        ? $"同步模型 · 已同步 {last.ToLocalTime():HH:mm}"
-                        : "同步模型 · 等待同步";
+                        ? $"已同步 {last.ToLocalTime():HH:mm}"
+                        : "等待同步";
         }
         if (dispatcher is null) Apply();
         else dispatcher.BeginInvoke(Apply);
