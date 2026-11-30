@@ -140,33 +140,30 @@
 
         <!-- ===== 自绘标题栏（替代旧铜牌 Plaque；深木半透明底 + Serif，悬浮于桌面之上） ===== -->
         <Border x:Name="TitleBar" Panel.ZIndex="70" HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="38"
-                BorderBrush="#6b5433" BorderThickness="0,0,0,1">
+                BorderBrush="#8C6B5433" BorderThickness="0,0,0,1" UseLayoutRounding="True" SnapsToDevicePixels="True">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#E0301F0D" Offset="0" />
+                    <GradientStop Color="#F0301F0D" Offset="0" />
                     <GradientStop Color="#E01C1206" Offset="1" />
                 </LinearGradientBrush>
             </Border.Background>
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="8" ShadowDepth="3" Direction="270" Opacity="0.4" />
-            </Border.Effect>
-            <Grid Margin="14,0,0,0">
+            <Grid x:Name="TitleBarGrid" Margin="14,0,0,0">
                 <!-- 左侧：同步状态 + 三档动画 + 通知 + 设置（窄窗先收同步芯片再收动画档位）。 -->
                 <StackPanel x:Name="TitleLeftStack" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Border x:Name="SyncChip" Background="#59000000" BorderBrush="#55432a" BorderThickness="1" CornerRadius="2"
-                            Padding="8,2" Margin="0,0,0,0" VerticalAlignment="Center">
+                    <Border x:Name="SyncChip" Background="#33251A12" BorderBrush="#66C9A227" BorderThickness="1" CornerRadius="10"
+                            Padding="10,3" Margin="0,0,0,0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse x:Name="SyncDot" Width="6" Height="6" Fill="#5ba382" VerticalAlignment="Center"
-                                     Margin="0,0,6,0">
+                            <Ellipse x:Name="SyncDot" Width="7" Height="7" Fill="#5ba382" VerticalAlignment="Center"
+                                     Margin="0,0,7,0">
                                 <Ellipse.Effect>
-                                    <DropShadowEffect BlurRadius="5" ShadowDepth="0" Direction="0" Opacity="1" Color="#5ba382" />
+                                    <DropShadowEffect BlurRadius="4" ShadowDepth="0" Direction="0" Opacity="0.8" Color="#5ba382" />
                                 </Ellipse.Effect>
                             </Ellipse>
-                            <TextBlock x:Name="SyncChipText" Text="等待同步" FontSize="10" Foreground="#cbb684" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SyncChipText" Text="等待同步" FontSize="10.5" Foreground="#d8c496" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
-                    <Border x:Name="AnimModeControl" Width="72" Height="22" Margin="8,0,0,0" CornerRadius="2"
-                            Background="#59000000" BorderBrush="#6b5433" BorderThickness="1"
+                    <Border x:Name="AnimModeControl" Width="84" Height="26" Margin="10,0,0,0" CornerRadius="6" Padding="2"
+                            Background="#33251A12" BorderBrush="#6654402E" BorderThickness="1"
                             ToolTip="动画档位：关闭 / 极速 / 完全"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center">
                         <Grid>
@@ -175,19 +172,19 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Button x:Name="AnimOffButton" Tag="Off" Margin="1" Background="Transparent" BorderThickness="0"
+                            <Button x:Name="AnimOffButton" Tag="Off" Margin="1" Style="{StaticResource TitleBarSegmentButton}"
                                     Cursor="Hand" Focusable="False" Click="OnAnimModeClick" ToolTip="动画：关闭（无动画效果）"
                                     AutomationProperties.Name="关闭动画">
                                 <Path Data="M4,4 L14,14 M14,4 L4,14" Stroke="#e8c95a" StrokeThickness="1.2"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             </Button>
-                            <Button x:Name="AnimFastButton" Grid.Column="1" Tag="Fast" Margin="1" Background="Transparent" BorderThickness="0"
+                            <Button x:Name="AnimFastButton" Grid.Column="1" Tag="Fast" Margin="1" Style="{StaticResource TitleBarSegmentButton}"
                                     Cursor="Hand" Focusable="False" Click="OnAnimModeClick" ToolTip="动画：极速（完全时长的一半）"
                                     AutomationProperties.Name="极速动画">
                                 <Path Data="M3,4 L7,9 L3,14 M9,4 L13,9 L9,14" Stroke="#e8c95a" StrokeThickness="1.2"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             </Button>
-                            <Button x:Name="AnimFullButton" Grid.Column="2" Tag="Full" Margin="1" Background="Transparent" BorderThickness="0"
+                            <Button x:Name="AnimFullButton" Grid.Column="2" Tag="Full" Margin="1" Style="{StaticResource TitleBarSegmentButton}"
                                     Cursor="Hand" Focusable="False" Click="OnAnimModeClick" ToolTip="动画：完全（完整动画时长）"
                                     AutomationProperties.Name="完全动画">
                                 <Path Data="M5,3 L14,9 L5,15 Z" Stroke="#e8c95a" StrokeThickness="1.1"
@@ -195,8 +192,8 @@
                             </Button>
                         </Grid>
                     </Border>
-                    <Button x:Name="NotificationButton" Width="32" Height="22" Margin="8,0,0,0" Background="#59000000"
-                            BorderBrush="#6b5433" BorderThickness="1" Cursor="Hand" Focusable="False"
+                    <Button x:Name="NotificationButton" Width="30" Height="26" Margin="8,0,0,0" Background="#33251A12"
+                            BorderBrush="#6654402E" BorderThickness="1" Cursor="Hand" Focusable="False"
                             Style="{StaticResource TitleBarButton}" Click="OnNotificationClick"
                             ToolTip="通知（近 7 天）" shell:WindowChrome.IsHitTestVisibleInChrome="True"
                             VerticalAlignment="Center">
@@ -211,8 +208,8 @@
                             </Border>
                         </Grid>
                     </Button>
-                    <Button x:Name="SettingsButton" Width="32" Height="22" Margin="8,0,0,0" Foreground="#e8c95a"
-                            Style="{StaticResource TitleBarButton}" BorderBrush="#6b5433" BorderThickness="1" Background="#59000000"
+                    <Button x:Name="SettingsButton" Width="30" Height="26" Margin="8,0,0,0" Foreground="#e8c95a"
+                            Style="{StaticResource TitleBarButton}" BorderBrush="#6654402E" BorderThickness="1" Background="#33251A12"
                             Cursor="Hand" Focusable="False" Click="OnSettingsClick"
                             ToolTip="设置（开合设置资料卷）" AutomationProperties.Name="设置"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center">
@@ -227,18 +224,19 @@
                 </StackPanel>
 
                 <!-- 中央：搜索框（任务1）——平时驻留标题栏；档案袋打开时由代码移宿到封口处（INV-009 先断旧宿主） -->
-                <Border x:Name="SearchHostBar" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Border x:Name="SearchHostBar" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        UseLayoutRounding="True" SnapsToDevicePixels="True">
                     <views:TitleSearchBox x:Name="TitleSearch" />
                 </Border>
 
                 <!-- 右侧：最小化 / 最大化(还原) / 关闭（关闭 = 隐藏到托盘，语义由 OnClosing 保持） -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button x:Name="MinButton" Width="44" Height="38" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                <StackPanel x:Name="TitleRightStack" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0">
+                    <Button x:Name="MinButton" Width="38" Height="28" Margin="2" Background="Transparent" BorderThickness="0" Cursor="Hand"
                             Focusable="False" Click="OnCaptionMinClick" ToolTip="最小化"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
                                     <Path Data="M 0,5.5 H 10" Stroke="#d8c496" StrokeThickness="1"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
@@ -253,12 +251,12 @@
                             </ControlTemplate>
                         </Button.Template>
                     </Button>
-                    <Button x:Name="MaxButton" Width="44" Height="38" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                    <Button x:Name="MaxButton" Width="38" Height="28" Margin="2" Background="Transparent" BorderThickness="0" Cursor="Hand"
                             Focusable="False" Click="OnCaptionMaxClick" ToolTip="还原"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -277,12 +275,12 @@
                                   Stroke="#d8c496" StrokeThickness="1" Visibility="Collapsed" />
                         </Grid>
                     </Button>
-                    <Button x:Name="CloseButton" Width="44" Height="38" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                    <Button x:Name="CloseButton" Width="38" Height="28" Margin="2" Background="Transparent" BorderThickness="0" Cursor="Hand"
                             Focusable="False" Click="OnCaptionCloseClick" ToolTip="关闭（隐藏到托盘）"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
                                     <Path x:Name="XGlyph" Data="M 0,0 L 10,10 M 10,0 L 0,10" Stroke="#d8c496" StrokeThickness="1"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>

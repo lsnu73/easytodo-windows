@@ -109,6 +109,8 @@ public partial class MainWindow : Window
 
     /// <summary>自绘标题栏高度，与 MainWindow.xaml 中 WindowChrome.CaptionHeight / TitleBar.Height 保持一致。</summary>
     private const double TitleBarHeight = 38;
+    private const double TitleBarMaximizedHeight = 44;
+    private const double TitleBarMaximizedTopInset = 6;
 
     /// <summary>收起画布（折叠）动画时长与代办纸切换共用标准时长。收尾延时恒为 FoldSettleMs = 时长 + 30ms 余量。</summary>
     private static int FoldDurMs => (int)PaperMotion.CurrentDuration.TotalMilliseconds;
@@ -442,10 +444,12 @@ public partial class MainWindow : Window
         StateChanged += (_, _) =>
         {
             UpdateMaxButtonVisual();
+            UpdateExpandedChrome();
             CloseNotificationCenter();
             DismissNotificationToast();
         };
         UpdateMaxButtonVisual();
+        UpdateExpandedChrome();
     }
 
     private void InitTransforms()
@@ -1047,8 +1051,17 @@ public partial class MainWindow : Window
             DismissNotificationToast();
         }
         TitleBar.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+
+        // 最大化时窗口客户区会向上偏移，留出安全内边距，避免搜索框上边框被屏幕裁切。
+        var maximized = WindowState == WindowState.Maximized;
+        TitleBar.Height = maximized ? TitleBarMaximizedHeight : TitleBarHeight;
+        TitleBarGrid.Margin = maximized && !hide
+            ? new Thickness(14, TitleBarMaximizedTopInset, 0, 0)
+            : new Thickness(14, 0, 0, 0);
+
         var chrome = WindowChrome.GetWindowChrome(this);
-        if (chrome is not null) chrome.CaptionHeight = hide ? 0 : TitleBarHeight;
+        if (chrome is not null) chrome.CaptionHeight = hide ? 0 : TitleBar.Height;
+        if (IsLoaded) UpdateTitleBarLayout();
     }
 
     /// <summary>展开：纸面立即改窗口大小，Clip 矩形从旧视觉尺寸平滑敞开到整纸（缩放恒 1，文字全程不压扁）。</summary>
@@ -3706,8 +3719,6 @@ public partial class MainWindow : Window
 
     // ===== 标题栏随窗口宽度自适应（2026-11-22 用户口径：搜索框与左侧设置等元素同步变化） =====
 
-    private const double TitleBarRightWidth = 132; // 右侧 最小化/最大化/关闭 44×3
-
     /// <summary>窄窗收纳 + 搜索框宽度自适应：窗口变窄先收同步状态芯片、再收动画开关（阈值只依赖窗口宽，
     /// 收纳态稳定不抖动）；搜索框宽度 = 中央剩余空间 clamp 到 [180, 320]，变宽自动恢复 320。
     /// 搜索框常驻标题栏（2026-11-23 资料卷重构后不再移宿封口）。</summary>
@@ -3717,7 +3728,8 @@ public partial class MainWindow : Window
         AnimModeControl.Visibility = ActualWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
 
         var leftWidth = TitleLeftStack.ActualWidth;
-        var available = ActualWidth - leftWidth - TitleBarRightWidth - 48;
+        var rightWidth = TitleRightStack.ActualWidth > 0 ? TitleRightStack.ActualWidth : 126;
+        var available = ActualWidth - leftWidth - rightWidth - 48;
         var searchWidth = Math.Clamp(available, 180, 320);
         var searchLeft = leftWidth + 12 + Math.Max(0, (available - searchWidth) / 2);
         SearchHostBar.Margin = new Thickness(searchLeft, 0, 0, 0);

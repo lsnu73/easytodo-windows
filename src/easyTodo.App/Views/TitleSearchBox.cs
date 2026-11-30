@@ -45,16 +45,18 @@ public sealed class TitleSearchBox : Border
     public TitleSearchBox()
     {
         Width = 320;
-        Height = 26;
-        CornerRadius = new CornerRadius(2);
-        Background = new SolidColorBrush(Color.FromArgb(0x59, 0x00, 0x00, 0x00));
-        BorderBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x55, 0x43, 0x2A));
+        Height = 28;
+        CornerRadius = new CornerRadius(4);
+        Background = new SolidColorBrush(Color.FromArgb(0x73, 0x00, 0x00, 0x00));
+        BorderBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x8C, 0x6B, 0x3D));
         BorderThickness = new Thickness(1);
         VerticalAlignment = VerticalAlignment.Center;
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
         // 标题栏宿主时整框都在 Caption 拖拽带内：本体也必须声明可命中，否则点框内空白处会拖动窗口
         WindowChrome.SetIsHitTestVisibleInChrome(this, true);
 
-        var grid = new Grid { Margin = new Thickness(9, 0, 6, 0) };
+        var grid = new Grid { Margin = new Thickness(10, 0, 8, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
