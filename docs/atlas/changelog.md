@@ -2,6 +2,9 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-12-01（自动更新、标题栏与详情盖章） | 新增 [自动更新](features/自动更新.md)：Velopack 启动钩子、关于卷检查/下载/重启、24 小时自动检查、固定 GitHub Release 源、Windows 安装包与增量包、多 Tag 最高版本构建。标题栏按钮统一为胶囊、分段控件与圆角图标，最大化时增加安全内边距修复搜索框裁切；详情完成与删除反馈改为印章。修订 README、architecture、glossary、file-map、interfaces、system-resources、getting-started、_index、tech-debt、设置资料卷、纸堆主界面、任务详情 |
+| 2026-11-30（同步单一模块边界） | 修订 [局域网同步开发文档](../局域网同步开发文档.md)：新增 INV-024 目标架构，将所有协议、配对、发现、SSE、防抖、LWW、游标和会话逻辑收口到单一 `easyTodo.Sync`；补充 App 适配器、现有项目迁移映射与 CloudHost 复用边界，新增 SYNC-12 模块可抽离验收。同步 architecture、features/局域网同步、features/_index；新增 lore 决策 1 条 |
+| 2026-11-29（局域网同步 v2 设计） | 新增 [局域网同步开发文档](../局域网同步开发文档.md)：参照 CrossClip 连接与传输源码明确六位 PIN 挑战配对、设备绑定 Token、UDP/mDNS 发现、手机主动 SSE、全量对账与分阶段验收；仅传输待办事项，不包含文件/附件。修订 开发文档 §12、features/局域网同步、features/_index、README；未改同步代码 |
 | 2026-11-29（通知弹窗与信纸窗口） | 通知列表缩至 428px、隐藏滚动条并新增删除全部；展开卡片增加 55px 间距并支持下一封连续悬浮激活；信纸移至独立窗口，抽信/装回默认 300ms，最终紧贴通知弹窗右侧，切换软件时两者同时关闭；托盘新增测试通知并强制弹出。空态添加代办改为可点击键帽横线行，移除窗口底部常驻提示，同步状态移除“同步模型 ·”前缀。修订 通知中心、提醒调度与托盘常驻、添加代办、纸堆主界面、glossary、file-map、_index；新增 lore 决策 1 条、坑点 2 条 |
 | 2026-11-29（航空信封通知中心与提醒延期） | 通知中心重做为 1180px 航空信封舞台，支持六类类型外观、55px 信耳、悬停渐进披露、信纸抽取/装回、窄窗口模态、全部已读、延期与查看日志；新增 TodoService.SnoozeReminderAsync，避免延期时间被提醒规则重算覆盖；修复短列表居中、末卡滚动裁切和 WPF 动画时钟残留。修订 通知中心、提醒调度与托盘常驻、architecture、glossary、file-map、_index |
 | 2026-11-28（窗口缩放与纸张阴影） | 主窗 resize 合并到 Render 优先级并强制无动画布局，不再挂动画期 BitmapCache；新增 PaperShadowUpdater，四类纸张停止缩放 120ms 后按最终尺寸重烘阴影。修订 纸堆主界面、architecture、file-map、glossary、任务详情、日历视图、画布视图；新增 PaperResizeTests、主窗 resize 回归与 lore 坑点 |

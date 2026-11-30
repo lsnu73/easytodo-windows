@@ -10,7 +10,7 @@
 4. 按问题查 [README task-router](#task-router) 或 [features/_index.md](features/_index.md)
 5. [glossary.md](glossary.md) — 术语（含用户说法别名）
 6. [file-map.md](file-map.md) — 文件 → 功能反查
-7. 按需查 [interfaces.md](interfaces.md)（第三方契约）、[system-resources.md](system-resources.md)（C 端资源与清理）
+7. 按需查 [interfaces.md](interfaces.md)（第三方契约）、[system-resources.md](system-resources.md)（C 端资源与清理）、[开发文档.md](../开发文档.md)（业务与模块设计）、[局域网同步开发文档.md](../局域网同步开发文档.md)（v2 目标方案）
 
 ## task-router
 
@@ -22,6 +22,7 @@
 | 改添加代办输入区 / 快捷键 / 标题与细节 / 手动时间 / AI 拆解 | [features/添加代办.md](features/添加代办.md) |
 | 改标题栏搜索框（含 ↑/↓ 导航） | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改标题栏图标、按钮布局或动画三档 | [features/纸堆主界面.md](features/纸堆主界面.md) |
+| 改应用内更新 / GitHub Actions 打包发布 / 多 Tag 版本选择 | [features/自动更新.md](features/自动更新.md) |
 | 改通知中心、堆叠信封、通知类型或通知动作 | [features/通知中心.md](features/通知中心.md) |
 | 改设置入口 / 设置资料卷四页与内联编辑 | [features/设置资料卷.md](features/设置资料卷.md) |
 | 改快捷键（可改绑动作 / 系统级热键 / 固定键位链 / 页面数字直达） | [features/快捷键.md](features/快捷键.md) |
@@ -43,4 +44,4 @@
 ## 协作约定
 
 - 开发流程：一个功能一个分支（`feat/<阶段>-<功能>`），测试用例随功能编写；未决问题统一以 `?` 标记进 [features/_index.md](features/_index.md) 与 [tech-debt.md](tech-debt.md)，等用户决策
-- 提交信息中文短句，格式 `<阶段>: <功能一句话>`
+- 提交信息使用 Conventional Commits，格式 `<type>(<scope>): <中文说明>`；文档与对应代码一起提交

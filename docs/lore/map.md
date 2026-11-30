@@ -44,7 +44,7 @@
 ### 详情纸 DataContext 统一路由
 - 职责：主窗有两张 DetailSheet（DetailPaper/NodePaper），谁显示哪个 DetailViewModel 只由 `MainWindow.SyncDetailSheets` 决定
 - 关键依赖：`TaskListViewModel.Detail` PropertyChanged → `SyncDetailSheets`（Back 栈根 ShowTimeline 且当前≠根 → 双纸）→ `ApplyLayout`；`ChainCanvasPaper.SetData` 必须在 `SyncDetailSheets` 与 `RefreshAllSheets` 两处都刷新
-- 易错点：在别处手工给 `DetailPaper.DataContext` 赋值会静默破坏双纸路由（本次已清除全部散落赋值）；Esc/撤销要同时处理两张纸的弹层与划掉态；`DetailViewModel` 订阅 TasksChangedMessage（?22 起已解决：RefreshCollections + ReloadExternalFields，2026-11-22 起行容器随 OnVmPropertyChanged 重挂 ItemsSource），连线改父子/他纸完成后时间线即时刷新，勿再按「需重开详情」的旧认知排查
+- 易错点：在别处手工给 `DetailPaper.DataContext` 赋值会静默破坏双纸路由（本次已清除全部散落赋值）；Esc/撤销要同时处理两张纸的弹层与删除盖章态；`DetailViewModel` 订阅 TasksChangedMessage（?22 起已解决：RefreshCollections + ReloadExternalFields，2026-11-22 起行容器随 OnVmPropertyChanged 重挂 ItemsSource），连线改父子/他纸完成后时间线即时刷新，勿再按「需重开详情」的旧认知排查
 - 决策依据：见 [decisions/2026-11-18-双详情纸与画布背纸.md](decisions/2026-11-18-双详情纸与画布背纸.md)
 - 代码索引：见 [atlas/features/任务详情.md](../atlas/features/任务详情.md)
 
@@ -136,6 +136,20 @@
 - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
 - 决策依据：见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)、[decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)、[decisions/2026-11-27-当日纸按当前步骤过滤.md](decisions/2026-11-27-当日纸按当前步骤过滤.md)、[decisions/2026-11-21-分步时间线图道版式.md](decisions/2026-11-21-分步时间线图道版式.md)（已被修订）、[decisions/2026-11-21-图道车道改线路驱动迁移NextTodo.md](decisions/2026-11-21-图道车道改线路驱动迁移NextTodo.md)
 
+
+### 自动更新与发布链
+- 职责：安装版通过固定 GitHub Release 源检查、下载并重启更新；GitHub Actions 只构建最高语义版本 Tag
+- 关键依赖：`Program.Main` 的 Velopack 启动钩子 → `UpdateService` → `GithubSource`；构建时 `RepositoryUrl` 必须由发布工作流注入，否则开发运行版会报告未配置更新源
+- 易错点：更新源不接受用户设置，不要重新加入更新源输入框；修改 `packId`、渠道或仓库地址时必须同时检查工作流、客户端元数据和旧 Release 资产。多个 Tag 同时存在时，低版本 Tag 的运行必须跳过，否则会重复发布旧安装包
+- 决策依据：见 [decisions/2026-12-01-自动更新使用Velopack与固定GitHub源.md](decisions/2026-12-01-自动更新使用Velopack与固定GitHub源.md)
+- 代码索引：见 [atlas/features/自动更新.md](../atlas/features/自动更新.md)
+
+### 标题栏窗口状态与安全内边距
+- 职责：标题栏视觉高度、内容边距和 WindowChrome 拖拽带必须随普通/最大化/画布展开状态一起变化
+- 关键依赖：`StateChanged` 与画布展开/收起 → `UpdateExpandedChrome` → `TitleBar.Height` / `TitleBarGrid.Margin` / `WindowChrome.CaptionHeight` → `UpdateTitleBarLayout`
+- 易错点：只改 XAML 高度会让拖拽带与视觉标题栏不一致；最大化时缺少顶部安全内边距会裁掉搜索框上边框。画布展开时必须把 `CaptionHeight` 归零，恢复时按当前窗口状态还原
+- 坑点：见 [pitfalls/2026-12-01-最大化标题栏搜索框上边框被裁切.md](pitfalls/2026-12-01-最大化标题栏搜索框上边框被裁切.md)
+- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
 
 ### AI 配置、设置草稿与生成请求的共同真源
 - 职责：设置中的厂商/模型草稿保存后，生成链必须从同一份持久化配置读取生效厂商、默认模型和有效思考档位，不能各自维护一套连接参数

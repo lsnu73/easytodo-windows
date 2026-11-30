@@ -1,6 +1,6 @@
 # 对外接口契约与第三方对接
 
-最后校验：2026-11-28
+最后校验：2026-12-01
 
 > 只登记契约级信息。实现细节与调用链在 `features/`，系统资源与清理方式在 `system-resources.md`；本文件不记录任何密钥值。
 
@@ -42,6 +42,20 @@
 - 降级方案：`HolidayCalendar` 使用内置 `BuiltinJson`，无数据时按周末判断。
 - 对接的功能：[features/日历视图.md](features/日历视图.md)、[features/任务服务与视图.md](features/任务服务与视图.md)
 - 变更记录：2026-11-20 建立缓存与手动刷新契约。
+
+### GitHub Releases 更新源
+
+- 路由 / 方法 / 鉴权：Velopack `GithubSource` 读取公开 GitHub 仓库的 Release 资产；当前不携带访问令牌，受 GitHub 未认证请求限流约束。
+- 关键请求字段：仓库地址由构建元数据 `RepositoryUrl` 提供；客户端读取 releases.win.json 及其中引用的完整包、增量包和安装包。
+- 关键响应字段：版本号、资产文件名、SHA256 校验值、大小与下载地址；具体结构由 Velopack 更新清单定义。
+- 错误码约定：仓库地址缺失或非 GitHub HTTPS 地址时直接返回配置错误；网络、校验或更新锁失败在关于页显示失败状态并写入 Serilog。
+- 限流：公开仓库未认证请求受 GitHub 每小时限额约束；当前未实现令牌或镜像源。
+- 超时：使用 Velopack 默认网络超时；应用层不额外重试。
+- 认证与密钥管理：空 —— 当前只读取公开仓库，不保存 GitHub 凭据。
+- 已知怪癖：首个 Release 没有旧包可生成增量；后续 Release 若旧资产不可用，Velopack 回退到完整包。
+- 降级方案：检查失败不影响任务功能；用户可稍后重试或手动下载安装包。
+- 对接的功能：[features/自动更新.md](features/自动更新.md)
+- 变更记录：2026-11-30 接入 Velopack `GithubSource`，更新源固定为构建时注入的 GitHub 仓库。
 
 ## 消息队列
 

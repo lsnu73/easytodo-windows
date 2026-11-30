@@ -1,6 +1,6 @@
 # 技术架构
 
-最后校验：2026-11-29
+最后校验：2026-12-01
 
 ## 技术栈
 
@@ -8,7 +8,7 @@
 - CommunityToolkit.Mvvm（`[ObservableProperty]` / `[RelayCommand]` / `WeakReferenceMessenger`）
 - Microsoft.Extensions.Hosting（DI 容器 + IHostedService 生命周期）
 - Serilog（统一运行日志、按天滚动、保留 30 天）
-- P2 起按需引入：Microsoft.Toolkit.Uwp.Notifications、Makaretu.Dns、Velopack
+- Microsoft.Toolkit.Uwp.Notifications（Toast）、Makaretu.Dns（mDNS）、Velopack（Windows 安装、增量包与应用内更新）
 - AI 请求使用 `HttpClient` 直连 OpenAI 兼容端点，不引用 `Microsoft.Extensions.AI`
 
 ## 分层与依赖方向（硬约束）
@@ -25,6 +25,8 @@ easyTodo.App ──→ easyTodo.Client
 - Core 不引用任何 UI/Windows 专属包；SyncServer 与 Client 互不引用，经 Core 的 SyncContracts 通信
 - App 只通过接口消费下层能力；禁止绕过 `ITodoService` 直接读写存储或调用同步
 
+> v2 目标约束（INV-024）：同步能力将收口到单一 `easyTodo.Sync` 模块，App 只通过存储/状态/UI 端口接入；上图与下方目录仍描述当前已落地结构。目标依赖方向和云端迁移边界见 [局域网同步开发文档.md §4](../局域网同步开发文档.md#4-目标架构)，决策见 [同步能力集中于单一模块](../lore/decisions/2026-11-30-同步能力集中于单一模块.md)。
+
 ## 目录职责
 
 | 目录 | 职责 |
@@ -35,15 +37,18 @@ easyTodo.App ──→ easyTodo.Client
 | `src/easyTodo.Core/Scheduling` | 提醒推导 / 重复推进 / 节假日（纯函数） |
 | `src/easyTodo.Core/Relations` | 父子关系校验：单父、禁环、级联推导 |
 | `src/easyTodo.Core/Sync` | 同步契约 + LWW 裁决（纯函数） |
+| `src/easyTodo.Core/Updates` | 固定 GitHub 更新源校验与自动检查策略（纯函数） |
 | `src/easyTodo.Core/Storage` | JsonFileStore 全量原子写 + 收敛加载 + 保存失败事件与只读快照 |
 | `src/easyTodo.SyncServer/` | 进程内 Kestrel 承载同步 API |
 | `src/easyTodo.Client/` | 心跳/对账/notify 监听/防抖触发/mDNS |
 | `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形、通知中心与信封 |
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
 | `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater） |
-| `src/easyTodo.App/Services` | ReminderScheduler / NotificationService / Toast / TrayIcon / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / Update / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
+| `src/easyTodo.App/Update` | Velopack 启动钩子与更新入口接线 |
+| `src/easyTodo.App/Services` | ReminderScheduler / NotificationService / Toast / TrayIcon / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
+| `scripts/` | 发布辅助脚本；`scripts/select_latest_tag.py` 选择最高语义版本 Tag，`scripts/tests/` 使用 Python unittest 验证纯函数 |
 
 ## 编码约定
 
@@ -70,7 +75,8 @@ easyTodo.App ──→ easyTodo.Client
 - 画布坐标空间分离：卡片摆位/持久化用**世界坐标** `GetPosition(_canvasBoard)`（WPF 自动反变换 RenderTransform）；视口平移增量、拖拽阈值判定用**宿主屏幕坐标** `GetPosition(_canvasBoardHost)`——混用即平移反馈环漂移或按下瞬移，见 [../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md](../lore/pitfalls/2026-11-19-画布手势坐标与捕获四根因.md)
 - 画布「按住持续移动」手势（拖卡/平移/框选/连线）一律 `CaptureMouse` 并在 `LostMouseCapture` 统一清理状态；板级用 `PreviewMouseDown/Up + e.ChangedButton` 分发左/中键（WPF 无 MouseMiddleButtonDown/Up CLR 事件）；组移统一 dx/dy 只 clamp leader；**收尾顺序=先清自身手势状态再 ReleaseMouseCapture**（释放同步触发 LostMouseCapture 兜底，先释放会把起点清掉致业务早退），见 [../lore/pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md](../lore/pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md)
 - 纸面展开/折叠动画用 **Clip 矩形 RectAnimation、ScaleTransform 恒 1**（render-only 不触发布局）；禁止非均匀 ScaleX/ScaleY 承载内容形变（压扁文字+收尾跳变），见 [../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md](../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md)
-- 主窗自绘标题栏用 **WindowChrome**（CaptionHeight=38 / GlassFrameThickness=0 / UseAeroCaptionButtons=false），禁用 `WindowStyle=None`（最大化盖任务栏）；标题带内交互元素必须设 `WindowChrome.IsHitTestVisibleInChrome="True"` 否则点击被 caption 拖拽带吞掉；任何收起标题栏的路径（画布展开态 `UpdateExpandedChrome`）必须同步把 `WindowChrome.CaptionHeight` 置 0，否则顶部 38px 仍吞纸头部工具行点击，复位还原——新增顶部浮层/工具行时自查这条联动。全局 UI 动画由 `MainWindow.AnimationMode` 分为关闭/极速/完全三档，`AnimationsEnabled` 为关闭档的兼容判定；新增主窗级动画一律走统一入口（Choreograph、`PaperMotion.Scale` 等）并判断开关，禁止绕过入口各写各的 BeginAnimation
+- 主窗自绘标题栏用 **WindowChrome**（普通状态 CaptionHeight=38 / 最大化 44 / GlassFrameThickness=0 / UseAeroCaptionButtons=false），禁用 `WindowStyle=None`（最大化盖任务栏）；最大化时 `UpdateExpandedChrome` 增加 6px 顶部安全内边距，避免搜索框上边框被屏幕裁切。标题带内交互元素必须设 `WindowChrome.IsHitTestVisibleInChrome="True"` 否则点击被 caption 拖拽带吞掉；任何收起标题栏的路径必须同步把 `WindowChrome.CaptionHeight` 置 0，复位时按窗口状态恢复。全局 UI 动画由 `MainWindow.AnimationMode` 分为关闭/极速/完全三档，`AnimationsEnabled` 为关闭档的兼容判定；新增主窗级动画一律走统一入口（Choreograph、`PaperMotion.Scale` 等）并判断开关，禁止绕过入口各写各的 BeginAnimation
+- Velopack 启动钩子必须在 `Program.Main` 的 WPF 启动逻辑前执行；应用更新源只读取构建时注入的 `AssemblyMetadata("RepositoryUrl")`，不提供用户可配置更新源。发布流程见 [features/自动更新.md](features/自动更新.md)
 - 「内存缓存+落盘」存储写路径同一步更新内存投影与磁盘（INV-011，`CanvasLayoutStore.Save`）；只写盘不改内存 = UI 静默读旧数据
 - 活页纸列表行距对齐（任务6，2026-11-21 实测增距）：列表行（BuildItemRow）一行恒 **42px** = `ArtBrushes.LooseLeafPitch`（单行标题省略号，芯片右移），分组头/chainhide 同取 42px（原 28px，用户口径「行高增加 1/2」，行数增减只动该常量）；横格画在**滚动内容背景**（`StackPanel.Background = LooseLeafRuling`）随内容走，行恒坐线——新增列表类纸面照此办理，禁止再叠静态横格层（双层画重）；列表内容左缘 ≥66 让开 46px 朱红装订线、右缘 26（原型 .pc）
 - 对「刚被同步重建、尚未完成 Loaded」的元素禁做坐标计算（`TransformToVisual` 等）：数据广播（TasksChangedMessage）会在记下/更新瞬间同步重建控件树，新元素未挂入呈现树时与主窗「不共享共同的上级」直接抛 InvalidOperationException——此类坐标动画一律延迟 `DispatcherPriority.Loaded` 执行并判 `IsLoaded`，见 [../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)
@@ -83,4 +89,4 @@ easyTodo.App ──→ easyTodo.Client
 
 ## 配置项
 
-见 [system-resources.md](system-resources.md)（实际写入路径、凭据、端口与清理）与开发文档 §14（配置语义总表）。AI 端点、认证、模型与思考档位由 %APPDATA%\easyTodo\config\providers.json 驱动，第三方契约见 [interfaces.md](interfaces.md)。
+见 [system-resources.md](system-resources.md)（实际写入路径、凭据、端口与清理）与开发文档 §14（配置语义总表）。AI 端点、认证、模型与思考档位由 %APPDATA%\easyTodo\config\providers.json 驱动，第三方契约见 [interfaces.md](interfaces.md)。自动更新设置保存在 settings.json 的 `AutoCheckUpdates` / `LastUpdateCheckAt`；GitHub 仓库地址由构建元数据 `RepositoryUrl` 提供。

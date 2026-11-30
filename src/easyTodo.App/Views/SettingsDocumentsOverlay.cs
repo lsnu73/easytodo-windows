@@ -11,6 +11,7 @@ using easyTodo.App.Ai;
 using easyTodo.App.Infrastructure;
 using easyTodo.App.Services;
 using easyTodo.App.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 using Path = System.IO.Path;
 
 namespace easyTodo.App.Views;
@@ -108,7 +109,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         new("sync", "同步与桌面组件", ["角色（主机 / 客户端）", "主机地址", "配对令牌", "局域网增量同步", "启用组件", "在其他应用中显示"], ""),
         new("ai", "AI 任务生成", ["添加模型厂商", "模型厂商", "Base URL", "API Key（加密落盘）", "获取模型列表", "自定义参数", "思考强度", "高级设置", "重新加载配置文件"], ""),
         new("hotkey", "快捷键", HotkeySearchEntries(), ""),
-        new("about", "关于", ["easyTodo · 纸堆原型", "通知", "即时弹出通知", "仅显示未读通知数量", "近7天通知", "数据目录 %APPDATA%\\easyTodo"], ""),
+        new("about", "关于", ["easyTodo · 纸堆原型", "通知", "即时弹出通知", "仅显示未读通知数量", "近7天通知", "更新", "检查更新", "自动检查更新", "数据目录 %APPDATA%\\easyTodo"], ""),
     ];
 
     /// <summary>散落态槽位（窗口够宽时用，按资料卷号一一对应，换位时其余资料不动）：
@@ -2568,8 +2569,8 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private FrameworkElement BuildAboutBody()
     {
-        var version = GetType().Assembly.GetName().Version;
         var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo");
+        var updates = App.Services.GetRequiredService<UpdateService>();
         var stack = new StackPanel();
         stack.Children.Add(SectionLabel("通知"));
         stack.Children.Add(ToggleRow("即时弹出", "开启后通知发生时直接显示；关闭后仅在标题栏通知图标上累计未读数量", _vm.NotificationsShowImmediately, v =>
@@ -2579,9 +2580,112 @@ public sealed class SettingsDocumentsOverlay : Grid
         }));
         stack.Children.Add(NoteLine("通知仅保留近 7 天且不会同步；软件未打开时，非到期提醒只累计未读。", top: 8));
 
+        stack.Children.Add(SectionLabel("更新"));
+        stack.Children.Add(ToggleRow("自动检查", "启动后每天最多检查一次；关闭后仍可在关于页手动检查", _vm.AutoCheckUpdates, v =>
+        {
+            _vm.AutoCheckUpdates = v;
+            _vm.SaveUpdates(notify: false);
+        }));
+
+        var versionText = new TextBlock
+        {
+            Text = "v" + updates.CurrentVersion,
+            FontSize = 12.5,
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Body),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var actionButton = GhostButton("检查更新");
+        actionButton.Tag = "settings-update-action";
+        actionButton.Width = 84;
+        actionButton.Height = 30;
+        actionButton.Padding = new Thickness(8, 3, 8, 3);
+        actionButton.VerticalAlignment = VerticalAlignment.Center;
+        ApplyButtonState(actionButton, false);
+        var versionGrid = new Grid();
+        versionGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        versionGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        versionGrid.Children.Add(versionText);
+        Grid.SetColumn(actionButton, 1);
+        versionGrid.Children.Add(actionButton);
+        stack.Children.Add(FieldRow("版本", versionGrid));
+
+        var status = NoteLine(updates.Status, top: 6);
+        var progress = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Height = 6,
+            Margin = new Thickness(0, 4, 0, 0),
+            Visibility = Visibility.Collapsed,
+        };
+
+        actionButton.Click += async (_, _) =>
+        {
+            if (updates.IsDownloaded)
+            {
+                var owner = Window.GetWindow(this);
+                var result = MessageBox.Show(owner,
+                    "更新已下载。应用将关闭并重启，未保存的内容可能丢失。是否立即更新？",
+                    "easyTodo 更新",
+                    MessageBoxButton.OKCancel,
+                    MessageBoxImage.Question);
+                if (result == MessageBoxResult.OK)
+                {
+                    updates.ApplyAndRestart();
+                }
+            }
+            else if (updates.HasUpdate)
+            {
+                await updates.DownloadAsync();
+            }
+            else
+            {
+                await updates.CheckForUpdatesAsync();
+            }
+        };
+
+        void Refresh()
+        {
+            versionText.Text = "v" + updates.CurrentVersion;
+            status.Text = updates.Status;
+            actionButton.IsEnabled = !updates.IsBusy;
+            actionButton.Content = updates.IsBusy
+                ? "处理中…"
+                : updates.IsDownloaded
+                    ? "立即更新"
+                    : updates.HasUpdate
+                        ? "下载更新"
+                        : "检查更新";
+            progress.Visibility = updates.IsBusy && updates.Progress > 0
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            progress.Value = updates.Progress;
+        }
+
+        EventHandler stateHandler = (_, _) =>
+        {
+            if (Dispatcher.CheckAccess()) Refresh();
+            else Dispatcher.BeginInvoke(Refresh);
+        };
+        EventHandler<int> progressHandler = (_, value) =>
+        {
+            if (Dispatcher.CheckAccess()) progress.Value = value;
+            else Dispatcher.BeginInvoke(() => progress.Value = value);
+        };
+        updates.StateChanged += stateHandler;
+        updates.DownloadProgress += progressHandler;
+        stack.Unloaded += (_, _) =>
+        {
+            updates.StateChanged -= stateHandler;
+            updates.DownloadProgress -= progressHandler;
+        };
+        stack.Children.Add(status);
+        stack.Children.Add(progress);
+        Refresh();
+
         stack.Children.Add(SectionLabel("应用"));
         stack.Children.Add(StaticRow("应用", "easyTodo · 纸堆原型"));
-        stack.Children.Add(StaticRow("版本", "v" + (version is null ? "0.1" : version.ToString(3))));
         stack.Children.Add(StaticRow("数据目录", dataDir));
         return stack;
     }

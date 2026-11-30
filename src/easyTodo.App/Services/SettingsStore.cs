@@ -38,6 +38,10 @@ public sealed class AppSettings
     /// <summary>通知发生时直接显示；关闭后只在标题栏累计未读数量。</summary>
     public bool NotificationsShowImmediately { get; set; } = true;
 
+    public bool AutoCheckUpdates { get; set; } = true;
+
+    public DateTimeOffset? LastUpdateCheckAt { get; set; }
+
     /// <summary>快捷键覆盖表（动作 Id → 键位文本，如 "Ctrl+Alt+S"）；缺项用 HotkeyService 默认键位。</summary>
     public Dictionary<string, string> Hotkeys { get; set; } = [];
 

@@ -1,6 +1,251 @@
+using System.Reflection;
+using easyTodo.Core.Updates;
+using Serilog;
+using Velopack;
+using Velopack.Exceptions;
+using Velopack.Sources;
+
 namespace easyTodo.App.Services;
 
-/// <summary>骨架占位：Velopack 自更新服务（检查/下载/应用重启 + 可配置更新源）在开发文档 13 / P3 实现。</summary>
 public sealed class UpdateService
 {
+    private static readonly TimeSpan AutoCheckInterval = TimeSpan.FromHours(24);
+    private readonly SettingsStore _settings;
+    private readonly TimeProvider _clock;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private UpdateManager? _manager;
+    private UpdateInfo? _pendingUpdate;
+    private string? _sourceKey;
+
+    public UpdateService(SettingsStore settings, TimeProvider clock)
+    {
+        _settings = settings;
+        _clock = clock;
+    }
+
+    public event EventHandler? StateChanged;
+    public event EventHandler<int>? DownloadProgress;
+
+    public string CurrentVersion
+    {
+        get
+        {
+            if (_manager?.CurrentVersion is { } installedVersion)
+            {
+                return installedVersion.ToString();
+            }
+
+            var informationalVersion = typeof(UpdateService).Assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+                .InformationalVersion;
+            return string.IsNullOrWhiteSpace(informationalVersion)
+                ? typeof(UpdateService).Assembly.GetName().Version?.ToString(3) ?? "unknown"
+                : informationalVersion.Split('+')[0];
+        }
+    }
+
+    public bool IsInstalled { get; private set; }
+    public bool IsBusy { get; private set; }
+    public bool HasUpdate { get; private set; }
+    public bool IsDownloaded { get; private set; }
+    public int Progress { get; private set; }
+    public string Status { get; private set; } = "尚未检查更新";
+
+    public async Task CheckForUpdatesOnStartupAsync()
+    {
+        var now = _clock.GetUtcNow();
+        if (!UpdateCheckPolicy.ShouldCheck(
+                _settings.Settings.AutoCheckUpdates,
+                now,
+                _settings.Settings.LastUpdateCheckAt,
+                AutoCheckInterval))
+        {
+            return;
+        }
+
+        await CheckForUpdatesAsync();
+    }
+
+    public async Task CheckForUpdatesAsync()
+    {
+        if (!await _gate.WaitAsync(0))
+        {
+            return;
+        }
+
+        try
+        {
+            IsBusy = true;
+            Progress = 0;
+            NotifyStateChanged();
+
+            var manager = GetOrCreateManager();
+            IsInstalled = manager.IsInstalled;
+            if (!IsInstalled)
+            {
+                HasUpdate = false;
+                IsDownloaded = false;
+                _pendingUpdate = null;
+                Status = "当前不是安装版，无法检查更新";
+                Log.Information("跳过更新检查：当前运行不是 Velopack 安装版");
+                return;
+            }
+
+            Status = "正在检查更新…";
+            NotifyStateChanged();
+
+            var update = await manager.CheckForUpdatesAsync();
+            _pendingUpdate = update;
+            IsDownloaded = manager.UpdatePendingRestart is not null;
+            HasUpdate = update is not null || IsDownloaded;
+            Progress = 0;
+
+            if (IsDownloaded)
+            {
+                Status = "更新已下载，重启后安装";
+                Log.Information("检测到已下载但未应用的更新");
+            }
+            else if (update is null)
+            {
+                Status = "当前已是最新版本";
+                Log.Information("更新检查完成：当前已是最新版本 {Version}", CurrentVersion);
+            }
+            else
+            {
+                Status = $"发现新版本 {update.TargetFullRelease.Version}";
+                Log.Information("更新检查完成：发现新版本 {Version}，当前版本 {CurrentVersion}",
+                    update.TargetFullRelease.Version, CurrentVersion);
+            }
+
+            _settings.Settings.LastUpdateCheckAt = _clock.GetUtcNow();
+            _settings.Save();
+        }
+        catch (NotInstalledException)
+        {
+            IsInstalled = false;
+            HasUpdate = false;
+            IsDownloaded = false;
+            _pendingUpdate = null;
+            Status = "当前不是安装版，无法检查更新";
+            Log.Information("跳过更新检查：Velopack 报告当前不是安装版");
+        }
+        catch (AcquireLockFailedException)
+        {
+            Status = "另一个更新任务正在进行，请稍后重试";
+            Log.Warning("更新检查未执行：另一个更新任务正在进行");
+        }
+        catch (Exception ex)
+        {
+            Status = $"检查更新失败：{ex.Message}";
+            Log.Warning(ex, "检查更新失败");
+        }
+        finally
+        {
+            IsBusy = false;
+            NotifyStateChanged();
+        }
+    }
+
+    public async Task DownloadAsync()
+    {
+        if (_pendingUpdate is null || _manager is null)
+        {
+            Status = "请先检查更新";
+            NotifyStateChanged();
+            return;
+        }
+
+        if (!await _gate.WaitAsync(0))
+        {
+            return;
+        }
+
+        try
+        {
+            IsBusy = true;
+            IsDownloaded = false;
+            Progress = 0;
+            Status = $"正在下载 {_pendingUpdate.TargetFullRelease.Version}…";
+            NotifyStateChanged();
+
+            await _manager.DownloadUpdatesAsync(_pendingUpdate, progress =>
+            {
+                Progress = progress;
+                DownloadProgress?.Invoke(this, progress);
+            });
+
+            IsDownloaded = true;
+            Progress = 100;
+            Status = "更新已下载，重启后安装";
+            Log.Information("更新下载完成：{Version}", _pendingUpdate.TargetFullRelease.Version);
+        }
+        catch (Exception ex)
+        {
+            Progress = 0;
+            Status = $"下载更新失败：{ex.Message}";
+            Log.Warning(ex, "下载更新失败");
+        }
+        finally
+        {
+            IsBusy = false;
+            NotifyStateChanged();
+        }
+    }
+
+    public bool ApplyAndRestart()
+    {
+        if (_manager is null || !IsDownloaded)
+        {
+            return false;
+        }
+
+        var asset = _pendingUpdate?.TargetFullRelease ?? _manager.UpdatePendingRestart;
+        if (asset is null)
+        {
+            return false;
+        }
+
+        _settings.Save();
+        Log.Information("开始应用更新：{Version}", asset.Version);
+        _manager.ApplyUpdatesAndRestart(asset);
+        return true;
+    }
+
+    private UpdateManager GetOrCreateManager()
+    {
+        var repositoryUrl = typeof(UpdateService).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .SingleOrDefault(attribute => attribute.Key == "RepositoryUrl")?
+            .Value;
+
+        if (!UpdateSourceResolver.TryResolveGitHubRepository(
+                repositoryUrl,
+                out var sourceUrl,
+                out var error))
+        {
+            throw new InvalidOperationException(error);
+        }
+
+        var sourceKey = sourceUrl!;
+        if (_manager is not null && _sourceKey == sourceKey)
+        {
+            return _manager;
+        }
+
+        _sourceKey = sourceKey;
+        _pendingUpdate = null;
+        HasUpdate = false;
+        IsDownloaded = false;
+        _manager = new UpdateManager(new GithubSource(sourceUrl!, null, false));
+        IsInstalled = _manager.IsInstalled;
+        IsDownloaded = IsInstalled && _manager.UpdatePendingRestart is not null;
+        HasUpdate = IsDownloaded;
+        if (IsDownloaded)
+        {
+            Status = "更新已下载，重启后安装";
+        }
+        return _manager;
+    }
+
+    private void NotifyStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
 }

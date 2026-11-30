@@ -1,0 +1,117 @@
+name: Windows release
+
+on:
+  push:
+    tags:
+      - "**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  select-tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.select.outputs.tag }}
+      version: ${{ steps.select.outputs.version }}
+      is_latest: ${{ steps.select.outputs.is_latest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Test release tag selection
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Select latest tag
+        id: select
+        run: python3 scripts/select_latest_tag.py --current "$GITHUB_REF_NAME" --github-output "$GITHUB_OUTPUT"
+
+  build:
+    needs: select-tag
+    if: needs.select-tag.outputs.is_latest == 'true'
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ needs.select-tag.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.select-tag.outputs.version }}
+      REPOSITORY: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.select-tag.outputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test pure functions
+        run: dotnet test tests/easyTodo.Core.Tests/easyTodo.Core.Tests.csproj -c Release
+
+      - name: Publish Windows x64
+        shell: pwsh
+        run: |
+          $repositoryUrl = "https://github.com/$env:REPOSITORY"
+          dotnet publish src/easyTodo.App/easyTodo.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:Version=$env:RELEASE_VERSION `
+            -p:RepositoryUrl=$repositoryUrl `
+            -o publish
+
+      - name: Install Velopack CLI
+        run: dotnet tool install --global vpk --version 1.2.161
+
+      - name: Prepare previous release for delta packages
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          New-Item -ItemType Directory -Force -Path Releases | Out-Null
+
+          gh release view $env:RELEASE_TAG --json tagName *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release already exists; rebuilding a full package."
+            exit 0
+          }
+
+          $hasRelease = gh release list --limit 1 --json tagName --jq 'length > 0'
+          if ($hasRelease -eq 'true') {
+            vpk download github `
+              --outputDir Releases `
+              --channel win `
+              --repoUrl "https://github.com/$env:REPOSITORY" `
+              --token $env:GH_TOKEN
+          } else {
+            Write-Host "No previous release found; building the first full package."
+          }
+
+      - name: Pack Velopack release
+        shell: pwsh
+        run: |
+          vpk pack `
+            --packId easyTodo `
+            --packVersion $env:RELEASE_VERSION `
+            --packDir publish `
+            --outputDir Releases `
+            --channel win `
+            --runtime win-x64 `
+            --mainExe easyTodo.App.exe `
+            --packTitle easyTodo `
+            --packAuthors easyTodo `
+            --delta BestSpeed
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.select-tag.outputs.tag }}
+          name: easyTodo ${{ needs.select-tag.outputs.version }}
+          files: Releases/*
+          fail_on_unmatched_files: true

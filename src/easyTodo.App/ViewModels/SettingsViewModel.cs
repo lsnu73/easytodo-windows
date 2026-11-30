@@ -93,6 +93,7 @@ public partial class SettingsViewModel : ObservableObject
         _widgetEnabled = settings.Settings.WidgetEnabled;
         _widgetShowInOtherApps = settings.Settings.WidgetShowInOtherApps;
         _notificationsShowImmediately = settings.Settings.NotificationsShowImmediately;
+        _autoCheckUpdates = settings.Settings.AutoCheckUpdates;
 
         ReloadProviderOptions();
         var provider = _aiConfig.ActiveProvider();
@@ -1282,6 +1283,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _widgetShowInOtherApps;
 
     [ObservableProperty] private bool _notificationsShowImmediately;
+    [ObservableProperty] private bool _autoCheckUpdates;
 
     [RelayCommand]
     private void SaveNotifications() => SaveNotifications(notify: true);
@@ -1291,6 +1293,16 @@ public partial class SettingsViewModel : ObservableObject
         _settings.Settings.NotificationsShowImmediately = NotificationsShowImmediately;
         _settings.Save();
         if (notify) Notify?.Invoke("通知设置已保存");
+    }
+
+    [RelayCommand]
+    private void SaveUpdates() => SaveUpdates(notify: true);
+
+    public void SaveUpdates(bool notify)
+    {
+        _settings.Settings.AutoCheckUpdates = AutoCheckUpdates;
+        _settings.Save();
+        if (notify) Notify?.Invoke("更新设置已保存");
     }
 
     [RelayCommand]

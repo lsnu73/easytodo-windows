@@ -196,6 +196,8 @@ public partial class App : Application
         await _host.StartAsync();
         Log.Information("应用宿主启动完成");
 
+        _ = _host.Services.GetRequiredService<UpdateService>().CheckForUpdatesOnStartupAsync();
+
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
 
