@@ -1,12 +1,10 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using easyTodo.App.Infrastructure;
@@ -40,8 +38,8 @@ public partial class DetailSheet : UserControl
         new("holidays", "只节假日"),
     ];
 
-    private bool _struck;
-    private bool _gradeShown;
+    private bool _deleted;
+    private bool _doneStampShown;
     private Popup? _openPop;
     private TextBlock? _openValue;
     private readonly PaperShadowUpdater _shadowUpdater = new();
@@ -55,13 +53,7 @@ public partial class DetailSheet : UserControl
         TimeDash.Fill = RemDash.Fill = RepDash.Fill = ArtBrushes.DashUnderline;
         InitDash(DoneCircle, 100);
         InitDash(DelStrike, 130);
-        InitDash(GradeLine1, 95);
-        InitDash(GradeLine2, 95);
-        SizeChanged += (_, _) =>
-        {
-            _shadowUpdater.Update(UpdateShadow, defer: true);
-            if (_struck) BuildStrikePaths(animate: false);
-        };
+        SizeChanged += (_, _) => _shadowUpdater.Update(UpdateShadow, defer: true);
         DataContextChanged += OnDataContextChanged;
 
         // 弹层 StaysOpen=True + 外部点击自行关闭（修复 StaysOpen=False 吞掉首次外部点击的问题，?18）：
@@ -136,27 +128,16 @@ public partial class DetailSheet : UserControl
     {
         if (e.OldValue is DetailViewModel old) old.PropertyChanged -= OnVmPropertyChanged;
         ClosePopups();
-        ResetStruck();
-        _gradeShown = false;
-        GradeLayer.BeginAnimation(OpacityProperty, null);
-        GradeLayer.Opacity = 0;
+        ResetDeletedStamp(animate: false);
+        _doneStampShown = false;
+        FadeStamp(DoneStamp, DoneStampScale, DoneStampRot, .84, animate: false);
         if (Vm is null) return;
 
         Vm.PropertyChanged += OnVmPropertyChanged;
         ApplyMode();
-        ApplyGrade(animate: false);
+        ApplyDoneStamp(animate: false);
         PlayTitleLine();
-        if (Vm.IsDeleted)
-        {
-            // 从已删除纸重开：划掉态属于任务本身，随重开还原（?19），无动画
-            _struck = true;
-            SetStruckText(true);
-            ComposeContent.IsHitTestVisible = false;
-            DoneAct.IsEnabled = false;
-            BuildStrikePaths(animate: false);
-            StrikeCanvas.BeginAnimation(OpacityProperty, null);
-            StrikeCanvas.Opacity = 1;
-        }
+        if (Vm.IsDeleted) EnterDeleted(animate: false);
     }
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -165,7 +146,7 @@ public partial class DetailSheet : UserControl
         if (e.PropertyName == nameof(DetailViewModel.IsDone))
         {
             ApplyButtons();
-            ApplyGrade(animate: true);
+            ApplyDoneStamp(animate: true);
         }
         if (e.PropertyName is nameof(DetailViewModel.TimelineNodes) or nameof(DetailViewModel.Steps))
         {
@@ -238,188 +219,113 @@ public partial class DetailSheet : UserControl
         });
     }
 
-    // ===== 评分（完成 = 老师打分，设计文档 §5） =====
-    private void ApplyGrade(bool animate)
+    private void ApplyDoneStamp(bool animate)
     {
         if (Vm is null) return;
         if (Vm.IsDone)
         {
-            if (_gradeShown) return;
-            _gradeShown = true;
-            GradeLayer.BeginAnimation(OpacityProperty, null);
-            GradeLayer.Opacity = 1;
-            if (animate && MainWindow.AnimationsEnabled)
-            {
-                var ease = new CubicBezierEase { X1 = .2, Y1 = 1.45, X2 = .4, Y2 = 1 };
-                var dur = PaperMotion.Scale(TimeSpan.FromMilliseconds(550));
-                foreach (var prop in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
-                {
-                    GradeScale.BeginAnimation(prop, null);
-                    GradeScale.SetValue(prop, 2.5);
-                    GradeScale.BeginAnimation(prop, new DoubleAnimation(1, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-                }
-                GradeRot.BeginAnimation(RotateTransform.AngleProperty, null);
-                GradeRot.Angle = -18;
-                GradeRot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-                GradeBlur.BeginAnimation(BlurEffect.RadiusProperty, null);
-                GradeBlur.Radius = 1.5;
-                GradeBlur.BeginAnimation(BlurEffect.RadiusProperty, new DoubleAnimation(0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-                DashOn(GradeLine1, 380, 0, CubicBezierEase.Paper);
-                DashOn(GradeLine2, 380, 180, CubicBezierEase.Paper);
-            }
-            else
-            {
-                ClearGradeTransforms();
-                DashSet(GradeLine1, 0);
-                DashSet(GradeLine2, 0);
-            }
+            if (_doneStampShown) return;
+            _doneStampShown = true;
+            ShowStamp(DoneStamp, DoneStampScale, DoneStampRot, .84, -8, animate);
         }
-        else if (_gradeShown)
+        else if (_doneStampShown)
         {
-            _gradeShown = false;
-            GradeLayer.BeginAnimation(OpacityProperty, null);
-            if (!MainWindow.AnimationsEnabled)
+            _doneStampShown = false;
+            FadeStamp(DoneStamp, DoneStampScale, DoneStampRot, .84, animate);
+        }
+    }
+
+    private static void ShowStamp(Grid stamp, ScaleTransform scale, RotateTransform rotation,
+        double opacity, double angle, bool animate)
+    {
+        stamp.BeginAnimation(OpacityProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        stamp.Opacity = opacity;
+        scale.ScaleX = scale.ScaleY = 1;
+        rotation.Angle = angle;
+        if (!animate || !MainWindow.AnimationsEnabled) return;
+
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, StampFrames((1.7, 0), (.96, 190), (1.03, 257), (1, 330)));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, StampFrames((1.7, 0), (.96, 190), (1.03, 257), (1, 330)));
+        rotation.BeginAnimation(RotateTransform.AngleProperty, StampFrames((-18, 0), (-6, 190), (-9.5, 257), (angle, 330)));
+        stamp.BeginAnimation(OpacityProperty, new DoubleAnimation(0, opacity, PaperMotion.Scale(TimeSpan.FromMilliseconds(90)))
+        {
+            FillBehavior = FillBehavior.Stop,
+        });
+    }
+
+    private static DoubleAnimationUsingKeyFrames StampFrames(params (double Value, int Ms)[] frames)
+    {
+        var animation = new DoubleAnimationUsingKeyFrames
+        {
+            Duration = PaperMotion.Scale(TimeSpan.FromMilliseconds(frames[^1].Ms)),
+            FillBehavior = FillBehavior.Stop,
+        };
+        foreach (var (value, ms) in frames)
+        {
+            animation.KeyFrames.Add(new EasingDoubleKeyFrame(value,
+                KeyTime.FromTimeSpan(PaperMotion.Scale(TimeSpan.FromMilliseconds(ms))))
             {
-                GradeLayer.Opacity = 0;
-                return;
-            }
-            GradeLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(300)))
-            {
-                FillBehavior = FillBehavior.HoldEnd,
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
             });
         }
+        return animation;
     }
 
-    private void ClearGradeTransforms()
+    private static void FadeStamp(Grid stamp, ScaleTransform scale, RotateTransform rotation,
+        double opacity, bool animate)
     {
-        GradeScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        GradeScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-        GradeScale.ScaleX = GradeScale.ScaleY = 1;
-        GradeRot.BeginAnimation(RotateTransform.AngleProperty, null);
-        GradeRot.Angle = 0;
-        GradeBlur.BeginAnimation(BlurEffect.RadiusProperty, null);
-        GradeBlur.Radius = 0;
+        stamp.BeginAnimation(OpacityProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        scale.ScaleX = scale.ScaleY = 1;
+        stamp.Opacity = 0;
+        if (!animate || !MainWindow.AnimationsEnabled) return;
+        stamp.BeginAnimation(OpacityProperty, new DoubleAnimation(opacity, 0, PaperMotion.Scale(TimeSpan.FromMilliseconds(220)))
+        {
+            FillBehavior = FillBehavior.Stop,
+        });
     }
 
-    // ===== 删除划线（红笔划掉全文，设计文档 §6） =====
-
-    /// <summary>进入划掉态：4 条红线逐笔划出 + 文字褪灰。由删除点击或主窗删除联动调用。</summary>
-    public void EnterStruck()
+    public void EnterDeleted(bool animate = true)
     {
-        if (_struck || Vm is null) return;
-        _struck = true;
+        if (_deleted || Vm is null) return;
+        _deleted = true;
         ClosePopups();
-        SetStruckText(true);
+        SetDeletedText(true);
         ComposeContent.IsHitTestVisible = false;
         DoneAct.IsEnabled = false;
-        var animate = MainWindow.AnimationsEnabled;
-        BuildStrikePaths(animate: animate);
-        StrikeCanvas.BeginAnimation(OpacityProperty, null);
-        if (!animate)
-        {
-            StrikeCanvas.Opacity = 1;
-            return;
-        }
-        StrikeCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(1, PaperMotion.Scale(TimeSpan.FromMilliseconds(320))) { FillBehavior = FillBehavior.HoldEnd });
+        ShowStamp(DeletedStamp, DeletedStampScale, DeletedStampRot, .88, -7, animate);
     }
 
-    /// <summary>撤销恢复：红线淡出、文字复原（done 态保留）。</summary>
-    public void ClearStrike()
+    public void ClearDeleted()
     {
-        if (!_struck) return;
-        ResetStruck();
+        if (!_deleted) return;
+        ResetDeletedStamp(animate: true);
     }
 
-    private void ResetStruck()
+    private void ResetDeletedStamp(bool animate)
     {
-        _struck = false;
-        SetStruckText(false);
+        _deleted = false;
+        SetDeletedText(false);
         ComposeContent.IsHitTestVisible = true;
         DoneAct.IsEnabled = true;
-        StrikeCanvas.BeginAnimation(OpacityProperty, null);
-        if (!MainWindow.AnimationsEnabled)
-        {
-            StrikeCanvas.Opacity = 0;
-            StrikeCanvas.Children.Clear();
-            return;
-        }
-        var anim = new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(320))) { FillBehavior = FillBehavior.HoldEnd };
-        anim.Completed += (_, _) =>
-        {
-            if (!_struck) StrikeCanvas.Children.Clear();
-        };
-        StrikeCanvas.BeginAnimation(OpacityProperty, anim);
+        FadeStamp(DeletedStamp, DeletedStampScale, DeletedStampRot, .88, animate);
     }
 
-    private void SetStruckText(bool struck)
+    private void SetDeletedText(bool deleted)
     {
-        var ink = (Brush)FindResource(struck ? "Ink3Brush" : "InkBrush");
+        var ink = (Brush)FindResource(deleted ? "Ink3Brush" : "InkBrush");
         TitleInput.Foreground = ink;
         NoteInput.Foreground = ink;
         TimeValue.Foreground = RemValue.Foreground = RepValue.Foreground = ink;
-        var icon = (Brush)FindResource(struck ? "Ink3Brush" : "BlueBrush");
+        var icon = (Brush)FindResource(deleted ? "Ink3Brush" : "BlueBrush");
         TimeIcon.Foreground = RemIcon.Foreground = RepIcon.Foreground = icon;
-        TimeLabel.Opacity = RemLabel.Opacity = RepLabel.Opacity = struck ? 0.6 : 1;
-        TimeDash.Visibility = RemDash.Visibility = RepDash.Visibility = struck ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private void BuildStrikePaths(bool animate)
-    {
-        StrikeCanvas.Children.Clear();
-        var w = StrikeCanvas.ActualWidth;
-        if (w <= 0 || ComposeBody.Visibility != Visibility.Visible) return;
-
-        var title = BoundsOf(TitleRow);
-        var meta = BoundsOf(MetaRow);
-        var body = BoundsOf(BodyBox);
-        (double X1, double X2, double Y, double Amp, double Tilt)[] lines =
-        [
-            (4, w - 12, title.Top + title.Height * .52, 3.2, 2.5),
-            (4, w - 12, meta.Top + meta.Height * .56, 2.4, 2.0),
-            (6, w - 34, body.Top + body.Height * .30, 3.8, 3.0),
-            (16, w - 62, body.Top + body.Height * .66, 3.4, 2.6),
-        ];
-
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var (x1, x2, y, amp, tilt) = lines[i];
-            var span = x2 - x1;
-            var ci = CultureInfo.InvariantCulture;
-            var data = string.Format(ci, "M {0},{1} Q {2},{3} {4},{5} T {6},{7}",
-                x1, y, x1 + span * .25, y - amp, x1 + span * .5, y + tilt / 2, x2, y + tilt);
-            var path = new Path
-            {
-                Data = Geometry.Parse(data),
-                Stroke = new SolidColorBrush(Color.FromArgb(0xD1, 0xB0, 0x3A, 0x3A)),
-                StrokeThickness = 2.6,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round,
-                StrokeLineJoin = PenLineJoin.Round,
-            };
-            var dash = (span + 40) / path.StrokeThickness;
-            path.StrokeDashArray = [dash, dash];
-            if (animate)
-            {
-                path.StrokeDashOffset = dash;
-                path.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(550)))
-                {
-                    BeginTime = PaperMotion.Scale(TimeSpan.FromMilliseconds(i * 140)),
-                    EasingFunction = CubicBezierEase.Paper,
-                    FillBehavior = FillBehavior.HoldEnd,
-                });
-            }
-            else
-            {
-                path.StrokeDashOffset = 0;
-            }
-            StrikeCanvas.Children.Add(path);
-        }
-    }
-
-    private Rect BoundsOf(FrameworkElement el)
-    {
-        if (el.ActualWidth <= 0 || el.ActualHeight <= 0) return Rect.Empty;
-        return el.TransformToVisual(StrikeCanvas).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+        TimeLabel.Opacity = RemLabel.Opacity = RepLabel.Opacity = deleted ? 0.6 : 1;
+        TimeDash.Visibility = RemDash.Visibility = RepDash.Visibility = deleted ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // ===== 笔画 dash 动画工具 =====
@@ -520,7 +426,7 @@ public partial class DetailSheet : UserControl
     // ===== 字段就地弹层（互斥，外部点击关闭） =====
     private void OnTimeFieldClick(object sender, MouseButtonEventArgs e)
     {
-        if (_struck || Vm is null) return;
+        if (_deleted || Vm is null) return;
         TimePicker.Clock = Clock;
         TimePicker.Configure(Vm.DatePart, Vm.TimePart.Hours, Vm.TimePart.Minutes);
         OpenPop(TimePop, TimeValue);
@@ -529,7 +435,7 @@ public partial class DetailSheet : UserControl
 
     private void OnRemFieldClick(object sender, MouseButtonEventArgs e)
     {
-        if (_struck || Vm is null) return;
+        if (_deleted || Vm is null) return;
         // 存量「自定义 N+单位」数据回显：固定 5 项之外补一条当前值选项，避免无对应可选（?20）
         var options = ReminderOptionList;
         if (Vm.ReminderKey == "custom")
@@ -540,7 +446,7 @@ public partial class DetailSheet : UserControl
 
     private void OnRepFieldClick(object sender, MouseButtonEventArgs e)
     {
-        if (_struck || Vm is null) return;
+        if (_deleted || Vm is null) return;
         BuildOptions(RecurrenceOptions, RecurrenceOptionList, Vm.RecurrenceKey, key => Vm.RecurrenceKey = key);
         OpenPop(RecurrencePop, RepValue);
     }
@@ -579,7 +485,7 @@ public partial class DetailSheet : UserControl
     {
         if (!ReferenceEquals(sender, _openPop)) return;
         if (_openValue is { } v)
-            v.Foreground = (Brush)FindResource(_struck ? "Ink3Brush" : "InkBrush");
+            v.Foreground = (Brush)FindResource(_deleted ? "Ink3Brush" : "InkBrush");
         _openPop = null;
         _openValue = null;
     }
@@ -630,7 +536,7 @@ public partial class DetailSheet : UserControl
 
     private void OnFieldEnter(object sender, MouseEventArgs e)
     {
-        if (_struck) return;
+        if (_deleted) return;
         var value = ValueOf(sender);
         if (value is null || ReferenceEquals(value, _openValue)) return;
         value.Foreground = (Brush)FindResource("BlueBrush");
@@ -640,7 +546,7 @@ public partial class DetailSheet : UserControl
     {
         var value = ValueOf(sender);
         if (value is null || ReferenceEquals(value, _openValue)) return;
-        value.Foreground = (Brush)FindResource(_struck ? "Ink3Brush" : "InkBrush");
+        value.Foreground = (Brush)FindResource(_deleted ? "Ink3Brush" : "InkBrush");
     }
 
     private TextBlock? ValueOf(object sender) => (sender as FrameworkElement)?.Name switch
@@ -675,7 +581,7 @@ public partial class DetailSheet : UserControl
 
     private void OnToggleDone(object sender, RoutedEventArgs e)
     {
-        if (_struck) return;
+        if (_deleted) return;
         DetailRequested?.Invoke(this, DetailAction.ToggleDone);
     }
 
@@ -687,14 +593,14 @@ public partial class DetailSheet : UserControl
             DetailRequested?.Invoke(this, DetailAction.Delete);
             return;
         }
-        if (_struck) return;
-        EnterStruck();
+        if (_deleted) return;
+        EnterDeleted();
         if (Vm.RecurrenceKey == "none")
         {
             DetailRequested?.Invoke(this, DetailAction.Delete);
             return;
         }
-        // 重复任务：范围选择交给主窗弹窗（划掉态已进，弹框取消需还原划掉态）
+        // 重复任务：范围选择交给主窗弹窗（删除盖章态已进，弹框取消需还原）
         DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.DeleteRecurring));
     }
 
@@ -951,8 +857,12 @@ public partial class DetailSheet : UserControl
         BodyBox.Margin = new Thickness(indent, 0, mob ? 6 : 14, 0);
         StepsListPanel.Margin = new Thickness(indent, 8, mob ? 6 : 14, 8);
         BindLine.Margin = new Thickness(mob ? 28 : 56, 8, 0, 10);
-        GradeLayer.Margin = new Thickness(0, mob ? 196 : 168, mob ? 16 : 30, 0);
-        GradeText.FontSize = mob ? 42 : 52;
+        DoneStamp.Width = mob ? 186 : 210;
+        DoneStamp.Height = mob ? 76 : 86;
+        DoneStamp.Margin = new Thickness(0, 0, mob ? 18 : 34, mob ? 26 : 34);
+        DeletedStamp.Width = mob ? 210 : 236;
+        DeletedStamp.Height = mob ? 86 : 96;
+        DeletedStamp.Margin = new Thickness(0, mob ? 20 : 26, 0, 0);
         HeadCompose.Margin = new Thickness(mob ? 16 : 26, 14, mob ? 16 : 26, 0);
         ActRow.Margin = new Thickness(mob ? 38 : 68, 0, mob ? 16 : 38, 10);
         UpdateLeftNavigation();

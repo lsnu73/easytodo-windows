@@ -3572,9 +3572,9 @@ public partial class MainWindow : Window
             _lastDeletedId = null;
             if (_vm.Detail is { } d && d.TargetId == id)
             {
-                // 作文式撤销：红线淡出、文字复原，保留「已恢复」纸条
-                DetailPaper.ClearStrike();
-                NodePaper.ClearStrike();
+                // 作文式撤销：删除印章淡出、文字复原，保留「已恢复」纸条
+                DetailPaper.ClearDeleted();
+                NodePaper.ClearDeleted();
                 d.RefreshCollections();
                 return;
             }
@@ -4291,14 +4291,14 @@ public partial class MainWindow : Window
         }
         else
         {
-            // 作文式删除：纸留在中央呈划掉态（DetailSheet.EnterStruck 已在点击时进入），撤销纸条可恢复
+            // 作文式删除：纸留在中央呈删除盖章态（DetailSheet.EnterDeleted 已在点击时进入），撤销纸条可恢复
             _vm.ShowSnackManual($"已删除「{title}」");
             _lastDeletedId = id;
         }
     }
 
     /// <summary>重复任务删除范围选择（详情纸入口）：弹窗选范围 → 跳过本次 / 终止重复 / 整条删除。
-    /// 划掉态由 DetailSheet.OnDelete 在发事件前进入；弹框取消时还原发起纸的划掉态。</summary>
+    /// 删除盖章态由 DetailSheet.OnDelete 在发事件前进入；弹框取消时还原发起纸的删除盖章态。</summary>
     private async Task DetailDeleteRecurringAsync(DetailViewModel detail, bool fromNodePaper)
     {
         var id = detail.TargetId;
@@ -4308,7 +4308,7 @@ public partial class MainWindow : Window
         var choice = RecurrenceDeleteDialog.Show(this, task.Title);
         if (choice is null)
         {
-            (fromNodePaper ? NodePaper : DetailPaper).ClearStrike();
+            (fromNodePaper ? NodePaper : DetailPaper).ClearDeleted();
             return;
         }
 
@@ -4324,7 +4324,7 @@ public partial class MainWindow : Window
                 CloseDetailPaperFor(detail);
                 break;
             case RecurrenceDeleteChoice.DeleteAll:
-                // 整条墓碑删除：保持划掉态 + 撤销纸条原体验（DetailDeleteAsync 内部刷 _lastDeletedId）
+                // 整条墓碑删除：保持删除盖章态 + 撤销纸条原体验（DetailDeleteAsync 内部刷 _lastDeletedId）
                 await DetailDeleteAsync(detail);
                 break;
         }

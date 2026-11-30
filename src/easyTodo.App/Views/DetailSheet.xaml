@@ -663,37 +663,61 @@
                         </Grid>
                     </DockPanel>
 
-                    <!-- 评分（完成态：100 + 双横线） -->
-                    <Grid x:Name="GradeLayer" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,168,30,0"
-                          IsHitTestVisible="False" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                    <!-- 完成印章 -->
+                    <Grid x:Name="DoneStamp" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                          Margin="0,0,34,34" Width="210" Height="86" Opacity="0"
+                          IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform>
-                            <RotateTransform Angle="-8" />
+                            <TransformGroup>
+                                <ScaleTransform x:Name="DoneStampScale" />
+                                <RotateTransform x:Name="DoneStampRot" Angle="-8" />
+                            </TransformGroup>
                         </Grid.RenderTransform>
-                        <StackPanel HorizontalAlignment="Right">
-                            <TextBlock x:Name="GradeText" Text="100" FontFamily="{StaticResource ReadableFont}" FontSize="52"
-                                       Foreground="{StaticResource RedBrush}" HorizontalAlignment="Right"
-                                       RenderTransformOrigin="0.5,0.5">
-                                <TextBlock.RenderTransform>
-                                    <TransformGroup>
-                                        <ScaleTransform x:Name="GradeScale" />
-                                        <RotateTransform x:Name="GradeRot" />
-                                    </TransformGroup>
-                                </TextBlock.RenderTransform>
-                                <TextBlock.Effect>
-                                    <BlurEffect x:Name="GradeBlur" Radius="0" />
-                                </TextBlock.Effect>
-                            </TextBlock>
-                            <Canvas Width="96" Height="18" HorizontalAlignment="Right" Margin="0,-2,0,0">
-                                <Path x:Name="GradeLine1" Data="M6 6 Q48 2.8 90 6.4" Stroke="#D9B03A3A" StrokeThickness="2.4"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                <Path x:Name="GradeLine2" Data="M9 13.5 Q48 10.6 87 13.8" Stroke="#D9B03A3A" StrokeThickness="2.4"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Viewbox Stretch="Uniform">
+                            <Canvas Width="244" Height="100">
+                                <Path Data="M10 8 L234 10 L232 92 L8 90 Z"
+                                      Stroke="#643E7A5E" StrokeThickness="5" StrokeLineJoin="Round" />
+                                <Rectangle Canvas.Left="19" Canvas.Top="18" Width="206" Height="64"
+                                           Stroke="#643E7A5E" StrokeThickness="1.6" />
+                                <TextBlock Canvas.Left="0" Canvas.Top="24" Width="244" Text="已完成"
+                                           TextAlignment="Center" FontFamily="{StaticResource ReadableFont}"
+                                           FontSize="34" FontWeight="Bold" Foreground="#643E7A5E" />
+                                <TextBlock Canvas.Left="0" Canvas.Top="65" Width="244" Text="DONE"
+                                           TextAlignment="Center" FontFamily="{StaticResource SerifFont}"
+                                           FontSize="10" FontWeight="Bold" Foreground="#643E7A5E" Opacity="0.85" />
+                                <Path Data="M8 82 Q30 78 52 82 T96 82 T140 82 T184 82 T236 82"
+                                      Stroke="#643E7A5E" StrokeThickness="2.4" Opacity="0.65" />
                             </Canvas>
-                        </StackPanel>
+                        </Viewbox>
                     </Grid>
 
-                    <!-- 删除红线层 -->
-                    <Canvas x:Name="StrikeCanvas" IsHitTestVisible="False" Opacity="0" />
+                    <!-- 删除印章 -->
+                    <Grid x:Name="DeletedStamp" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Margin="0,26,0,0" Width="236" Height="96" Opacity="0"
+                          IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="DeletedStampScale" />
+                                <RotateTransform x:Name="DeletedStampRot" Angle="-7" />
+                            </TransformGroup>
+                        </Grid.RenderTransform>
+                        <Viewbox Stretch="Uniform">
+                            <Canvas Width="244" Height="100">
+                                <Path Data="M9 10 L235 8 L232 92 L7 90 Z"
+                                      Stroke="#D1B03A3A" StrokeThickness="5" StrokeLineJoin="Round" />
+                                <Rectangle Canvas.Left="19" Canvas.Top="19" Width="206" Height="62"
+                                           Stroke="#D1B03A3A" StrokeThickness="1.6" />
+                                <TextBlock Canvas.Left="0" Canvas.Top="24" Width="244" Text="已删除"
+                                           TextAlignment="Center" FontFamily="{StaticResource ReadableFont}"
+                                           FontSize="34" FontWeight="Bold" Foreground="#D1B03A3A" />
+                                <TextBlock Canvas.Left="0" Canvas.Top="65" Width="244" Text="DELETED"
+                                           TextAlignment="Center" FontFamily="{StaticResource SerifFont}"
+                                           FontSize="10" FontWeight="Bold" Foreground="#D1B03A3A" Opacity="0.85" />
+                                <Path Data="M8 82 Q30 79 52 82 T96 82 T140 82 T184 82 T236 82"
+                                      Stroke="#D1B03A3A" StrokeThickness="2.4" Opacity="0.65" />
+                            </Canvas>
+                        </Viewbox>
+                    </Grid>
                 </Grid>
             </Grid>
         </DockPanel>

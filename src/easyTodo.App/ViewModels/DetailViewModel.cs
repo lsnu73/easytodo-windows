@@ -145,7 +145,7 @@ public partial class DetailViewModel : ObservableObject
 
     public bool IsDone => Target?.Status == TaskStatus.Completed;
 
-    /// <summary>当前目标是否已被删除（已删除纸重开时详情纸按划掉态还原，?19）。</summary>
+    /// <summary>当前目标是否已被删除（已删除纸重开时详情纸按删除盖章态还原，?19）。</summary>
     public bool IsDeleted => Target?.DeletedAt is not null;
 
     public Guid TargetId => Mode == DetailMode.Step ? StepId ?? TaskId : TaskId;
@@ -244,7 +244,7 @@ public partial class DetailViewModel : ObservableObject
     /// <summary>外部改动回读字段（2026-11-22 用户口径「跨纸实时渲染」）：时间线圆圈完成/其他纸张/列表/同步端
     /// 修改同一代办后，本纸字段（标题/备注/时间/提醒/重复）立即回读服务端值，不等用户聚焦换纸触发重建。
     /// 防抖挂起（用户刚在本纸敲过字、尚未落库）时整段跳过——回读会把未保存的输入冲掉，等防抖广播后自然一致；
-    /// 完成态不走这里（RefreshCollections 的 IsDone 通知已实时驱动按钮/打分动画）。_loading 守卫防回写循环。</summary>
+    /// 完成态不走这里（RefreshCollections 的 IsDone 通知已实时驱动按钮/完成印章动画）。_loading 守卫防回写循环。</summary>
     private void ReloadExternalFields()
     {
         if (_debounce is { IsCancellationRequested: false }) return;
