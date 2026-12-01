@@ -8,7 +8,7 @@ namespace easyTodo.App.Services;
 
 /// <summary>
 /// 托盘常驻（开发文档 10.1 / P0 验收）：关主窗 ≠ 退出；托盘菜单 显示主窗 / 测试提醒 / 退出。
-/// 用 WinForms NotifyIcon（无第三方依赖）。? 图标暂用系统默认，应用图标（ico 资源）待打包时补。
+/// 用 WinForms NotifyIcon（无第三方依赖）。图标取应用资源 Assets/app.ico，加载失败回退系统默认。
 /// </summary>
 public sealed class TrayIconService : IDisposable
 {
@@ -23,7 +23,7 @@ public sealed class TrayIconService : IDisposable
         {
             Text = "easyTodo · 纸堆待办",
             Visible = true,
-            Icon = SystemIcons.Application,
+            Icon = LoadAppIcon(),
         };
 
         var menu = new ContextMenuStrip();
@@ -47,4 +47,31 @@ public sealed class TrayIconService : IDisposable
     }
 
     public void Dispose() => _icon?.Dispose();
+
+    private static Icon LoadAppIcon()
+    {
+        try
+        {
+            var info = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+            if (info is not null)
+            {
+                using var ms = new MemoryStream();
+                info.Stream.CopyTo(ms);
+                ms.Position = 0;
+                // 按系统小图标实际像素（100% 缩放=16，125/150%=20/24）选帧，避免拉伸发虚
+                var size = GetSystemMetrics(SM_CXSMICON);
+                return new Icon(ms, size, size);
+            }
+        }
+        catch
+        {
+            // 资源缺失/格式异常时保持托盘可用
+        }
+        return SystemIcons.Application;
+    }
+
+    private const int SM_CXSMICON = 49;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
 }

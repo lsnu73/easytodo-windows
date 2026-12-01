@@ -9,6 +9,7 @@
         <UseWindowsForms>true</UseWindowsForms>
         <RootNamespace>easyTodo.App</RootNamespace>
         <StartupObject>easyTodo.App.Program</StartupObject>
+        <ApplicationIcon>Assets\app.ico</ApplicationIcon>
         <Version>1.0.0</Version>
         <RepositoryUrl Condition="'$(RepositoryUrl)' == ''"></RepositoryUrl>
     </PropertyGroup>
@@ -24,6 +25,11 @@
         <Using Remove="System.Drawing" />
         <Using Include="System.IO" />
         <Using Include="System.Net.Http" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- 应用图标：exe 文件图标由 ApplicationIcon 嵌入；托盘/窗口通过 WPF 资源加载同一份 ico -->
+        <Resource Include="Assets\app.ico" />
     </ItemGroup>
 
     <ItemGroup>

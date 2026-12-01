@@ -106,6 +106,7 @@ jobs:
             --mainExe easyTodo.App.exe `
             --packTitle easyTodo `
             --packAuthors easyTodo `
+            --icon src/easyTodo.App/Assets/app.ico `
             --delta BestSpeed
 
       - name: Publish GitHub Release

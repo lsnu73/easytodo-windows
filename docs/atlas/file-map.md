@@ -42,7 +42,7 @@ src/
 │   │   ├── TaskExportService.cs — [任务模型与存储] 将保存失败只读快照原子写入用户选择的 JSON 文件
 │   │   ├── ToastService.cs — [提醒调度与托盘常驻] Toast（? 降级 stub）
 │   │   ├── TombstonePruneService.cs — [局域网同步] 30 天墓碑物理清理（启动+24h）（次：提醒调度与托盘常驻）
-│   │   ├── TrayIconService.cs — [提醒调度与托盘常驻] 托盘图标 + 菜单（显示主窗/测试提醒/测试通知/配对码/退出）（次：通知中心）
+│   │   ├── TrayIconService.cs — [提醒调度与托盘常驻] 托盘图标（Assets/app.ico 按 SM_CXSMICON 取帧，失败回退系统默认）+ 菜单（显示主窗/测试提醒/测试通知/配对码/退出）（次：通知中心）
 │   │   ├── UpdateService.cs — [自动更新] Velopack 更新服务：固定 GitHub 源、24 小时自动检查、手动检查/下载/应用重启、状态与进度（次：设置资料卷）
 │   │   ├── WidgetLog.cs — [桌面组件] 桌面组件诊断入口，内部转 Serilog Debug（次：运行日志）
 │   │   └── WidgetVisibilityService.cs — [桌面组件] 组件启用/关闭生命周期、显示范围策略与隐藏去抖
@@ -257,7 +257,7 @@ tests/
 | `tests/easyTodo.App.Tests/CascadeNavigationTests.cs` | [纸堆主界面](features/纸堆主界面.md) | [任务详情](features/任务详情.md)、[日历视图](features/日历视图.md) | 级联左侧导航、节点动态标签、窄窗画布保留、切页复位与 resize Dispatcher 等待回归 |
 | `tests/easyTodo.App.Tests/SaveFailureTests.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 保存失败导出读回与弹窗原因/警告 |
 | `src/easyTodo.App/Services/ReminderScheduler.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [通知中心](features/通知中心.md) | 到期/逾期/扫描失败扫描；SnoozeAsync 调用 TodoService.SnoozeReminderAsync |
-| `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [通知中心](features/通知中心.md) | 托盘图标 + 菜单（显示主窗/测试提醒/测试通知/配对码/退出） |
+| `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [通知中心](features/通知中心.md) | 托盘图标（Assets/app.ico 按 SM_CXSMICON 取帧，失败回退系统默认）+ 菜单（显示主窗/测试提醒/测试通知/配对码/退出） |
 | `src/easyTodo.App/Services/ToastService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | Toast（? 降级 stub） |
 | `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/图钉置顶/胶囊最小化+拖拽/DIP 换算） |
 | `tests/easyTodo.App.Tests/DesktopWidgetTests.cs` | [桌面组件](features/桌面组件.md) | — | 默认设置、旧显示范围迁移、图钉置顶与启用/关闭生命周期回归 |

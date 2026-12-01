@@ -144,6 +144,12 @@
 - 决策依据：见 [decisions/2026-12-01-自动更新使用Velopack与固定GitHub源.md](decisions/2026-12-01-自动更新使用Velopack与固定GitHub源.md)
 - 代码索引：见 [atlas/features/自动更新.md](../atlas/features/自动更新.md)
 
+### 应用图标同源（exe / 窗口 / 托盘 / 安装包）
+- 职责：一份 `Assets/app.ico`（16–256 共 9 档）同时服务 exe 文件图标、WPF 窗口默认图标、托盘图标与 Velopack 安装包图标
+- 关键依赖：csproj `ApplicationIcon` → apphost 图标资源；csproj `<Resource>` → `TrayIconService.LoadAppIcon`（按 `SM_CXSMICON` 取帧）；发布工作流 `vpk pack --icon` → 安装包
+- 易错点：换图标只改一处会漂移（漏掉打包器则安装器仍旧图、漏掉 Resource 则托盘回退系统默认）；托盘加载不得写死 16px；小尺寸帧不得直接复用大图缩放结果，浅色主体必须加内侧描边。见 [pitfalls/2026-12-02-托盘图标模糊且视觉偏小.md](pitfalls/2026-12-02-托盘图标模糊且视觉偏小.md)
+- 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/自动更新.md](../atlas/features/自动更新.md)
+
 ### 标题栏窗口状态与安全内边距
 - 职责：标题栏视觉高度、内容边距和 WindowChrome 拖拽带必须随普通/最大化/画布展开状态一起变化
 - 关键依赖：`StateChanged` 与画布展开/收起 → `UpdateExpandedChrome` → `TitleBar.Height` / `TitleBarGrid.Margin` / `WindowChrome.CaptionHeight` → `UpdateTitleBarLayout`

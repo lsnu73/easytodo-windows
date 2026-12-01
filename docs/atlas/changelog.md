@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-12-02（应用图标） | 新增 `Assets/app.ico` 多尺寸应用图标（16–256 共 9 档），exe 图标、WPF 窗口/托盘与 Velopack 安装包同源；托盘按 `SM_CXSMICON` 取帧，小尺寸帧重采样并加内侧描边，修复托盘模糊与视觉偏小。修订 提醒调度与托盘常驻、自动更新、README、glossary、file-map、_index；新增 playbook 经验 [Windows应用图标的多尺寸打包与托盘清晰度](playbook/Windows应用图标的多尺寸打包与托盘清晰度.md)；lore 新增坑点 1 条与 map 依赖 1 条 |
 | 2026-12-02（通知中心关闭与信封信息） | 通知弹窗改为点击非弹窗区域一律关闭：主窗 `Window` 类级隧道处理器覆盖 Popup 与信纸等独立可视树，标题栏非客户区由 HWND 消息钩子兜底；浮层挂主窗 owner 并去掉工具窗样式，任务视图随主窗归组；压缩动画期间每 16ms 复查鼠标；信封头部时间改用发布时刻，逾期信封标题与截止时间加下划线；通知中心关闭按钮改无边框并补悬停/按下反馈。修订 通知中心、_index、file-map |
 | 2026-12-01（自动更新、标题栏与详情盖章） | 新增 [自动更新](features/自动更新.md)：Velopack 启动钩子、关于卷检查/下载/重启、24 小时自动检查、固定 GitHub Release 源、Windows 安装包与增量包、多 Tag 最高版本构建。标题栏按钮统一为胶囊、分段控件与圆角图标，最大化时增加安全内边距修复搜索框裁切；详情完成与删除反馈改为印章。修订 README、architecture、glossary、file-map、interfaces、system-resources、getting-started、_index、tech-debt、设置资料卷、纸堆主界面、任务详情 |
 | 2026-11-30（同步单一模块边界） | 修订 [局域网同步开发文档](../局域网同步开发文档.md)：新增 INV-024 目标架构，将所有协议、配对、发现、SSE、防抖、LWW、游标和会话逻辑收口到单一 `easyTodo.Sync`；补充 App 适配器、现有项目迁移映射与 CloudHost 复用边界，新增 SYNC-12 模块可抽离验收。同步 architecture、features/局域网同步、features/_index；新增 lore 决策 1 条 |

@@ -1,6 +1,6 @@
 # 术语表
 
-最后校验：2026-12-01
+最后校验：2026-12-02
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -39,6 +39,7 @@
 | 假/班角标（holiday badge） | 「假字图标」「班字图标」「右上角的假/班」 | `src/easyTodo.App/MainWindow.xaml.cs:1782` 的 `BuildCalendarBody`（判定 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:294` 的 `GetKind`） | 台历日格右上角：官方放假日红「假」、调休上班日（原本放假需上班）蓝「班」；普通周末不标 | 周末红字（既有样式）、法定节假日 |
 | 重复删除三选（recurrence delete） | 「删除重复时三选」「只删这次」「删未来所有」「全删」 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs:29` 的 `Show` → `src/easyTodo.App/MainWindow.xaml.cs:4020` 的 `DetailDeleteRecurringAsync` | 删除重复任务时弹三选：仅当前（推进到下一次）/未来所有（终止重复留当前）/全部（墓碑级联删除）；列表行与详情纸删除同路由 | 普通删除（无弹窗）、级联墓碑（INV-006） |
 | 自绘标题栏（title bar） | 「顶部那条」「动画开关」「通知按钮」「设置图标」 | `src/easyTodo.App/MainWindow.xaml:155` 的 `TitleLeftStack`；`src/easyTodo.App/MainWindow.xaml.cs:94` 的 `AnimationMode` | 替代系统标题栏：左侧同步状态胶囊、三档动画分段控件、通知与设置图标，右侧最小化/最大化/关闭；按钮统一 26px 高与圆角，最大化时高 44px 并增加 6px 顶部安全内边距，画布展开态收栏并联动 CaptionHeight=0 | 铜牌（已删除）、托盘常驻 |
+| 应用图标（app icon） | 「软件图标」「exe 图标」「托盘图标」 | `src/easyTodo.App/Assets/app.ico`；`src/easyTodo.App/easyTodo.App.csproj:12` 的 `ApplicationIcon` 与 `:32` 的 `Resource`；`src/easyTodo.App/Services/TrayIconService.cs:51` 的 `LoadAppIcon`；`.github/workflows/windows-release.yml:109` 的 `--icon` | 一份 9 档多尺寸 ico 同时作为 exe 文件图标、WPF 窗口默认图标、托盘图标与安装包图标；托盘按系统小图标尺寸取帧 | 自绘标题栏内的按钮图标（程序化绘制） |
 | 通知中心（notification center） | 「通知弹窗」「通知列表」「堆叠信封」「悬停手风琴」「航空信封通知中心」 | `src/easyTodo.App/Views/NotificationCenter.cs:15` 的 `NotificationCenter`；`src/easyTodo.App/Views/NotificationEnvelope.cs:16` 的 `NotificationEnvelope` | 标题栏通知按钮打开的近 7 天本地通知列表；航空信封竖向堆叠，悬停展开，点击后请求独立信纸窗口，支持筛选、已读、删除全部与通知动作 | 桌面到期提醒弹窗、系统 Toast |
 | 信纸窗口（notification letter window） | 「信弹窗」「通知详情窗口」「右边那封信」 | `src/easyTodo.App/Views/NotificationLetterWindow.cs:15` 的 `NotificationLetterWindow` | 点击通知信封后打开的独立窗口；展示通知正文、时间卡和动作按钮，抽信/装回默认 300ms，最终紧贴通知弹窗右侧 | 通知中心、桌面到期提醒弹窗 |
 | 测试通知（test notification） | 「测速功能」「托盘测试通知」 | `src/easyTodo.App/Services/TrayIconService.cs:38` 的“测试通知”菜单；`src/easyTodo.App/App.xaml.cs:270` 的 `ShowTestNotification` | 托盘入口发送的一条演示通知；显示主窗并强制弹出即时通知卡片，不受“即时弹出”设置影响 | 测试提醒（桌面到期提醒预览） |
@@ -53,6 +54,7 @@
 | 应用内提醒弹窗（in-app reminder） | 「通知」「提醒弹窗」「测试提醒」「航空信封通知」（旧称） | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:22` 的 `ReminderPopupWindow`（AddRange :81 队列入口；ShowNext :102 发声；PlayPopIn :218；Stamp :247） | 到期提醒的 360×180 清新低饱和弹窗：无斜纹、正式“待办到期”类型、标题 16.5px/时间 12px；完成 / 延期15分钟（下拉 30分钟·1小时·2小时·1天）/ 关闭，多任务队列逐封，实际显示时播放一次系统提示音 | 通知中心（历史通知与操作入口）、系统 Toast、撤销纸条 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
+> 复核于 2026-12-02（应用图标）：新增「应用图标」术语（用户原话「软件图标」）；托盘加载改为按 `SM_CXSMICON` 取帧，exe/窗口/托盘/安装包共用 `Assets/app.ico`。
 > 复核于 2026-11-29（通知弹窗与信纸窗口）：新增「信纸窗口」「测试通知」术语；通知中心改为紧凑列表并请求独立信纸窗口；托盘“测速功能”按用户确认登记为“测试通知”别名。
 > 复核于 2026-11-28（设置与桌面组件）：新增 桌面组件显示范围；设置资料卷改四卷，思考阶梯改四列且首个档位默认生效，模型资料卷补页头返回与滚动位置保持；校准 AI、快捷键和设置搜索锚点。
 > 复核于 2026-11-27（运行日志）：新增 运行日志 1 个术语，用户原话「日志」对应 `AppLogging.Configure`；组件诊断日志已并入 Serilog。
