@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-12-02（通知中心关闭与信封信息） | 通知弹窗改为点击非弹窗区域一律关闭：主窗 `Window` 类级隧道处理器覆盖 Popup 与信纸等独立可视树，标题栏非客户区由 HWND 消息钩子兜底；浮层挂主窗 owner 并去掉工具窗样式，任务视图随主窗归组；压缩动画期间每 16ms 复查鼠标；信封头部时间改用发布时刻，逾期信封标题与截止时间加下划线；通知中心关闭按钮改无边框并补悬停/按下反馈。修订 通知中心、_index、file-map |
 | 2026-12-01（自动更新、标题栏与详情盖章） | 新增 [自动更新](features/自动更新.md)：Velopack 启动钩子、关于卷检查/下载/重启、24 小时自动检查、固定 GitHub Release 源、Windows 安装包与增量包、多 Tag 最高版本构建。标题栏按钮统一为胶囊、分段控件与圆角图标，最大化时增加安全内边距修复搜索框裁切；详情完成与删除反馈改为印章。修订 README、architecture、glossary、file-map、interfaces、system-resources、getting-started、_index、tech-debt、设置资料卷、纸堆主界面、任务详情 |
 | 2026-11-30（同步单一模块边界） | 修订 [局域网同步开发文档](../局域网同步开发文档.md)：新增 INV-024 目标架构，将所有协议、配对、发现、SSE、防抖、LWW、游标和会话逻辑收口到单一 `easyTodo.Sync`；补充 App 适配器、现有项目迁移映射与 CloudHost 复用边界，新增 SYNC-12 模块可抽离验收。同步 architecture、features/局域网同步、features/_index；新增 lore 决策 1 条 |
 | 2026-11-29（局域网同步 v2 设计） | 新增 [局域网同步开发文档](../局域网同步开发文档.md)：参照 CrossClip 连接与传输源码明确六位 PIN 挑战配对、设备绑定 Token、UDP/mDNS 发现、手机主动 SSE、全量对账与分阶段验收；仅传输待办事项，不包含文件/附件。修订 开发文档 §12、features/局域网同步、features/_index、README；未改同步代码 |

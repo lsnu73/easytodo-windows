@@ -579,6 +579,8 @@ public sealed class NotificationTests
                 var envelope = new Rect(work.Left + 100, work.Top + 100, 380, 152);
                 letterWindow.Open(NewNotification(NotificationKind.TodoDue), 1, envelope);
                 letterWindow.IsVisible.ShouldBeTrue();
+                letterWindow.Topmost.ShouldBeFalse();
+                letterWindow.Owner.ShouldBeSameAs(owner);
                 if (envelope.Right + 12 + letterWindow.Width <= work.Right - 8)
                     letterWindow.Left.ShouldBe(envelope.Right + 12);
                 var letter = Descendants<Border>(letterWindow).Single(border => Equals(border.Tag, "notification-letter"));
@@ -1002,8 +1004,9 @@ public sealed class NotificationTests
                 var front = GetField<FrameworkElement>(docs, "_frontDoc");
                 var body = GetField<ContentControl>(front, "BodyHost").Content;
                 Descendants<TextBlock>((DependencyObject)body!).Any(text => text.Text == "即时弹出").ShouldBeTrue();
+                // 关于页含「即时弹出」「自动检查」等多枚开关，按渲染顺序取第一枚即通知开关
                 var toggle = Descendants<Button>((DependencyObject)body!)
-                    .Single(button => Equals(button.Tag, "settings-toggle-button"));
+                    .First(button => Equals(button.Tag, "settings-toggle-button"));
                 toggle.Content.ShouldBe("已启用");
                 toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
@@ -1231,6 +1234,208 @@ public sealed class NotificationTests
         });
     }
 
+    [Fact]
+    public void Overdue_publish_separates_occurrence_from_publish_time()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "notifications.json");
+            var clock = new FixedTimeProvider(new DateTimeOffset(2026, 11, 28, 14, 30, 0, TimeSpan.Zero));
+            var now = clock.GetLocalNow();
+            var due = now - TimeSpan.FromHours(3);
+            var service = new NotificationService(path, clock);
+            var item = service.Publish(
+                NotificationKind.Overdue, "待办逾期", $"写周报{NotificationEnvelope.OverdueMessageTail}",
+                taskId: Guid.NewGuid(), sourceKey: "ovr", action: null, occurredAt: due)!;
+
+            item.OccurredAt.ShouldBe(due);
+            item.PublishedAt.ShouldBe(now);
+
+            new NotificationService(path, clock).Notifications.Single().PublishedAt.ShouldBe(now);
+
+            File.WriteAllText(path, """
+                {"Notifications":[{"Id":"8b9e0a6a-3e1d-4a2c-9b7f-6d5c4b3a2918","Kind":"Overdue","Title":"待办逾期",
+                 "Message":"旧记录 已过截止时间，仍未完成。","OccurredAt":"2026-11-28T09:05:00+00:00","IsRead":false,
+                 "TaskId":null,"SourceKey":null,"Action":null}]}
+                """);
+            new NotificationService(path, clock).Notifications.Single().PublishedAt.ShouldBeNull();
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    [Fact]
+    public void Card_hit_test_prefers_topmost_envelope_and_rejects_outside_points()
+    {
+        var bounds = new (double Top, double Height)[] { (0, 152), (55, 152), (110, 152) };
+        NotificationCenter.HitCardIndex(bounds, new Point(10, 10)).ShouldBe(0);
+        NotificationCenter.HitCardIndex(bounds, new Point(10, 60)).ShouldBe(1);
+        NotificationCenter.HitCardIndex(bounds, new Point(10, 120)).ShouldBe(2);
+        NotificationCenter.HitCardIndex(bounds, new Point(-1, 10)).ShouldBe(-1);
+        NotificationCenter.HitCardIndex(bounds, new Point(500, 10)).ShouldBe(-1);
+        NotificationCenter.HitCardIndex(bounds, new Point(10, 400)).ShouldBe(-1);
+
+        // 动画中两卡边界重叠时，后绘制（更靠下）的一封优先
+        var overlap = new (double Top, double Height)[] { (0, 224), (200, 224) };
+        NotificationCenter.HitCardIndex(overlap, new Point(10, 210)).ShouldBe(1);
+    }
+
+    [Fact]
+    public void Envelope_head_time_and_overdue_emphasis_use_notification_data()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var animations = MainWindow.AnimationsEnabled;
+            MainWindow.AnimationsEnabled = false;
+            try
+            {
+                var due = new DateTimeOffset(2026, 11, 28, 9, 5, 0, TimeSpan.Zero);
+                var published = due + TimeSpan.FromHours(5);
+                var overdue = new AppNotification(
+                    Guid.NewGuid(), NotificationKind.Overdue, "待办逾期",
+                    $"写周报{NotificationEnvelope.OverdueMessageTail}", due, false, Guid.NewGuid(), null,
+                    new NotificationAction("完成代办", NotificationActionKind.CompleteTask))
+                { PublishedAt = published };
+                var card = new NotificationEnvelope();
+                card.SetNotification(overdue, showCloseButton: false);
+                card.SetExpanded(true);
+                card.Measure(new Size(380, 224));
+                card.Arrange(new Rect(0, 0, 380, 224));
+
+                var time = Descendants<TextBlock>(card).Single(text => Equals(text.Tag, "notification-time"));
+                time.Text.ShouldBe(published.ToString("MM-dd HH:mm"));
+                time.Text.ShouldNotBe(due.ToString("MM-dd HH:mm"));
+
+                var summary = Descendants<TextBlock>(card).Single(text => Equals(text.Tag, "notification-summary"));
+                var underlinedTitle = summary.Inlines.OfType<System.Windows.Documents.Underline>().Single();
+                string.Concat(underlinedTitle.Inlines.OfType<System.Windows.Documents.Run>().Select(run => run.Text))
+                    .ShouldBe("写周报");
+                summary.Inlines.OfType<System.Windows.Documents.Run>()
+                    .Any(run => run.Text == NotificationEnvelope.OverdueMessageTail.TrimStart()).ShouldBeTrue();
+
+                var meta = Descendants<TextBlock>(card).Single(text => Equals(text.Tag, "notification-meta"));
+                string.Concat(meta.Inlines.OfType<System.Windows.Documents.Underline>()
+                    .SelectMany(underline => underline.Inlines.OfType<System.Windows.Documents.Run>())
+                    .Select(run => run.Text))
+                    .ShouldBe($"{due:MM-dd} 周{"日一二三四五六"[(int)due.DayOfWeek]} {due:HH:mm}");
+
+                var secondary = Descendants<Button>(card).Single(button => Equals(button.Tag, "notification-secondary-action"));
+                secondary.Margin.Left.ShouldBeGreaterThan(0);
+                var close = Descendants<Button>(card).Single(button => Equals(button.Tag, "notification-close"));
+                close.Margin.Left.ShouldBeGreaterThan(0);
+
+                var plain = new NotificationEnvelope();
+                plain.SetNotification(NewNotification(NotificationKind.SoftwareError), showCloseButton: false);
+                plain.Measure(new Size(380, 224));
+                plain.Arrange(new Rect(0, 0, 380, 224));
+                var plainSummary = Descendants<TextBlock>(plain).Single(text => Equals(text.Tag, "notification-summary"));
+                plainSummary.Inlines.OfType<System.Windows.Documents.Underline>().ShouldBeEmpty();
+                plainSummary.Text.ShouldBe("这是一条通知正文");
+                var plainTime = Descendants<TextBlock>(plain).Single(text => Equals(text.Tag, "notification-time"));
+                plainTime.Text.ShouldBe(plain.Notification.OccurredAt.ToString("MM-dd HH:mm"));
+            }
+            finally { MainWindow.AnimationsEnabled = animations; }
+        });
+    }
+
+    [Fact]
+    public void Center_close_button_is_borderless_with_hover_and_press_feedback()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var center = new NotificationCenter();
+            center.Measure(new Size(center.Width, center.Height));
+            center.Arrange(new Rect(0, 0, center.Width, center.Height));
+            center.UpdateLayout();
+            var close = Descendants<Button>(center).Single(button => Equals(button.Tag, "notification-center-close"));
+            close.BorderThickness.ShouldBe(new Thickness(0));
+
+            var triggers = close.Template.Triggers.OfType<Trigger>().ToArray();
+            var hover = triggers.Single(trigger => trigger.Property == UIElement.IsMouseOverProperty);
+            hover.Setters.OfType<Setter>().Any(setter => setter.Property == Border.BackgroundProperty).ShouldBeTrue();
+            hover.Setters.OfType<Setter>().Any(setter => setter.Property == Control.ForegroundProperty).ShouldBeTrue();
+            triggers.ShouldContain(trigger => trigger.Property == ButtonBase.IsPressedProperty);
+        });
+    }
+
+    [Fact]
+    public void Notification_center_follows_single_outside_click_close_rule()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var animationsEnabled = MainWindow.AnimationsEnabled;
+            MainWindow.AnimationsEnabled = false;
+            var dir = TempDir();
+            IHost? host = null;
+            MainWindow? window = null;
+            var hostField = typeof(App).GetField("_hostStatic", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var oldHost = hostField.GetValue(null);
+            try
+            {
+                host = BuildHost(dir, new SettingsStore(Path.Combine(dir, "settings.json")));
+                hostField.SetValue(null, host);
+                window = host.Services.GetRequiredService<MainWindow>();
+                PrepareWindow(window);
+                WaitFor(350);
+
+                var notificationButton = (Button)window.FindName("NotificationButton");
+                notificationButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var popup = GetField<Popup>(window, "_notificationCenterPopup");
+                var center = (NotificationCenter)popup.Child!;
+                popup.IsOpen.ShouldBeTrue();
+
+                void Press(UIElement target) => target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                {
+                    RoutedEvent = UIElement.PreviewMouseDownEvent,
+                });
+
+                var stage = Descendants<Border>(center).Single(border => Equals(border.Tag, "notification-stage"));
+                Press(stage);
+                popup.IsOpen.ShouldBeTrue();
+                var emptyHint = Descendants<TextBlock>(center).Single(text => Equals(text.Tag, "notification-empty"));
+                Press(emptyHint);
+                popup.IsOpen.ShouldBeTrue();
+
+                Press((UIElement)window.FindName("DeskCanvas"));
+                popup.IsOpen.ShouldBeFalse();
+
+                notificationButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                popup.IsOpen.ShouldBeTrue();
+                host.Services.GetRequiredService<NotificationService>().Publish(
+                    NotificationKind.Overdue, "待办逾期", $"写周报{NotificationEnvelope.OverdueMessageTail}",
+                    action: new NotificationAction("完成代办", NotificationActionKind.CompleteTask));
+                PumpDispatcher();
+                ClickCard(Descendants<NotificationEnvelope>(center).Single());
+                var letterWindow = GetField<NotificationLetterWindow>(window, "_notificationLetterWindow");
+                WaitUntil(() => letterWindow.IsVisible);
+                letterWindow.IsVisible.ShouldBeTrue();
+
+                var letter = Descendants<Border>(letterWindow).Single(border => Equals(border.Tag, "notification-letter"));
+                Press(letter);
+                popup.IsOpen.ShouldBeTrue();
+                letterWindow.IsVisible.ShouldBeTrue();
+
+                // 信纸打开时点通知中心：只播放装回动画收起信纸，通知弹窗保持
+                Press(stage);
+                WaitUntil(() => !letterWindow.IsVisible);
+                letterWindow.IsVisible.ShouldBeFalse();
+                popup.IsOpen.ShouldBeTrue();
+
+                Press((UIElement)window.FindName("DeskCanvas"));
+                popup.IsOpen.ShouldBeFalse();
+                letterWindow.IsVisible.ShouldBeFalse();
+            }
+            finally
+            {
+                window?.Close();
+                host?.Dispose();
+                hostField.SetValue(null, oldHost);
+                DeleteDir(dir);
+                MainWindow.AnimationsEnabled = animationsEnabled;
+            }
+        });
+    }
+
     private static IHost BuildHost(string dir, SettingsStore settings, IReadOnlyCollection<TodoTask>? initialTasks = null)
     {
         var taskPath = Path.Combine(dir, "tasks.json");
@@ -1249,6 +1454,7 @@ public sealed class NotificationTests
                 services.AddSingleton<AiModelListClient>();
                 services.AddSingleton<SettingsViewModel>();
                 services.AddSingleton<AiTaskGenerator>();
+                services.AddSingleton<UpdateService>();
                 services.AddSingleton<HotkeyService>();
                 services.AddSingleton<PageNavigationService>();
                 services.AddSingleton<TaskListViewModel>();

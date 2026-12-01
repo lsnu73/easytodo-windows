@@ -38,6 +38,9 @@ public sealed record AppNotification(
     string? SourceKey,
     NotificationAction? Action)
 {
+    /// <summary>通知实际发布时刻；OccurredAt 对到期/逾期类是业务时间（提醒/截止时间），信封右上角展示用这个。</summary>
+    public DateTimeOffset? PublishedAt { get; init; }
+
     public string TypeLabel => Kind switch
     {
         NotificationKind.TodoDue => "待办到期",
@@ -105,7 +108,10 @@ public sealed class NotificationService
                 return null;
 
             var item = new AppNotification(
-                Guid.NewGuid(), kind, title, message, timestamp, false, taskId, sourceKey, action);
+                Guid.NewGuid(), kind, title, message, timestamp, false, taskId, sourceKey, action)
+            {
+                PublishedAt = now,
+            };
             _items.Insert(0, item);
             Save();
             Published?.Invoke(item);

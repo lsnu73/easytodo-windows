@@ -172,7 +172,7 @@ public partial class App : Application
             Dispatcher.Invoke(() => notifications.Publish(
                 NotificationKind.Overdue,
                 "待办逾期",
-                $"{task.Title} 已过截止时间，仍未完成。",
+                $"{task.Title}{Views.NotificationEnvelope.OverdueMessageTail}",
                 task.Id,
                 $"{task.Id:N}@{task.DueAt:O}",
                 new NotificationAction("完成代办", NotificationActionKind.CompleteTask),

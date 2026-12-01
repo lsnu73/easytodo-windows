@@ -368,6 +368,10 @@ public partial class MainWindow : Window
             PopupAnimation = PopupAnimation.None,
             IsOpen = false,
         };
+        // 通知弹窗“点非弹窗区域一律关闭”：类级隧道覆盖主窗、Popup（PopupRoot 是独立可视树根，并非 Window）
+        // 与信纸窗口。注册在 FrameworkElement 上，仅处理路由根元素以避免逐元素重复。
+        EventManager.RegisterClassHandler(typeof(FrameworkElement), UIElement.PreviewMouseDownEvent,
+            new MouseButtonEventHandler(OnGlobalPreviewMouseDownForNotification), handledEventsToo: true);
         _notificationToastTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromSeconds(8),
@@ -428,6 +432,14 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         _hotkeys.Attach(this);
+        // 标题栏拖拽空白区与窗框属非客户区命中，WPF 隧道事件不会触发：HWND 钩子让“点非弹窗区域一律关闭”也覆盖这里
+        System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)
+            ?.AddHook((IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+            {
+                if (_notificationCenterPopup is { IsOpen: true } && msg is 0x00A1 or 0x00A4) // WM_NCLBUTTONDOWN / WM_NCLBUTTONDBLCLK
+                    CloseNotificationCenter();
+                return IntPtr.Zero;
+            });
     }
 
     private void InitDesk()
@@ -3790,17 +3802,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>搜索结果弹层的外部点击自收（RootGrid 隧道）：点击来源不在弹层子树（可视树上溯根为 Window）
-    /// 且不在搜索框本体 → 收弹层；绝不设 Handled，纸面级联兜底（INV-010）照常工作。</summary>
+    /// 且不在搜索框本体 → 收弹层；绝不设 Handled，纸面级联兜底（INV-010）照常工作。
+    /// 通知弹窗的关闭不走这里：Popup 是独立可视树，统一由窗级类处理器 OnGlobalPreviewMouseDownForNotification 兜底。</summary>
     private void OnRootPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton is not (MouseButton.Left or MouseButton.Right)) return;
         if (_notificationToastPopup.IsOpen && IsInWindowSubtree(e.OriginalSource as DependencyObject))
             DismissNotificationToast();
-
-        if (_notificationCenterPopup.IsOpen &&
-            IsInWindowSubtree(e.OriginalSource as DependencyObject) &&
-            !IsDescendantOf(e.OriginalSource as DependencyObject, NotificationButton))
-            CloseNotificationCenter();
 
         if (TitleSearch.PopupOpen)
         {
@@ -3824,6 +3832,34 @@ public partial class MainWindow : Window
             d = VisualTreeHelper.GetParent(d);
         }
         return false;
+    }
+
+    /// <summary>通知弹窗关闭统一规则（用户口径 2026-12-01）：点击非弹窗区域一律关闭。
+    /// 信纸打开时：点信纸保持；点通知中心播放装回动画并只关信纸；其余区域两者一起关闭。
+    /// 通知中心 Popup、信纸、搜索/吐司弹层各自是独立可视树，RootGrid 隧道覆盖不到跨 HWND 的点击路径，
+    /// 因此注册 FrameworkElement 类级隧道处理器；只处理路由根（可视父级为空）的那一次，兜住所有窗口的按下事件。</summary>
+    private void OnGlobalPreviewMouseDownForNotification(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Visual visual || VisualTreeHelper.GetParent(visual) is not null) return;
+        if (_notificationCenterPopup is not { IsOpen: true }) return;
+        if (e.ChangedButton is not (MouseButton.Left or MouseButton.Right)) return;
+        var source = e.OriginalSource as DependencyObject;
+        if (source is null) return;
+        // 通知按钮由 Click 事件负责开合切换
+        if (IsDescendantOf(source, NotificationButton)) return;
+        if (_notificationLetterWindow is { IsVisible: true } letter)
+        {
+            if (IsDescendantOf(source, letter)) return;
+            if (IsDescendantOf(source, _notificationCenter))
+            {
+                letter.CloseLetter();
+                return;
+            }
+            CloseNotificationCenter();
+            return;
+        }
+        if (IsDescendantOf(source, _notificationCenter)) return;
+        CloseNotificationCenter();
     }
 
     private static bool IsDescendantOf(DependencyObject? source, DependencyObject target)
@@ -3976,6 +4012,13 @@ public partial class MainWindow : Window
         RefreshNotificationCenter();
         ConfigureNotificationPopupPlacement(_notificationCenterPopup, _notificationCenter.Width);
         _notificationCenterPopup.IsOpen = true;
+        // Popup 默认是工具窗，Win+Tab 时不会随主窗收起；改为挂主窗 owner 的普通浮层
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_notificationCenterPopup is not { IsOpen: true }) return;
+            if (PresentationSource.FromVisual(_notificationCenter) is not System.Windows.Interop.HwndSource source) return;
+            WindowTaskViewSupport.FollowOwner(source.Handle, new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        }));
     }
 
     private void CloseNotificationCenter()

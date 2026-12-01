@@ -228,9 +228,11 @@ public sealed class NotificationEnvelope : UserControl
         _primaryButton.Click += OnPrimaryClick;
         _secondaryButton = AirMailArt.CreateButton("", null, AirMailArt.ButtonStyle.Outline, AirMailArt.PostmarkBrush, true);
         _secondaryButton.Tag = "notification-secondary-action";
+        _secondaryButton.Margin = new Thickness(12, 0, 0, 0);
         _secondaryButton.Click += OnSecondaryClick;
         _closeButton = AirMailArt.CreateButton("关闭", "ESC", AirMailArt.ButtonStyle.Ghost, AirMailArt.PostmarkBrush, false);
         _closeButton.Tag = "notification-close";
+        _closeButton.Margin = new Thickness(12, 0, 0, 0);
         _closeButton.Click += (_, e) =>
         {
             e.Handled = true;
@@ -317,10 +319,11 @@ public sealed class NotificationEnvelope : UserControl
         _typeText.Foreground = AirMailArt.OnPaperBrush;
         _key.Text = $"{Theme.Code} / {Sequence:00}";
         _key.Foreground = Theme.AccentBrush;
-        _time.Text = notification.OccurredAt.ToString("MM-dd HH:mm");
+        _time.Text = (notification.PublishedAt ?? notification.OccurredAt).ToString("MM-dd HH:mm");
         _title.Text = notification.Title;
         _summary.Text = notification.Message;
         _meta.Text = BuildMeta(notification);
+        if (notification.Kind == NotificationKind.Overdue) ApplyOverdueEmphasis(notification);
         _drawn.BorderBrush = Theme.AccentBrush;
         ((TextBlock)_drawn.Child).Foreground = Theme.AccentBrush;
 
@@ -494,6 +497,29 @@ public sealed class NotificationEnvelope : UserControl
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
         };
         _unread.BeginAnimation(UIElement.OpacityProperty, animation);
+    }
+
+    public const string OverdueMessageTail = " 已过截止时间，仍未完成。";
+    internal const string OverdueMetaTail = " · 仍未完成";
+
+    // 逾期信封：待办标题与截止时间是真正的消息，用下划线与装饰性的邮政文字区分
+    private void ApplyOverdueEmphasis(AppNotification notification)
+    {
+        if (notification.Message.EndsWith(OverdueMessageTail, StringComparison.Ordinal))
+        {
+            var taskTitle = notification.Message[..^OverdueMessageTail.Length];
+            if (taskTitle.Length > 0)
+            {
+                _summary.Inlines.Clear();
+                _summary.Inlines.Add(new System.Windows.Documents.Underline(new System.Windows.Documents.Run(taskTitle)));
+                _summary.Inlines.Add(new System.Windows.Documents.Run(OverdueMessageTail.TrimStart()));
+            }
+        }
+        _meta.Inlines.Clear();
+        _meta.Inlines.Add(new System.Windows.Documents.Run("截止 "));
+        _meta.Inlines.Add(new System.Windows.Documents.Underline(new System.Windows.Documents.Run(
+            $"{notification.OccurredAt:MM-dd} 周{Weekday(notification.OccurredAt)} {notification.OccurredAt:HH:mm}")));
+        _meta.Inlines.Add(new System.Windows.Documents.Run(OverdueMetaTail));
     }
 
     internal static string BuildMeta(AppNotification notification) => notification.Kind switch
@@ -931,13 +957,13 @@ internal static class AirMailArt
             Width = 34,
             Height = 34,
             Background = Brushes.Transparent,
-            BorderBrush = HairlineBrush,
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(0),
             FontFamily = SansFont,
             FontSize = 17,
             Foreground = MutedBrush,
             Cursor = Cursors.Hand,
             Focusable = false,
+            RenderTransformOrigin = new Point(.5, .5),
             Tag = "notification-center-close",
         };
         var template = new ControlTemplate(typeof(Button));
@@ -945,15 +971,20 @@ internal static class AirMailArt
         var border = template.VisualTree;
         border.Name = "Chrome";
         border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        border.SetValue(Border.BorderBrushProperty, HairlineBrush);
-        border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        border.SetValue(Border.BorderThicknessProperty, new Thickness(0));
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
-        border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(presenter);
         var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Border.BorderBrushProperty, PostmarkBrush));
         hover.Setters.Add(new Setter(Border.BackgroundProperty, PaperBackBrush));
         hover.Setters.Add(new Setter(Control.ForegroundProperty, InkBrush));
         template.Triggers.Add(hover);
+        var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+        pressed.Setters.Add(new Setter(Border.BackgroundProperty, PerfBrush));
+        pressed.Setters.Add(new Setter(UIElement.RenderTransformProperty, new ScaleTransform(.9, .9)));
+        template.Triggers.Add(pressed);
         button.Template = template;
         return button;
     }

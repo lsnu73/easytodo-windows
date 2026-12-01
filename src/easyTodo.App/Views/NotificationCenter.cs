@@ -40,6 +40,8 @@ public sealed class NotificationCenter : UserControl
     private NotificationEnvelope? _openCard;
     private DispatcherTimer? _hoverTimer;
     private DispatcherTimer? _hoverSettleTimer;
+    private DispatcherTimer? _settleWatch;
+    private long _settleDeadline;
     private DispatcherTimer? _letterTimer;
 
     public event Action<AppNotification>? NotificationActionRequested;
@@ -169,6 +171,7 @@ public sealed class NotificationCenter : UserControl
             Width = NotificationEnvelope.CardWidth,
             Height = 80,
             Visibility = Visibility.Collapsed,
+            Tag = "notification-empty",
         };
         _stackCanvas.Children.Add(_empty);
         _scroll = new ScrollViewer
@@ -196,7 +199,6 @@ public sealed class NotificationCenter : UserControl
         _root.Children.Add(_noise);
 
         PreviewKeyDown += HandleCenterKeyDown;
-        PreviewMouseLeftButtonDown += OnBlankClick;
         Loaded += (_, _) => ApplyLayout();
         Unloaded += (_, _) => CancelHover();
         ApplyLayout();
@@ -334,6 +336,7 @@ public sealed class NotificationCenter : UserControl
         _hoverSettleTimer?.Stop();
         _hoverSettleTimer = null;
         _hoverCandidate = -1;
+        StopSettleWatch();
     }
 
     private void UpdateCounts()
@@ -355,6 +358,7 @@ public sealed class NotificationCenter : UserControl
             return;
         }
         var y = 0.0;
+        var moveDuration = PaperMotion.Scale(TimeSpan.FromMilliseconds(380));
         for (var index = 0; index < _cards.Count; index++)
         {
             var card = _cards[index];
@@ -362,8 +366,7 @@ public sealed class NotificationCenter : UserControl
             card.SetExpanded(active);
             Panel.SetZIndex(card, index + 1);
             if (animate && !NotificationEnvelope.ReducedMotion)
-                NotificationEnvelope.AnimateDouble(card, Canvas.TopProperty, y,
-                    PaperMotion.Scale(TimeSpan.FromMilliseconds(380)), CubicBezierEase.Paper);
+                NotificationEnvelope.AnimateDouble(card, Canvas.TopProperty, y, moveDuration, CubicBezierEase.Paper);
             else
                 card.SetValue(Canvas.TopProperty, y);
             y += active
@@ -371,7 +374,77 @@ public sealed class NotificationCenter : UserControl
                 : NotificationEnvelope.StackEar;
         }
         _stackCanvas.Height = Math.Max(1, y + (_cards[^1].IsExpanded ? 0 : NotificationEnvelope.CollapsedHeight - NotificationEnvelope.StackEar));
-        if (animate && _hoverIndex < 0) ScheduleHoverCheck();
+        if (animate && _hoverIndex < 0)
+        {
+            ScheduleHoverCheck();
+            StartSettleWatch(moveDuration);
+        }
+        else
+        {
+            StopSettleWatch();
+        }
+    }
+
+    /// <summary>卡片收起动画期间盯住鼠标：信封上移经过光标时立即展开它并打断上移，
+    /// 避免动画结束才按当时坐标判定（那时鼠标可能已落到更下面的信封上）。</summary>
+    private void StartSettleWatch(TimeSpan duration)
+    {
+        _settleDeadline = Environment.TickCount64 + (long)duration.TotalMilliseconds;
+        if (_settleWatch is null)
+        {
+            _settleWatch = new DispatcherTimer(DispatcherPriority.Input)
+            {
+                Interval = TimeSpan.FromMilliseconds(16),
+            };
+            _settleWatch.Tick += (_, _) => OnSettleWatchTick();
+        }
+        _settleWatch.Start();
+    }
+
+    private void StopSettleWatch()
+    {
+        _settleWatch?.Stop();
+        _settleDeadline = 0;
+    }
+
+    private void OnSettleWatchTick()
+    {
+        if (_settleDeadline == 0 || Environment.TickCount64 > _settleDeadline || _openCard is not null)
+        {
+            StopSettleWatch();
+            return;
+        }
+        if (_hoverIndex >= 0 || _hoverCandidate >= 0)
+        {
+            StopSettleWatch();
+            return;
+        }
+        if (!IsMouseOver) return;
+        var index = HitCardIndex(CardBounds(), Mouse.GetPosition(_stackCanvas));
+        if (index < 0) return;
+        CancelHover();
+        StopSettleWatch();
+        _hoverIndex = index;
+        LayoutCards(true);
+    }
+
+    private (double Top, double Height)[] CardBounds()
+    {
+        var bounds = new (double, double)[_cards.Count];
+        for (var index = 0; index < _cards.Count; index++)
+            bounds[index] = (Canvas.GetTop(_cards[index]), _cards[index].ActualHeight);
+        return bounds;
+    }
+
+    public static int HitCardIndex(IReadOnlyList<(double Top, double Height)> bounds, Point point)
+    {
+        if (point.X < 0 || point.X > NotificationEnvelope.CardWidth) return -1;
+        for (var index = bounds.Count - 1; index >= 0; index--)
+        {
+            var (top, height) = bounds[index];
+            if (point.Y >= top && point.Y <= top + height) return index;
+        }
+        return -1;
     }
 
     private void ScheduleHoverCheck()
@@ -413,14 +486,8 @@ public sealed class NotificationCenter : UserControl
     private void ActivateCardAt(Point point)
     {
         if (_openCard is not null) return;
-        for (var index = _cards.Count - 1; index >= 0; index--)
-        {
-            var card = _cards[index];
-            var top = Canvas.GetTop(card);
-            if (point.X < 0 || point.X > card.ActualWidth || point.Y < top || point.Y > top + card.ActualHeight) continue;
-            if (_hoverIndex != index) ScheduleHover(index);
-            return;
-        }
+        var index = HitCardIndex(CardBounds(), point);
+        if (index >= 0 && _hoverIndex != index) ScheduleHover(index);
     }
 
     private void RequestLetter(AppNotification notification)
@@ -508,17 +575,6 @@ public sealed class NotificationCenter : UserControl
     private void HandleCenterKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
-        e.Handled = true;
-        CloseRequested?.Invoke();
-    }
-
-    private void OnBlankClick(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left) return;
-        var source = e.OriginalSource as DependencyObject;
-        if (source is null) return;
-        if (_cards.Any(card => IsDescendantOf(source, card)) ||
-            IsDescendantOf(source, _tabs) || IsDescendantOf(source, _topBar)) return;
         e.Handled = true;
         CloseRequested?.Invoke();
     }
@@ -616,13 +672,6 @@ public sealed class NotificationCenter : UserControl
         element.Height = height;
         Canvas.SetLeft(element, left);
         Canvas.SetTop(element, top);
-    }
-
-    private static bool IsDescendantOf(DependencyObject source, DependencyObject target)
-    {
-        for (var current = source; current is not null; current = VisualTreeHelper.GetParent(current))
-            if (ReferenceEquals(current, target)) return true;
-        return false;
     }
 
 }

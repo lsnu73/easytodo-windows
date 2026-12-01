@@ -52,7 +52,6 @@ public sealed class NotificationLetterWindow : Window
         AllowsTransparency = true;
         Background = Brushes.Transparent;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Topmost = true;
         Content = new Border
         {
             Padding = new Thickness(ContentPadding),
@@ -88,6 +87,12 @@ public sealed class NotificationLetterWindow : Window
             _openTimer?.Stop();
             _closeTimer?.Stop();
         };
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        WindowTaskViewSupport.FollowOwner(this, _owner);
     }
 
     public void Open(AppNotification notification, int sequence, Rect envelopeBounds, Rect? hostBounds = null)
@@ -136,6 +141,7 @@ public sealed class NotificationLetterWindow : Window
         _letter.IsHitTestVisible = false;
         _letter.Effect = null;
         Opacity = 0;
+        if (Owner is null && _owner.IsVisible) Owner = _owner;
         if (!IsVisible) Show();
 
         if (NotificationEnvelope.ReducedMotion)
