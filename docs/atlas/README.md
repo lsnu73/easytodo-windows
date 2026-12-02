@@ -25,7 +25,7 @@
 | 改应用内更新 / GitHub Actions 打包发布 / 多 Tag 版本选择 | [features/自动更新.md](features/自动更新.md) |
 | 改应用图标 / 托盘图标 / 安装包图标 | [features/提醒调度与托盘常驻.md](features/提醒调度与托盘常驻.md)（图标资源与托盘加载）、[features/自动更新.md](features/自动更新.md)（安装包图标） |
 | 改通知中心、堆叠信封、通知类型或通知动作 | [features/通知中心.md](features/通知中心.md) |
-| 改设置入口 / 设置资料卷四页与内联编辑 / 预览装饰与开卷背景模糊 | [features/设置资料卷.md](features/设置资料卷.md) |
+| 改设置入口 / 设置资料卷五卷与内联编辑 / 预览装饰与开卷背景快照 | [features/设置资料卷.md](features/设置资料卷.md) |
 | 改快捷键（可改绑动作 / 系统级热键 / 固定键位链 / 页面数字直达） | [features/快捷键.md](features/快捷键.md) |
 | 改任务详情纸（字段弹层/时间选择器/完成打分/删除划线/DAG rail） | [features/任务详情.md](features/任务详情.md) |
 | 改分步任务/父子关系/前置要求/链式顺序 | [features/分步任务与父子关系.md](features/分步任务与父子关系.md) |

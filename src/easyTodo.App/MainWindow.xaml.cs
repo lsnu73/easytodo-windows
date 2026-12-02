@@ -66,8 +66,10 @@ public partial class MainWindow : Window
     private (RotateTransform Rot, ScaleTransform Scale) _chainTransform;
     private (RotateTransform Rot, ScaleTransform Scale) _dayTransform;
     private readonly SettingsDocumentsOverlay _settingsDocs;          // 设置资料卷（设置隐喻 2026-11-23 重构，取代档案袋）
-    // 设置摊开时背景桌面场景整体模糊；冻结共享一份，收卷摘除
-    private readonly BlurEffect _deskSceneBlur = new() { Radius = 8, RenderingBias = RenderingBias.Quality };
+    // 设置摊开时背景桌面场景整体模糊；开卷时截成静态底图，避免设置页动画期间反复模糊整棵背景
+    private readonly BlurEffect _deskSceneBlur = new() { Radius = 8, RenderingBias = RenderingBias.Performance };
+    private Image? _deskBlurSnapshot;
+    private bool _deskBlurLive;
     private readonly Services.HotkeyService _hotkeys;                 // 可自定义快捷键（含 Ctrl+Alt+A 全局显隐）
     private readonly Services.PageNavigationService _pageNavigation; // 数字键直达当前层页面
     private readonly Services.NotificationService _notifications;
@@ -3767,18 +3769,72 @@ public partial class MainWindow : Window
     {
         CloseNotificationCenter();
         DismissNotificationToast();
-        DeskScene.Effect = _deskSceneBlur;
+        ShowSettingsBackdropBlur();
         TitleSearch.ClearQuery();
         TitleSearch.SetPlaceholder("搜索设置项…");
     }
 
     private void OnSettingsClosed()
     {
-        DeskScene.Effect = null;
+        HideSettingsBackdropBlur();
         TitleSearch.ClearQuery();
         TitleSearch.SetPlaceholder("搜索代办或设置…");
         _sheetBodyCache.Remove(_vm.CurrentView);
         RefreshAllSheets();
+    }
+
+    /// <summary>设置摊开时把桌面场景冻结成一张模糊底图：设置页的飞行/换页动画不再触发背景重绘。</summary>
+    private void ShowSettingsBackdropBlur()
+    {
+        if (_deskBlurSnapshot is not null || _deskBlurLive) return;
+        var width = DeskScene.ActualWidth;
+        var height = DeskScene.ActualHeight;
+        if (width < 2 || height < 2)
+        {
+            DeskScene.Effect = _deskSceneBlur;
+            _deskBlurLive = true;
+            return;
+        }
+
+        try
+        {
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(width), (int)Math.Ceiling(height), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(DeskScene);
+            bitmap.Freeze();
+            var snapshot = new Image
+            {
+                Source = bitmap,
+                Stretch = Stretch.Fill,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                IsHitTestVisible = false,
+                Effect = _deskSceneBlur,
+                CacheMode = new BitmapCache(),
+            };
+            RenderOptions.SetBitmapScalingMode(snapshot, BitmapScalingMode.LowQuality);
+            Panel.SetZIndex(snapshot, 1);
+            _deskBlurSnapshot = snapshot;
+            RootGrid.Children.Add(snapshot);
+            DeskScene.Visibility = Visibility.Hidden;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "设置背景快照失败，回退实时模糊");
+            DeskScene.Effect = _deskSceneBlur;
+            _deskBlurLive = true;
+        }
+    }
+
+    private void HideSettingsBackdropBlur()
+    {
+        DeskScene.Effect = null;
+        _deskBlurLive = false;
+        if (_deskBlurSnapshot is { } snapshot)
+        {
+            RootGrid.Children.Remove(snapshot);
+            _deskBlurSnapshot = null;
+        }
+        DeskScene.Visibility = Visibility.Visible;
     }
 
     // ===== 标题栏随窗口宽度自适应（2026-11-22 用户口径：搜索框与左侧设置等元素同步变化） =====
