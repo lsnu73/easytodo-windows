@@ -10,7 +10,7 @@
 4. 按问题查 [README task-router](#task-router) 或 [features/_index.md](features/_index.md)
 5. [glossary.md](glossary.md) — 术语（含用户说法别名）
 6. [file-map.md](file-map.md) — 文件 → 功能反查
-7. 按需查 [interfaces.md](interfaces.md)（第三方契约）、[system-resources.md](system-resources.md)（C 端资源与清理）、[开发文档.md](../开发文档.md)（业务与模块设计）、[局域网同步开发文档.md](../局域网同步开发文档.md)（v2 目标方案）
+7. 按需查 [interfaces.md](interfaces.md)（第三方契约）、[system-resources.md](system-resources.md)（C 端资源与清理）、[playbook/playbook.md](playbook/playbook.md)（可跨项目复用的通用经验）、[开发文档.md](../开发文档.md)（业务与模块设计）、[局域网同步开发文档.md](../局域网同步开发文档.md)（v2 目标方案）
 
 ## task-router
 
