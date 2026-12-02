@@ -107,7 +107,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static readonly SettingsCategory[] Categories =
     [
-        new("sync", "同步连接", ["角色（主机 / 客户端）", "主机地址", "配对", "配对码", "已配对设备", "撤销设备", "重新生成配对码", "断开连接"], ""),
+        new("sync", "同步连接", ["角色（主机 / 客户端）", "主机地址", "配对", "配对码", "复制配对码", "已配对设备", "撤销设备", "修改名字", "断开连接"], ""),
         new("widget", "桌面组件", ["启用组件", "在其他应用中显示"], ""),
         new("ai", "AI 任务生成", ["添加模型厂商", "模型厂商", "Base URL", "API Key（加密落盘）", "获取模型列表", "自定义参数", "思考强度", "高级设置", "重新加载配置文件"], ""),
         new("hotkey", "快捷键", HotkeySearchEntries(), ""),
@@ -1042,7 +1042,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         doc.TitleText.FontSize = front ? 28 : 16.5;
         doc.TitleText.FontWeight = front ? FontWeights.Bold : FontWeights.Normal;
         doc.HintText.FontSize = front ? 11 : 9;
-        doc.SavedNote.FontSize = front ? 10.5 : 8.5;
+        doc.SavedNote.FontSize = front ? 13 : 9;
         doc.MetaText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.Stamp.Visibility = front && doc.Category.Key == "about" ? Visibility.Visible : Visibility.Collapsed;
         doc.FrameDecoration.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
@@ -1153,7 +1153,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         var deviceName = _syncUi?.DeviceName ?? Environment.MachineName;
         var deviceId = _syncUi?.DeviceId;
-        stack.Children.Add(StaticRow("本机设备", $"{deviceName} · {ShortId(deviceId)}"));
+        stack.Children.Add(FieldRow("本机设备", LocalDevicePanel(deviceName, deviceId)));
 
         if (_syncUi is not null && _syncUi.IsHost)
         {
@@ -1180,10 +1180,41 @@ public sealed class SettingsDocumentsOverlay : Grid
         return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
+    private FrameworkElement LocalDevicePanel(string deviceName, string? deviceId)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(new TextBlock
+        {
+            Text = $"{deviceName} · {ShortId(deviceId)}",
+            FontFamily = Serif(),
+            FontSize = 12.5,
+            Foreground = new SolidColorBrush(Body),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var rename = GhostButton("修改名字");
+        rename.Margin = new Thickness(12, 0, 0, 0);
+        rename.Click += (_, _) =>
+        {
+            if (_syncUi is null) return;
+            var name = RenameDeviceDialog.Show(Window.GetWindow(this), "修改设备名", _syncUi.DeviceName);
+            if (name is null) return;
+            ShowSaved(_frontDoc, _syncUi.RenameDevice(name));
+            RefreshSyncPage();
+        };
+        Grid.SetColumn(rename, 1);
+        grid.Children.Add(rename);
+        return grid;
+    }
+
     private FrameworkElement HostPairingPanel()
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
-        panel.Children.Add(new TextBlock
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var code = new TextBlock
         {
             Text = _syncUi?.PairingCode ?? "------",
             FontFamily = Mono(),
@@ -1191,17 +1222,45 @@ public sealed class SettingsDocumentsOverlay : Grid
             FontWeight = FontWeights.Bold,
             Foreground = new SolidColorBrush(Red),
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 14, 0),
-        });
-        var regenerate = GhostButton("重新生成配对码");
+        };
+        grid.Children.Add(code);
+        var divider = new Border
+        {
+            Width = 1,
+            Margin = new Thickness(16, 2, 16, 2),
+            Background = new SolidColorBrush(Color.FromArgb(0x66, 0x6F, 0x62, 0x47)),
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+        Grid.SetColumn(divider, 1);
+        grid.Children.Add(divider);
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var regenerate = GhostButton("重新生成");
         regenerate.Click += (_, _) =>
         {
             _syncUi?.RegeneratePairingCode();
             ShowSaved(_frontDoc, "已重新生成配对码");
             RefreshSyncPage();
         };
-        panel.Children.Add(regenerate);
-        return panel;
+        actions.Children.Add(regenerate);
+        var copy = GhostButton("复制");
+        copy.Margin = new Thickness(8, 0, 0, 0);
+        copy.Click += (_, _) =>
+        {
+            var code = _syncUi?.PairingCode;
+            if (string.IsNullOrEmpty(code)) return;
+            Clipboard.SetText(code);
+            ShowSaved(_frontDoc, "配对码已复制");
+        };
+        actions.Children.Add(copy);
+        Grid.SetColumn(actions, 2);
+        grid.Children.Add(actions);
+        return grid;
     }
 
     private FrameworkElement PairedDevicesPanel()
@@ -1213,38 +1272,59 @@ public sealed class SettingsDocumentsOverlay : Grid
             panel.Children.Add(NoteLine("暂无已配对设备。", 0));
             return panel;
         }
-        foreach (var device in devices)
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (var i = 0; i < devices.Count + 1; i++)
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        void Cell(string text, int column, int row, bool header)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-            var seen = device.LastSeenAt is { } last ? $"最近 {last.ToLocalTime():MM-dd HH:mm}" : "尚未连接";
-            row.Children.Add(new TextBlock
+            var block = new TextBlock
             {
-                Text = $"{device.DeviceName} · {ShortId(device.DeviceId)} · {seen}",
+                Text = text,
                 FontFamily = Serif(),
-                FontSize = 12,
-                Foreground = new SolidColorBrush(Body),
+                FontSize = header ? 11 : 12,
+                FontWeight = header ? FontWeights.Bold : FontWeights.Normal,
+                Foreground = new SolidColorBrush(header ? Muted : Body),
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 10, 0),
-            });
+                Margin = new Thickness(0, row == 0 ? 0 : 4, 10, 4),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = text,
+            };
+            Grid.SetColumn(block, column);
+            Grid.SetRow(block, row);
+            grid.Children.Add(block);
+        }
+
+        Cell("设备名", 0, 0, true);
+        Cell("设备 IP", 1, 0, true);
+        Cell("连接时间", 2, 0, true);
+        Cell("操作", 3, 0, true);
+
+        for (var i = 0; i < devices.Count; i++)
+        {
+            var device = devices[i];
+            var row = i + 1;
+            Cell(device.DeviceName, 0, row, false);
+            Cell(string.IsNullOrWhiteSpace(device.LastAddress) ? "—" : device.LastAddress, 1, row, false);
+            Cell($"{(device.LastSeenAt ?? device.PairedAt).ToLocalTime():MM-dd HH:mm}", 2, row, false);
             var revoke = GhostButton("撤销");
+            revoke.VerticalAlignment = VerticalAlignment.Center;
             revoke.Click += (_, _) =>
             {
                 var message = _syncUi?.RevokeDevice(device.DeviceId) ?? "运行时不可用";
                 ShowSaved(_frontDoc, message);
                 RefreshSyncPage();
             };
-            row.Children.Add(revoke);
-            panel.Children.Add(row);
+            Grid.SetColumn(revoke, 3);
+            Grid.SetRow(revoke, row);
+            grid.Children.Add(revoke);
         }
-        var revokeAll = GhostButton("撤销全部设备");
-        revokeAll.Margin = new Thickness(0, 6, 0, 0);
-        revokeAll.Click += (_, _) =>
-        {
-            var message = _syncUi?.RevokeAllDevices() ?? "运行时不可用";
-            ShowSaved(_frontDoc, message);
-            RefreshSyncPage();
-        };
-        panel.Children.Add(revokeAll);
+        panel.Children.Add(grid);
         return panel;
     }
 
@@ -3190,7 +3270,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     // ===== 存档注记与防抖 =====
 
-    /// <summary>页眉右侧盖「已存档 HH:mm」注记（可覆盖文案），停留后渐隐；动画关闭时定时收。</summary>
+    /// <summary>页眉右侧盖「已存档 HH:mm」注记（可覆盖文案），突出显示后渐隐；停留时间为原口径的两倍。</summary>
     private void ShowSaved(DocSheet? doc, string? text = null)
     {
         if (doc is null) return;
@@ -3199,15 +3279,15 @@ public sealed class SettingsDocumentsOverlay : Grid
         doc.SavedNote.Opacity = 1;
         if (MainWindow.AnimationsEnabled)
         {
-            var anim = new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(1400)))
+            var anim = new DoubleAnimation(0, PaperMotion.Scale(TimeSpan.FromMilliseconds(2800)))
             {
-                BeginTime = PaperMotion.Scale(TimeSpan.FromMilliseconds(1100)),
+                BeginTime = PaperMotion.Scale(TimeSpan.FromMilliseconds(2200)),
             };
             doc.SavedNote.BeginAnimation(OpacityProperty, anim, HandoffBehavior.SnapshotAndReplace);
         }
         else
         {
-            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(5000) };
             t.Tick += (_, _) =>
             {
                 t.Stop();
@@ -3317,7 +3397,10 @@ public sealed class SettingsDocumentsOverlay : Grid
         public readonly TextBlock SavedNote = new()
         {
             FontFamily = Serif(),
-            Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x6D, 0x1A)),
+            FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xB3, 0x35, 0x2C)),
+            Background = new SolidColorBrush(Color.FromArgb(0xE6, 0xFF, 0xFD, 0xF6)),
+            Padding = new Thickness(8, 3, 8, 3),
             Opacity = 0,
         };
         public readonly TextBlock HintText = new()
