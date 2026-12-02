@@ -3,7 +3,9 @@ name: Windows release
 on:
   push:
     tags:
-      - "**"
+      - "v*"
+      - "V*"
+      - "[0-9]*"
 
 permissions:
   contents: write
@@ -11,6 +13,7 @@ permissions:
 concurrency:
   group: windows-release
   cancel-in-progress: false
+  queue: max
 
 jobs:
   select-tag:
