@@ -107,7 +107,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static readonly SettingsCategory[] Categories =
     [
-        new("sync", "同步连接", ["角色（主机 / 客户端）", "主机地址", "配对", "配对码", "复制配对码", "已配对设备", "撤销设备", "修改名字", "断开连接"], ""),
+        new("sync", "同步连接", ["角色（主机 / 客户端）", "主机地址", "配对", "配对码", "复制配对码", "已连接设备", "已配对设备", "撤销设备", "修改名字", "断开连接"], ""),
         new("widget", "桌面组件", ["启用组件", "在其他应用中显示"], ""),
         new("ai", "AI 任务生成", ["添加模型厂商", "模型厂商", "Base URL", "API Key（加密落盘）", "获取模型列表", "自定义参数", "思考强度", "高级设置", "重新加载配置文件"], ""),
         new("hotkey", "快捷键", HotkeySearchEntries(), ""),
@@ -124,7 +124,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         (.46, .06, 8.5, .53),
         (-.40, .88, 5.5, .49),
         (.55, .94, -10.5, .62),
-        (-.10, .50, -5.5, .55),
+        (-.34, .50, -5.5, .55),
     ];
 
     /// <summary>条带态槽位（窗口缩窄、左右放不下预览时退回，同样按卷号对应）：fx = 相对窗口中心的横向比例，fy = 条带内微调，rot = 倾角。
@@ -179,6 +179,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     private readonly Dictionary<string, Button> _hotkeyTags = [];
     private readonly Dictionary<string, Button> _pageTags = [];
     private readonly List<FrameworkElement> _hotkeyPages = []; // 快捷键页分页正文（每页一个双列 Grid，块整块装箱）
+    private ContentControl? _pairedDevicesHost;
     private bool _busy; // 开合动画进行中防重入
     private Point _origin = new(120, 20); // 「设置」按钮中心（资料抛出/收回的起点）
     private double _paperW = 620, _paperH = 640;
@@ -272,6 +273,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         _aiDetailDoc.Visibility = Visibility.Collapsed;
         _docsCanvas.Children.Add(_aiDetailDoc);
 
+        if (_syncUi is not null) _syncUi.PairedDevicesChanged += OnPairedDevicesChanged;
         SizeChanged += (_, _) => { if (IsOpen && !_busy) ApplyLayout(animate: false); };
     }
 
@@ -301,13 +303,11 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         ApplyLayout(animate: false); // 先把最终位姿（Canvas.Left/Top / 倾角 / 缩放）算好
 
+        // 先冻结背景再开始飞行：背景截图与实时模糊的成本落在动画之前，动画期间不再重绘桌面
+        Opened?.Invoke();
+
         var animate = MainWindow.AnimationsEnabled;
-        if (!animate)
-        {
-            // _hint.Opacity = 1;
-            Opened?.Invoke();
-            return;
-        }
+        if (!animate) return;
 
         _busy = true;
         var t = new DispatcherTimer { Interval = PaperMotion.CurrentDuration + TimeSpan.FromMilliseconds(80) };
@@ -344,7 +344,6 @@ public sealed class SettingsDocumentsOverlay : Grid
             Animate(doc.Scale, ScaleTransform.ScaleYProperty, doc.SlotScale, durMs, TimeSpan.Zero, CubicBezierEase.Snack);
             AnimateOpacity(doc, doc.SlotOpacity);
         }
-        Opened?.Invoke();
     }
 
     public void Close()
@@ -1155,12 +1154,14 @@ public sealed class SettingsDocumentsOverlay : Grid
         var deviceId = _syncUi?.DeviceId;
         stack.Children.Add(FieldRow("本机设备", LocalDevicePanel(deviceName, deviceId)));
 
+        _pairedDevicesHost = null;
         if (_syncUi is not null && _syncUi.IsHost)
         {
             stack.Children.Add(SectionLabel("主机配对"));
             stack.Children.Add(FieldRow("配对码", HostPairingPanel()));
-            stack.Children.Add(FieldRow("已配对设备", PairedDevicesPanel()));
-            stack.Children.Add(NoteLine("在客户端「同步连接」资料中输入六位配对码完成配对；撤销设备会立即断开它的长连接。", 12));
+            _pairedDevicesHost = new ContentControl { Content = PairedDevicesPanel() };
+            stack.Children.Add(FieldRow("已连接设备", _pairedDevicesHost));
+            stack.Children.Add(NoteLine("在客户端「同步连接」资料中输入六位配对码完成配对；断开连接的设备会从列表移除，重新连接后恢复显示。", 12));
         }
         else
         {
@@ -1263,13 +1264,43 @@ public sealed class SettingsDocumentsOverlay : Grid
         return grid;
     }
 
+    private void OnPairedDevicesChanged()
+    {
+        if (Dispatcher.HasShutdownStarted) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (!IsOpen || _frontDoc?.Category.Key != "sync" || _pairedDevicesHost is null) return;
+            _pairedDevicesHost.Content = PairedDevicesPanel();
+        }));
+    }
+
+    private void RefreshPairedDevicesPanel()
+    {
+        if (_pairedDevicesHost is null || _syncUi is null || !_syncUi.IsHost) return;
+        _pairedDevicesHost.Content = PairedDevicesPanel();
+    }
+
     private FrameworkElement PairedDevicesPanel()
     {
         var panel = new StackPanel();
-        var devices = _syncUi?.PairedDevices ?? [];
+        var tools = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        tools.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        tools.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var refresh = GhostButton("刷新");
+        refresh.HorizontalAlignment = HorizontalAlignment.Right;
+        refresh.Click += (_, _) =>
+        {
+            ShowSaved(_frontDoc, "已刷新设备列表");
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RefreshPairedDevicesPanel));
+        };
+        Grid.SetColumn(refresh, 1);
+        tools.Children.Add(refresh);
+        panel.Children.Add(tools);
+
+        var devices = _syncUi?.ConnectedDevices ?? [];
         if (devices.Count == 0)
         {
-            panel.Children.Add(NoteLine("暂无已配对设备。", 0));
+            panel.Children.Add(NoteLine("暂无已连接设备。", 0));
             return panel;
         }
 

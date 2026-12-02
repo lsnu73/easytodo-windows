@@ -332,7 +332,7 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
         _lastSyncedAt = _clock.GetUtcNow();
         _mergeLocalOnce = false;
         PersistState();
-        Log.Information("设备 {FromDevice} 向设备 {ToDevice} 同步完成：上传 {Uploaded} 条，拉回 {Pulled} 条，版本 {Revision}",
+        Log.Information("设备 {FromDevice} 向设备 {ToDevice} 同步完成：上传 {Uploaded} 条，接收 {Received} 条，版本 {Revision}",
             _options.DeviceName, _hostName ?? _hostUrl ?? "主机", changes.Count, result.Changes.Count, result.Cursor);
     }
 

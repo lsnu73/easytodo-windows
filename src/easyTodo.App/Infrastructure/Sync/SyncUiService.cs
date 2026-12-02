@@ -77,6 +77,16 @@ public sealed class SyncUiService
 
     public IReadOnlyList<PairedDeviceInfo> PairedDevices => IsHost ? _server.PairedDevices : [];
 
+    /// <summary>当前仍保持连接的设备；断开后不再出现在设置页列表中。</summary>
+    public IReadOnlyList<PairedDeviceInfo> ConnectedDevices => IsHost ? _server.ConnectedDevices : [];
+
+    /// <summary>主机已配对设备或连接状态变化；设置页据此刷新设备列表。</summary>
+    public event Action? PairedDevicesChanged
+    {
+        add => _server.PairedDevicesChanged += value;
+        remove => _server.PairedDevicesChanged -= value;
+    }
+
     public IReadOnlyList<DiscoveredHost> Candidates => IsHost ? [] : _discovery.Candidates;
 
     public string CurrentHostUrl => _settings.Settings.SyncHostUrl;

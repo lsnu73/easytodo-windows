@@ -68,6 +68,15 @@ public sealed class SyncServerHostedService : IHostedService
 
     public IReadOnlyList<PairedDeviceInfo> PairedDevices => _devices.Snapshot();
 
+    /// <summary>当前仍保持 SSE 长连接的已配对设备。</summary>
+    public IReadOnlyList<PairedDeviceInfo> ConnectedDevices =>
+        _devices.Snapshot().Where(device => _sse.ContainsKey(device.DeviceId)).ToList();
+
+    public bool IsDeviceConnected(string deviceId) => _sse.ContainsKey(deviceId);
+
+    /// <summary>设备表或连接状态变化（配对、撤销、连接、断开）；UI 据此刷新已配对设备列表。</summary>
+    public event Action? PairedDevicesChanged;
+
     public void RegeneratePairingCode()
     {
         PairingCode = PairingProof.NewPin();
@@ -83,6 +92,7 @@ public sealed class SyncServerHostedService : IHostedService
         {
             CloseConnections(deviceId);
             Log.Information("已撤销同步设备 {DeviceName}（{DeviceId}），其连接已断开", name, deviceId);
+            PairedDevicesChanged?.Invoke();
         }
         return removed;
     }
@@ -91,6 +101,7 @@ public sealed class SyncServerHostedService : IHostedService
     {
         _devices.RevokeAll();
         foreach (var deviceId in _sse.Keys.ToArray()) CloseConnections(deviceId);
+        PairedDevicesChanged?.Invoke();
         Log.Information("同步设备已全部撤销");
     }
 
@@ -192,7 +203,11 @@ public sealed class SyncServerHostedService : IHostedService
 
     internal void Touch(string deviceId, string? address = null) => _devices.Touch(deviceId, address);
 
-    internal void MarkConnected(string deviceId, string address) => _devices.SetConnected(deviceId, address);
+    internal void MarkConnected(string deviceId, string address)
+    {
+        _devices.SetConnected(deviceId, address);
+        PairedDevicesChanged?.Invoke();
+    }
 
     internal void BroadcastRevision(long revision)
     {
@@ -209,18 +224,24 @@ public sealed class SyncServerHostedService : IHostedService
     {
         if (_sse.TryRemove(deviceId, out var previous)) previous.Writer.TryComplete();
         _sse[deviceId] = channel;
+        PairedDevicesChanged?.Invoke();
     }
 
     /// <summary>只移除仍是当前映射的连接；被新连接替换的旧通道收尾时不得误删新通道。</summary>
     internal void UnregisterConnection(string deviceId, Channel<long> channel)
     {
         if (_sse.TryGetValue(deviceId, out var current) && ReferenceEquals(current, channel))
+        {
             _sse.TryRemove(deviceId, out _);
+            PairedDevicesChanged?.Invoke();
+        }
     }
 
     internal void CloseConnections(string deviceId)
     {
-        if (_sse.TryRemove(deviceId, out var channel)) channel.Writer.TryComplete();
+        if (!_sse.TryRemove(deviceId, out var channel)) return;
+        channel.Writer.TryComplete();
+        PairedDevicesChanged?.Invoke();
     }
 
     private void CloseAllConnections()
@@ -274,7 +295,9 @@ public sealed class SyncServerHostedService : IHostedService
 
     internal bool RegisterPairedDevice(string deviceId, string deviceName, string token)
     {
-        return _devices.AddOrReplace(deviceId, deviceName, TokenHasher.Hash(token));
+        var added = _devices.AddOrReplace(deviceId, deviceName, TokenHasher.Hash(token));
+        PairedDevicesChanged?.Invoke();
+        return added;
     }
 
     internal bool IsPairingBlocked(string ip, string deviceId) => _limiter.IsBlocked(ip, deviceId);
@@ -627,7 +650,7 @@ internal static class SyncEndpointMapper
 
                 if (applied.Count > 0) server.BroadcastRevision(newRevision);
                 server.Options.StatusChanged?.Invoke(new SyncStatus(SyncPhase.Hosting, false, server.ClockNow));
-                Log.Information("设备 {FromDevice} 向设备 {ToDevice} 同步：上传 {Uploaded} 条，应用 {Applied} 条，拒绝 {Rejected} 条，拉回 {Pulled} 条，版本 {Revision}",
+                Log.Information("设备 {FromDevice} 向设备 {ToDevice} 同步：上传 {Uploaded} 条，应用 {Applied} 条，拒绝 {Rejected} 条，下发 {Delivered} 条，版本 {Revision}",
                     device.DeviceName, server.Options.DeviceName, payload.Changes.Count, applied.Count, rejected.Count, pull.Count, newRevision);
 
                 return Results.Json(new SyncResponse(
