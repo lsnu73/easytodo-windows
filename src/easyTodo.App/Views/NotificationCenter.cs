@@ -242,7 +242,8 @@ public sealed class NotificationCenter : UserControl
                 Sequence = index + 1,
             };
             card.SetNotification(notification, showCloseButton: false);
-            card.SetExpanded(false);
+            // 只有一封时直接展开，不经过压缩态
+            card.SetExpanded(visible.Count == 1);
             card.Activated += RequestLetter;
             card.ActionRequested += item => NotificationActionRequested?.Invoke(item);
             card.AdditionalActionRequested += (item, action) =>
@@ -333,11 +334,12 @@ public sealed class NotificationCenter : UserControl
             return;
         }
         var y = 0.0;
+        var single = _cards.Count == 1;
         var moveDuration = PaperMotion.Scale(TimeSpan.FromMilliseconds(190));
         for (var index = 0; index < _cards.Count; index++)
         {
             var card = _cards[index];
-            var active = ReferenceEquals(card, _openCard) || (_openCard is null && index == _hoverIndex);
+            var active = single || ReferenceEquals(card, _openCard) || (_openCard is null && index == _hoverIndex);
             card.SetExpanded(active);
             Panel.SetZIndex(card, index + 1);
             if (animate && !NotificationEnvelope.ReducedMotion)
@@ -433,7 +435,11 @@ public sealed class NotificationCenter : UserControl
     {
         var work = SystemParameters.WorkArea;
         var width = Math.Min(ClosedWidth, Math.Max(320, work.Width - 32));
-        var contentHeight = ListTop + _stackCanvas.Height + 20;
+        // 至少完整露出一封展开通知（含底部按钮），避免底部操作被视口裁掉
+        var bodyHeight = _cards.Count == 0
+            ? _stackCanvas.Height
+            : Math.Max(_stackCanvas.Height, NotificationEnvelope.ExpandedHeight);
+        var contentHeight = ListTop + bodyHeight + 20;
         Width = width;
         Height = Math.Min(Math.Max(220, work.Height - 64), Math.Max(240, contentHeight));
         UpdateLayout();
@@ -584,6 +590,8 @@ internal sealed class NotificationLetter : Border
     private readonly Button _secondary;
     private readonly Button _close;
     private readonly Border _dueCard;
+    private readonly FrameworkElement _dueDial;
+    private readonly Border _dueStamp;
     private FrameworkElement _stamp;
     private readonly Rectangle _topRule;
     private AppNotification _notification = null!;
@@ -732,11 +740,46 @@ internal sealed class NotificationLetter : Border
         _dueDate = new TextBlock { FontFamily = AirMailArt.MonoFont, FontSize = 11, Foreground = AirMailArt.MutedBrush, Margin = new Thickness(0, 8, 0, 0) };
         dueLeft.Children.Add(_dueDate);
         dueGrid.Children.Add(dueLeft);
-        var dial = AirMailArt.CreateDial(62, AirMailArt.PostmarkBrush);
-        dial.Opacity = .32;
-        dial.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(dial, 1);
-        dueGrid.Children.Add(dial);
+        _dueDial = AirMailArt.CreateDial(62, AirMailArt.PostmarkBrush);
+        _dueDial.Opacity = .32;
+        _dueDial.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(_dueDial, 1);
+        dueGrid.Children.Add(_dueDial);
+
+        _dueStamp = new Border
+        {
+            BorderThickness = new Thickness(1.8),
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(12, 6, 12, 6),
+            Background = Brushes.Transparent,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            RenderTransformOrigin = new Point(.5, .5),
+            RenderTransform = new RotateTransform(-7),
+            Visibility = Visibility.Collapsed,
+            Tag = "letter-due-stamp",
+        };
+        var stampText = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        stampText.Children.Add(new TextBlock
+        {
+            Text = "仍未完成",
+            FontFamily = AirMailArt.SansFont,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+        stampText.Children.Add(new TextBlock
+        {
+            Text = "UNFINISHED",
+            FontFamily = AirMailArt.MonoFont,
+            FontSize = 7.5,
+            Opacity = .7,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 2, 0, 0),
+        });
+        _dueStamp.Child = stampText;
+        Grid.SetColumn(_dueStamp, 1);
+        dueGrid.Children.Add(_dueStamp);
         _dueCard.Child = dueGrid;
         Grid.SetRow(_dueCard, 3);
         content.Children.Add(_dueCard);
@@ -764,7 +807,9 @@ internal sealed class NotificationLetter : Border
             e.Handled = true;
             AdditionalActionRequested?.Invoke(_notification, BuildAdditionalAction(_notification));
         };
+        _secondary.Margin = new Thickness(14, 0, 0, 0);
         _close = AirMailArt.CreateButton("关闭", "ESC", AirMailArt.ButtonStyle.Ghost, AirMailArt.PostmarkBrush, false);
+        _close.Margin = new Thickness(14, 0, 0, 0);
         _close.Tag = "letter-close";
         _close.Click += (_, e) =>
         {
@@ -814,21 +859,27 @@ internal sealed class NotificationLetter : Border
         ((TextBlock)_badge.Child).Text = notification.TypeLabel;
         ((TextBlock)_badge.Child).Foreground = theme.AccentBrush;
         _title.Text = notification.Title;
-        _sub.Text = notification.Kind == NotificationKind.SoftwareError
-            ? notification.Message
-            : NotificationEnvelope.BuildMeta(notification);
+        // 时间日期已在下方时间块展示，类型下方统一放说明副标题
+        _sub.Text = SupportingCopy(notification.Kind);
+        _sub.FontSize = 11;
+        _sub.LineHeight = 17;
+        _sub.Foreground = AirMailArt.Brush("#8A8478");
         _registered.Text = $"REGISTERED · {notification.OccurredAt:yyyy-MM-dd} · {sequence:0000}";
         _body.Inlines.Clear();
         if (notification.Kind == NotificationKind.SoftwareError)
         {
             var reason = NotificationEnvelope.BuildErrorSummary(notification);
-            if (reason.Length > 0)
+            if (notification.Message.Length > 0)
             {
-                _body.Inlines.Add(new System.Windows.Documents.Run(reason) { FontWeight = FontWeights.SemiBold });
-                _body.Inlines.Add(new System.Windows.Documents.LineBreak());
-                _body.Inlines.Add(new System.Windows.Documents.LineBreak());
+                _body.Inlines.Add(notification.Message);
+                if (reason.Length > 0)
+                {
+                    _body.Inlines.Add(new System.Windows.Documents.LineBreak());
+                    _body.Inlines.Add(new System.Windows.Documents.LineBreak());
+                }
             }
-            _body.Inlines.Add(SupportingCopy(notification.Kind));
+            if (reason.Length > 0)
+                _body.Inlines.Add(new System.Windows.Documents.Run(reason) { FontWeight = FontWeights.SemiBold });
             _detailText.Text = notification.Detail ?? "";
             _detailScroll.Visibility = string.IsNullOrEmpty(notification.Detail)
                 ? Visibility.Collapsed
@@ -837,9 +888,6 @@ internal sealed class NotificationLetter : Border
         else
         {
             _body.Inlines.Add(notification.Message);
-            _body.Inlines.Add(new System.Windows.Documents.LineBreak());
-            _body.Inlines.Add(new System.Windows.Documents.LineBreak());
-            _body.Inlines.Add(SupportingCopy(notification.Kind));
             _detailScroll.Visibility = Visibility.Collapsed;
         }
 
@@ -847,6 +895,12 @@ internal sealed class NotificationLetter : Border
         _dueLabel.Text = due.Label;
         _dueValue.Text = due.Value;
         _dueDate.Text = due.Date;
+        var isOverdue = notification.Kind == NotificationKind.Overdue;
+        _dueDial.Visibility = isOverdue ? Visibility.Collapsed : Visibility.Visible;
+        _dueStamp.Visibility = isOverdue ? Visibility.Visible : Visibility.Collapsed;
+        _dueStamp.BorderBrush = theme.AccentBrush;
+        foreach (var text in ((StackPanel)_dueStamp.Child).Children.OfType<TextBlock>())
+            text.Foreground = theme.AccentBrush;
         _serial.Text = $"N-{sequence:0000}";
         _barcode.Children.Clear();
         var bars = AirMailArt.CreateBarcode(120, 26, 9001 + sequence * 37);

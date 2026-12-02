@@ -19,8 +19,9 @@ public sealed class NotificationLetterWindow : Window
     private const double ContentPadding = 12;
     private readonly NotificationLetter _letter = new();
     private readonly Window _owner;
+    private readonly Border _surface;
     private readonly ScaleTransform _scale = new(1, 1);
-    private readonly RotateTransform _rotate = new();
+    private readonly TranslateTransform _translate = new();
     private readonly DropShadowEffect _shadow = new()
     {
         BlurRadius = 32,
@@ -31,7 +32,12 @@ public sealed class NotificationLetterWindow : Window
     };
     private DispatcherTimer? _openTimer;
     private DispatcherTimer? _closeTimer;
-    private ExtractionGeometry? _geometry;
+    private Rect _fromRect;
+    private Rect _toRect;
+    private double _startScaleX = 1;
+    private double _startScaleY = 1;
+    private double _startX;
+    private double _startY;
     private bool _intentionalClose;
     private long _openedAt;
 
@@ -52,14 +58,17 @@ public sealed class NotificationLetterWindow : Window
         AllowsTransparency = true;
         Background = Brushes.Transparent;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Content = new Border
+        _surface = new Border
         {
             Padding = new Thickness(ContentPadding),
             Background = Brushes.Transparent,
             Child = _letter,
+            RenderTransformOrigin = new Point(0, 0),
+            RenderTransform = new TransformGroup { Children = { _scale, _translate } },
         };
-        _letter.RenderTransformOrigin = new Point(.5, .5);
-        _letter.RenderTransform = new TransformGroup { Children = { _rotate, _scale } };
+        Content = _surface;
+        _letter.HorizontalAlignment = HorizontalAlignment.Left;
+        _letter.VerticalAlignment = VerticalAlignment.Top;
         _letter.PrimaryActionRequested += notification => PrimaryActionRequested?.Invoke(notification);
         _letter.AdditionalActionRequested += (notification, action) =>
             AdditionalActionRequested?.Invoke(notification, action);
@@ -110,64 +119,46 @@ public sealed class NotificationLetterWindow : Window
         var work = SystemParameters.WorkArea;
         _letter.Width = Math.Min(LetterWidth, work.Width - 32);
         _letter.Height = Math.Min(LetterHeight, work.Height - 32);
-        Width = _letter.Width + ContentPadding * 2;
-        Height = _letter.Height + ContentPadding * 2;
+        var windowWidth = _letter.Width + ContentPadding * 2;
+        var windowHeight = _letter.Height + ContentPadding * 2;
+        Width = windowWidth;
+        Height = windowHeight;
 
         var finalLeft = hostBounds?.Right + 8 ?? envelopeBounds.Right + 12;
-        var opensRight = true;
-        if (hostBounds is null && finalLeft + Width > work.Right - 8)
-        {
-            finalLeft = envelopeBounds.Left - Width - 12;
-            opensRight = false;
-        }
-        finalLeft = Clamp(finalLeft, work.Left + 8, Math.Max(work.Left + 8, work.Right - Width - 8));
+        if (hostBounds is null && finalLeft + windowWidth > work.Right - 8)
+            finalLeft = envelopeBounds.Left - windowWidth - 12;
+        finalLeft = Clamp(finalLeft, work.Left + 8, Math.Max(work.Left + 8, work.Right - windowWidth - 8));
         var finalTop = Clamp(hostBounds?.Top + 12 ?? envelopeBounds.Top - 12,
-            work.Top + 8, Math.Max(work.Top + 8, work.Bottom - Height - 8));
-        var scale = Math.Min(Math.Min(envelopeBounds.Width * .82 / _letter.Width, envelopeBounds.Height * .86 / _letter.Height), .5);
-        var initialLeft = envelopeBounds.Left + envelopeBounds.Width / 2 - ContentPadding - _letter.Width / 2;
-        var initialTop = envelopeBounds.Top + envelopeBounds.Height / 2 - ContentPadding - _letter.Height / 2;
-        var middleLeft = opensRight
-            ? envelopeBounds.Right + 46 - ContentPadding - _letter.Width / 2 - _letter.Width * scale * 1.06 / 2
-            : envelopeBounds.Left - 46 - ContentPadding - _letter.Width / 2 + _letter.Width * scale * 1.06 / 2;
-        var middleTop = initialTop - 6;
-        _geometry = new ExtractionGeometry(initialLeft, initialTop, middleLeft, middleTop, finalLeft, finalTop, scale);
+            work.Top + 8, Math.Max(work.Top + 8, work.Bottom - windowHeight - 8));
 
-        Left = initialLeft;
-        Top = initialTop;
-        _scale.ScaleX = scale;
-        _scale.ScaleY = scale;
-        _rotate.Angle = 0;
-        _letter.Opacity = 0;
+        // 抽出信 = 内容从信封矩形向右下扩到最终窗口矩形；放回信按相反方向缩回同一矩形。
+        // 窗口保持最终大小，只缩放/移动内容，避免 WPF 对 Window.Width/Height 动画处理不一致。
+        _fromRect = envelopeBounds;
+        _toRect = new Rect(finalLeft, finalTop, windowWidth, windowHeight);
+        _startScaleX = windowWidth > 0 ? _fromRect.Width / windowWidth : 1;
+        _startScaleY = windowHeight > 0 ? _fromRect.Height / windowHeight : 1;
+        _startX = _fromRect.Left - finalLeft;
+        _startY = _fromRect.Top - finalTop;
+
+        Left = finalLeft;
+        Top = finalTop;
+        _letter.Opacity = 1;
         _letter.IsHitTestVisible = false;
         _letter.Effect = null;
-        Opacity = 0;
+        Opacity = 1;
+        SetSurfaceToStart();
         if (Owner is null && _owner.IsVisible) Owner = _owner;
         if (!IsVisible) Show();
+        PlaceAboveNotificationCenter();
 
         if (NotificationEnvelope.ReducedMotion)
         {
-            Left = finalLeft;
-            Top = finalTop;
-            _scale.ScaleX = 1;
-            _scale.ScaleY = 1;
-            _letter.Opacity = 1;
-            _letter.IsHitTestVisible = true;
-            _letter.Effect = _shadow;
-            Opacity = 1;
+            FinishOpen();
             return;
         }
 
         var duration = PaperMotion.Scale(TimeSpan.FromMilliseconds(300));
-        var first = new CubicBezierEase { X1 = .3, Y1 = .7, X2 = .35, Y2 = 1 };
-        var second = CubicBezierEase.Paper;
-        AnimatePath(this, Window.LeftProperty, initialLeft, middleLeft, finalLeft, duration, .32, first, second);
-        AnimatePath(this, Window.TopProperty, initialTop, middleTop, finalTop, duration, .32, first, second);
-        AnimatePath(_scale, ScaleTransform.ScaleXProperty, scale, scale * 1.06, 1, duration, .32, first, second);
-        AnimatePath(_scale, ScaleTransform.ScaleYProperty, scale, scale * 1.06, 1, duration, .32, first, second);
-        AnimatePath(_rotate, RotateTransform.AngleProperty, 0, -1.5, 0, duration, .32, first, second);
-        AnimateDouble(_letter, UIElement.OpacityProperty, 0, 1, PaperMotion.Scale(TimeSpan.FromMilliseconds(240)));
-        AnimateDouble(this, UIElement.OpacityProperty, 0, 1, PaperMotion.Scale(TimeSpan.FromMilliseconds(180)));
-
+        AnimateSurface(true, duration);
         var generation = _generation;
         _openTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -178,11 +169,40 @@ public sealed class NotificationLetterWindow : Window
             _openTimer?.Stop();
             _openTimer = null;
             if (generation != _generation || !IsVisible) return;
-            _letter.IsHitTestVisible = true;
-            _letter.Effect = _shadow;
-            Opacity = 1;
+            FinishOpen();
         };
         _openTimer.Start();
+    }
+
+    private void FinishOpen()
+    {
+        _scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        _scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        _translate.BeginAnimation(TranslateTransform.XProperty, null);
+        _translate.BeginAnimation(TranslateTransform.YProperty, null);
+        _scale.ScaleX = 1;
+        _scale.ScaleY = 1;
+        _translate.X = 0;
+        _translate.Y = 0;
+        _letter.IsHitTestVisible = true;
+        _letter.Effect = _shadow;
+    }
+
+    private void SetSurfaceToStart()
+    {
+        _scale.ScaleX = _startScaleX;
+        _scale.ScaleY = _startScaleY;
+        _translate.X = _startX;
+        _translate.Y = _startY;
+    }
+
+    private void AnimateSurface(bool opening, TimeSpan duration)
+    {
+        var easing = CubicBezierEase.Css(.2, .8, .2, 1);
+        AnimateDouble(_scale, ScaleTransform.ScaleXProperty, _scale.ScaleX, opening ? 1 : _startScaleX, duration, easing);
+        AnimateDouble(_scale, ScaleTransform.ScaleYProperty, _scale.ScaleY, opening ? 1 : _startScaleY, duration, easing);
+        AnimateDouble(_translate, TranslateTransform.XProperty, _translate.X, opening ? 0 : _startX, duration, easing);
+        AnimateDouble(_translate, TranslateTransform.YProperty, _translate.Y, opening ? 0 : _startY, duration, easing);
     }
 
     public void CloseLetter(bool animate = true)
@@ -194,7 +214,7 @@ public sealed class NotificationLetterWindow : Window
         _openTimer = null;
         _closeTimer?.Stop();
         _closeTimer = null;
-        if (!animate || NotificationEnvelope.ReducedMotion || _geometry is null)
+        if (!animate || NotificationEnvelope.ReducedMotion || _toRect.Width <= 0)
         {
             HideInstant();
             if (_owner.IsVisible) _owner.Activate();
@@ -203,16 +223,8 @@ public sealed class NotificationLetterWindow : Window
 
         _letter.IsHitTestVisible = false;
         _letter.Effect = null;
-        var geometry = _geometry;
-        var duration = PaperMotion.Scale(TimeSpan.FromMilliseconds(300));
-        var first = new CubicBezierEase { X1 = .4, Y1 = 0, X2 = .7, Y2 = 1 };
-        var second = new CubicBezierEase { X1 = .45, Y1 = 0, X2 = .6, Y2 = 1 };
-        AnimatePath(this, Window.LeftProperty, Left, geometry.MiddleLeft, geometry.InitialLeft, duration, .5, first, second);
-        AnimatePath(this, Window.TopProperty, Top, geometry.MiddleTop, geometry.InitialTop, duration, .5, first, second);
-        AnimatePath(_scale, ScaleTransform.ScaleXProperty, _scale.ScaleX, geometry.Scale * 1.06, geometry.Scale, duration, .5, first, second);
-        AnimatePath(_scale, ScaleTransform.ScaleYProperty, _scale.ScaleY, geometry.Scale * 1.06, geometry.Scale, duration, .5, first, second);
-        AnimatePath(_rotate, RotateTransform.AngleProperty, _rotate.Angle, -1.5, 0, duration, .5, first, second);
-        AnimatePath(this, UIElement.OpacityProperty, Opacity, 1, 0, duration, .5, first, second);
+        var duration = PaperMotion.Scale(TimeSpan.FromMilliseconds(280));
+        AnimateSurface(false, duration);
         _closeTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = duration + TimeSpan.FromMilliseconds(60),
@@ -237,31 +249,40 @@ public sealed class NotificationLetterWindow : Window
         _openTimer = null;
         _closeTimer = null;
         ClearAnimations();
-        if (_geometry is { } geometry)
+        if (_toRect.Width > 0)
         {
-            Left = geometry.FinalLeft;
-            Top = geometry.FinalTop;
+            Left = _toRect.Left;
+            Top = _toRect.Top;
+            Width = _toRect.Width;
+            Height = _toRect.Height;
         }
         Opacity = 1;
         _letter.Opacity = 1;
-        _scale.ScaleX = 1;
-        _scale.ScaleY = 1;
-        _rotate.Angle = 0;
         _letter.IsHitTestVisible = true;
         _letter.Effect = _shadow;
+        _scale.ScaleX = 1;
+        _scale.ScaleY = 1;
+        _translate.X = 0;
+        _translate.Y = 0;
         Hide();
         LetterClosed?.Invoke();
     }
 
     private void ClearAnimations()
     {
-        BeginAnimation(Window.LeftProperty, null);
-        BeginAnimation(Window.TopProperty, null);
         BeginAnimation(UIElement.OpacityProperty, null);
         _letter.BeginAnimation(UIElement.OpacityProperty, null);
         _scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         _scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-        _rotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        _translate.BeginAnimation(TranslateTransform.XProperty, null);
+        _translate.BeginAnimation(TranslateTransform.YProperty, null);
+    }
+
+    private void PlaceAboveNotificationCenter()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle != IntPtr.Zero)
+            SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
     }
 
     private static void AnimateDouble(IAnimatable target, DependencyProperty property, double from, double to,
@@ -277,22 +298,6 @@ public sealed class NotificationLetterWindow : Window
         target.BeginAnimation(property, animation, HandoffBehavior.SnapshotAndReplace);
     }
 
-    private static void AnimatePath(IAnimatable target, DependencyProperty property, double from, double middle,
-        double to, TimeSpan duration, double middlePercent, IEasingFunction first, IEasingFunction second)
-    {
-        var element = (DependencyObject)target;
-        element.SetValue(property, to);
-        var animation = new DoubleAnimationUsingKeyFrames
-        {
-            Duration = duration,
-            FillBehavior = FillBehavior.Stop,
-        };
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(from, KeyTime.FromPercent(0)) { EasingFunction = first });
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(middle, KeyTime.FromPercent(middlePercent)) { EasingFunction = second });
-        animation.KeyFrames.Add(new EasingDoubleKeyFrame(to, KeyTime.FromPercent(1)));
-        target.BeginAnimation(property, animation, HandoffBehavior.SnapshotAndReplace);
-    }
-
     private bool IsOwnerForeground()
     {
         var foreground = GetForegroundWindow();
@@ -303,16 +308,15 @@ public sealed class NotificationLetterWindow : Window
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+    private static readonly IntPtr HwndTopmost = new(-1);
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoActivate = 0x0010;
+
     private int _generation;
 
     private static double Clamp(double value, double min, double max) => Math.Max(min, Math.Min(max, value));
-
-    private sealed record ExtractionGeometry(
-        double InitialLeft,
-        double InitialTop,
-        double MiddleLeft,
-        double MiddleTop,
-        double FinalLeft,
-        double FinalTop,
-        double Scale);
 }

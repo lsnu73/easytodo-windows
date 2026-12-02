@@ -228,17 +228,13 @@ public sealed class NotificationTests
                     card.Arrange(new Rect(0, 0, 380, 224));
 
                     var labels = Descendants<TextBlock>(card).ToArray();
-                    var typeLabel = labels.Single(text => Equals(text.Tag, "notification-type-label"));
-                    typeLabel.Text.ShouldNotBeEmpty();
                     var message = labels.Single(text => text.Text == notification.Message);
                     var title = labels.Single(text => text.Text == notification.Title);
-                    typeLabel.FontSize.ShouldBe(11);
+                    var key = labels.Single(text => Equals(text.Tag, "notification-key"));
+                    key.Text.ShouldNotBeEmpty();
                     message.FontSize.ShouldBe(kind == NotificationKind.SoftwareError ? 11.5 : 13);
                     title.FontSize.ShouldBe(24);
-                    ((RotateTransform)typeLabel.RenderTransform).Angle.ShouldBe(-90);
-                    var strip = Descendants<Border>(card).Single(border => Equals(border.Tag, "notification-type-strip"));
-                    Assert.Equal(22, Canvas.GetLeft(typeLabel) + typeLabel.Height / 2, 2);
-                    colors.Add(((SolidColorBrush)strip.Background).Color).ShouldBeTrue();
+                    colors.Add(((SolidColorBrush)key.Foreground).Color).ShouldBeTrue();
                     Descendants<Rectangle>(card).Count(rectangle => Equals(rectangle.Tag, "notification-stripe"))
                         .ShouldBe(1);
                     Descendants<FrameworkElement>(card).Count(element => Equals(element.Tag, "notification-dial"))

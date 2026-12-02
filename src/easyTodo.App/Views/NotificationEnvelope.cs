@@ -24,8 +24,6 @@ public sealed class NotificationEnvelope : UserControl
     private readonly Border _paper;
     private readonly Rectangle _stripe;
     private readonly Path _flap;
-    private readonly Border _typeStrip;
-    private readonly TextBlock _typeText;
     private readonly TextBlock _key;
     private readonly TextBlock _time;
     private readonly TextBlock _title;
@@ -33,17 +31,15 @@ public sealed class NotificationEnvelope : UserControl
     private readonly TextBlock _summary;
     private readonly TextBlock _meta;
     private readonly StackPanel _actions;
-    private readonly Border _unread;
+    private readonly Border _unreadStamp;
     private readonly FrameworkElement _dial;
     private readonly Border _smallStamp;
-    private readonly Border _drawn;
     private readonly TranslateTransform _summaryShift = new();
     private readonly TranslateTransform _metaShift = new();
     private readonly TranslateTransform _actionsShift = new();
     private readonly RotateTransform _dialRotate = new() { Angle = -8 };
     private readonly ScaleTransform _dialScale = new() { ScaleX = .9, ScaleY = .9 };
     private readonly ScaleTransform _smallStampScale = new() { ScaleX = 1, ScaleY = 1 };
-    private readonly ScaleTransform _drawnScale = new() { ScaleX = 1.25, ScaleY = 1.25 };
     private readonly Button _primaryButton;
     private readonly Button _secondaryButton;
     private readonly Button _closeButton;
@@ -108,29 +104,6 @@ public sealed class NotificationEnvelope : UserControl
             Tag = "notification-flap",
         };
         canvas.Children.Add(_flap);
-
-        _typeStrip = new Border
-        {
-            Width = 44,
-            Tag = "notification-type-strip",
-        };
-        Canvas.SetLeft(_typeStrip, 0);
-        Canvas.SetTop(_typeStrip, 5);
-        canvas.Children.Add(_typeStrip);
-
-        _typeText = new TextBlock
-        {
-            FontFamily = AirMailArt.SansFont,
-            FontSize = 11,
-            FontWeight = FontWeights.Medium,
-            Foreground = AirMailArt.OnPaperBrush,
-            TextAlignment = TextAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            RenderTransformOrigin = new Point(.5, .5),
-            RenderTransform = new RotateTransform(-90),
-            Tag = "notification-type-label",
-        };
-        canvas.Children.Add(_typeText);
 
         var head = new Grid { Width = 294, Height = 15 };
         Canvas.SetLeft(head, 66);
@@ -277,43 +250,30 @@ public sealed class NotificationEnvelope : UserControl
         _smallStamp.Tag = "notification-small-stamp";
         canvas.Children.Add(_smallStamp);
 
-        _drawn = new Border
+        _unreadStamp = new Border
         {
-            BorderBrush = AirMailArt.TodoBrush,
-            BorderThickness = new Thickness(2),
+            BorderBrush = AirMailArt.StripeRedBrush,
+            BorderThickness = new Thickness(1.6),
             CornerRadius = new CornerRadius(2),
-            Background = new SolidColorBrush(Color.FromArgb(0x80, 0xFC, 0xFA, 0xF2)),
-            Padding = new Thickness(12, 7, 12, 7),
-            Opacity = 0,
+            Background = new SolidColorBrush(Color.FromArgb(0x12, 0xB5, 0x32, 0x2F)),
+            Padding = new Thickness(7, 3, 7, 3),
+            IsHitTestVisible = false,
             RenderTransformOrigin = new Point(.5, .5),
-            RenderTransform = new TransformGroup
-            {
-                Children = { new RotateTransform(-8), _drawnScale },
-            },
-            IsHitTestVisible = false,
-            Tag = "notification-drawn",
+            RenderTransform = new RotateTransform(-9),
+            Tag = "notification-unread-stamp",
         };
-        _drawn.Child = new TextBlock
+        _unreadStamp.Child = new TextBlock
         {
-            Text = "已取走 / DRAWN",
+            Text = "未读",
             FontFamily = AirMailArt.MonoFont,
-            FontSize = 11,
-            Foreground = AirMailArt.TodoBrush,
+            FontSize = 10,
+            FontWeight = FontWeights.Medium,
+            Foreground = AirMailArt.StripeRedBrush,
         };
-        Canvas.SetRight(_drawn, 30);
-        canvas.Children.Add(_drawn);
-
-        _unread = new Border
-        {
-            Width = 3,
-            Background = AirMailArt.StripeBlueBrush,
-            Opacity = .35,
-            IsHitTestVisible = false,
-            Tag = "notification-unread",
-        };
-        Canvas.SetLeft(_unread, 0);
-        Canvas.SetTop(_unread, 5);
-        canvas.Children.Add(_unread);
+        // 放在头部时间左侧，作为未读印章；点开信纸后隐藏
+        Canvas.SetRight(_unreadStamp, 96);
+        Canvas.SetTop(_unreadStamp, 6);
+        canvas.Children.Add(_unreadStamp);
 
         MouseLeftButtonDown += OnCardClick;
         Unloaded += (_, _) => StopAnimations();
@@ -330,9 +290,6 @@ public sealed class NotificationEnvelope : UserControl
         if (Sequence <= 0) Sequence = 1;
         _paper.Background = AirMailArt.PaperBrush;
         _paper.BorderBrush = AirMailArt.HairlineBrush;
-        _typeStrip.Background = Theme.AccentBrush;
-        _typeText.Text = Theme.TabLabel;
-        _typeText.Foreground = AirMailArt.OnPaperBrush;
         _key.Text = $"{Theme.Code} / {Sequence:00}";
         _key.Foreground = Theme.AccentBrush;
         _time.Text = (notification.PublishedAt ?? notification.OccurredAt).ToString("MM-dd HH:mm");
@@ -356,8 +313,6 @@ public sealed class NotificationEnvelope : UserControl
         _meta.Text = BuildMeta(notification);
         _meta.Visibility = _meta.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (notification.Kind == NotificationKind.Overdue) ApplyOverdueEmphasis(notification);
-        _drawn.BorderBrush = Theme.AccentBrush;
-        ((TextBlock)_drawn.Child).Foreground = Theme.AccentBrush;
 
         ConfigureActions(notification);
         UpdateUnread(notification.IsRead);
@@ -375,17 +330,13 @@ public sealed class NotificationEnvelope : UserControl
     public void SetExpanded(bool expanded)
     {
         if (!_detailEnabled) expanded = true;
-        if (IsExpanded == expanded && Height == (expanded ? ExpandedHeight : CollapsedHeight) &&
-            Math.Abs(_typeStrip.Height - (expanded ? ExpandedHeight - 5 : CollapsedHeight - 5)) < .1) return;
+        if (IsExpanded == expanded && Height == (expanded ? ExpandedHeight : CollapsedHeight)) return;
         IsExpanded = expanded;
         var target = expanded ? ExpandedHeight : CollapsedHeight;
         // 展开/压缩时长统一取 HTML 模型的 1/2。
         var duration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(140));
         var ease = CubicBezierEase.Css(.2, .8, .2, 1);
         AnimateDouble(this, HeightProperty, target, duration, ease);
-        AnimateDouble(_typeStrip, Border.HeightProperty, target - 5, duration, ease);
-        AnimateDouble(_unread, Border.HeightProperty, target - 5, duration, ease);
-        PositionTypeLabel(target);
 
         var titleDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(130));
         AnimateDouble(_title, TextBlock.FontSizeProperty, expanded ? 24 : 19, titleDuration, ease);
@@ -418,13 +369,7 @@ public sealed class NotificationEnvelope : UserControl
         if (opened) SetExpanded(true);
         _actions.IsHitTestVisible = !opened && IsExpanded;
         AnimateDouble(_actions, UIElement.OpacityProperty, 0, ReducedMotion ? TimeSpan.Zero : TimeSpan.FromMilliseconds(120));
-        var duration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(opened ? 250 : 120));
-        AnimateDouble(_drawn, UIElement.OpacityProperty, opened ? .62 : 0, duration);
-        var scaleDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(opened ? 320 : 120));
-        var ease = new CubicBezierEase { X1 = .34, Y1 = 1.56, X2 = .64, Y2 = 1 };
-        AnimateDouble(_drawnScale, ScaleTransform.ScaleXProperty, opened ? 1 : 1.25, scaleDuration, ease);
-        AnimateDouble(_drawnScale, ScaleTransform.ScaleYProperty, opened ? 1 : 1.25, scaleDuration, ease);
-        Canvas.SetTop(_drawn, (ExpandedHeight * .52) - 16);
+        if (opened) _unreadStamp.Visibility = Visibility.Collapsed;
     }
 
     private void ConfigureActions(AppNotification notification)
@@ -489,22 +434,10 @@ public sealed class NotificationEnvelope : UserControl
         AdditionalActionRequested?.Invoke(Notification, action);
     }
 
-    private void PositionTypeLabel(double height)
-    {
-        _typeText.Width = Math.Max(16, height - 33);
-        _typeText.Height = 16;
-        Canvas.SetLeft(_typeText, 14);
-        Canvas.SetTop(_typeText, 5 + height / 2 - 8);
-        Canvas.SetTop(_drawn, height * .52 - 16);
-    }
-
     internal void StopAnimations()
     {
         BeginAnimation(HeightProperty, null);
         BeginAnimation(Canvas.TopProperty, null);
-        _typeStrip.BeginAnimation(Border.HeightProperty, null);
-        _unread.BeginAnimation(Border.HeightProperty, null);
-        _unread.BeginAnimation(UIElement.OpacityProperty, null);
         _title.BeginAnimation(TextBlock.FontSizeProperty, null);
         _summary.BeginAnimation(UIElement.OpacityProperty, null);
         _meta.BeginAnimation(UIElement.OpacityProperty, null);
@@ -518,28 +451,11 @@ public sealed class NotificationEnvelope : UserControl
         _dialScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         _smallStampScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         _smallStampScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-        _drawn.BeginAnimation(UIElement.OpacityProperty, null);
-        _drawnScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        _drawnScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
     }
 
     private void UpdateUnread(bool isRead)
     {
-        _unread.BeginAnimation(UIElement.OpacityProperty, null);
-        _unread.Visibility = isRead ? Visibility.Collapsed : Visibility.Visible;
-        if (isRead || ReducedMotion)
-        {
-            _unread.Opacity = .35;
-            return;
-        }
-        _unread.Opacity = .35;
-        var animation = new DoubleAnimation(.35, 1, TimeSpan.FromMilliseconds(1200))
-        {
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever,
-            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-        };
-        _unread.BeginAnimation(UIElement.OpacityProperty, animation);
+        _unreadStamp.Visibility = isRead || IsOpen || ShowCloseButton ? Visibility.Collapsed : Visibility.Visible;
     }
 
     public const string OverdueMessageTail = " 已过截止时间，仍未完成。";
@@ -610,7 +526,9 @@ public sealed class NotificationEnvelope : UserControl
         while (source is not null)
         {
             if (source is Button button) return button;
-            source = VisualTreeHelper.GetParent(source);
+            source = source is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
         }
         return null;
     }

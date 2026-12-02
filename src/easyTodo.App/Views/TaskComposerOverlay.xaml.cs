@@ -375,9 +375,12 @@ public partial class TaskComposerOverlay : UserControl
 
     private static bool IsDescendantOf(DependencyObject? source, DependencyObject target)
     {
-        for (var current = source; current is not null; current = VisualTreeHelper.GetParent(current))
+        for (var current = source; current is not null;)
         {
             if (ReferenceEquals(current, target)) return true;
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
         }
         return false;
     }

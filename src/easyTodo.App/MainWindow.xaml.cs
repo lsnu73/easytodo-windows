@@ -967,7 +967,7 @@ public partial class MainWindow : Window
     /// 背纸卡片/铜点（Tag=Guid）、背纸连线（Tag=值元组）、时间线节点/分步行（DataContext）、按钮/输入框/滚动条。</summary>
     private bool ClickRoutesItself(DependencyObject? source, DependencyObject paper)
     {
-        for (var d = source; d is not null && !ReferenceEquals(d, paper); d = VisualTreeHelper.GetParent(d))
+        for (var d = source; d is not null && !ReferenceEquals(d, paper); d = ParentSafely(d))
         {
             if (d is System.Windows.Controls.Primitives.ButtonBase
                 or System.Windows.Controls.Primitives.TextBoxBase
@@ -3881,9 +3881,24 @@ public partial class MainWindow : Window
         while (d is not null)
         {
             if (d is Window) return true;
-            d = VisualTreeHelper.GetParent(d);
+            d = ParentSafely(d);
         }
         return false;
+    }
+
+    /// <summary>Run 等 ContentElement 不是 Visual，直接调用 VisualTreeHelper.GetParent 会抛异常。</summary>
+    private static DependencyObject? ParentSafely(DependencyObject node)
+    {
+        try
+        {
+            return node is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>通知弹窗关闭统一规则（用户口径 2026-12-01）：点击非弹窗区域一律关闭。
@@ -3916,7 +3931,7 @@ public partial class MainWindow : Window
 
     private static bool IsDescendantOf(DependencyObject? source, DependencyObject target)
     {
-        for (var current = source; current is not null; current = VisualTreeHelper.GetParent(current))
+        for (var current = source; current is not null; current = ParentSafely(current))
         {
             if (ReferenceEquals(current, target)) return true;
         }
