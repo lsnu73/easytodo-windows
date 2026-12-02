@@ -98,8 +98,10 @@ public partial class ChainCanvasSheet : UserControl
         // 根任务无树子任务但参与前置边 → 整族可见（旧方向视图把已完成的前置隐藏，A→B→C→D 点 B 只剩 B→C→D）。经典树形投影不受影响
         if (_subtree.Count <= 1 && (root.PrerequisiteIds.Count > 0 || all.Any(t => t.PrerequisiteIds.Contains(rootId))))
         {
+            // 同步按记录级 LWW 合并，可能拉回「引用了已删除前置」的记录；缺失/墓碑节点跳过
             _subtree.AddRange(PrerequisiteGraph.ConnectedComponent(all, rootId)
-                .Where(id => id != rootId).Select(id => all.First(t => t.Id == id)));
+                .Where(id => id != rootId && byId.TryGetValue(id, out var node) && node.DeletedAt is null)
+                .Select(id => byId[id]));
             _dagMode = true;
         }
 

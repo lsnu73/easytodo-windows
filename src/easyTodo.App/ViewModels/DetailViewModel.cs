@@ -601,8 +601,11 @@ public partial class DetailViewModel : ObservableObject
 
         // 节点集 = 前置连通闭包（双向整族，2026-11-22 用户口径）：有后置看下游、汇点看上游的旧方向视图
         // 会把已完成的前置隐藏（A→B→C→D 点 B 只剩 B→C→D）——改为整族可见，已完成前置照常渲染（青绿线）
+        // 同步可能拉回引用了已删除前置的记录：缺失节点跳过，不能让时间线构建崩溃
+        var byId = all.ToDictionary(t => t.Id);
         var set = PrerequisiteGraph.ConnectedComponent(all, task.Id)
-            .Select(id => all.First(t => t.Id == id)).ToList();
+            .Where(byId.ContainsKey)
+            .Select(id => byId[id]).ToList();
 
         var layers = PrerequisiteGraph.LayerTopologicalOrder(set);
         var setIds = set.Select(t => t.Id).ToHashSet();
@@ -610,7 +613,7 @@ public partial class DetailViewModel : ObservableObject
             foreach (var pid in v.PrerequisiteIds)
             {
                 if (!setIds.Contains(pid)) continue;
-                var pre = all.First(t => t.Id == pid);
+                var pre = byId[pid];
                 edges.Add(new TimelineEdge(pid, v.Id, Hot(pre)));
             }
         TimelineEdges = edges;
