@@ -29,6 +29,7 @@ public sealed class NotificationEnvelope : UserControl
     private readonly TextBlock _key;
     private readonly TextBlock _time;
     private readonly TextBlock _title;
+    private readonly TextBlock _subtitle;
     private readonly TextBlock _summary;
     private readonly TextBlock _meta;
     private readonly StackPanel _actions;
@@ -176,6 +177,21 @@ public sealed class NotificationEnvelope : UserControl
         Canvas.SetTop(_title, 29);
         canvas.Children.Add(_title);
 
+        _subtitle = new TextBlock
+        {
+            FontFamily = AirMailArt.SansFont,
+            FontSize = 11.5,
+            Foreground = AirMailArt.Brush("#8A8478"),
+            Width = 292,
+            Height = 18,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Visibility = Visibility.Collapsed,
+            Tag = "notification-subtitle",
+        };
+        Canvas.SetLeft(_subtitle, 66);
+        Canvas.SetTop(_subtitle, 64);
+        canvas.Children.Add(_subtitle);
+
         _summary = new TextBlock
         {
             FontFamily = AirMailArt.SansFont,
@@ -321,8 +337,24 @@ public sealed class NotificationEnvelope : UserControl
         _key.Foreground = Theme.AccentBrush;
         _time.Text = (notification.PublishedAt ?? notification.OccurredAt).ToString("MM-dd HH:mm");
         _title.Text = notification.Title;
-        _summary.Text = notification.Message;
+        var isError = notification.Kind == NotificationKind.SoftwareError;
+        _subtitle.Text = isError ? notification.Message : "";
+        _subtitle.Visibility = isError ? Visibility.Visible : Visibility.Collapsed;
+        _summary.Text = isError ? BuildErrorSummary(notification) : notification.Message;
+        if (isError)
+        {
+            Canvas.SetTop(_summary, 92);
+            _summary.Height = 44;
+            _summary.TextWrapping = TextWrapping.Wrap;
+        }
+        else
+        {
+            Canvas.SetTop(_summary, 101);
+            _summary.Height = 22;
+            _summary.TextWrapping = TextWrapping.NoWrap;
+        }
         _meta.Text = BuildMeta(notification);
+        _meta.Visibility = _meta.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (notification.Kind == NotificationKind.Overdue) ApplyOverdueEmphasis(notification);
         _drawn.BorderBrush = Theme.AccentBrush;
         ((TextBlock)_drawn.Child).Foreground = Theme.AccentBrush;
@@ -347,34 +379,37 @@ public sealed class NotificationEnvelope : UserControl
             Math.Abs(_typeStrip.Height - (expanded ? ExpandedHeight - 5 : CollapsedHeight - 5)) < .1) return;
         IsExpanded = expanded;
         var target = expanded ? ExpandedHeight : CollapsedHeight;
-        var duration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(280));
-        var ease = new CubicBezierEase { X1 = .2, Y1 = .8, X2 = .2, Y2 = 1 };
+        // 展开/压缩时长统一取 HTML 模型的 1/2。
+        var duration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(140));
+        var ease = CubicBezierEase.Css(.2, .8, .2, 1);
         AnimateDouble(this, HeightProperty, target, duration, ease);
         AnimateDouble(_typeStrip, Border.HeightProperty, target - 5, duration, ease);
         AnimateDouble(_unread, Border.HeightProperty, target - 5, duration, ease);
         PositionTypeLabel(target);
 
-        var titleDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(260));
+        var titleDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(130));
         AnimateDouble(_title, TextBlock.FontSizeProperty, expanded ? 24 : 19, titleDuration, ease);
 
         var reveal = expanded && !IsOpen;
-        var delaySummary = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(expanded ? 220 : 0));
-        var delayActions = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(expanded ? 260 : 0));
-        var fadeDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(expanded ? 180 : 120));
-        AnimateReveal(_summary, _summaryShift, reveal, fadeDuration, delaySummary, 6);
-        AnimateReveal(_meta, _metaShift, reveal, fadeDuration, delaySummary, 6);
-        AnimateReveal(_actions, _actionsShift, reveal, fadeDuration, delayActions, 8);
+        var revealEase = CubicBezierEase.Css(.25, .1, .25, 1);
+        var delaySummary = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(expanded ? 110 : 0));
+        var delayActions = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(expanded ? 130 : 0));
+        var fadeDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(expanded ? 90 : 60));
+        var actionsDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(expanded ? 100 : 60));
+        AnimateReveal(_summary, _summaryShift, reveal, fadeDuration, delaySummary, 6, revealEase);
+        AnimateReveal(_meta, _metaShift, reveal, fadeDuration, delaySummary, 6, revealEase);
+        AnimateReveal(_actions, _actionsShift, reveal, actionsDuration, delayActions, 8, revealEase);
         _actions.IsHitTestVisible = reveal;
 
-        var dialDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(220));
-        var dialDelay = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(expanded ? 180 : 0));
-        AnimateDouble(_dial, UIElement.OpacityProperty, reveal ? .24 : 0, dialDuration, null, dialDelay);
-        AnimateDouble(_dialRotate, RotateTransform.AngleProperty, reveal ? 0 : -8, dialDuration, null, dialDelay);
-        AnimateDouble(_dialScale, ScaleTransform.ScaleXProperty, reveal ? 1 : .9, dialDuration, null, dialDelay);
-        AnimateDouble(_dialScale, ScaleTransform.ScaleYProperty, reveal ? 1 : .9, dialDuration, null, dialDelay);
-        var stampDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(220));
-        AnimateDouble(_smallStampScale, ScaleTransform.ScaleXProperty, reveal ? 1.06 : 1, stampDuration);
-        AnimateDouble(_smallStampScale, ScaleTransform.ScaleYProperty, reveal ? 1.06 : 1, stampDuration);
+        var dialDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(110));
+        var dialDelay = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(expanded ? 90 : 0));
+        AnimateDouble(_dial, UIElement.OpacityProperty, reveal ? .24 : 0, dialDuration, revealEase, dialDelay);
+        AnimateDouble(_dialRotate, RotateTransform.AngleProperty, reveal ? 0 : -8, dialDuration, revealEase, dialDelay);
+        AnimateDouble(_dialScale, ScaleTransform.ScaleXProperty, reveal ? 1 : .9, dialDuration, revealEase, dialDelay);
+        AnimateDouble(_dialScale, ScaleTransform.ScaleYProperty, reveal ? 1 : .9, dialDuration, revealEase, dialDelay);
+        var stampDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(110));
+        AnimateDouble(_smallStampScale, ScaleTransform.ScaleXProperty, reveal ? 1.06 : 1, stampDuration, revealEase);
+        AnimateDouble(_smallStampScale, ScaleTransform.ScaleYProperty, reveal ? 1.06 : 1, stampDuration, revealEase);
     }
 
     public void SetOpened(bool opened)
@@ -418,7 +453,13 @@ public sealed class NotificationEnvelope : UserControl
                 AirMailArt.ButtonStyle.Outline, AirMailArt.PostmarkBrush, true);
             _secondaryButton.Visibility = Visibility.Visible;
         }
-        else if (notification.Kind is NotificationKind.SoftwareError or NotificationKind.ReminderScan)
+        else if (notification.Kind == NotificationKind.SoftwareError)
+        {
+            AirMailArt.ConfigureButton(_secondaryButton, "复制报错信息", "COPY",
+                AirMailArt.ButtonStyle.Outline, AirMailArt.PostmarkBrush, false);
+            _secondaryButton.Visibility = Visibility.Visible;
+        }
+        else if (notification.Kind == NotificationKind.ReminderScan)
         {
             AirMailArt.ConfigureButton(_secondaryButton, "查看日志", "LOG",
                 AirMailArt.ButtonStyle.Outline, AirMailArt.PostmarkBrush, false);
@@ -442,7 +483,9 @@ public sealed class NotificationEnvelope : UserControl
         var action = Notification.TaskId is not null && Notification.Kind is NotificationKind.TodoDue or NotificationKind.Overdue
             ? new NotificationAction(Notification.Kind == NotificationKind.Overdue ? "延期到明天" : "延期 15 分钟",
                 NotificationActionKind.SnoozeTask, Notification.Kind == NotificationKind.Overdue ? "1440" : "15")
-            : new NotificationAction("查看日志", NotificationActionKind.OpenLogs);
+            : Notification.Kind == NotificationKind.SoftwareError
+                ? new NotificationAction("复制报错信息", NotificationActionKind.CopyErrorInfo)
+                : new NotificationAction("查看日志", NotificationActionKind.OpenLogs);
         AdditionalActionRequested?.Invoke(Notification, action);
     }
 
@@ -522,11 +565,11 @@ public sealed class NotificationEnvelope : UserControl
         _meta.Inlines.Add(new System.Windows.Documents.Run(OverdueMetaTail));
     }
 
-    internal static string BuildMeta(AppNotification notification) => notification.Kind switch
+    public static string BuildMeta(AppNotification notification) => notification.Kind switch
     {
         NotificationKind.TodoDue => $"设置时间 {notification.OccurredAt:MM-dd} 周{Weekday(notification.OccurredAt)} {notification.OccurredAt:HH:mm} · 提醒 · 准时",
         NotificationKind.Overdue => $"截止 {notification.OccurredAt:MM-dd} 周{Weekday(notification.OccurredAt)} {notification.OccurredAt:HH:mm} · 仍未完成",
-        NotificationKind.SoftwareError => $"错误代码 {NotificationTheme.For(notification.Kind).Code} · 影响以本地日志为准",
+        NotificationKind.SoftwareError => "",
         NotificationKind.AiConfiguration => "AI 模型配置 · 可在模型设置中检查",
         NotificationKind.ReminderScan => "提醒扫描异常 · 可重新扫描",
         NotificationKind.Milestone => $"统计时间 {notification.OccurredAt:yyyy-MM-dd}",
@@ -534,6 +577,14 @@ public sealed class NotificationEnvelope : UserControl
     };
 
     internal static string Weekday(DateTimeOffset value) => "日一二三四五六"[(int)value.DayOfWeek].ToString();
+
+    /// <summary>错误通知摘要 = 异常全文首行（类型+消息）；无异常详情时为空，副标题已承载说明文字。</summary>
+    public static string BuildErrorSummary(AppNotification notification)
+    {
+        if (notification.Detail is not { Length: > 0 } detail) return "";
+        var firstLine = detail.Split('\n')[0].TrimEnd('\r');
+        return firstLine.Trim();
+    }
 
     private static string ActionKey(NotificationActionKind kind) => kind switch
     {
@@ -543,6 +594,7 @@ public sealed class NotificationEnvelope : UserControl
         NotificationActionKind.RescanReminders => "RETRY",
         NotificationActionKind.SnoozeTask => "LATER",
         NotificationActionKind.OpenLogs => "LOG",
+        NotificationActionKind.CopyErrorInfo => "COPY",
         _ => "",
     };
 
@@ -599,10 +651,10 @@ public sealed class NotificationEnvelope : UserControl
     }
 
     private static void AnimateReveal(FrameworkElement element, TranslateTransform shift, bool visible,
-        TimeSpan duration, TimeSpan delay, double distance)
+        TimeSpan duration, TimeSpan delay, double distance, IEasingFunction? easing = null)
     {
-        AnimateDouble(element, UIElement.OpacityProperty, visible ? 1 : 0, duration, null, delay);
-        AnimateDouble(shift, TranslateTransform.YProperty, visible ? 0 : distance, duration, null, delay);
+        AnimateDouble(element, UIElement.OpacityProperty, visible ? 1 : 0, duration, easing, delay);
+        AnimateDouble(shift, TranslateTransform.YProperty, visible ? 0 : distance, duration, easing, delay);
     }
 }
 

@@ -44,13 +44,13 @@ public partial class App : Application
         DispatcherUnhandledException += (_, e) =>
         {
             Log.Error(e.Exception, "UI 线程未捕获异常");
-            PublishErrorNotification("界面操作遇到错误，详情已写入运行日志");
+            PublishErrorNotification("界面操作遇到错误，详情已写入运行日志", e.Exception);
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             Log.Fatal(e.ExceptionObject as Exception, "AppDomain 未捕获异常，终止={IsTerminating}", e.IsTerminating);
-            PublishErrorNotification("软件发生严重错误，详情已写入运行日志");
+            PublishErrorNotification("软件发生严重错误，详情已写入运行日志", e.ExceptionObject as Exception);
         };
 
         // 单实例保护：数据目录共用同一份 json，双开会双写竞态（TD-3）
@@ -292,12 +292,12 @@ public partial class App : Application
         });
     }
 
-    private void PublishErrorNotification(string message)
+    private void PublishErrorNotification(string message, Exception? error = null)
     {
         try
         {
             _host?.Services.GetService<NotificationService>()?.Publish(
-                NotificationKind.SoftwareError, "系统错误", message);
+                NotificationKind.SoftwareError, "系统错误", message, detail: error?.ToString());
         }
         catch (Exception ex)
         {
@@ -311,7 +311,7 @@ public partial class App : Application
         _saveFailureOpen = true;
         try
         {
-            PublishErrorNotification("任务保存失败，请先导出备份再关闭软件。");
+            PublishErrorNotification("任务保存失败，请先导出备份再关闭软件。", failure.Error);
             Views.SaveFailureDialog.Show(MainWindow, failure, _host?.Services.GetService<TimeProvider>());
         }
         finally

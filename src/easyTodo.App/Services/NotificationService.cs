@@ -23,6 +23,7 @@ public enum NotificationActionKind
     RescanReminders,
     SnoozeTask,
     OpenLogs,
+    CopyErrorInfo,
 }
 
 public sealed record NotificationAction(string Label, NotificationActionKind Kind, string? Payload = null);
@@ -40,6 +41,9 @@ public sealed record AppNotification(
 {
     /// <summary>通知实际发布时刻；OccurredAt 对到期/逾期类是业务时间（提醒/截止时间），信封右上角展示用这个。</summary>
     public DateTimeOffset? PublishedAt { get; init; }
+
+    /// <summary>系统错误类通知的异常全文（消息+堆栈），信纸展开与复制报错信息用；其他类型为 null。</summary>
+    public string? Detail { get; init; }
 
     public string TypeLabel => Kind switch
     {
@@ -95,7 +99,8 @@ public sealed class NotificationService
         Guid? taskId = null,
         string? sourceKey = null,
         NotificationAction? action = null,
-        DateTimeOffset? occurredAt = null)
+        DateTimeOffset? occurredAt = null,
+        string? detail = null)
     {
         var now = _clock.GetLocalNow();
         var timestamp = occurredAt ?? now;
@@ -111,6 +116,7 @@ public sealed class NotificationService
                 Guid.NewGuid(), kind, title, message, timestamp, false, taskId, sourceKey, action)
             {
                 PublishedAt = now,
+                Detail = detail,
             };
             _items.Insert(0, item);
             Save();

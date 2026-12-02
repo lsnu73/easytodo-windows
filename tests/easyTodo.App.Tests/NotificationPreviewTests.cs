@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -58,10 +59,7 @@ public sealed class NotificationPreviewTests
                 SavePreview(bitmap, "easyTodo-notification-stack.png");
 
             var cards = Descendants<NotificationEnvelope>(center).ToArray();
-            cards[1].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
-            {
-                RoutedEvent = UIElement.MouseEnterEvent,
-            });
+            HoverAt(center, new Point(100, 80));
             center.UpdateLayout();
             var expanded = new RenderTargetBitmap(1260, 760, 96, 96, PixelFormats.Pbgra32);
             expanded.Render(window);
@@ -121,6 +119,13 @@ public sealed class NotificationPreviewTests
             }
             finally { MainWindow.AnimationsEnabled = animations; }
         });
+    }
+
+    private static void HoverAt(NotificationCenter center, Point point)
+    {
+        typeof(NotificationCenter)
+            .GetMethod("ResolveHover", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(center, [point]);
     }
 
     private static void WaitUntil(Func<bool> condition, int timeoutMs = 2000)

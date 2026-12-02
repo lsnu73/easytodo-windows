@@ -233,7 +233,7 @@ public sealed class NotificationTests
                     var message = labels.Single(text => text.Text == notification.Message);
                     var title = labels.Single(text => text.Text == notification.Title);
                     typeLabel.FontSize.ShouldBe(11);
-                    message.FontSize.ShouldBe(13);
+                    message.FontSize.ShouldBe(kind == NotificationKind.SoftwareError ? 11.5 : 13);
                     title.FontSize.ShouldBe(24);
                     ((RotateTransform)typeLabel.RenderTransform).Angle.ShouldBe(-90);
                     var strip = Descendants<Border>(card).Single(border => Equals(border.Tag, "notification-type-strip"));
@@ -286,14 +286,11 @@ public sealed class NotificationTests
                 var titleBottom = firstTitle.TranslatePoint(new Point(0, Math.Min(firstTitle.ActualHeight, 32)), cards[0]).Y;
                 titleBottom.ShouldBeLessThanOrEqualTo(63);
 
-                cards[0].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
-                {
-                    RoutedEvent = UIElement.MouseEnterEvent,
-                });
+                HoverAt(center, new Point(100, 30));
                 cards[0].IsExpanded.ShouldBeTrue();
                 center.UpdateLayout();
                 var expandedSecondTop = cards[1].TranslatePoint(new Point(0, 0), center).Y;
-                Assert.Equal(224 + NotificationCenter.ExpandedGap, expandedSecondTop - firstTop, 2);
+                Assert.Equal(224, expandedSecondTop - firstTop, 2);
 
                 var unread = Descendants<Button>(center).Single(button => button.Content?.ToString()?.StartsWith("未读") == true);
                 unread.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -319,7 +316,7 @@ public sealed class NotificationTests
     }
 
     [Fact]
-    public void Hover_waits_before_expanding_and_revealing_details()
+    public void Hover_expands_immediately_and_reveals_details()
     {
         WpfTestRunner.Run(() =>
         {
@@ -336,31 +333,11 @@ public sealed class NotificationTests
                 var card = Descendants<NotificationEnvelope>(center).First();
                 var summary = Descendants<TextBlock>(card).Single(text => Equals(text.Tag, "notification-summary"));
 
-                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
-                {
-                    RoutedEvent = UIElement.MouseEnterEvent,
-                });
-                card.IsExpanded.ShouldBeFalse();
-                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
-                {
-                    RoutedEvent = UIElement.MouseLeaveEvent,
-                });
-                WaitFor(220);
-                card.IsExpanded.ShouldBeFalse();
-
-                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
-                {
-                    RoutedEvent = UIElement.MouseEnterEvent,
-                });
-                card.IsExpanded.ShouldBeFalse();
-                summary.Opacity.ShouldBe(0);
-                WaitUntil(() => card.IsExpanded, 1200);
+                HoverAt(center, new Point(100, 30));
+                card.IsExpanded.ShouldBeTrue();
                 WaitUntil(() => summary.Opacity > .99, 1200);
 
-                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
-                {
-                    RoutedEvent = UIElement.MouseLeaveEvent,
-                });
+                HoverAt(center, new Point(100, 999));
                 card.IsExpanded.ShouldBeFalse();
             }
             finally
@@ -373,7 +350,7 @@ public sealed class NotificationTests
     }
 
     [Fact]
-    public void Collapsing_hovered_card_activates_the_card_that_moves_under_the_mouse()
+    public void Hover_switches_to_next_card_immediately_without_gap()
     {
         WpfTestRunner.Run(() =>
         {
@@ -387,30 +364,32 @@ public sealed class NotificationTests
                     NewNotification(NotificationKind.TodoDue),
                     NewNotification(NotificationKind.SoftwareError),
                     NewNotification(NotificationKind.Overdue),
+                    NewNotification(NotificationKind.SoftwareError),
+                    NewNotification(NotificationKind.SoftwareError),
+                    NewNotification(NotificationKind.SoftwareError),
                 ]);
                 center.Measure(new Size(center.Width, center.Height));
                 center.Arrange(new Rect(0, 0, center.Width, center.Height));
                 center.UpdateLayout();
                 var cards = Descendants<NotificationEnvelope>(center).ToArray();
 
-                cards[0].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+                HoverAt(center, new Point(100, 30));
+                cards[0].IsExpanded.ShouldBeTrue();
+                WaitFor(450);
+                var expandedBottom = Canvas.GetTop(cards[0]) + cards[0].ActualHeight;
+                Assert.Equal(0, Canvas.GetTop(cards[1]) - expandedBottom, 2);
+
+                HoverAt(center, new Point(100, 230));
+                cards[0].IsExpanded.ShouldBeFalse();
+                cards[1].IsExpanded.ShouldBeTrue();
+                cards[4].IsExpanded.ShouldBeFalse();
+
+                cards[4].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
                 {
                     RoutedEvent = UIElement.MouseEnterEvent,
                 });
-                WaitUntil(() => cards[0].IsExpanded, 1200);
-                WaitFor(450);
-                var expandedBottom = Canvas.GetTop(cards[0]) + cards[0].ActualHeight;
-                Assert.Equal(NotificationCenter.ExpandedGap, Canvas.GetTop(cards[1]) - expandedBottom, 2);
-                cards[0].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
-                {
-                    RoutedEvent = UIElement.MouseLeaveEvent,
-                });
-                cards[0].IsExpanded.ShouldBeFalse();
-                typeof(NotificationCenter).GetField("_gapHoverIndex", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .SetValue(center, 1);
-                WaitUntil(() => cards[1].IsExpanded, 1600);
-                cards[0].IsExpanded.ShouldBeFalse();
                 cards[1].IsExpanded.ShouldBeTrue();
+                cards[4].IsExpanded.ShouldBeFalse();
             }
             finally
             {
@@ -723,11 +702,9 @@ public sealed class NotificationTests
 
                 ((Button)window.FindName("NotificationButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var center = (NotificationCenter)GetField<Popup>(window, "_notificationCenterPopup").Child!;
+                center.UpdateLayout();
                 var card = Descendants<NotificationEnvelope>(center).Single();
-                card.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
-                {
-                    RoutedEvent = UIElement.MouseEnterEvent,
-                });
+                HoverAt(center, new Point(100, 30));
                 WaitUntil(() => card.IsExpanded);
                 var action = Descendants<Button>(card).Single(button => Equals(button.Tag, "notification-action"));
                 action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -1330,7 +1307,9 @@ public sealed class NotificationTests
                 plain.Arrange(new Rect(0, 0, 380, 224));
                 var plainSummary = Descendants<TextBlock>(plain).Single(text => Equals(text.Tag, "notification-summary"));
                 plainSummary.Inlines.OfType<System.Windows.Documents.Underline>().ShouldBeEmpty();
-                plainSummary.Text.ShouldBe("这是一条通知正文");
+                plainSummary.Text.ShouldBe("");
+                var plainSubtitle = Descendants<TextBlock>(plain).Single(text => Equals(text.Tag, "notification-subtitle"));
+                plainSubtitle.Text.ShouldBe("这是一条通知正文");
                 var plainTime = Descendants<TextBlock>(plain).Single(text => Equals(text.Tag, "notification-time"));
                 plainTime.Text.ShouldBe(plain.Notification.OccurredAt.ToString("MM-dd HH:mm"));
             }
@@ -1477,6 +1456,41 @@ public sealed class NotificationTests
         PumpDispatcher();
     }
 
+    [Fact]
+    public void Error_notification_detail_roundtrips_through_storage()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "notifications.json");
+            var service = new NotificationService(path);
+            var detail = "System.InvalidOperationException: 序列不包含任何元素\n   at System.Linq.ThrowHelper.ThrowNoElements()\n   at easyTodo.App.MainWindow.RefreshAllSheets()";
+            service.Publish(NotificationKind.SoftwareError, "系统错误", "界面操作遇到错误，详情已写入运行日志", detail: detail);
+            var reloaded = new NotificationService(path);
+            reloaded.Notifications.Single().Detail.ShouldBe(detail);
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    [Fact]
+    public void Error_summary_takes_first_line_of_exception_detail()
+    {
+        var notification = NewNotification(NotificationKind.SoftwareError) with
+        {
+            Detail = "System.InvalidOperationException: 序列不包含任何元素\r\n   at System.Linq.ThrowHelper.ThrowNoElements()\r\n",
+        };
+        NotificationEnvelope.BuildErrorSummary(notification)
+            .ShouldBe("System.InvalidOperationException: 序列不包含任何元素");
+        NotificationEnvelope.BuildErrorSummary(notification with { Detail = null }).ShouldBe("");
+        NotificationEnvelope.BuildErrorSummary(notification with { Detail = "" }).ShouldBe("");
+    }
+
+    [Fact]
+    public void Software_error_meta_no_longer_shows_error_code()
+    {
+        NotificationEnvelope.BuildMeta(NewNotification(NotificationKind.SoftwareError)).ShouldBe("");
+    }
+
     private static AppNotification NewNotification(NotificationKind kind) => new(
         Guid.NewGuid(), kind, "测试通知", "这是一条通知正文", TimeProvider.System.GetLocalNow(), false,
         Guid.NewGuid(), null, new NotificationAction("处理", NotificationActionKind.OpenTask));
@@ -1535,6 +1549,13 @@ public sealed class NotificationTests
         };
         timer.Start();
         Dispatcher.PushFrame(frame);
+    }
+
+    private static void HoverAt(NotificationCenter center, Point point)
+    {
+        typeof(NotificationCenter)
+            .GetMethod("ResolveHover", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(center, [point]);
     }
 
     private static string TempDir()

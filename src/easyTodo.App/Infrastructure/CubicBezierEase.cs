@@ -38,4 +38,14 @@ public sealed class CubicBezierEase : EasingFunctionBase
 
     /// <summary>撤销纸条过冲曲线 cubic-bezier(.2,1.2,.4,1)。</summary>
     public static CubicBezierEase Snack => new() { X1 = .2, Y1 = 1.2, X2 = .4, Y2 = 1 };
+
+    /// <summary>与 CSS cubic-bezier(x1,y1,x2,y2) 等价：EaseIn 模式直接求解整条曲线，不镜像。</summary>
+    public static CubicBezierEase Css(double x1, double y1, double x2, double y2) => new()
+    {
+        X1 = x1,
+        Y1 = y1,
+        X2 = x2,
+        Y2 = y2,
+        EasingMode = EasingMode.EaseIn,
+    };
 }

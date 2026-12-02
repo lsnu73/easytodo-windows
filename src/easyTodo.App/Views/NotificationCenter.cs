@@ -14,7 +14,6 @@ namespace easyTodo.App.Views;
 public sealed class NotificationCenter : UserControl
 {
     public const double ClosedWidth = 428;
-    public const double ExpandedGap = 55;
     private const double ListTop = 108;
 
     private readonly Canvas _root = new();
@@ -34,14 +33,10 @@ public sealed class NotificationCenter : UserControl
     private readonly List<NotificationEnvelope> _cards = [];
     private IReadOnlyList<AppNotification> _notifications = [];
     private bool _unreadOnly;
+    private static readonly Point NoHoverPoint = new(double.NaN, double.NaN);
     private int _hoverIndex = -1;
-    private int _hoverCandidate = -1;
-    private int _gapHoverIndex = -1;
+    private Point _lastHoverPoint = NoHoverPoint;
     private NotificationEnvelope? _openCard;
-    private DispatcherTimer? _hoverTimer;
-    private DispatcherTimer? _hoverSettleTimer;
-    private DispatcherTimer? _settleWatch;
-    private long _settleDeadline;
     private DispatcherTimer? _letterTimer;
 
     public event Action<AppNotification>? NotificationActionRequested;
@@ -199,6 +194,8 @@ public sealed class NotificationCenter : UserControl
         _root.Children.Add(_noise);
 
         PreviewKeyDown += HandleCenterKeyDown;
+        MouseMove += OnPointerMoved;
+        MouseLeave += (_, _) => ReleasePointer();
         Loaded += (_, _) => ApplyLayout();
         Unloaded += (_, _) => CancelHover();
         ApplyLayout();
@@ -212,7 +209,6 @@ public sealed class NotificationCenter : UserControl
         _letterTimer?.Stop();
         _letterTimer = null;
         _openCard = null;
-        _gapHoverIndex = -1;
         _notifications = notifications;
         foreach (var card in _cards) card.StopAnimations();
         _cards.Clear();
@@ -247,22 +243,6 @@ public sealed class NotificationCenter : UserControl
             };
             card.SetNotification(notification, showCloseButton: false);
             card.SetExpanded(false);
-            card.MouseEnter += (_, _) => ScheduleHover(_cards.IndexOf(card));
-            card.MouseLeave += (_, _) =>
-            {
-                var index = _cards.IndexOf(card);
-                if (_hoverCandidate == index) CancelHover();
-                if (_hoverIndex != index) return;
-                if (_openCard is null && index + 1 < _cards.Count)
-                {
-                    var pointer = Mouse.GetPosition(_stackCanvas);
-                    var bottom = Canvas.GetTop(card) + card.ActualHeight;
-                    var nextTop = Canvas.GetTop(_cards[index + 1]);
-                    if (pointer.Y >= bottom && pointer.Y <= nextTop) _gapHoverIndex = index + 1;
-                }
-                _hoverIndex = -1;
-                LayoutCards(true);
-            };
             card.Activated += RequestLetter;
             card.ActionRequested += item => NotificationActionRequested?.Invoke(item);
             card.AdditionalActionRequested += (item, action) =>
@@ -300,43 +280,38 @@ public sealed class NotificationCenter : UserControl
         _scroll.ScrollToTop();
     }
 
-    private void ScheduleHover(int index)
+    private void OnPointerMoved(object sender, MouseEventArgs e)
     {
-        if (index < 0 || _openCard is not null) return;
-        _gapHoverIndex = -1;
-        CancelHover();
-        _hoverCandidate = index;
-        if (NotificationEnvelope.ReducedMotion)
-        {
-            _hoverIndex = index;
-            _hoverCandidate = -1;
-            LayoutCards(true);
-            return;
-        }
-        _hoverTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = PaperMotion.Scale(TimeSpan.FromMilliseconds(160)),
-        };
-        _hoverTimer.Tick += (_, _) =>
-        {
-            _hoverTimer?.Stop();
-            _hoverTimer = null;
-            if (_hoverCandidate != index) return;
-            _hoverCandidate = -1;
-            _hoverIndex = index;
-            LayoutCards(true);
-        };
-        _hoverTimer.Start();
+        if (_openCard is not null) return;
+        var point = e.GetPosition(_stackCanvas);
+        if (point == _lastHoverPoint) return;
+        _lastHoverPoint = point;
+        ResolveHover(point);
+    }
+
+    private void ReleasePointer()
+    {
+        _lastHoverPoint = NoHoverPoint;
+        if (_hoverIndex < 0) return;
+        _hoverIndex = -1;
+        LayoutCards(true);
+    }
+
+    private void ResolveHover(Point point)
+    {
+        if (_openCard is not null) return;
+        var inside = point.X >= 0 && point.X <= _stackCanvas.ActualWidth &&
+                     point.Y >= 0 && point.Y <= _stackCanvas.ActualHeight;
+        var index = inside ? HitCardIndex(BaseCardBounds(), point) : -1;
+        if (index == _hoverIndex) return;
+        _hoverIndex = index;
+        LayoutCards(true);
     }
 
     private void CancelHover()
     {
-        _hoverTimer?.Stop();
-        _hoverTimer = null;
-        _hoverSettleTimer?.Stop();
-        _hoverSettleTimer = null;
-        _hoverCandidate = -1;
-        StopSettleWatch();
+        _hoverIndex = -1;
+        _lastHoverPoint = NoHoverPoint;
     }
 
     private void UpdateCounts()
@@ -358,7 +333,7 @@ public sealed class NotificationCenter : UserControl
             return;
         }
         var y = 0.0;
-        var moveDuration = PaperMotion.Scale(TimeSpan.FromMilliseconds(380));
+        var moveDuration = PaperMotion.Scale(TimeSpan.FromMilliseconds(190));
         for (var index = 0; index < _cards.Count; index++)
         {
             var card = _cards[index];
@@ -366,73 +341,29 @@ public sealed class NotificationCenter : UserControl
             card.SetExpanded(active);
             Panel.SetZIndex(card, index + 1);
             if (animate && !NotificationEnvelope.ReducedMotion)
-                NotificationEnvelope.AnimateDouble(card, Canvas.TopProperty, y, moveDuration, CubicBezierEase.Paper);
+                NotificationEnvelope.AnimateDouble(card, Canvas.TopProperty, y, moveDuration, CubicBezierEase.Css(.22, 1, .36, 1));
             else
                 card.SetValue(Canvas.TopProperty, y);
-            y += active
-                ? NotificationEnvelope.ExpandedHeight + (index < _cards.Count - 1 ? ExpandedGap : 0)
-                : NotificationEnvelope.StackEar;
+            y += active ? NotificationEnvelope.ExpandedHeight : NotificationEnvelope.StackEar;
         }
         _stackCanvas.Height = Math.Max(1, y + (_cards[^1].IsExpanded ? 0 : NotificationEnvelope.CollapsedHeight - NotificationEnvelope.StackEar));
-        if (animate && _hoverIndex < 0)
-        {
-            ScheduleHoverCheck();
-            StartSettleWatch(moveDuration);
-        }
-        else
-        {
-            StopSettleWatch();
-        }
     }
 
-    /// <summary>卡片收起动画期间盯住鼠标：信封上移经过光标时立即展开它并打断上移，
-    /// 避免动画结束才按当时坐标判定（那时鼠标可能已落到更下面的信封上）。</summary>
-    private void StartSettleWatch(TimeSpan duration)
-    {
-        _settleDeadline = Environment.TickCount64 + (long)duration.TotalMilliseconds;
-        if (_settleWatch is null)
-        {
-            _settleWatch = new DispatcherTimer(DispatcherPriority.Input)
-            {
-                Interval = TimeSpan.FromMilliseconds(16),
-            };
-            _settleWatch.Tick += (_, _) => OnSettleWatchTick();
-        }
-        _settleWatch.Start();
-    }
-
-    private void StopSettleWatch()
-    {
-        _settleWatch?.Stop();
-        _settleDeadline = 0;
-    }
-
-    private void OnSettleWatchTick()
-    {
-        if (_settleDeadline == 0 || Environment.TickCount64 > _settleDeadline || _openCard is not null)
-        {
-            StopSettleWatch();
-            return;
-        }
-        if (_hoverIndex >= 0 || _hoverCandidate >= 0)
-        {
-            StopSettleWatch();
-            return;
-        }
-        if (!IsMouseOver) return;
-        var index = HitCardIndex(CardBounds(), Mouse.GetPosition(_stackCanvas));
-        if (index < 0) return;
-        CancelHover();
-        StopSettleWatch();
-        _hoverIndex = index;
-        LayoutCards(true);
-    }
-
-    private (double Top, double Height)[] CardBounds()
+    /// <summary>按目标布局（动画的基准值）命中，避免动画中间位置把指针算到更靠下的重叠信封上。</summary>
+    private (double Top, double Height)[] BaseCardBounds()
     {
         var bounds = new (double, double)[_cards.Count];
         for (var index = 0; index < _cards.Count; index++)
-            bounds[index] = (Canvas.GetTop(_cards[index]), _cards[index].ActualHeight);
+        {
+            var card = _cards[index];
+            var top = card.GetAnimationBaseValue(Canvas.TopProperty) is double value && double.IsFinite(value)
+                ? value
+                : Canvas.GetTop(card);
+            var height = card.GetAnimationBaseValue(FrameworkElement.HeightProperty) is double h && double.IsFinite(h)
+                ? h
+                : card.Height;
+            bounds[index] = (top, height);
+        }
         return bounds;
     }
 
@@ -445,49 +376,6 @@ public sealed class NotificationCenter : UserControl
             if (point.Y >= top && point.Y <= top + height) return index;
         }
         return -1;
-    }
-
-    private void ScheduleHoverCheck()
-    {
-        _hoverSettleTimer?.Stop();
-        if (NotificationEnvelope.ReducedMotion)
-        {
-            Dispatcher.BeginInvoke(ActivateCardUnderMouse, DispatcherPriority.Loaded);
-            return;
-        }
-        _hoverSettleTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = PaperMotion.Scale(TimeSpan.FromMilliseconds(380)) + TimeSpan.FromMilliseconds(50),
-        };
-        _hoverSettleTimer.Tick += (_, _) =>
-        {
-            _hoverSettleTimer?.Stop();
-            _hoverSettleTimer = null;
-            ActivateCardUnderMouse();
-        };
-        _hoverSettleTimer.Start();
-    }
-
-    private void ActivateCardUnderMouse()
-    {
-        if (_openCard is not null) return;
-        if (_gapHoverIndex >= 0)
-        {
-            var next = _gapHoverIndex;
-            _gapHoverIndex = -1;
-            ScheduleHover(next);
-            return;
-        }
-        var position = Mouse.GetPosition(this);
-        if (!new Rect(0, 0, ActualWidth, ActualHeight).Contains(position)) return;
-        ActivateCardAt(Mouse.GetPosition(_stackCanvas));
-    }
-
-    private void ActivateCardAt(Point point)
-    {
-        if (_openCard is not null) return;
-        var index = HitCardIndex(CardBounds(), point);
-        if (index >= 0 && _hoverIndex != index) ScheduleHover(index);
     }
 
     private void RequestLetter(AppNotification notification)
@@ -524,7 +412,7 @@ public sealed class NotificationCenter : UserControl
         _letterTimer = null;
         if (_openCard is { } card) card.SetOpened(false);
         _openCard = null;
-        _gapHoverIndex = -1;
+        _lastHoverPoint = NoHoverPoint;
         LayoutCards(false);
     }
 
@@ -534,8 +422,8 @@ public sealed class NotificationCenter : UserControl
         _letterTimer = null;
         if (_openCard is { } card) card.SetOpened(false);
         _openCard = null;
-        _gapHoverIndex = -1;
         _hoverIndex = -1;
+        _lastHoverPoint = NoHoverPoint;
         LayoutCards(false);
         UpdateSize();
         ApplyLayout();
@@ -684,6 +572,8 @@ internal sealed class NotificationLetter : Border
     private readonly TextBlock _sub;
     private readonly TextBlock _registered;
     private readonly TextBlock _body;
+    private readonly ScrollViewer _detailScroll;
+    private readonly TextBlock _detailText;
     private readonly TextBlock _dueLabel;
     private readonly TextBlock _dueValue;
     private readonly TextBlock _dueDate;
@@ -798,8 +688,29 @@ internal sealed class NotificationLetter : Border
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Top,
         };
-        Grid.SetRow(_body, 2);
-        content.Children.Add(_body);
+        var bodyPanel = new DockPanel();
+        DockPanel.SetDock(_body, Dock.Top);
+        bodyPanel.Children.Add(_body);
+        _detailText = new TextBlock
+        {
+            FontFamily = AirMailArt.MonoFont,
+            FontSize = 11,
+            LineHeight = 18,
+            Foreground = AirMailArt.Brush("#5A544C"),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        _detailScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Margin = new Thickness(0, 14, 0, 0),
+            Visibility = Visibility.Collapsed,
+            Tag = "letter-error-detail",
+            Content = _detailText,
+        };
+        bodyPanel.Children.Add(_detailScroll);
+        Grid.SetRow(bodyPanel, 2);
+        content.Children.Add(bodyPanel);
 
         _dueCard = new Border
         {
@@ -903,13 +814,34 @@ internal sealed class NotificationLetter : Border
         ((TextBlock)_badge.Child).Text = notification.TypeLabel;
         ((TextBlock)_badge.Child).Foreground = theme.AccentBrush;
         _title.Text = notification.Title;
-        _sub.Text = NotificationEnvelope.BuildMeta(notification);
+        _sub.Text = notification.Kind == NotificationKind.SoftwareError
+            ? notification.Message
+            : NotificationEnvelope.BuildMeta(notification);
         _registered.Text = $"REGISTERED · {notification.OccurredAt:yyyy-MM-dd} · {sequence:0000}";
         _body.Inlines.Clear();
-        _body.Inlines.Add(notification.Message);
-        _body.Inlines.Add(new System.Windows.Documents.LineBreak());
-        _body.Inlines.Add(new System.Windows.Documents.LineBreak());
-        _body.Inlines.Add(SupportingCopy(notification.Kind));
+        if (notification.Kind == NotificationKind.SoftwareError)
+        {
+            var reason = NotificationEnvelope.BuildErrorSummary(notification);
+            if (reason.Length > 0)
+            {
+                _body.Inlines.Add(new System.Windows.Documents.Run(reason) { FontWeight = FontWeights.SemiBold });
+                _body.Inlines.Add(new System.Windows.Documents.LineBreak());
+                _body.Inlines.Add(new System.Windows.Documents.LineBreak());
+            }
+            _body.Inlines.Add(SupportingCopy(notification.Kind));
+            _detailText.Text = notification.Detail ?? "";
+            _detailScroll.Visibility = string.IsNullOrEmpty(notification.Detail)
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
+        else
+        {
+            _body.Inlines.Add(notification.Message);
+            _body.Inlines.Add(new System.Windows.Documents.LineBreak());
+            _body.Inlines.Add(new System.Windows.Documents.LineBreak());
+            _body.Inlines.Add(SupportingCopy(notification.Kind));
+            _detailScroll.Visibility = Visibility.Collapsed;
+        }
 
         var due = DueCopy(notification);
         _dueLabel.Text = due.Label;
@@ -942,7 +874,12 @@ internal sealed class NotificationLetter : Border
                 AirMailArt.ButtonStyle.Outline, AirMailArt.PostmarkBrush, true);
             _secondary.Visibility = Visibility.Visible;
         }
-        else if (notification.Kind is NotificationKind.SoftwareError or NotificationKind.ReminderScan)
+        else if (notification.Kind == NotificationKind.SoftwareError)
+        {
+            AirMailArt.ConfigureButton(_secondary, "复制报错信息", "COPY", AirMailArt.ButtonStyle.Outline, AirMailArt.PostmarkBrush, false);
+            _secondary.Visibility = Visibility.Visible;
+        }
+        else if (notification.Kind == NotificationKind.ReminderScan)
         {
             AirMailArt.ConfigureButton(_secondary, "查看日志", "LOG", AirMailArt.ButtonStyle.Outline, AirMailArt.PostmarkBrush, false);
             _secondary.Visibility = Visibility.Visible;
@@ -955,7 +892,9 @@ internal sealed class NotificationLetter : Border
         notification.TaskId is not null && notification.Kind is NotificationKind.TodoDue or NotificationKind.Overdue
             ? new NotificationAction(notification.Kind == NotificationKind.Overdue ? "延期到明天" : "延期 15 分钟",
                 NotificationActionKind.SnoozeTask, notification.Kind == NotificationKind.Overdue ? "1440" : "15")
-            : new NotificationAction("查看日志", NotificationActionKind.OpenLogs);
+            : notification.Kind == NotificationKind.SoftwareError
+                ? new NotificationAction("复制报错信息", NotificationActionKind.CopyErrorInfo)
+                : new NotificationAction("查看日志", NotificationActionKind.OpenLogs);
 
     private static string ActionKey(NotificationActionKind kind) => kind switch
     {
