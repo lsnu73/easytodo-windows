@@ -37,7 +37,7 @@ dotnet test easyTodo.sln
 
 ```bash
 python -m unittest discover -s scripts/tests -v
-node --test scripts/tests/release-version.test.mjs
+node --test scripts/tests/release-version.test.mjs scripts/tests/package-windows.test.mjs
 ```
 
 正在运行 easyTodo.App 时，Debug 输出可能被进程占用；可用独立输出目录执行测试，不结束用户实例：
@@ -63,6 +63,16 @@ node scripts/release-version.mjs --check v1.2.3
 
 脚本更新 `src/easyTodo.App/easyTodo.App.csproj` 的 `<Version>`，要求工作区干净后才创建发布提交与 Tag；同时扫描 `src/` 下其他包含 `<Version>` 的项目文件，发现未登记文件时停止，避免新增项目漏改。预发布版本使用 `1.2.3-beta.1` 形式；不支持构建元数据后缀。脚本不推送远端；确认无误后执行 `git push` 与 `git push origin v1.2.3`。
 
+只生成本地安装包、不创建提交与 Tag：
+
+```bash
+node scripts/package-windows.mjs
+# 需要覆盖更新源地址时
+node scripts/package-windows.mjs --repository-url https://github.com/owner/repo
+```
+
+命令读取当前源码 `<Version>`，依次执行 `dotnet tool restore`、`dotnet publish`（`win-x64` 自包含）与本地 `vpk pack`，产物在 `.artifacts/releases/`。默认从 `git remote origin` 推导 `RepositoryUrl`；没有远端时留空并提示，本地包的更新检查不可用。本地命令只生成完整包与便携包，不下载旧 Release，因此不生成增量包；代码签名与增量包由发布工作流处理。
+
 推送版本 Tag 后，`.github/workflows/windows-release.yml` 会自动执行：
 
 1. 读取仓库全部 Tag，选择语义版本最高的 Tag；
@@ -70,7 +80,7 @@ node scripts/release-version.mjs --check v1.2.3
 3. 运行 Tag 选择、版本脚本与 Core 纯函数测试；
 4. 校验 Tag 对应版本与源码 `<Version>` 一致，不一致时停止构建；
 5. 发布 `win-x64` 自包含应用；
-6. 使用 `vpk pack` 生成安装包、便携包、完整包、增量包和更新清单；
+6. 使用本地工具清单中的 `vpk pack` 生成安装包、便携包、完整包、增量包和更新清单；
 7. 上传到当前 Tag 的 GitHub Release。
 
 工作流仍兼容 `v1.2.3`、`1.2.3`、`v1.2` 和 `10` 等 Tag 形式，分别规范化为 `1.2.3`、`1.2.3`、`1.2.0` 和 `10.0.0`；版本脚本只接受完整的 `x.y.z` 或 `x.y.z-预发布标识`。当前未配置代码签名证书，安装包首次运行可能出现 SmartScreen 提示。

@@ -23,7 +23,7 @@
 | 改标题栏搜索框（含 ↑/↓ 导航） | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改标题栏图标、按钮布局或动画三档 | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改应用内更新 / GitHub Actions 打包发布 / 多 Tag 版本选择 | [features/自动更新.md](features/自动更新.md) |
-| 改软件版本号 / 发布 Tag / 版本一致性 | [getting-started.md](getting-started.md)（发布 Windows 安装包） |
+| 改软件版本号 / 发布 Tag / 本地生成安装包 | [getting-started.md](getting-started.md)（发布 Windows 安装包） |
 | 改应用图标 / 托盘图标 / 安装包图标 | [features/提醒调度与托盘常驻.md](features/提醒调度与托盘常驻.md)（图标资源与托盘加载）、[features/自动更新.md](features/自动更新.md)（安装包图标） |
 | 改托盘菜单 / 重启软件 / 配对码显示 | [features/提醒调度与托盘常驻.md](features/提醒调度与托盘常驻.md)（菜单与重启）、[features/局域网同步.md](features/局域网同步.md)（配对码） |
 | 改通知中心、堆叠信封、通知类型或通知动作 | [features/通知中心.md](features/通知中心.md) |

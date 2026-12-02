@@ -82,7 +82,7 @@ function findVersionProjectFiles(repositoryRoot) {
   return files;
 }
 
-function assertRegisteredVersionFiles(repositoryRoot) {
+export function assertRegisteredVersionFiles(repositoryRoot) {
   const registered = new Set(Object.values(VERSION_FILES));
   const unexpected = findVersionProjectFiles(repositoryRoot).filter((file) => !registered.has(file));
   if (unexpected.length > 0) {

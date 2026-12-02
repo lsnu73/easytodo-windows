@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-12-03（本地安装包命令） | 新增 `scripts/package-windows.mjs`：读取当前 `<Version>`，执行 `dotnet publish` 与本地 `vpk pack`，产物写入 `.artifacts/releases/`；新增 `.config/dotnet-tools.json` 固定 vpk 1.2.161，发布工作流改用本地工具清单。更新 `.gitignore`、getting-started、architecture、自动更新、README task-router |
 | 2026-12-03（发布版本脚本） | 新增 `scripts/release-version.mjs`：统一更新 App `<Version>`，可用 `--commit --tag` 创建 `chore(release): vX.Y.Z` 提交与 Tag，`--check` 校验源码与发布版本一致，并扫描 `src/` 下未登记的版本项目文件。发布工作流增加 Node 版本脚本测试与 Tag/源码版本一致性检查；修订 getting-started、architecture、自动更新、README task-router |
 | 2026-12-03（两条同步通用经验） | 新增 playbook 经验 2 条：[手机连接电脑的局域网连接建立](playbook/手机连接电脑的局域网连接建立.md)（固定主机、发现、一次性配对、令牌鉴权、SSE、定期查询与断线重连时限）与 [多端待办数据的同步与一致性维护](playbook/多端待办数据的同步与一致性维护.md)（主设备、待发操作、版本游标、记录级最后写入优先、删除标记、防止重复上传与首次合并）。更新 playbook 索引与 README 阅读顺序，局域网同步功能文档补两条反向链接；未改代码 |
 | 2026-12-02（到期提醒补写、托盘菜单与重启） | 待办到期改为应用运行中只弹桌面提醒，未处理关闭或应用未运行才补写通知中心（启动补偿回溯 7 天，运行期仍按 24h 防骚扰）；托盘菜单精简为显示主窗 / 配对码 / 关闭软件 / 重启软件，配对码去掉括号说明，重启拉起 `--restart` 新实例并等待单实例锁；删除 `ToastService` 占位、托盘测试提醒与测试通知入口；同步清理 CS/NU 编译警告（不改行为）。修订 通知中心、提醒调度与托盘常驻、局域网同步、architecture、glossary、README、file-map（目录树 122 文件）、_index、changelog；lore 修订 INV-020、新增决策 2 条、更新 map 与 2 份历史决策修订注记 |

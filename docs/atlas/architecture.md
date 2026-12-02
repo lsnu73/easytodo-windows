@@ -45,7 +45,7 @@ easyTodo.App ──┐
 | `src/easyTodo.App/Services` | ReminderScheduler / ReminderScanPolicy / ReminderNotifications / NotificationService / TrayIcon / TrayMenuText / AppRestart / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
-| `scripts/` | 发布辅助脚本；`scripts/release-version.mjs` 统一更新 App 版本并创建发布提交/Tag，`scripts/select_latest_tag.py` 选择最高语义版本 Tag；`scripts/tests/` 使用 Python unittest 与 Node `node:test` 验证纯函数 |
+| `scripts/` | 发布辅助脚本；`scripts/release-version.mjs` 统一更新 App 版本并创建发布提交/Tag，`scripts/package-windows.mjs` 本地生成 Windows 安装包，`scripts/select_latest_tag.py` 选择最高语义版本 Tag；`.config/dotnet-tools.json` 固定 `vpk` 版本；`scripts/tests/` 使用 Python unittest 与 Node `node:test` 验证纯函数 |
 
 ## 编码约定
 
