@@ -109,7 +109,9 @@ public partial class App : Application
                         StoreId = string.IsNullOrWhiteSpace(settings.SyncStoreId) ? null : settings.SyncStoreId,
                         Token = string.IsNullOrWhiteSpace(settings.SyncToken) ? null : settings.SyncToken,
                         DeviceId = settings.SyncDeviceId,
-                        DeviceName = Environment.MachineName,
+                        DeviceName = string.IsNullOrWhiteSpace(settings.SyncDeviceName)
+                            ? Environment.MachineName
+                            : settings.SyncDeviceName.Trim(),
                         ManualDisconnect = settings.SyncManualDisconnect,
                         TaskStore = sp.GetRequiredService<ISyncTaskStore>(),
                         StatusChanged = viewModel.UpdateSyncStatus,

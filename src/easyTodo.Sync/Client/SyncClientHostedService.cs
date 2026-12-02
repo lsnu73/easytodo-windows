@@ -40,6 +40,8 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
     private int _dirty;
     private int _generation;
     private int _backoffSeconds;
+    private int _lastReconnectSeconds;
+    private bool _syncWasFailing;
     private long _revisionCursor;
     private string? _storeId;
     private Dictionary<string, long> _snapshot = [];
@@ -47,6 +49,7 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
     private DateTimeOffset? _lastSyncedAt;
     private bool _mergeLocalOnce;
     private string? _hostUrl;
+    private string? _hostName;
     private string? _token;
     private bool _manualDisconnect;
 
@@ -73,8 +76,11 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
         var storeId = _options.StoreId;
         if (string.IsNullOrWhiteSpace(storeId) &&
             await SyncHttp.ProbeHealthAsync(_options.HostUrl, TimeSpan.FromSeconds(3)) is { } health)
+        {
             storeId = health.StoreId;
-        await ConnectAsync(_options.HostUrl, _options.Token, storeId, mergeLocal: false);
+            _hostName = health.DeviceName;
+        }
+        await ConnectAsync(_options.HostUrl, _options.Token, storeId, mergeLocal: false, _hostName);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
@@ -93,11 +99,12 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
     }
 
     /// <summary>连接或切换主机（供设置页与托盘调用）：健康检查由调用方先完成，这里只重建会话。</summary>
-    public async Task ConnectAsync(string hostUrl, string token, string? storeId, bool mergeLocal)
+    public async Task ConnectAsync(string hostUrl, string token, string? storeId, bool mergeLocal, string? hostName = null)
     {
         if (!IsClient) return;
         var storeChanged = !string.Equals(storeId, _storeId, StringComparison.OrdinalIgnoreCase);
         _hostUrl = hostUrl.TrimEnd('/');
+        if (!string.IsNullOrWhiteSpace(hostName)) _hostName = hostName;
         _token = token;
         _storeId = storeId;
         _manualDisconnect = false;
@@ -140,13 +147,20 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(30), token);
+                await Task.Delay(TimeSpan.FromSeconds(SyncProtocol.LocalChangeDebounceSeconds), token);
                 TriggerSync();
             }
             catch (OperationCanceledException)
             {
             }
         });
+    }
+
+    /// <summary>标题栏手动同步入口：取消待执行的防抖并立即对账一次。</summary>
+    public void RequestSync()
+    {
+        _debounceCts?.Cancel();
+        TriggerSync();
     }
 
     public void OnNetworkAvailable()
@@ -215,19 +229,27 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
             } while (Volatile.Read(ref _dirty) != 0);
             succeeded = true;
             _backoffSeconds = 0;
+            if (_syncWasFailing)
+            {
+                _syncWasFailing = false;
+                Log.Information("与同步主机的同步已恢复（{Host}）", _hostUrl);
+            }
             Report(SyncPhase.Online, _lastSyncedAt);
         }
         catch (SyncAuthException auth)
         {
+            Log.Warning("同步会话被主机拒绝（{Host}）：{Reason}", _hostUrl,
+                auth.Phase == SyncPhase.PairRequired ? "设备未配对或令牌已撤销" : "设备已被撤销");
             Report(auth.Phase, _lastSyncedAt);
             _ = StopEngineAsync(sendDisconnect: false);
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "同步失败，稍后重试");
+            _syncWasFailing = true;
             Report(SyncPhase.Offline, _lastSyncedAt);
             _backoffSeconds = _backoffSeconds == 0 ? 5 : Math.Min(_backoffSeconds * 3, 60);
             var delay = TimeSpan.FromSeconds(_backoffSeconds);
+            Log.Warning(ex, "同步失败（主机 {Host}），{Seconds} 秒后重试", _hostUrl, _backoffSeconds);
             _ = Task.Delay(delay, cancellationToken).ContinueWith(task =>
             {
                 if (!task.IsCanceled) TriggerSync();
@@ -310,8 +332,8 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
         _lastSyncedAt = _clock.GetUtcNow();
         _mergeLocalOnce = false;
         PersistState();
-        Log.Information("同步完成，游标 {Cursor}，上传 {Uploaded} 条，拉回 {Pulled} 条",
-            result.Cursor, changes.Count, result.Changes.Count);
+        Log.Information("设备 {FromDevice} 向设备 {ToDevice} 同步完成：上传 {Uploaded} 条，拉回 {Pulled} 条，版本 {Revision}",
+            _options.DeviceName, _hostName ?? _hostUrl ?? "主机", changes.Count, result.Changes.Count, result.Cursor);
     }
 
     private List<TodoTask> DiffSnapshot(IReadOnlyList<TodoTask> local)
@@ -351,11 +373,13 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
                 connectCts.CancelAfter(Timeout.InfiniteTimeSpan); // 头已到达：之后由流读取与引擎取消控制
                 if (response.StatusCode is HttpStatusCode.Unauthorized)
                 {
+                    Log.Warning("同步主机要求重新配对，已停止自动重连（{Host}）", _hostUrl);
                     Report(SyncPhase.PairRequired, _lastSyncedAt);
                     return;
                 }
                 if (response.StatusCode is HttpStatusCode.Forbidden)
                 {
+                    Log.Warning("同步设备已被主机撤销，已停止自动重连（{Host}）", _hostUrl);
                     Report(SyncPhase.Revoked, _lastSyncedAt);
                     return;
                 }
@@ -374,10 +398,16 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
                     else if (line.StartsWith("data:", StringComparison.Ordinal))
                     {
                         var payload = line[5..].Trim();
-                        if (eventName is "ready" or "revision" &&
-                            JsonSerializer.Deserialize<SseEnvelope>(payload, JsonOptions) is { } envelope &&
-                            envelope.Revision > _revisionCursor)
-                            TriggerSync();
+                        if (JsonSerializer.Deserialize<SseEnvelope>(payload, JsonOptions) is { } envelope)
+                        {
+                            if (eventName == "ready")
+                            {
+                                _lastReconnectSeconds = 0;
+                                Log.Information("已连接同步主机 {Host}，主机版本 {Revision}", _hostUrl, envelope.Revision);
+                            }
+                            if (eventName is "ready" or "revision" && envelope.Revision > _revisionCursor)
+                                TriggerSync();
+                        }
                     }
                     else if (line.Length == 0)
                     {
@@ -391,19 +421,30 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
             }
             catch (Exception ex)
             {
-                Log.Warning(ex, "SSE 连接中断，按退避重连");
+                Log.Warning(ex, "与同步主机的连接中断（{Host}），准备重连", _hostUrl);
             }
 
             if (cancellationToken.IsCancellationRequested) return;
             var elapsed = _clock.GetUtcNow() - startedAt;
             if (elapsed > TimeSpan.FromMinutes(30))
             {
+                Log.Information("同步重连已超过 30 分钟，停止后台重连（{Host}）", _hostUrl);
                 Report(SyncPhase.Offline, _lastSyncedAt);
                 return;
             }
             var delay = elapsed < TimeSpan.FromMinutes(5) ? TimeSpan.FromSeconds(2)
                 : elapsed < TimeSpan.FromMinutes(15) ? TimeSpan.FromSeconds(60)
                 : TimeSpan.FromSeconds(120);
+            var seconds = (int)delay.TotalSeconds;
+            if (_lastReconnectSeconds != seconds)
+            {
+                _lastReconnectSeconds = seconds;
+                Log.Information("同步重连间隔调整为 {Seconds} 秒", seconds);
+            }
+            else
+            {
+                Log.Debug("按 {Seconds} 秒间隔重试连接同步主机", seconds);
+            }
             try
             {
                 await Task.Delay(delay, cancellationToken);
@@ -460,6 +501,7 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
             _snapshot = state.Snapshot ?? [];
             _hasSnapshot = state.Snapshot is not null;
             _lastSyncedAt = state.LastSyncedAt;
+            _hostName = state.HostName;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -476,7 +518,7 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
                 Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
                 var tmp = _statePath + ".tmp";
                 File.WriteAllText(tmp, JsonSerializer.Serialize(
-                    new ClientState(_storeId, _revisionCursor, _snapshot, _lastSyncedAt), JsonOptions));
+                    new ClientState(_storeId, _revisionCursor, _snapshot, _lastSyncedAt, _hostName), JsonOptions));
                 File.Move(tmp, _statePath, overwrite: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -490,7 +532,8 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
         string? StoreId,
         long Cursor,
         Dictionary<string, long>? Snapshot,
-        DateTimeOffset? LastSyncedAt);
+        DateTimeOffset? LastSyncedAt,
+        string? HostName);
 
     private sealed class SyncAuthException(SyncPhase phase) : Exception
     {

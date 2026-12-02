@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
+using easyTodo.Core.Models;
 using easyTodo.Sync.Contracts;
 using easyTodo.Sync.Protocol;
 using Microsoft.AspNetCore.Builder;
@@ -22,11 +23,13 @@ public sealed class SyncServerHostedService : IHostedService
 {
     private readonly SyncOptions _options;
     private readonly ISyncTaskStore _store;
+    private readonly TimeProvider _clock;
     private readonly PairingRateLimiter _limiter;
     private readonly SyncDeviceRegistry _devices;
     private readonly ConcurrentDictionary<string, Channel<long>> _sse = new();
     private readonly ConcurrentDictionary<string, Challenge> _challenges = new();
     private readonly HashSet<string> _usedChallenges = [];
+    private readonly Dictionary<Guid, DateTimeOffset> _localSnapshot = new();
     private readonly SemaphoreSlim _syncGate = new(1, 1);
     private readonly string _statePath;
     private WebApplication? _app;
@@ -43,6 +46,7 @@ public sealed class SyncServerHostedService : IHostedService
     internal SyncOptions Options => _options;
     internal ISyncTaskStore Store => _store;
     internal SemaphoreSlim SyncGate => _syncGate;
+    internal DateTimeOffset ClockNow => _clock.GetUtcNow();
 
     public string StoreId { get; }
     public long Revision { get; private set; }
@@ -52,6 +56,7 @@ public sealed class SyncServerHostedService : IHostedService
     {
         _options = options;
         _store = options.TaskStore ?? throw new InvalidOperationException("SyncOptions.TaskStore 未注入");
+        _clock = clock ?? TimeProvider.System;
         _limiter = new PairingRateLimiter(clock);
         _statePath = options.ServerStatePath;
         LoadState(out var storeId, out var revision);
@@ -72,8 +77,13 @@ public sealed class SyncServerHostedService : IHostedService
 
     public bool RevokeDevice(string deviceId)
     {
+        var name = _devices.Snapshot().FirstOrDefault(device => device.DeviceId == deviceId)?.DeviceName ?? deviceId;
         var removed = _devices.Revoke(deviceId);
-        if (removed) CloseConnections(deviceId);
+        if (removed)
+        {
+            CloseConnections(deviceId);
+            Log.Information("已撤销同步设备 {DeviceName}（{DeviceId}），其连接已断开", name, deviceId);
+        }
         return removed;
     }
 
@@ -84,6 +94,57 @@ public sealed class SyncServerHostedService : IHostedService
         Log.Information("同步设备已全部撤销");
     }
 
+    /// <summary>手动触发：向已连接客户端广播当前 revision（无新版本时客户端自行忽略）。</summary>
+    public void RequestClientsSync()
+    {
+        BroadcastRevision(Revision);
+        Log.Information("手动触发同步：已向客户端广播版本 {Revision}", Revision);
+    }
+
+    /// <summary>
+    /// 主机本地新增/修改/删除后推进 revision 并广播：与客户端上传同一条拉取链路（记录级 LWW + 墓碑），
+    /// 不改变合并语义；无实际变更时为空操作。返回是否真的推送了新变更。
+    /// </summary>
+    public async Task<bool> PushHostLocalChangesAsync()
+    {
+        if (!IsHost) return false;
+        int changedCount;
+        await _syncGate.WaitAsync();
+        try
+        {
+            var tasks = await _store.LoadAllAsync();
+            var changed = tasks
+                .Where(task => !_localSnapshot.TryGetValue(task.Id, out var updated) || updated != task.UpdatedAt)
+                .ToList();
+            if (changed.Count == 0) return false;
+            changedCount = changed.Count;
+            var revision = Revision;
+            foreach (var task in changed)
+            {
+                revision++;
+                task.Revision = revision;
+            }
+            RefreshLocalSnapshot(tasks);
+            await _store.SaveAsync(tasks);
+            SetRevision(revision);
+        }
+        finally
+        {
+            _syncGate.Release();
+        }
+
+        BroadcastRevision(Revision);
+        _options.StatusChanged?.Invoke(new SyncStatus(SyncPhase.Hosting, false, _clock.GetUtcNow()));
+        Log.Information("设备 {DeviceName} 向已连接客户端推送变更 {Count} 条，版本 {Revision}",
+            _options.DeviceName, changedCount, Revision);
+        return true;
+    }
+
+    internal void RefreshLocalSnapshot(IEnumerable<TodoTask> tasks)
+    {
+        foreach (var task in tasks) _localSnapshot[task.Id] = task.UpdatedAt;
+    }
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         if (!IsHost) return;
@@ -92,6 +153,7 @@ public sealed class SyncServerHostedService : IHostedService
         var maxTaskRevision = tasks.Count == 0 ? 0 : tasks.Max(task => task.Revision);
         if (maxTaskRevision > Revision) Revision = maxTaskRevision;
         PersistState(); // 主机启动即固化 StoreId 与 revision（客户端角色不写服务器状态）
+        RefreshLocalSnapshot(tasks);
 
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -128,7 +190,9 @@ public sealed class SyncServerHostedService : IHostedService
         return _devices.TryAuthenticate(value[prefix.Length..].Trim(), out device);
     }
 
-    internal void Touch(string deviceId) => _devices.Touch(deviceId);
+    internal void Touch(string deviceId, string? address = null) => _devices.Touch(deviceId, address);
+
+    internal void MarkConnected(string deviceId, string address) => _devices.SetConnected(deviceId, address);
 
     internal void BroadcastRevision(long revision)
     {
@@ -145,6 +209,13 @@ public sealed class SyncServerHostedService : IHostedService
     {
         if (_sse.TryRemove(deviceId, out var previous)) previous.Writer.TryComplete();
         _sse[deviceId] = channel;
+    }
+
+    /// <summary>只移除仍是当前映射的连接；被新连接替换的旧通道收尾时不得误删新通道。</summary>
+    internal void UnregisterConnection(string deviceId, Channel<long> channel)
+    {
+        if (_sse.TryGetValue(deviceId, out var current) && ReferenceEquals(current, channel))
+            _sse.TryRemove(deviceId, out _);
     }
 
     internal void CloseConnections(string deviceId)
@@ -282,7 +353,7 @@ internal sealed class SyncDeviceRegistry
         return device is not null;
     }
 
-    public bool AddOrReplace(string deviceId, string deviceName, string tokenHash)
+    internal bool AddOrReplace(string deviceId, string deviceName, string tokenHash)
     {
         lock (_gate)
         {
@@ -290,6 +361,7 @@ internal sealed class SyncDeviceRegistry
                 deviceId,
                 deviceName,
                 tokenHash,
+                null,
                 _clock.GetUtcNow(),
                 null);
             Save();
@@ -297,12 +369,30 @@ internal sealed class SyncDeviceRegistry
         }
     }
 
-    public void Touch(string deviceId)
+    public void Touch(string deviceId, string? address)
     {
         lock (_gate)
         {
             if (!_records.TryGetValue(deviceId, out var record)) return;
-            _records[deviceId] = record with { LastSeenAt = _clock.GetUtcNow() };
+            _records[deviceId] = record with
+            {
+                LastSeenAt = _clock.GetUtcNow(),
+                LastAddress = string.IsNullOrWhiteSpace(address) ? record.LastAddress : address,
+            };
+        }
+    }
+
+    public void SetConnected(string deviceId, string address)
+    {
+        lock (_gate)
+        {
+            if (!_records.TryGetValue(deviceId, out var record)) return;
+            _records[deviceId] = record with
+            {
+                LastSeenAt = _clock.GetUtcNow(),
+                LastAddress = address,
+            };
+            Save(); // 连接建立才落盘，心跳只更新内存
         }
     }
 
@@ -331,7 +421,8 @@ internal sealed class SyncDeviceRegistry
         {
             return _records.Values
                 .OrderBy(record => record.DeviceName, StringComparer.OrdinalIgnoreCase)
-                .Select(record => new PairedDeviceInfo(record.DeviceId, record.DeviceName, record.PairedAt, record.LastSeenAt))
+                .Select(record => new PairedDeviceInfo(
+                    record.DeviceId, record.DeviceName, record.LastAddress, record.PairedAt, record.LastSeenAt))
                 .ToList();
         }
     }
@@ -370,7 +461,7 @@ internal sealed class SyncDeviceRegistry
                     if (string.IsNullOrWhiteSpace(deviceId) || string.IsNullOrWhiteSpace(token)) continue;
                     if (_records.ContainsKey(deviceId)) continue;
                     _records[deviceId] = new PairedDeviceRecord(
-                        deviceId, "旧版设备", TokenHasher.Hash(token), _clock.GetUtcNow(), null);
+                        deviceId, "旧版设备", TokenHasher.Hash(token), null, _clock.GetUtcNow(), null);
                     migrated = true;
                 }
                 if (migrated) Save();
@@ -403,6 +494,7 @@ internal sealed record PairedDeviceRecord(
     string DeviceId,
     string DeviceName,
     string TokenHash,
+    string? LastAddress,
     DateTimeOffset PairedAt,
     DateTimeOffset? LastSeenAt);
 
@@ -511,7 +603,7 @@ internal static class SyncEndpointMapper
             if (payload.Changes.Any(change => change is null || !IsValidTask(change)))
                 return Error(StatusCodes.Status400BadRequest, "invalid_change", "变更内容格式无效");
 
-            server.Touch(device.DeviceId);
+            server.Touch(device.DeviceId, RemoteIp(request));
             await server.SyncGate.WaitAsync();
             try
             {
@@ -522,7 +614,11 @@ internal static class SyncEndpointMapper
                     LastWriteWinsResolver.ApplyChanges(authoritative, payload.Changes, startRevision);
 
                 if (applied.Count > 0)
+                {
+                    // 先刷新本地快照再落盘：落盘触发的界面刷新不得被再次识别为主机本地变更
+                    server.RefreshLocalSnapshot(merged);
                     await server.Store.SaveAsync(merged);
+                }
                 if (newRevision != server.Revision) server.SetRevision(newRevision);
 
                 var pull = payload.FullSync
@@ -530,8 +626,9 @@ internal static class SyncEndpointMapper
                     : merged.Where(task => task.Revision > payload.Cursor && task.Revision <= newRevision).ToList();
 
                 if (applied.Count > 0) server.BroadcastRevision(newRevision);
-                Log.Information("同步完成，设备 {DeviceName}，应用 {Applied} 条，拒绝 {Rejected} 条，版本 {Revision}",
-                    device.DeviceName, applied.Count, rejected.Count, newRevision);
+                server.Options.StatusChanged?.Invoke(new SyncStatus(SyncPhase.Hosting, false, server.ClockNow));
+                Log.Information("设备 {FromDevice} 向设备 {ToDevice} 同步：上传 {Uploaded} 条，应用 {Applied} 条，拒绝 {Rejected} 条，拉回 {Pulled} 条，版本 {Revision}",
+                    device.DeviceName, server.Options.DeviceName, payload.Changes.Count, applied.Count, rejected.Count, pull.Count, newRevision);
 
                 return Results.Json(new SyncResponse(
                     server.StoreId, newRevision, applied, rejected, pull, payload.FullSync), json);
@@ -556,12 +653,14 @@ internal static class SyncEndpointMapper
             response.ContentType = SseContentType;
             response.Headers.CacheControl = "no-cache";
             response.Headers["X-Accel-Buffering"] = "no";
+            server.MarkConnected(device.DeviceId, RemoteIp(request));
             var channel = Channel.CreateBounded<long>(new BoundedChannelOptions(1)
             {
                 FullMode = BoundedChannelFullMode.DropOldest,
                 SingleReader = true,
             });
             server.RegisterConnection(device.DeviceId, channel);
+            Log.Information("设备 {DeviceName}（{DeviceId}）建立同步连接", device.DeviceName, device.DeviceId);
             try
             {
                 await WriteEventAsync(response, "ready",
@@ -587,7 +686,8 @@ internal static class SyncEndpointMapper
             }
             finally
             {
-                server.CloseConnections(device.DeviceId);
+                server.UnregisterConnection(device.DeviceId, channel);
+                Log.Information("设备 {DeviceName}（{DeviceId}）的同步连接断开", device.DeviceName, device.DeviceId);
             }
             return Results.Empty;
         });
@@ -596,7 +696,7 @@ internal static class SyncEndpointMapper
         {
             if (!server.TryAuthenticate(request, out var device))
                 return Error(StatusCodes.Status401Unauthorized, "unauthorized", "设备未配对或令牌已撤销");
-            server.Touch(device.DeviceId);
+            server.Touch(device.DeviceId, RemoteIp(request));
             return Results.Json(new HeartbeatResponse(server.Revision, server.StoreId), json);
         });
 

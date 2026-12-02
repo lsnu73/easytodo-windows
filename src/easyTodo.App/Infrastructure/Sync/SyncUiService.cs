@@ -6,6 +6,7 @@ using easyTodo.Sync.Contracts;
 using easyTodo.Sync.Discovery;
 using easyTodo.Sync.Protocol;
 using easyTodo.Sync.Server;
+using Serilog;
 
 namespace easyTodo.App.Infrastructure.Sync;
 
@@ -20,26 +21,57 @@ public sealed class SyncUiService
     private readonly SyncServerHostedService _server;
     private readonly SyncDiscoveryService _discovery;
     private readonly TodoService _todo;
+    private readonly SyncClientBridge _bridge;
 
     public SyncUiService(
         SettingsStore settings,
         SyncClientHostedService client,
         SyncServerHostedService server,
         SyncDiscoveryService discovery,
-        TodoService todo)
+        TodoService todo,
+        SyncClientBridge bridge)
     {
         _settings = settings;
         _client = client;
         _server = server;
         _discovery = discovery;
         _todo = todo;
+        _bridge = bridge;
     }
 
     public bool IsHost => string.Equals(_settings.Settings.Role, "host", StringComparison.OrdinalIgnoreCase);
 
     public string DeviceId => _settings.Settings.SyncDeviceId;
 
-    public string DeviceName => Environment.MachineName;
+    public string DeviceName => string.IsNullOrWhiteSpace(_settings.Settings.SyncDeviceName)
+        ? Environment.MachineName
+        : _settings.Settings.SyncDeviceName.Trim();
+
+    /// <summary>修改本机同步展示名；主机名参与 mDNS 广告与配对名，重启后生效。</summary>
+    public string RenameDevice(string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return "设备名不能为空";
+        if (name.Length > 40) return "设备名不能超过 40 个字符";
+        _settings.Settings.SyncDeviceName = name;
+        _settings.Save();
+        Log.Information("同步设备名已修改为 {DeviceName}", name);
+        return "设备名已保存，重启应用后生效";
+    }
+
+    /// <summary>标题栏同步芯片点击：客户端取消防抖立即对账；主机立即推送本地变更并广播当前版本。</summary>
+    public async Task<string> ManualSyncAsync()
+    {
+        if (IsHost)
+        {
+            // 有新变更时推送本身已广播；没有变更才补一次版本广播，避免同一版本重复通知
+            if (!await _bridge.FlushHostLocalChangesAsync()) _server.RequestClientsSync();
+            return "已同步";
+        }
+        if (!_client.IsConnected) return "尚未连接同步主机";
+        _client.RequestSync();
+        return "已开始同步";
+    }
 
     public string? PairingCode => IsHost ? _server.PairingCode : null;
 
@@ -92,7 +124,8 @@ public sealed class SyncUiService
 
             var result = await PairingClient.PairAsync(hostUrl, DeviceId, DeviceName, pin);
             SaveConnection(hostUrl, result.Token, result.StoreId);
-            await _client.ConnectAsync(hostUrl, result.Token, result.StoreId, mergeLocal.Value);
+            Log.Information("同步配对成功，主机 {Host}", hostUrl);
+            await _client.ConnectAsync(hostUrl, result.Token, result.StoreId, mergeLocal.Value, health.DeviceName);
             return $"已配对并连接 {health.DeviceName}";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
@@ -120,7 +153,8 @@ public sealed class SyncUiService
             if (mergeLocal is null) return "已取消连接";
 
             SaveConnection(hostUrl, token, health.StoreId);
-            await _client.ConnectAsync(hostUrl, token, health.StoreId, mergeLocal.Value);
+            Log.Information("开始连接同步主机 {Host}", hostUrl);
+            await _client.ConnectAsync(hostUrl, token, health.StoreId, mergeLocal.Value, health.DeviceName);
             return $"正在连接 {health.DeviceName}";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -134,6 +168,7 @@ public sealed class SyncUiService
         await _client.DisconnectAsync();
         _settings.Settings.SyncManualDisconnect = true;
         _settings.Save();
+        Log.Information("已手动断开同步主机 {Host}", CurrentHostUrl);
         return "已断开同步连接";
     }
 

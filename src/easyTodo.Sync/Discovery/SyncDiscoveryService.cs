@@ -228,10 +228,13 @@ public sealed class SyncDiscoveryService : IHostedService, IDisposable
             health.StoreId != candidate.StoreId || health.DeviceId != candidate.DeviceId)
             return;
         var key = $"{candidate.StoreId}|{candidate.DeviceId}|{candidate.Address}|{candidate.Port}";
+        var isNew = false;
         lock (_gate)
         {
+            isNew = !_hosts.ContainsKey(key);
             _hosts[key] = candidate with { DeviceName = health.DeviceName, LastSeen = DateTimeOffset.UtcNow };
         }
+        if (isNew) Log.Information("发现同步主机 {DeviceName}（{Url}）", health.DeviceName, candidate.Url);
         CandidatesChanged?.Invoke();
     }
 

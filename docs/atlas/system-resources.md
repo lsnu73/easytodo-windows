@@ -22,7 +22,7 @@
 | 路径 | 内容 | 何时创建 | 是否必须保留 | 卸载 / 退出时是否清除 |
 |---|---|---|---|---|
 | %APPDATA%\easyTodo\config\providers.json | AI 厂商/模型配置与 API Key 密文 | 首次加载 AI 配置或保存设置 | 迁移配置时应保留 | 退出不删；卸载 ? |
-| %APPDATA%\easyTodo\config\settings.json | 同步（角色、设备 GUID、数据空间、主机地址、设备 Token、手动断开）、组件、通知、自动更新、快捷键、页面数字、隐私确认等设置 | 首次保存设置 | 是 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\config\settings.json | 同步（角色、设备 GUID、设备名、数据空间、主机地址、设备 Token、手动断开）、组件、通知、自动更新、快捷键、页面数字、隐私确认等设置 | 首次保存设置 | 是 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\config\holidays.json | 用户节假日覆盖数据 | 数据加载/保存时 | 是 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\config\holidays-cache.json | 官方节假日年度缓存 | 成功拉取或手动刷新 | 否，可重新拉取 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\tasks.json | 任务全量数据 | 首次保存任务 | 是，核心用户数据 | 退出不删；卸载 ? |
@@ -31,7 +31,7 @@
 | %APPDATA%\easyTodo\data\notifications.json | 近 7 天通知、已读状态与通知动作 | 首次产生通知 | 否 | 退出不删；过期记录由通知服务清理；卸载 ? |
 | %APPDATA%\easyTodo\data\sync-server-state.json | 主机数据空间 StoreId 与 revision | 主机角色启动 | 是（丢弃后数据空间重建，客户端需重新全量对账） | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\sync-devices.json | 已配对设备（名称、Token 哈希、配对/最近联系时间） | 主机首次配对设备 | 是（删除后所有客户端需重新配对） | 退出不删；撤销设备会原子重写；卸载 ? |
-| %APPDATA%\easyTodo\data\sync-state.json | 客户端 StoreId、游标、上传快照与最近成功时间 | 客户端首次同步 | 否，可丢弃后全量对账 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\data\sync-state.json | 客户端 StoreId、游标、上传快照、最近成功时间与最近连接主机名 | 客户端首次同步 | 否，可丢弃后全量对账 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\sync-tokens.json（旧版） | 旧版明文配对令牌；升级时迁移为 sync-devices.json 的哈希记录 | 旧版本配对时 | 迁移后不再写入 | 保留但不读取；卸载 ? |
 | %APPDATA%\easyTodo\logs\easyTodo-*.log | Serilog 运行日志，按日期和文件大小滚动 | 应用启动后首次写日志 | 否 | 退出不删；保留 30 天；卸载 ? |
 | %LOCALAPPDATA%\easyTodo\current | Velopack 安装版程序文件 | 首次安装或更新 | 是，安装目录 | 由 Velopack 卸载器处理；实机清理策略 ? |

@@ -22,6 +22,9 @@ public sealed class AppSettings
     /// <summary>主机地址（client 用；空 = 未连接）。</summary>
     public string SyncHostUrl { get; set; } = "";
 
+    /// <summary>本机同步展示名；空 = 使用电脑名（只影响展示与发现，不参与身份裁决）。</summary>
+    public string SyncDeviceName { get; set; } = "";
+
     /// <summary>配对签发的长期 Bearer Token（本机凭据，不参与同步）。</summary>
     public string SyncToken { get; set; } = "";
 

@@ -110,10 +110,10 @@ public partial class TaskListViewModel : ObservableObject
             SyncText = status.Phase switch
             {
                 SyncPhase.WaitingPairing => "等待配对",
-                SyncPhase.Hosting => "同步主机",
+                SyncPhase.Hosting => _lastSyncedAt is { } hostLast ? $"上次同步 {hostLast.ToLocalTime():HH:mm}" : "等待同步",
                 SyncPhase.Connecting => "正在连接…",
                 SyncPhase.Syncing => "同步中…",
-                SyncPhase.Online => _lastSyncedAt is { } last ? $"已同步 {last.ToLocalTime():HH:mm}" : "已连接",
+                SyncPhase.Online => _lastSyncedAt is { } last ? $"上次同步 {last.ToLocalTime():HH:mm}" : "已连接",
                 SyncPhase.Offline => $"已离线{LastSyncedSuffix()}",
                 SyncPhase.PairRequired => "需要重新配对",
                 SyncPhase.Revoked => "设备已撤销",

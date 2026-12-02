@@ -15,6 +15,9 @@ public static class SyncProtocol
     public const int PairingFailureLimit = 5;
     public const int PairingCooldownMinutes = 15;
     public const int PairingGlobalAttemptsPerMinute = 30;
+
+    /// <summary>本地变更合并窗口：客户端上传与主机本地广播都等待该时长，连续编辑合并为一次同步。</summary>
+    public const int LocalChangeDebounceSeconds = 30;
 }
 
 public static class SyncRoutes
@@ -102,7 +105,12 @@ public sealed record SyncStatus(
 
 public sealed record RejectedItem(Guid Id, string Reason);
 
-public sealed record PairedDeviceInfo(string DeviceId, string DeviceName, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt);
+public sealed record PairedDeviceInfo(
+    string DeviceId,
+    string DeviceName,
+    string? LastAddress,
+    DateTimeOffset PairedAt,
+    DateTimeOffset? LastSeenAt);
 
 // ===== HTTP 契约（§7） =====
 

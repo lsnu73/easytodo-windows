@@ -439,6 +439,25 @@ public sealed class TodoService : ITodoService
         return [.. _tasks];
     }
 
+    /// <summary>
+    /// 同步写入落盘后刷新内存缓存（主机合并、客户端拉回都会经存储直接写盘）。
+    /// 不刷新会让后续本地写用旧缓存覆盖同步结果；刷新后广播变更让界面重建。
+    /// </summary>
+    public async Task ReloadFromStoreAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            _tasks = [.. await _store.LoadAllAsync(ct)];
+            _loaded = true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        WeakReferenceMessenger.Default.Send(new TasksChangedMessage());
+    }
+
     /// <summary>同步兜底加载：Query/All 在未初始化时直接读盘（本地文件 IO，可接受；启动时仍建议先走异步预热）。</summary>
     private void EnsureLoadedSync()
     {

@@ -86,6 +86,8 @@ easyTodo.App ──┐
 - 同步实现只允许存在于 `easyTodo.Sync`（INV-024）：App 侧只允许设置映射、`ISyncTaskStore` 适配、`TasksChangedMessage`/网络恢复转发与界面展示；不得在 App 重写配对、SSE、防抖、LWW 或游标
 - 同步协议字段命名固定：HTTP JSON 一律 camelCase（手机端严格解析），UDP 发现报文一律 snake_case；改字段名必须同时改两端并补契约测试（`Protocol_json_uses_camel_case_field_names`）
 - 同步数据端点保持 fail-closed：`/sync`、`/events`、`/heartbeat`、`/disconnect` 必须 Bearer 鉴权；主机只存 Token 哈希并绑定设备；PIN、Token、证明与任务标题不得进入日志
+- 本地变更统一 30 秒防抖（`SyncProtocol.LocalChangeDebounceSeconds`）：客户端按快照差异上传；主机按 UpdatedAt 快照差异推进 revision 并广播，推送前先刷新快照，落盘引起的界面刷新不得再次识别为本地变更。手动同步、网络恢复、收到新 revision、首次连接不等防抖
+- 客户端应用远端结果时先更新快照/游标再落盘，且不得把远端写入标记为本地变更；否则会出现“主机推送 → 手机拉取 → 手机立即回传”的回声，见 [pitfalls/2026-12-02-同步回声应用远端结果被当成本地变更.md](../lore/pitfalls/2026-12-02-同步回声应用远端结果被当成本地变更.md)
 - 记录级 LWW 合并可能产生「引用已删除前置」的悬空边：任务视图、画布背纸与详情时间线消费前置闭包时必须跳过缺失节点，不得用 `First` 直接取，见 [pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md](../lore/pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md)
 - Style/DataTrigger 会改写的依赖属性禁止再在元素上写本地属性值：本地值优先级最高，会静默压过触发器 Setter（时间线圆点时 `StrokeDashArray` 写成 XML 属性导致 DataTrigger 的 `{x:Null}` 永不生效、已完成节点仍显示虚线——2026-11-21 实测）；这类属性一律只放 Style 默认 Setter，见 [../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md](../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md)
 
