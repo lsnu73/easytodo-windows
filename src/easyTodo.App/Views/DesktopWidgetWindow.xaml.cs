@@ -391,7 +391,6 @@ public partial class DesktopWidgetWindow : Window
     // ===== 可见性（WidgetVisibilityService 驱动；150ms 淡入淡出） =====
     public void SetVisible(bool visible)
     {
-        WidgetLog.Write($"组件切换为{(visible ? "显示" : "隐藏")}，当前不透明度 {Opacity:0.00}");
         var target = visible ? 1.0 : 0.0;
         if (Math.Abs(Opacity - target) < 0.01) return;
         BeginAnimation(OpacityProperty, null);

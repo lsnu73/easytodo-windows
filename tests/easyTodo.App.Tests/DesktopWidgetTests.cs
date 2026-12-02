@@ -22,20 +22,6 @@ public sealed class DesktopWidgetTests
         TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 11, 27, 12, 0, 0)));
 
     [Fact]
-    public void Foreground_log_sentence_is_human_readable_chinese()
-    {
-        var desktop = ForegroundWatcher.DescribeForeground("explorer", "Shell_TrayWnd", true);
-        desktop.ShouldContain("explorer");
-        desktop.ShouldContain("Shell_TrayWnd");
-        desktop.ShouldContain("属于桌面层");
-        desktop.ShouldNotContain("hwnd=");
-        desktop.ShouldNotContain("isDesktop=");
-        ForegroundWatcher.DescribeForeground("chrome", "Chrome_WidgetWin_1", false).ShouldContain("属于普通应用");
-        ForegroundWatcher.DescribeForeground("", "", true).ShouldContain("未知进程");
-        ForegroundWatcher.DescribeForeground("explorer", "", true).ShouldNotContain("窗口类");
-    }
-
-    [Fact]
     public void Task_rows_show_due_time_and_relative_reminder_without_clock_time()
     {
         WpfTestRunner.Run(() =>

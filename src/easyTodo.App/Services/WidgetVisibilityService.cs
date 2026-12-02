@@ -87,12 +87,10 @@ public sealed class WidgetVisibilityService
             if (isDesktop)
             {
                 _hideDelay?.Stop();
-                WidgetLog.Write($"前台 {processName} 是桌面，立即显示组件并取消待执行的隐藏");
                 _widget.SetVisible(true);
             }
             else
             {
-                WidgetLog.Write($"前台 {processName} 不是桌面，{HideDelay.TotalSeconds:0} 秒后隐藏组件");
                 if (_hideDelay is null)
                 {
                     _hideDelay = new DispatcherTimer { Interval = HideDelay };
@@ -110,11 +108,9 @@ public sealed class WidgetVisibilityService
         if (_widget is null || !_settings.Settings.WidgetEnabled || _settings.Settings.WidgetShowInOtherApps) return;
         if (_watcher.IsForegroundDesktop())
         {
-            WidgetLog.Write("隐藏等待到期，前台已回到桌面，取消隐藏并保持显示");
             _widget.SetVisible(true);
             return;
         }
-        WidgetLog.Write("隐藏等待到期，前台仍是普通应用，隐藏组件");
         _widget.SetVisible(false);
     }
 }
