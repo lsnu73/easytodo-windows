@@ -2156,7 +2156,7 @@ public partial class MainWindow : Window
         if (!ok || _holidayBadgeYears.Contains(year)) return;
         _holidayBadgeYears.Add(year);
         _sheetBodyCache.Remove(SheetViewId.Calendar);
-        Dispatcher.BeginInvoke(RefreshAllSheets);
+        _ = Dispatcher.BeginInvoke(RefreshAllSheets);
     }
 
     private Button RoundNavButton(string content, Action onClick)
@@ -2376,7 +2376,7 @@ public partial class MainWindow : Window
                     _vm.ShowSnackManual("节假日已更新");
                     // 角标按新数据重绘：日历 body 按 (视图,数据版本) 缓存复用，须显式失效再刷新（同翻月写法）
                     _sheetBodyCache.Remove(SheetViewId.Calendar);
-                    Dispatcher.BeginInvoke(RefreshAllSheets);
+                    _ = Dispatcher.BeginInvoke(RefreshAllSheets);
                     break;
                 case Core.Scheduling.ManualFetchResult.AlreadyFetchedToday:
                     _vm.ShowSnackManual("今日已手动更新过节假日");

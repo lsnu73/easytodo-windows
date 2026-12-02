@@ -121,8 +121,9 @@ public sealed class SyncUiService
     public async Task<string> PairAsync(string hostUrl, string pin)
     {
         if (IsHost) return "主机角色不需要配对";
-        hostUrl = NormalizeHostUrl(hostUrl);
-        if (hostUrl is null) return "主机地址必须是 http://IP:端口";
+        var normalized = NormalizeHostUrl(hostUrl);
+        if (normalized is null) return "主机地址必须是 http://IP:端口";
+        hostUrl = normalized;
         pin = pin.Trim();
         if (pin.Length != 6 || !pin.All(char.IsAsciiDigit)) return "配对码必须是六位数字";
 
@@ -153,8 +154,9 @@ public sealed class SyncUiService
     public async Task<string> ConnectAsync(string hostUrl)
     {
         if (IsHost) return "主机角色不需要连接";
-        hostUrl = NormalizeHostUrl(hostUrl);
-        if (hostUrl is null) return "主机地址必须是 http://IP:端口";
+        var normalized = NormalizeHostUrl(hostUrl);
+        if (normalized is null) return "主机地址必须是 http://IP:端口";
+        hostUrl = normalized;
         var token = _settings.Settings.SyncToken;
         if (string.IsNullOrWhiteSpace(token)) return "尚未配对，请先输入配对码";
 

@@ -99,12 +99,6 @@ public sealed class TitleSearchBox : Border
         _input.SetValue(Grid.ColumnProperty, 1);
         // 标题栏宿主时必须显式声明可命中，否则点击被 Caption 拖拽带吞掉（architecture 编码约定）
         WindowChrome.SetIsHitTestVisibleInChrome(_input, true);
-        _input.TextChanged += (_, _) =>
-        {
-            _placeholder.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            _clearBtn.Visibility = _input.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            QueryChanged?.Invoke(_input.Text.Trim());
-        };
         _input.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
@@ -141,6 +135,13 @@ public sealed class TitleSearchBox : Border
         _clearBtn.Click += (_, _) => { _input.Clear(); _input.Focus(); };
         _clearBtn.SetValue(Grid.ColumnProperty, 2);
         grid.Children.Add(_clearBtn);
+
+        _input.TextChanged += (_, _) =>
+        {
+            _placeholder.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _clearBtn.Visibility = _input.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            QueryChanged?.Invoke(_input.Text.Trim());
+        };
 
         // ===== 结果弹层 =====
         _resultsHost = new StackPanel();

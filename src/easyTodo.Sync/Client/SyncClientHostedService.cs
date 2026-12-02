@@ -50,7 +50,6 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
     private string? _hostUrl;
     private string? _hostName;
     private string? _token;
-    private bool _manualDisconnect;
 
     public SyncClientHostedService(SyncOptions options, TimeProvider? clock = null)
     {
@@ -106,7 +105,6 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
         if (!string.IsNullOrWhiteSpace(hostName)) _hostName = hostName;
         _token = token;
         _storeId = storeId;
-        _manualDisconnect = false;
         if (storeChanged || !_hasState)
         {
             _revisionCursor = 0;
@@ -129,7 +127,6 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
     /// <summary>手动断开：停止 SSE/心跳/对账，并尽力通知主机。</summary>
     public async Task DisconnectAsync(bool manual = true)
     {
-        if (manual) _manualDisconnect = true;
         await StopEngineAsync(sendDisconnect: true);
         Report(manual ? SyncPhase.WaitingPairing : SyncPhase.Offline, _lastSyncedAt);
     }

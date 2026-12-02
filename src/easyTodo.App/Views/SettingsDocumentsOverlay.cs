@@ -150,7 +150,6 @@ public sealed class SettingsDocumentsOverlay : Grid
     private readonly Infrastructure.Sync.SyncUiService? _syncUi;
     private readonly Rectangle _dim;
     private readonly Canvas _docsCanvas;
-    private readonly TextBlock _hint;
     private readonly List<DocSheet> _docs = [];
     private readonly Dictionary<(DependencyObject Target, DependencyProperty Prop), double> _animTargets = [];
     private readonly Dictionary<ContentControl, (double Offset, int Generation)> _scrollRestore = [];

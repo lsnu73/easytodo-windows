@@ -347,14 +347,14 @@ public partial class CanvasViewModel : ObservableObject
     {
         try
         {
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is null) return true;
+            var app = Application.Current;
+            if (app?.Dispatcher is not { } dispatcher) return true;
             bool result = true;
             if (dispatcher.CheckAccess())
-                result = Views.TimeConflictDialog.ShowConnect(Application.Current.MainWindow, fromTask.Title, toTask.Title, fromDue, toDue);
+                result = Views.TimeConflictDialog.ShowConnect(app.MainWindow, fromTask.Title, toTask.Title, fromDue, toDue);
             else
                 result = dispatcher.Invoke(() =>
-                    Views.TimeConflictDialog.ShowConnect(Application.Current.MainWindow, fromTask.Title, toTask.Title, fromDue, toDue));
+                    Views.TimeConflictDialog.ShowConnect(app.MainWindow, fromTask.Title, toTask.Title, fromDue, toDue));
             return result;
         }
         catch

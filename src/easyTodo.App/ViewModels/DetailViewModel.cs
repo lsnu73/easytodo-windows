@@ -449,15 +449,15 @@ public partial class DetailViewModel : ObservableObject
     /// <summary>时间顺序冲突弹窗（UI 线程模态）：true = 强制执行；无宿主（测试/无窗环境）或弹窗失败默认放行。</summary>
     private bool ConfirmTimeOrder(IReadOnlyList<string> conflicts)
     {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null) return true;
+        var app = Application.Current;
+        if (app?.Dispatcher is not { } dispatcher) return true;
         var result = true;
         dispatcher.Invoke(() =>
         {
             try
             {
                 result = Views.TimeConflictDialog.Show(
-                    Application.Current.MainWindow,
+                    app.MainWindow,
                     _service.All().FirstOrDefault(t => t.Id == _debounceTargetId)?.Title ?? "该代办",
                     conflicts);
             }
