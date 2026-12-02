@@ -160,6 +160,8 @@ public partial class MainWindow : Window
         Core.Scheduling.HolidayCalendar? holidays = null)
     {
         InitializeComponent();
+        SyncIcon.RenderTransformOrigin = new Point(.5, .5);
+        SyncIcon.RenderTransform = _syncIconRotate;
         _vm = vm;
         _canvas = canvas;
         _settings = settings;
@@ -3667,15 +3669,18 @@ public partial class MainWindow : Window
     // ===== 同步状态机（设计文档 §8.5） =====
     private readonly DispatcherTimer _syncBlink = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool _syncBlinkOn;
+    private readonly RotateTransform _syncIconRotate = new();
+    private bool _syncIconSpinForever;
 
     private void ApplySyncState()
     {
         SyncChipText.Text = _vm.SyncText;
-        var dot = SyncDot;
+        var icon = SyncIcon;
         if (_vm.SyncBusy)
         {
-            dot.Fill = (Brush)FindResource("AmberBrush");
-            ((DropShadowEffect)dot.Effect).Color = Color.FromRgb(0xD9, 0x8E, 0x32);
+            icon.Stroke = (Brush)FindResource("AmberBrush");
+            if (icon.Effect is DropShadowEffect effect) effect.Color = Color.FromRgb(0xD9, 0x8E, 0x32);
+            if (!_syncIconSpinForever) StartSyncIconSpin();
             if (!_syncBlink.IsEnabled)
             {
                 _syncBlinkOn = false;
@@ -3687,16 +3692,57 @@ public partial class MainWindow : Window
         {
             _syncBlink.Stop();
             _syncBlink.Tick -= OnSyncBlinkTick;
-            dot.Opacity = 1;
-            dot.Fill = new SolidColorBrush(Color.FromRgb(0x5B, 0xA3, 0x82));
-            ((DropShadowEffect)dot.Effect).Color = Color.FromRgb(0x5B, 0xA3, 0x82);
+            icon.Opacity = 1;
+            icon.Stroke = new SolidColorBrush(Color.FromRgb(0x5B, 0xA3, 0x82));
+            if (icon.Effect is DropShadowEffect effect) effect.Color = Color.FromRgb(0x5B, 0xA3, 0x82);
+            StopSyncIconSpin();
         }
     }
 
     private void OnSyncBlinkTick(object? sender, EventArgs e)
     {
         _syncBlinkOn = !_syncBlinkOn;
-        SyncDot.Opacity = _syncBlinkOn ? 0.25 : 1;
+        SyncIcon.Opacity = _syncBlinkOn ? 0.25 : 1;
+    }
+
+    /// <summary>点击反馈：一次整圈旋转（不随动画档位关闭，否则用户无法确认已点击）。</summary>
+    private void SpinSyncIconOnce()
+    {
+        _syncIconRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        _syncIconRotate.Angle = 0;
+        var animation = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(700))
+        {
+            FillBehavior = FillBehavior.Stop,
+        };
+        _syncIconRotate.BeginAnimation(RotateTransform.AngleProperty, animation, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private void StartSyncIconSpin()
+    {
+        _syncIconSpinForever = true;
+        var animation = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900))
+        {
+            RepeatBehavior = RepeatBehavior.Forever,
+        };
+        _syncIconRotate.BeginAnimation(RotateTransform.AngleProperty, animation, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private void StopSyncIconSpin()
+    {
+        _syncIconSpinForever = false;
+        _syncIconRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        _syncIconRotate.Angle = 0;
+    }
+
+    /// <summary>标题栏同步芯片（图标或时间）：客户端立即对账；主机向已连接客户端广播当前版本。</summary>
+    private async void OnSyncChipClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        SpinSyncIconOnce();
+        var syncUi = App.Services.GetService<Infrastructure.Sync.SyncUiService>();
+        if (syncUi is null) return;
+        var message = await syncUi.ManualSyncAsync();
+        _vm.ShowSnackManual(message);
     }
 
     private void OnSettingsClick(object sender, RoutedEventArgs e) => ToggleSettings();

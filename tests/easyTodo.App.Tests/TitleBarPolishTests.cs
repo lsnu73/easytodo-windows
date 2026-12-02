@@ -241,7 +241,7 @@ public sealed class TitleBarPolishTests
 
                 vm.UpdateSyncStatus(new SyncStatus(SyncPhase.Online, false, now));
                 PumpDispatcher();
-                vm.SyncText.ShouldBe($"已同步 {now.ToLocalTime():HH:mm}");
+                vm.SyncText.ShouldBe($"上次同步 {now.ToLocalTime():HH:mm}");
 
                 vm.UpdateSyncStatus(new SyncStatus(SyncPhase.Offline, false, null));
                 PumpDispatcher();

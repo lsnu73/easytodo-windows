@@ -154,14 +154,17 @@
                 <!-- 左侧：同步状态 + 三档动画 + 通知 + 设置（窄窗先收同步芯片再收动画档位）。 -->
                 <StackPanel x:Name="TitleLeftStack" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <Border x:Name="SyncChip" Background="#33251A12" BorderBrush="#66C9A227" BorderThickness="1" CornerRadius="10"
-                            Padding="10,3" Margin="0,0,0,0" VerticalAlignment="Center">
+                            Padding="10,3" Margin="0,0,0,0" VerticalAlignment="Center" Cursor="Hand"
+                            ToolTip="点击立即同步" MouseLeftButtonDown="OnSyncChipClick"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse x:Name="SyncDot" Width="7" Height="7" Fill="#5ba382" VerticalAlignment="Center"
-                                     Margin="0,0,7,0">
-                                <Ellipse.Effect>
-                                    <DropShadowEffect BlurRadius="4" ShadowDepth="0" Direction="0" Opacity="0.8" Color="#5ba382" />
-                                </Ellipse.Effect>
-                            </Ellipse>
+                            <Path x:Name="SyncIcon" Width="13" Height="13" Stretch="Uniform" Stroke="#d8c496" StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,7,0"
+                                  Data="M11.5,6.5 A5,5 0 1 1 6.5,1.5 M6.5,1.5 L9.5,1.5 M6.5,1.5 L6.5,4.5">
+                                <Path.Effect>
+                                    <DropShadowEffect BlurRadius="3" ShadowDepth="0" Direction="0" Opacity="0.5" Color="#d8c496" />
+                                </Path.Effect>
+                            </Path>
                             <TextBlock x:Name="SyncChipText" Text="等待同步" FontSize="10.5" Foreground="#d8c496" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
