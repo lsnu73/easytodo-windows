@@ -223,19 +223,19 @@ public sealed class SettingsDocumentsOverlay : Grid
         Children.Add(_docsCanvas);
 
         // 底部提示条（不参与命中，点击落到命中遮罩 = 收回；bottom 40 避开主窗桌面提示行）
-        _hint = new TextBlock
-        {
-            Text = "点击资料换到中央 · 直接改写即自动存档 · 收卷请再点「设置」",
-            FontSize = 12,
-            FontFamily = Serif(),
-            Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xC9, 0x5A)),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, 40),
-            IsHitTestVisible = false,
-        };
-        SetZIndex(_hint, 2);
-        Children.Add(_hint);
+        // _hint = new TextBlock
+        // {
+        //     Text = "点击资料换到中央 · 直接改写即自动存档 · 收卷请再点「设置」",
+        //     FontSize = 12,
+        //     FontFamily = Serif(),
+        //     Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xC9, 0x5A)),
+        //     HorizontalAlignment = HorizontalAlignment.Center,
+        //     VerticalAlignment = VerticalAlignment.Bottom,
+        //     Margin = new Thickness(0, 0, 0, 40),
+        //     IsHitTestVisible = false,
+        // };
+        // SetZIndex(_hint, 2);
+        // Children.Add(_hint);
 
         // 文本防抖存档（与详情纸 500ms 防抖同口径）：只保留最后一次待存动作
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -294,7 +294,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         var animate = MainWindow.AnimationsEnabled;
         if (!animate)
         {
-            _hint.Opacity = 1;
+            // _hint.Opacity = 1;
             Opened?.Invoke();
             return;
         }
@@ -309,9 +309,9 @@ public sealed class SettingsDocumentsOverlay : Grid
         };
         t.Start();
 
-        // 提示条与资料纸同时淡入，统一使用纸张切换标准时长
-        _hint.Opacity = 0;
-        Choreograph(_hint, OpacityProperty, 1, animate: true, PaperMotion.CurrentDuration, TimeSpan.Zero);
+        // // 提示条与资料纸同时淡入，统一使用纸张切换标准时长
+        // _hint.Opacity = 0;
+        // Choreograph(_hint, OpacityProperty, 1, animate: true, PaperMotion.CurrentDuration, TimeSpan.Zero);
 
         // 所有资料从按钮处的一小摞纸起飞：位移带轻微过冲（Snack 曲线）、倾角从歪斜回正到各自槽位
         var durMs = PaperMotion.CurrentDuration.TotalMilliseconds;
@@ -366,7 +366,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                 }
             };
             t.Start();
-            Choreograph(_hint, OpacityProperty, 0, animate: true, PaperMotion.CurrentDuration, TimeSpan.Zero);
+            // Choreograph(_hint, OpacityProperty, 0, animate: true, PaperMotion.CurrentDuration, TimeSpan.Zero);
 
             // 所有资料同时飞回设置按钮处，统一使用纸张切换标准时长
             var durMs = PaperMotion.CurrentDuration.TotalMilliseconds;
@@ -388,7 +388,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         {
             Visibility = Visibility.Collapsed;
             IsHitTestVisible = false;
-            _hint.Opacity = 0;
+            // _hint.Opacity = 0;
         }
     }
 
@@ -879,6 +879,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         };
         doc.ChipText.Text = cat.Key == "ai-detail" ? "级 联" : $"资料 · {doc.Index + 1:00}";
         titleRow.Children.Add(chip);
+        doc.Chip = chip;
         doc.TitleText.Text = cat.Title;
         doc.TitleText.Margin = new Thickness(12, 0, 0, 0);
         doc.TitleText.VerticalAlignment = VerticalAlignment.Center;
@@ -921,34 +922,47 @@ public sealed class SettingsDocumentsOverlay : Grid
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
         };
-        doc.PreviewTitle.Text = cat.Title;
-        doc.PreviewTitle.HorizontalAlignment = HorizontalAlignment.Center;
-        doc.PreviewTitle.VerticalAlignment = VerticalAlignment.Center;
-        doc.PreviewTitle.TextAlignment = TextAlignment.Center;
-        doc.PreviewTitle.TextWrapping = TextWrapping.Wrap;
-        doc.PreviewTitle.Margin = new Thickness(18, 6, 18, 10);
-        doc.PreviewTitle.Visibility = Visibility.Collapsed;
-        previewBody.Children.Add(doc.PreviewTitle);
-        doc.PreviewRules = new StackPanel
+        var previewTitleRow = new StackPanel
         {
-            Width = 112,
+            Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        doc.PreviewChip = new Border
+        {
+            Tag = "settings-preview-chip",
+            Background = new SolidColorBrush(Brown),
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(8, 2, 8, 3),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = doc.PreviewChipText,
+        };
+        previewTitleRow.Children.Add(doc.PreviewChip);
+        doc.PreviewTitle.Text = cat.Title;
+        doc.PreviewTitle.VerticalAlignment = VerticalAlignment.Center;
+        doc.PreviewTitle.TextWrapping = TextWrapping.Wrap;
+        doc.PreviewTitle.Margin = new Thickness(10, 0, 0, 0);
+        doc.PreviewTitle.Visibility = Visibility.Collapsed;
+        previewTitleRow.Children.Add(doc.PreviewTitle);
+        previewBody.Children.Add(previewTitleRow);
+        // 静态骨架加载装饰：只摆占位条，不做任何动画
+        doc.PreviewSkeleton = new StackPanel
+        {
+            Tag = "settings-preview-skeleton",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 18, 0, 0),
             Visibility = Visibility.Collapsed,
         };
-        doc.PreviewRules.Children.Add(new Border
+        for (var i = 0; i < 4; i++)
         {
-            Height = 1,
-            Background = new SolidColorBrush(Color.FromArgb(0x66, 0x6F, 0x62, 0x47)),
-        });
-        doc.PreviewRules.Children.Add(new Border
-        {
-            Height = 1,
-            Width = 72,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Background = new SolidColorBrush(Color.FromArgb(0x4D, 0x6F, 0x62, 0x47)),
-            Margin = new Thickness(0, 5, 0, 0),
-        });
-        previewBody.Children.Add(doc.PreviewRules);
+            doc.PreviewSkeleton.Children.Add(new Border
+            {
+                Height = 7,
+                CornerRadius = new CornerRadius(2),
+                Background = new SolidColorBrush(Color.FromArgb(0x40, 0x6F, 0x62, 0x47)),
+                Margin = new Thickness(0, i == 0 ? 0 : 9, 0, 0),
+            });
+        }
+        previewBody.Children.Add(doc.PreviewSkeleton);
         Grid.SetRow(previewBody, 0);
         Grid.SetRowSpan(previewBody, 4);
         layout.Children.Add(previewBody);
@@ -1013,7 +1027,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         doc.Width = paperW;
         doc.Height = paperH;
         doc.SwapCatcher.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
-        doc.ChipText.Text = doc.Category.Key == "ai-detail" ? "级 联" : front ? $"资料 · {doc.Index + 1:00}" : "资料";
+        doc.ChipText.Text = doc.Category.Key == "ai-detail" ? "级 联" : $"资料 · {doc.Index + 1:00}";
         doc.ChipText.FontSize = front ? 10.5 : 15;
         doc.TitleText.FontSize = front ? 28 : 16.5;
         doc.TitleText.FontWeight = front ? FontWeights.Bold : FontWeights.Normal;
@@ -1022,19 +1036,27 @@ public sealed class SettingsDocumentsOverlay : Grid
         doc.MetaText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.Stamp.Visibility = front && doc.Category.Key == "about" ? Visibility.Visible : Visibility.Collapsed;
         doc.FrameDecoration.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
-        doc.PunchBand.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.PunchBand.Visibility = Visibility.Visible;
         doc.ArchiveTab.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.Paperclip.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
+        doc.Chip.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
 
-        // 预览资料只留档号、卷号与居中标题：具体设置项折叠到换到中央后再显示
+        // 预览资料保留打孔带、居中标题行（左「资料 · XX」编号）与静态骨架占位；具体设置项换到中央后再显示
         doc.TitleText.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.HintText.Visibility = front && !string.IsNullOrEmpty(doc.Category.Hint) ? Visibility.Visible : Visibility.Collapsed;
         doc.RulePanel.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.BodyHost.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.SavedNote.Visibility = front ? Visibility.Visible : Visibility.Collapsed;
         doc.PreviewTitle.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
-        doc.PreviewRules.Visibility = Visibility.Collapsed;
         doc.PreviewTitle.FontSize = previewFont;
+        doc.PreviewTitle.MaxWidth = Math.Max(120, paperW - 150);
+        doc.PreviewChip.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
+        doc.PreviewChipText.Text = $"资料 · {doc.Index + 1:00}";
+        doc.PreviewChipText.FontSize = Math.Max(9, previewFont * .45);
+        doc.PreviewSkeleton.Visibility = front ? Visibility.Collapsed : Visibility.Visible;
+        var skeletonWidths = PreviewSkeletonWidths(paperW - 70);
+        for (var i = 0; i < doc.PreviewSkeleton.Children.Count; i++)
+            ((Border)doc.PreviewSkeleton.Children[i]).Width = skeletonWidths[i];
 
         var innerW = Math.Max(120, paperW - 70); // 正文宽 = 纸宽 - 左侧打孔带与右边距
         var bodyH = front ? BodyHeight(doc, innerW, paperH) : doc.BodyH;
@@ -1049,6 +1071,13 @@ public sealed class SettingsDocumentsOverlay : Grid
             doc.BodyH = bodyH;
             doc.BodyHost.Content = front ? BuildFrontBody(doc) : null;
         }
+    }
+
+    /// <summary>预览页静态骨架条宽度：正文可用宽的四个固定比例（下限 120），确定性取值便于回归。</summary>
+    public static double[] PreviewSkeletonWidths(double innerWidth)
+    {
+        var width = Math.Max(120, innerWidth);
+        return [width * .72, width * .58, width * .66, width * .40];
     }
 
     /// <summary>正文可用高度 = 纸张高 - 上下内边距（18+20）- 页眉三行实测高（标题行 / 提示行 / 双细线）。
@@ -3122,7 +3151,14 @@ public sealed class SettingsDocumentsOverlay : Grid
             FontFamily = Readable(),
             Foreground = new SolidColorBrush(Ink),
         };
-        public StackPanel PreviewRules = null!;
+        public readonly TextBlock PreviewChipText = new()
+        {
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xE0)),
+        };
+        public Border PreviewChip = null!;
+        public StackPanel PreviewSkeleton = null!;
+        public Border Chip = null!;
         public FrameworkElement FrameDecoration = null!;
         public FrameworkElement PunchBand = null!;
         public FrameworkElement ArchiveTab = null!;

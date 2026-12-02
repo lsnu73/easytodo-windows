@@ -18,6 +18,18 @@ namespace easyTodo.App.Tests;
 public sealed class SettingsDocumentStyleTests
 {
     [Fact]
+    public void Preview_skeleton_widths_are_deterministic_and_within_page()
+    {
+        var widths = SettingsDocumentsOverlay.PreviewSkeletonWidths(550);
+        widths.Length.ShouldBe(4);
+        widths.ShouldBe([550 * .72, 550 * .58, 550 * .66, 550 * .40]);
+        widths.ShouldAllBe(width => width > 0 && width <= 550);
+        SettingsDocumentsOverlay.PreviewSkeletonWidths(10)
+            .ShouldBe([120 * .72, 120 * .58, 120 * .66, 120 * .40]);
+        SettingsDocumentsOverlay.PreviewSkeletonWidths(550).ShouldBe(widths);
+    }
+
+    [Fact]
     public void Settings_documents_keep_real_categories_and_use_archive_paper_structure()
     {
         WpfTestRunner.Run(() =>
@@ -88,10 +100,10 @@ public sealed class SettingsDocumentStyleTests
                 foreach (var doc in docs.Where(doc => !ReferenceEquals(doc, front)))
                 {
                     GetField<FrameworkElement>(doc, "FrameDecoration").Visibility.ShouldBe(Visibility.Collapsed);
-                    GetField<FrameworkElement>(doc, "PunchBand").Visibility.ShouldBe(Visibility.Collapsed);
+                    GetField<FrameworkElement>(doc, "PunchBand").Visibility.ShouldBe(Visibility.Visible);
                     GetField<FrameworkElement>(doc, "ArchiveTab").Visibility.ShouldBe(Visibility.Collapsed);
                     GetField<FrameworkElement>(doc, "Paperclip").Visibility.ShouldBe(Visibility.Collapsed);
-                    GetField<StackPanel>(doc, "PreviewRules").Visibility.ShouldBe(Visibility.Collapsed);
+                    GetField<StackPanel>(doc, "PreviewSkeleton").Visibility.ShouldBe(Visibility.Visible);
                 }
                 GetField<FrameworkElement>(front, "FrameDecoration").Visibility.ShouldBe(Visibility.Visible);
                 GetField<FrameworkElement>(front, "PunchBand").Visibility.ShouldBe(Visibility.Visible);
@@ -145,7 +157,10 @@ public sealed class SettingsDocumentStyleTests
                 overlay.UpdateLayout();
                 front = GetField<FrameworkElement>(overlay, "_frontDoc");
                 var aboutBody = (FrameworkElement)GetField<ContentControl>(front, "BodyHost").Content;
-                var toggle = Descendants<Button>(aboutBody).Single(button => Equals(button.Tag, "settings-toggle-button"));
+                var aboutToggles = Descendants<Button>(aboutBody)
+                    .Where(button => Equals(button.Tag, "settings-toggle-button")).ToArray();
+                aboutToggles.Length.ShouldBe(2); // 即时弹出 + 自动检查更新
+                var toggle = aboutToggles[0];
                 toggle.Content.ShouldBe("已启用");
                 var enabledColor = ((SolidColorBrush)toggle.Background).Color;
                 var enabledBorder = ((SolidColorBrush)toggle.BorderBrush).Color;

@@ -33,110 +33,113 @@
       - SettingsDocumentsOverlay（设置资料卷）与 FlyLayer（记下越界小纸条）由代码在构造时加入。
     -->
     <Grid x:Name="RootGrid" Focusable="True" FocusVisualStyle="{x:Null}" PreviewMouseDown="OnRootPreviewMouseDown">
-        <!-- ===== 桌面叠层（设计文档 §3.1，自下而上） ===== -->
-        <Rectangle x:Name="DeskFineLines" IsHitTestVisible="False" />
-        <Rectangle x:Name="DeskPlankSeams" IsHitTestVisible="False" />
-        <Rectangle IsHitTestVisible="False">
-            <Rectangle.Fill>
-                <RadialGradientBrush Center="0.5,1.15" GradientOrigin="0.5,1.15" RadiusX="0.625" RadiusY="0.625">
-                    <GradientStop Color="#80000000" Offset="0" />
-                    <GradientStop Color="#00000000" Offset="0.7" />
-                </RadialGradientBrush>
-            </Rectangle.Fill>
-        </Rectangle>
-        <Rectangle IsHitTestVisible="False">
-            <Rectangle.Fill>
-                <RadialGradientBrush Center="0.5,0.38" GradientOrigin="0.5,0.38" RadiusX="0.43" RadiusY="0.4">
-                    <GradientStop Color="#4DFFE2A0" Offset="0" />
-                    <GradientStop Color="#00FFE2A0" Offset="0.65" />
-                </RadialGradientBrush>
-            </Rectangle.Fill>
-        </Rectangle>
-        <Rectangle x:Name="DeskNoise" IsHitTestVisible="False" Opacity="0.15" />
-
-        <!-- ===== 桌面装饰 scrap / stain / pencil / clip（坐标由 ApplyLayout 注入） ===== -->
-        <Canvas x:Name="DecorLayer" IsHitTestVisible="False" ClipToBounds="False">
-            <Border x:Name="Scrap1" Width="250" Height="180" Opacity="0.85">
-                <Border.LayoutTransform><RotateTransform Angle="17" /></Border.LayoutTransform>
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
-                        <GradientStop Color="#f2ecdb" Offset="0" />
-                        <GradientStop Color="#e6dcc4" Offset="1" />
-                    </LinearGradientBrush>
-                </Border.Background>
-                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="6" Direction="270" Opacity="0.35" Color="#140A04" /></Border.Effect>
-                <Rectangle x:Name="Scrap1Lines" Margin="14" />
-            </Border>
-            <Border x:Name="Scrap2" Width="250" Height="180" Opacity="0.85">
-                <Border.LayoutTransform><RotateTransform Angle="-22" /></Border.LayoutTransform>
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
-                        <GradientStop Color="#f2ecdb" Offset="0" />
-                        <GradientStop Color="#e6dcc4" Offset="1" />
-                    </LinearGradientBrush>
-                </Border.Background>
-                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="6" Direction="270" Opacity="0.35" Color="#140A04" /></Border.Effect>
-                <Rectangle Margin="14" />
-            </Border>
-            <Border x:Name="Scrap3" Width="200" Height="140" Opacity="0.85">
-                <Border.LayoutTransform><RotateTransform Angle="9" /></Border.LayoutTransform>
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
-                        <GradientStop Color="#f2ecdb" Offset="0" />
-                        <GradientStop Color="#e6dcc4" Offset="1" />
-                    </LinearGradientBrush>
-                </Border.Background>
-                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="6" Direction="270" Opacity="0.35" Color="#140A04" /></Border.Effect>
-                <Rectangle Margin="14" />
-            </Border>
-
-            <Ellipse x:Name="DecorStain1" Width="120" Height="112" Opacity="0.85"
-                     Stroke="#475E3A1A" StrokeThickness="10">
-                <Ellipse.LayoutTransform>
-                    <RotateTransform Angle="8" />
-                </Ellipse.LayoutTransform>
-            </Ellipse>
-            <Ellipse x:Name="DecorStain2" Width="70" Height="66" Opacity="0.7"
-                     Stroke="#475E3A1A" StrokeThickness="7" />
-            <Rectangle x:Name="DecorPencil" Width="190" Height="11">
-                <Rectangle.LayoutTransform>
-                    <RotateTransform Angle="-14" />
-                </Rectangle.LayoutTransform>
+        <!-- ===== 桌面场景（木纹 + 装饰 + 纸堆）：设置资料卷摊开时整体模糊，收卷恢复 ===== -->
+        <Grid x:Name="DeskScene">
+            <!-- ===== 桌面叠层（设计文档 §3.1，自下而上） ===== -->
+            <Rectangle x:Name="DeskFineLines" IsHitTestVisible="False" />
+            <Rectangle x:Name="DeskPlankSeams" IsHitTestVisible="False" />
+            <Rectangle IsHitTestVisible="False">
                 <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#e8b64c" Offset="0" />
-                        <GradientStop Color="#c98f2b" Offset="0.6" />
-                        <GradientStop Color="#a8741d" Offset="1" />
-                    </LinearGradientBrush>
+                    <RadialGradientBrush Center="0.5,1.15" GradientOrigin="0.5,1.15" RadiusX="0.625" RadiusY="0.625">
+                        <GradientStop Color="#80000000" Offset="0" />
+                        <GradientStop Color="#00000000" Offset="0.7" />
+                    </RadialGradientBrush>
                 </Rectangle.Fill>
-                <Rectangle.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="4" Direction="270" Opacity="0.4" /></Rectangle.Effect>
             </Rectangle>
-            <Path x:Name="Clip1" Stroke="#9aa0a6" StrokeThickness="3" StrokeLineJoin="Round" Data="M2,42 L2,12 A9,9 0 0 1 12,12 L12,42">
-                <Path.RenderTransform><RotateTransform Angle="24" /></Path.RenderTransform>
-                <Path.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="2" Direction="270" Opacity="0.3" /></Path.Effect>
-            </Path>
-            <Path x:Name="Clip2" Stroke="#9aa0a6" StrokeThickness="3" StrokeLineJoin="Round" Data="M2,42 L2,12 A9,9 0 0 1 12,12 L12,42">
-                <Path.RenderTransform><RotateTransform Angle="-40" /></Path.RenderTransform>
-                <Path.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="2" Direction="270" Opacity="0.3" /></Path.Effect>
-            </Path>
-        </Canvas>
+            <Rectangle IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <RadialGradientBrush Center="0.5,0.38" GradientOrigin="0.5,0.38" RadiusX="0.43" RadiusY="0.4">
+                        <GradientStop Color="#4DFFE2A0" Offset="0" />
+                        <GradientStop Color="#00FFE2A0" Offset="0.65" />
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle x:Name="DeskNoise" IsHitTestVisible="False" Opacity="0.15" />
 
-        <!-- ===== 纸张舞台 ===== -->
-        <Canvas x:Name="DeskCanvas" ClipToBounds="False">
-            <views:SheetView x:Name="SheetToday" ViewKey="today" ViewIndex="1" MouseLeftButtonDown="OnPileSheetClick" />
-            <views:SheetView x:Name="SheetTomorrow" ViewKey="tomorrow" ViewIndex="2" MouseLeftButtonDown="OnPileSheetClick" />
-            <views:SheetView x:Name="SheetWeek" ViewKey="week" ViewIndex="3" MouseLeftButtonDown="OnPileSheetClick" />
-            <views:SheetView x:Name="SheetCalendar" ViewKey="calendar" ViewIndex="4" MouseLeftButtonDown="OnPileSheetClick" />
-            <views:SheetView x:Name="SheetCanvas" ViewKey="canvas" ViewIndex="5" MouseLeftButtonDown="OnPileSheetClick" />
-            <views:SheetView x:Name="SheetUndated" ViewKey="undated" ViewIndex="6" MouseLeftButtonDown="OnPileSheetClick" />
-            <views:SheetView x:Name="SheetTrash" ViewKey="trash" ViewIndex="7" MouseLeftButtonDown="OnPileSheetClick" />
+            <!-- ===== 桌面装饰 scrap / stain / pencil / clip（坐标由 ApplyLayout 注入） ===== -->
+            <Canvas x:Name="DecorLayer" IsHitTestVisible="False" ClipToBounds="False">
+                <Border x:Name="Scrap1" Width="250" Height="180" Opacity="0.85">
+                    <Border.LayoutTransform><RotateTransform Angle="17" /></Border.LayoutTransform>
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
+                            <GradientStop Color="#f2ecdb" Offset="0" />
+                            <GradientStop Color="#e6dcc4" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="6" Direction="270" Opacity="0.35" Color="#140A04" /></Border.Effect>
+                    <Rectangle x:Name="Scrap1Lines" Margin="14" />
+                </Border>
+                <Border x:Name="Scrap2" Width="250" Height="180" Opacity="0.85">
+                    <Border.LayoutTransform><RotateTransform Angle="-22" /></Border.LayoutTransform>
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
+                            <GradientStop Color="#f2ecdb" Offset="0" />
+                            <GradientStop Color="#e6dcc4" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="6" Direction="270" Opacity="0.35" Color="#140A04" /></Border.Effect>
+                    <Rectangle Margin="14" />
+                </Border>
+                <Border x:Name="Scrap3" Width="200" Height="140" Opacity="0.85">
+                    <Border.LayoutTransform><RotateTransform Angle="9" /></Border.LayoutTransform>
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1">
+                            <GradientStop Color="#f2ecdb" Offset="0" />
+                            <GradientStop Color="#e6dcc4" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="6" Direction="270" Opacity="0.35" Color="#140A04" /></Border.Effect>
+                    <Rectangle Margin="14" />
+                </Border>
 
-            <!-- 日历当日纸 / 时间线背面的画布纸 / 详情纸 / 节点详情纸 -->
-            <views:DaySheet x:Name="DayPaper" Opacity="0" IsHitTestVisible="False" />
-            <views:ChainCanvasSheet x:Name="ChainCanvasPaper" Opacity="0" IsHitTestVisible="False" />
-            <views:DetailSheet x:Name="DetailPaper" Opacity="0" IsHitTestVisible="False" />
-            <views:DetailSheet x:Name="NodePaper" Opacity="0" IsHitTestVisible="False" />
-        </Canvas>
+                <Ellipse x:Name="DecorStain1" Width="120" Height="112" Opacity="0.85"
+                         Stroke="#475E3A1A" StrokeThickness="10">
+                    <Ellipse.LayoutTransform>
+                        <RotateTransform Angle="8" />
+                    </Ellipse.LayoutTransform>
+                </Ellipse>
+                <Ellipse x:Name="DecorStain2" Width="70" Height="66" Opacity="0.7"
+                         Stroke="#475E3A1A" StrokeThickness="7" />
+                <Rectangle x:Name="DecorPencil" Width="190" Height="11">
+                    <Rectangle.LayoutTransform>
+                        <RotateTransform Angle="-14" />
+                    </Rectangle.LayoutTransform>
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#e8b64c" Offset="0" />
+                            <GradientStop Color="#c98f2b" Offset="0.6" />
+                            <GradientStop Color="#a8741d" Offset="1" />
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                    <Rectangle.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="4" Direction="270" Opacity="0.4" /></Rectangle.Effect>
+                </Rectangle>
+                <Path x:Name="Clip1" Stroke="#9aa0a6" StrokeThickness="3" StrokeLineJoin="Round" Data="M2,42 L2,12 A9,9 0 0 1 12,12 L12,42">
+                    <Path.RenderTransform><RotateTransform Angle="24" /></Path.RenderTransform>
+                    <Path.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="2" Direction="270" Opacity="0.3" /></Path.Effect>
+                </Path>
+                <Path x:Name="Clip2" Stroke="#9aa0a6" StrokeThickness="3" StrokeLineJoin="Round" Data="M2,42 L2,12 A9,9 0 0 1 12,12 L12,42">
+                    <Path.RenderTransform><RotateTransform Angle="-40" /></Path.RenderTransform>
+                    <Path.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="2" Direction="270" Opacity="0.3" /></Path.Effect>
+                </Path>
+            </Canvas>
+
+            <!-- ===== 纸张舞台 ===== -->
+            <Canvas x:Name="DeskCanvas" ClipToBounds="False">
+                <views:SheetView x:Name="SheetToday" ViewKey="today" ViewIndex="1" MouseLeftButtonDown="OnPileSheetClick" />
+                <views:SheetView x:Name="SheetTomorrow" ViewKey="tomorrow" ViewIndex="2" MouseLeftButtonDown="OnPileSheetClick" />
+                <views:SheetView x:Name="SheetWeek" ViewKey="week" ViewIndex="3" MouseLeftButtonDown="OnPileSheetClick" />
+                <views:SheetView x:Name="SheetCalendar" ViewKey="calendar" ViewIndex="4" MouseLeftButtonDown="OnPileSheetClick" />
+                <views:SheetView x:Name="SheetCanvas" ViewKey="canvas" ViewIndex="5" MouseLeftButtonDown="OnPileSheetClick" />
+                <views:SheetView x:Name="SheetUndated" ViewKey="undated" ViewIndex="6" MouseLeftButtonDown="OnPileSheetClick" />
+                <views:SheetView x:Name="SheetTrash" ViewKey="trash" ViewIndex="7" MouseLeftButtonDown="OnPileSheetClick" />
+
+                <!-- 日历当日纸 / 时间线背面的画布纸 / 详情纸 / 节点详情纸 -->
+                <views:DaySheet x:Name="DayPaper" Opacity="0" IsHitTestVisible="False" />
+                <views:ChainCanvasSheet x:Name="ChainCanvasPaper" Opacity="0" IsHitTestVisible="False" />
+                <views:DetailSheet x:Name="DetailPaper" Opacity="0" IsHitTestVisible="False" />
+                <views:DetailSheet x:Name="NodePaper" Opacity="0" IsHitTestVisible="False" />
+            </Canvas>
+        </Grid>
 
         <!-- ===== 自绘标题栏（替代旧铜牌 Plaque；深木半透明底 + Serif，悬浮于桌面之上） ===== -->
         <Border x:Name="TitleBar" Panel.ZIndex="70" HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="38"

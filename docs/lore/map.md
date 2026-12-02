@@ -93,7 +93,7 @@
 ### 通知来源、存储与弹出策略
 - 职责：把到期、逾期、系统错误、AI 配置错误、扫描异常和里程碑统一写入本地通知中心，再按类型与主窗可见性决定弹出或只增加未读
 - 关键依赖：`ReminderScheduler` / `AiTaskGenerator` / `App` 全局异常 → `NotificationService.Publish` → `MainWindow.OnNotificationPublished` → 标题栏角标、按钮下队列或桌面提醒；`SettingsStore.NotificationsShowImmediately` 是直接显示与静默的分支；通知中心信纸动作 → `MainWindow.ExecuteNotificationAction/ExecuteNotificationAdditionalAction` → 任务、设置、提醒扫描、延期或日志
-- 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；扫描失败按日期去重，避免每 45 秒重复入库；堆叠步进为 55px，展开卡片占 224px 且下方保留 55px 间距，末卡必须额外保留完整高度，短列表必须顶对齐；鼠标进入展开间距时，下一封上移后要自动展开，不能只依赖 `MouseEnter`；点击信封只请求独立信纸窗口，通知 `Popup` 保持打开，主窗负责先左移弹窗再按弹窗右缘定位信纸；应用失活时通知弹窗与信纸窗口必须同时关闭，窗口焦点交接的 500ms 内不得误关；托盘测试通知调用 `ShowNotificationToast` 强制入队，绕过即时弹出设置；打开信纸标记已读，未读筛选下会重建列表；直接显示时标记已读，静默时保持未读；信纸动画完成后必须释放布局时钟（INV-023）
+- 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；扫描失败按日期去重，避免每 45 秒重复入库；堆叠步进为 55px，展开卡片占 224px 且下一封紧接其下（2026-12-02 起移除 55px 间距），末卡必须额外保留完整高度，短列表必须顶对齐；悬停按真实指针移动 + 目标布局基准值解析，不能依赖信封级 `MouseEnter`：WPF 布局变化会自动重新命中并补发进入/离开，动画中间位置（152px 卡片重叠、55px 步进）会把指针算到更靠下的信封；点击信封只请求独立信纸窗口，通知 `Popup` 保持打开，主窗负责先左移弹窗再按弹窗右缘定位信纸；应用失活时通知弹窗与信纸窗口必须同时关闭，窗口焦点交接的 500ms 内不得误关；托盘测试通知调用 `ShowNotificationToast` 强制入队，绕过即时弹出设置；打开信纸标记已读，未读筛选下会重建列表；直接显示时标记已读，静默时保持未读；信纸动画完成后必须释放布局时钟（INV-023）。系统错误通知必须携带异常全文（`Publish(..., detail:)`），信封摘要取 `BuildErrorSummary` 首行、副标题放说明文字，复制报错走附加动作 `CopyErrorInfo`；弹窗卡片与通知中心卡片同源，但弹窗必须同时订阅主动作、附加动作与关闭，只订主动作会让弹窗上的次按钮点了没反应（2026-12-02 修复）；点击弹窗卡片本体打开通知中心，不直接执行动作
 - 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)、[decisions/2026-11-29-通知中心与信纸使用独立窗口.md](decisions/2026-11-29-通知中心与信纸使用独立窗口.md)
 - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)、[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
@@ -167,9 +167,9 @@
 ### 设置入口链（标题栏钮 → 资料卷 → 四卷存档）
 - 职责：设置只有一个入口——标题栏设置图标 / Ctrl+Alt+S，二者必须同路径
 - 关键依赖：`MainWindow.ToggleSettings :3558` → `SettingsDocumentsOverlay.Toggle :270`；存档 → `SettingsViewModel.SaveSync/SaveProvider/SaveWidget/SaveNotifications(notify:false)` → `SettingsStore` → 桌面组件即时生效（`WidgetVisibilityService.Refresh`）
-- 易错点：新增设置项要改三处——`SettingsDocumentsOverlay.Categories :106`（四卷与条目清单，供搜索）、`BuildFrontBody :1071` 对应 `BuildXxxBody`（真实表单）、`SettingsStore` 字段；只加表单不加 Categories 条目会搜不到，只加条目不加表单中央页为空。`notify:false` 是内联编辑静默保存，反馈走页眉 `ShowSaved`。AI 正文刷新必须走 `RefreshFrontContent` / `RefreshAiDetailContent`，否则重建 `Content` 会把滚动位置清零，见 [pitfalls/2026-11-28-设置正文重建后滚动位置回到顶部.md](pitfalls/2026-11-28-设置正文重建后滚动位置回到顶部.md)。旧 SettingsWindow/SettingsView 已删除，不要另建第二套表单
+- 易错点：新增设置项要改三处——`SettingsDocumentsOverlay.Categories :106`（四卷与条目清单，供搜索）、`BuildFrontBody :1071` 对应 `BuildXxxBody`（真实表单）、`SettingsStore` 字段；只加表单不加 Categories 条目会搜不到，只加条目不加表单中央页为空。`notify:false` 是内联编辑静默保存，反馈走页眉 `ShowSaved`。AI 正文刷新必须走 `RefreshFrontContent` / `RefreshAiDetailContent`，否则重建 `Content` 会把滚动位置清零，见 [pitfalls/2026-11-28-设置正文重建后滚动位置回到顶部.md](pitfalls/2026-11-28-设置正文重建后滚动位置回到顶部.md)。旧 SettingsWindow/SettingsView 已删除，不要另建第二套表单。设置摊开时的背景模糊挂在 `DeskScene` 单容器上（冻结 `BlurEffect`，`OnSettingsOpened` 挂 / `OnSettingsClosed` 摘）；新增桌面层（木纹、装饰、纸堆）必须放进 `DeskScene`，否则开卷不模糊；不得给兄弟元素逐个挂效果，也不得在会动画的元素上挂实时效果
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)
-- 决策依据：见 [decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md](decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md)、[decisions/2026-11-28-设置资料卷档案纸视觉.md](decisions/2026-11-28-设置资料卷档案纸视觉.md)
+- 决策依据：见 [decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md](decisions/2026-11-24-设置资料卷取代档案袋与内联编辑.md)、[decisions/2026-11-28-设置资料卷档案纸视觉.md](decisions/2026-11-28-设置资料卷档案纸视觉.md)、[decisions/2026-12-02-设置背景模糊.md](decisions/2026-12-02-设置背景模糊.md)
 
 ### 快捷键与页面数字的多处同步
 - 职责：可改绑动作以 `HotkeyService.Actions :22` 为真源；页面数字以 `PageNavigationService.Targets :9` 为真源，两套配置分开持久化、分开校验

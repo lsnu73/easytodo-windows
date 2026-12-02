@@ -52,15 +52,16 @@ public sealed class TitleBarPolishTests
                 var left = (StackPanel)window.FindName("TitleLeftStack");
                 left.Children[0].ShouldBeSameAs(window.FindName("SyncChip"));
                 Descendants<TextBlock>(left).Any(text => text.Text == "easyTodo").ShouldBeFalse();
-                ((Border)window.FindName("SyncChip")).CornerRadius.ShouldBe(new CornerRadius(2));
-                ((TitleSearchBox)window.FindName("TitleSearch")).CornerRadius.ShouldBe(new CornerRadius(2));
-                ((Border)window.FindName("AnimModeControl")).ActualHeight.ShouldBe(22);
-                ((Button)window.FindName("NotificationButton")).ActualHeight.ShouldBe(22);
+                ((Border)window.FindName("SyncChip")).CornerRadius.ShouldBe(new CornerRadius(10));
+                ((TitleSearchBox)window.FindName("TitleSearch")).CornerRadius.ShouldBe(new CornerRadius(4));
+                // 高 DPI 下布局 rounding 会让实测高度偏离 DIP 标称值（175% 时 26 → 26.29），留 0.5 容差
+                ((Border)window.FindName("AnimModeControl")).ActualHeight.ShouldBe(26, .5);
+                ((Button)window.FindName("NotificationButton")).ActualHeight.ShouldBe(26, .5);
                 var settings = (Button)window.FindName("SettingsButton");
-                settings.ActualHeight.ShouldBe(22);
+                settings.ActualHeight.ShouldBe(26, .5);
                 settings.Content.ShouldBeOfType<Viewbox>();
                 ((string)settings.ToolTip!).ShouldContain("设置");
-                Descendants<Border>(settings).ShouldContain(border => border.CornerRadius == new CornerRadius(2));
+                Descendants<Border>(settings).ShouldContain(border => border.CornerRadius == new CornerRadius(5));
 
                 window.Width = 940;
                 window.UpdateLayout();

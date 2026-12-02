@@ -2,6 +2,8 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-12-02（错误通知、设置预览与背景模糊、日志文案） | 系统错误通知改用异常详情：`AppNotification.Detail` 持久化异常全文，信封副标题放说明文字、摘要放异常首行并删除错误码元信息，信纸展开可滚动异常全文，附加按钮改「复制报错信息」（`CopyErrorInfo`）；点击弹窗卡片本体改为打开通知中心。设置预览页补四孔打孔带、「资料 · 0X」编号与静态骨架条（`PreviewSkeletonWidths` 纯函数）；设置摊开时 `DeskScene` 单容器挂冻结 BlurEffect 整体模糊背景。运行日志与桌面组件/画布诊断文案改为中文可读句（`DescribeForeground` 纯函数），Microsoft 框架 Info 收敛到 Warning。修订 通知中心、设置资料卷、运行日志、README、architecture、glossary、file-map、_index、changelog；lore 新增决策 2 条 |
+| 2026-12-02（通知中心悬浮对齐 HTML 模型） | 去掉 160ms 悬停防抖，指针移动即展开、离场即压缩；删除展开卡下方 55px 间距与间距接力/16ms 复查，下一封紧接；悬停改为真实指针移动 + 目标布局基准值解析，忽略 WPF 布局重同步补发的信封级进入事件，修复动画中间位置命中重叠信封导致「移出第一封却展开第五封」；卡片位移、信封高度、标题与披露动画采用 HTML 模型的 CSS 曲线直解（新增 `CubicBezierEase.Css`，避免默认 EaseOut 镜像），时长取模型的 1/2（位移 190ms、高度 140ms、标题 130ms、披露按比例减半）。修订 通知中心、_index、file-map、changelog；更新 lore 决策 2 条、坑点 2 条、map 约束 |
 | 2026-12-02（应用图标） | 新增 `Assets/app.ico` 多尺寸应用图标（16–256 共 9 档），exe 图标、WPF 窗口/托盘与 Velopack 安装包同源；托盘按 `SM_CXSMICON` 取帧，小尺寸帧重采样并加内侧描边，修复托盘模糊与视觉偏小。修订 提醒调度与托盘常驻、自动更新、README、glossary、file-map、_index；新增 playbook 经验 [Windows应用图标的多尺寸打包与托盘清晰度](playbook/Windows应用图标的多尺寸打包与托盘清晰度.md)；lore 新增坑点 1 条与 map 依赖 1 条 |
 | 2026-12-02（通知中心关闭与信封信息） | 通知弹窗改为点击非弹窗区域一律关闭：主窗 `Window` 类级隧道处理器覆盖 Popup 与信纸等独立可视树，标题栏非客户区由 HWND 消息钩子兜底；浮层挂主窗 owner 并去掉工具窗样式，任务视图随主窗归组；压缩动画期间每 16ms 复查鼠标；信封头部时间改用发布时刻，逾期信封标题与截止时间加下划线；通知中心关闭按钮改无边框并补悬停/按下反馈。修订 通知中心、_index、file-map |
 | 2026-12-01（自动更新、标题栏与详情盖章） | 新增 [自动更新](features/自动更新.md)：Velopack 启动钩子、关于卷检查/下载/重启、24 小时自动检查、固定 GitHub Release 源、Windows 安装包与增量包、多 Tag 最高版本构建。标题栏按钮统一为胶囊、分段控件与圆角图标，最大化时增加安全内边距修复搜索框裁切；详情完成与删除反馈改为印章。修订 README、architecture、glossary、file-map、interfaces、system-resources、getting-started、_index、tech-debt、设置资料卷、纸堆主界面、任务详情 |

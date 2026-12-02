@@ -66,6 +66,8 @@ public partial class MainWindow : Window
     private (RotateTransform Rot, ScaleTransform Scale) _chainTransform;
     private (RotateTransform Rot, ScaleTransform Scale) _dayTransform;
     private readonly SettingsDocumentsOverlay _settingsDocs;          // 设置资料卷（设置隐喻 2026-11-23 重构，取代档案袋）
+    // 设置摊开时背景桌面场景整体模糊；冻结共享一份，收卷摘除
+    private readonly BlurEffect _deskSceneBlur = new() { Radius = 8, RenderingBias = RenderingBias.Quality };
     private readonly Services.HotkeyService _hotkeys;                 // 可自定义快捷键（含 Ctrl+Alt+A 全局显隐）
     private readonly Services.PageNavigationService _pageNavigation; // 数字键直达当前层页面
     private readonly Services.NotificationService _notifications;
@@ -283,6 +285,7 @@ public partial class MainWindow : Window
             if (id == "app.show") (App.Current as App)?.ToggleMainWindow();
         };
         _settingsDocs = new SettingsDocumentsOverlay(settingsVm, _hotkeys, _pageNavigation);
+        _deskSceneBlur.Freeze();
         Panel.SetZIndex(_settingsDocs, 62); // 压过画布展开态(60)，低于标题栏(70)与撤销纸条(90)
         RootGrid.Children.Add(_settingsDocs);
         _settingsDocs.Opened += OnSettingsOpened;   // 搜索框常驻标题栏（不再移宿）：设置打开时切换为搜设置条目
@@ -2871,7 +2874,7 @@ public partial class MainWindow : Window
         else
         {
             // 画布点击直接看任务详情，不路由时间线/画布背纸（2026-11-22 用户口径）
-            WidgetLog.Write($"[canvas-click] task={id} → OpenDetail(fieldsOnly:true)");
+            WidgetLog.Write($"画布点击任务 {id}，打开详情纸（仅字段形态）");
             _vm.OpenDetail(id, fieldsOnly: true);
         }
         e.Handled = true;
@@ -3350,7 +3353,7 @@ public partial class MainWindow : Window
             slot++;
         }
         _canvas.PlaceMany(placements);
-        WidgetLog.Write($"[place] anchor={anchorId} anchor=({ax:F0},{ay:F0}) familyPlaced={placements.Count - 1} (已上画布的成员跳过)");
+        WidgetLog.Write($"画布放置：锚点任务 {anchorId}，落位 ({ax:F0}, {ay:F0})，同族一并放置 {placements.Count - 1} 个成员（已在画布上的跳过）");
     }
 
     private void CloseCanvasPicker()
@@ -3717,12 +3720,14 @@ public partial class MainWindow : Window
     {
         CloseNotificationCenter();
         DismissNotificationToast();
+        DeskScene.Effect = _deskSceneBlur;
         TitleSearch.ClearQuery();
         TitleSearch.SetPlaceholder("搜索设置项…");
     }
 
     private void OnSettingsClosed()
     {
+        DeskScene.Effect = null;
         TitleSearch.ClearQuery();
         TitleSearch.SetPlaceholder("搜索代办或设置…");
         _sheetBodyCache.Remove(_vm.CurrentView);
@@ -4089,8 +4094,10 @@ public partial class MainWindow : Window
         var notification = _notificationToastQueue.Dequeue();
         var card = new NotificationEnvelope();
         card.SetNotification(notification, showCloseButton: true);
-        card.Activated += ActivateNotification;
+        // 点击弹窗本体不再直接消失/执行动作，改为打开通知中心查看历史与操作
+        card.Activated += _ => OpenNotificationCenter();
         card.ActionRequested += async item => await ExecuteNotificationAction(item);
+        card.AdditionalActionRequested += async (item, action) => await ExecuteNotificationAdditionalAction(item, action);
         card.CloseRequested += _ => AdvanceNotificationToast();
         _currentNotificationToast = card;
         _notificationToastPopup.Child = card;
@@ -4122,17 +4129,6 @@ public partial class MainWindow : Window
         var maxLeft = Math.Max(8, ActualWidth - width - 8);
         var left = Math.Clamp(origin.X + NotificationButton.ActualWidth - width, 8, maxLeft);
         popup.HorizontalOffset = left - origin.X;
-    }
-
-    private void ActivateNotification(AppNotification notification)
-    {
-        _notifications.MarkRead(notification.Id);
-        CloseNotificationCenter();
-        DismissNotificationToast();
-        if (notification.TaskId is { } taskId)
-            OpenNotificationTask(taskId);
-        else if (notification.Action is not null)
-            _ = ExecuteNotificationAction(notification, markRead: false);
     }
 
     private async Task ExecuteNotificationAction(AppNotification notification, bool markRead = true)
@@ -4184,6 +4180,10 @@ public partial class MainWindow : Window
                 case NotificationActionKind.OpenLogs:
                     Directory.CreateDirectory(AppLogging.LogDirectory);
                     Process.Start(new ProcessStartInfo(AppLogging.LogDirectory) { UseShellExecute = true });
+                    break;
+                case NotificationActionKind.CopyErrorInfo:
+                    Clipboard.SetText(notification.Detail is { Length: > 0 } detail ? detail : notification.Message);
+                    _vm.ShowSnackManual("已复制报错信息");
                     break;
             }
         }
