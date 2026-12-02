@@ -175,7 +175,7 @@ public partial class CanvasViewModel : ObservableObject
                  .OrderBy(kv => kv.Value).Select(kv => kv.Key))
             if (merged.Add(id)) order.Add(id);
 
-        WidgetLog.Write($"[family] anchor={taskId} tree={treeOrder.Count} total={order.Count} [{string.Join(",", order)}]");
+        WidgetLog.Write($"分步族展开：锚点任务 {taskId}，父子树内 {treeOrder.Count} 步，含前置闭包共 {order.Count} 个任务");
         return order;
     }
 

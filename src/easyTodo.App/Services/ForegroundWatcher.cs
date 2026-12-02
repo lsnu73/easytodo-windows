@@ -55,7 +55,7 @@ public sealed class ForegroundWatcher : IDisposable
             _proc = OnWinEvent;
             _hook = SetWinEventHook(EventSystemForeground, EventSystemForeground, IntPtr.Zero, _proc, 0, 0, WINEVENT_OUTOFCONTEXT);
             if (_hook == IntPtr.Zero) throw new Win32Exception("SetWinEventHook 失败");
-            WidgetLog.Write("watcher: EVENT_SYSTEM_FOREGROUND hook installed");
+            WidgetLog.Write("前台窗口事件监听钩子安装成功");
         }
         catch (Exception ex)
         {
@@ -122,8 +122,18 @@ public sealed class ForegroundWatcher : IDisposable
         {
             processName = "";
         }
-        WidgetLog.Write($"foreground: hwnd=0x{hwnd.ToInt64():X} class=\"{className}\" process=\"{processName}\" isDesktop={isDesktop}");
+        WidgetLog.Write(DescribeForeground(processName, className, isDesktop));
         ForegroundChanged?.Invoke(processName, isDesktop);
+    }
+
+    /// <summary>前台切换的可读日志句：进程名为主语，窗口类名括注，桌面判定直接说结论。</summary>
+    public static string DescribeForeground(string processName, string className, bool isDesktop)
+    {
+        var who = string.IsNullOrEmpty(processName) ? "未知进程" : processName;
+        var shell = isDesktop ? "属于桌面层，组件应显示" : "属于普通应用，组件按显示范围策略处理";
+        return string.IsNullOrEmpty(className)
+            ? $"前台窗口切换为 {who}，{shell}"
+            : $"前台窗口切换为 {who}（窗口类 {className}），{shell}";
     }
 
     private static string GetWindowClassName(IntPtr hwnd)

@@ -266,7 +266,7 @@ public partial class DesktopWidgetWindow : Window
             Left = Math.Max(area.Left, area.Right - Width - SnapGap);
             Top = Math.Min(Math.Max(_restoreTop, area.Top), Math.Max(area.Top, area.Bottom - Height));
         }
-        WidgetLog.Write($"pill: area(DIP)={area} restore=({_restoreLeft:0},{_restoreTop:0} {_restoreWidth:0}x{_restoreHeight:0}) → left={Left:0} top={Top:0}");
+        WidgetLog.Write($"胶囊定位：工作区 {area.Width:0}×{area.Height:0}，记住的位置 ({_restoreLeft:0}, {_restoreTop:0})，尺寸 {_restoreWidth:0}×{_restoreHeight:0}，本次落位 ({Left:0}, {Top:0})");
     }
 
     // ===== 胶囊拖拽（按住超 4px 进入拖拽，贴最近边缘滑行；未拖拽松开 = 点击恢复） =====
@@ -346,7 +346,7 @@ public partial class DesktopWidgetWindow : Window
         {
             _pillLeft = Left;
             _pillTop = Top;
-            WidgetLog.Write($"pill-drag: parked at ({Left:0},{Top:0})");
+            WidgetLog.Write($"胶囊拖拽结束，停放在 ({Left:0}, {Top:0})");
         }
         else
         {
@@ -377,7 +377,7 @@ public partial class DesktopWidgetWindow : Window
         MinimizePill.Visibility = Visibility.Collapsed;
         RootCard.Visibility = Visibility.Visible;
         SavePosition(); // 还原后的完整卡片位置重新持久化
-        WidgetLog.Write($"pill-restore: → ({Left:0},{Top:0} {Width:0}x{Height:0})");
+        WidgetLog.Write($"胶囊恢复为完整卡片，位置 ({Left:0}, {Top:0})，尺寸 {Width:0}×{Height:0}");
     }
 
     private void OnTogglePin(object sender, RoutedEventArgs e)
@@ -391,7 +391,7 @@ public partial class DesktopWidgetWindow : Window
     // ===== 可见性（WidgetVisibilityService 驱动；150ms 淡入淡出） =====
     public void SetVisible(bool visible)
     {
-        WidgetLog.Write($"set-visible: {visible} (opacity={Opacity:0.00})");
+        WidgetLog.Write($"组件切换为{(visible ? "显示" : "隐藏")}，当前不透明度 {Opacity:0.00}");
         var target = visible ? 1.0 : 0.0;
         if (Math.Abs(Opacity - target) < 0.01) return;
         BeginAnimation(OpacityProperty, null);

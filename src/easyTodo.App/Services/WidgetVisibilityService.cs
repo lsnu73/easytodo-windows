@@ -48,7 +48,7 @@ public sealed class WidgetVisibilityService
             _reconcile.Tick -= OnReconcileTick;
             _reconcile.Tick += OnReconcileTick;
             _reconcile.Start();
-            WidgetLog.Write("service: started");
+            WidgetLog.Write("可见性服务启动，组件窗口已创建");
         }
 
         _hideDelay?.Stop();
@@ -65,7 +65,7 @@ public sealed class WidgetVisibilityService
         _widget?.Close();
         _widget = null;
         _watcher.Stop();
-        WidgetLog.Write("service: stopped");
+        WidgetLog.Write("可见性服务停止，组件窗口已关闭");
     }
 
     private void OnForegroundChanged(string processName, bool isDesktop)
@@ -87,12 +87,12 @@ public sealed class WidgetVisibilityService
             if (isDesktop)
             {
                 _hideDelay?.Stop();
-                WidgetLog.Write($"policy: process=\"{processName}\" isDesktop=True → show=True (cancel pending hide)");
+                WidgetLog.Write($"前台 {processName} 是桌面，立即显示组件并取消待执行的隐藏");
                 _widget.SetVisible(true);
             }
             else
             {
-                WidgetLog.Write($"policy: process=\"{processName}\" isDesktop=False → hide in {HideDelay.TotalSeconds:0}s");
+                WidgetLog.Write($"前台 {processName} 不是桌面，{HideDelay.TotalSeconds:0} 秒后隐藏组件");
                 if (_hideDelay is null)
                 {
                     _hideDelay = new DispatcherTimer { Interval = HideDelay };
@@ -110,11 +110,11 @@ public sealed class WidgetVisibilityService
         if (_widget is null || !_settings.Settings.WidgetEnabled || _settings.Settings.WidgetShowInOtherApps) return;
         if (_watcher.IsForegroundDesktop())
         {
-            WidgetLog.Write("policy: hide-delay elapsed, foreground is desktop again → cancel hide");
+            WidgetLog.Write("隐藏等待到期，前台已回到桌面，取消隐藏并保持显示");
             _widget.SetVisible(true);
             return;
         }
-        WidgetLog.Write("policy: hide-delay elapsed, still app foreground → show=False");
+        WidgetLog.Write("隐藏等待到期，前台仍是普通应用，隐藏组件");
         _widget.SetVisible(false);
     }
 }

@@ -15,6 +15,8 @@ internal static class AppLogging
         Directory.CreateDirectory(LogDirectory);
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Debug()
+            // 框架（Hosting/Kestrel）的英文 Info 日志对人类不可读，收敛到 Warning；启动信息由本应用中文日志承担
+            .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
             .Enrich.FromLogContext()
             .WriteTo.File(
                 path: Path.Combine(LogDirectory, "easyTodo-.log"),

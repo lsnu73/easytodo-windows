@@ -7,5 +7,5 @@ namespace easyTodo.App.Services;
 /// </summary>
 internal static class WidgetLog
 {
-    internal static void Write(string message) => Log.Debug("Widget {Message}", message);
+    internal static void Write(string message) => Log.Debug("{Message}", message);
 }
