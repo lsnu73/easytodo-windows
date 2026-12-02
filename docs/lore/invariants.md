@@ -104,10 +104,11 @@
   - 强制点：`src/easyTodo.App/Infrastructure/PaperMotion.cs:5`（基准与时长真源）、`src/easyTodo.App/MainWindow.xaml.cs`（AnimationMode 与各动画入口）、`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs`、`DetailSheet.xaml.cs`、`ReminderPopupWindow.xaml.cs`、`DesktopWidgetWindow.xaml.cs`。
   - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
 
-- **INV-020** 通知只保留近 7 天且不进入同步；非到期通知只在主窗可见时直接显示，静默通知只增加未读；直接显示的通知在实际弹出时标记已读，打开信纸时也标记已读。通知中心与临时通知在点击外部、窗口尺寸/位置/状态变化、主窗失活或打开设置时关闭。
-  - 违反代价：历史通知无限增长或污染其他设备；后台通知突然弹出；未读数量失真；弹窗遮挡设置或窗口操作。
-  - 强制点：`src/easyTodo.App/Services/NotificationService.cs:49`（7 天清理与本地存储）、`src/easyTodo.App/MainWindow.xaml.cs:3843`（弹出与关闭策略）、`src/easyTodo.App/Views/NotificationCenter.cs:236`（列表与已读更新）、`src/easyTodo.App/Views/NotificationCenter.cs:356`（打开信纸）。
-  - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)
+- **INV-020** 通知只保留近 7 天且不进入同步；待办到期在应用运行中只弹桌面提醒，不立即写通知中心；用户未完成/延期就关闭弹窗（含关闭按钮、Esc、应用正常退出）或应用未运行时到期，才补写“待办到期”到通知中心（启动补偿最多回溯 7 天，补写记录保持未读）。非到期通知只在主窗可见时直接显示，静默通知只增加未读；直接显示的通知在实际弹出时标记已读，打开信纸时也标记已读。通知中心与临时通知在点击外部、窗口尺寸/位置/状态变化、主窗失活或打开设置时关闭。
+  - 违反代价：已处理的任务仍留下到期记录、未读数量失真；应用未运行期间错过的提醒丢失；历史通知无限增长或污染其他设备；后台通知突然弹出；弹窗遮挡设置或窗口操作。
+  - 强制点：`src/easyTodo.App/Services/NotificationService.cs:49`（7 天清理与本地存储）、`src/easyTodo.App/App.xaml.cs:185`（ReminderDue 只弹窗）、`:190`（ReminderMissed 写通知中心）、`:246`（弹窗 ReminderDismissed 补写）、`src/easyTodo.App/Services/ReminderScanPolicy.cs:16`（启动/运行窗口判定）、`src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:182`（关闭补写）、`src/easyTodo.App/MainWindow.xaml.cs:4161`（普通通知弹出与关闭策略）、`src/easyTodo.App/Views/NotificationCenter.cs:236`（列表与已读更新）、`src/easyTodo.App/Views/NotificationCenter.cs:356`（打开信纸）。
+  - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)、[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
+  > 修订于 2026-12-02：到期提醒改为运行中只弹桌面提醒；未处理关闭或应用未运行才补写通知中心，启动补偿回溯 7 天。
 
 - **INV-021** 同步状态只能由真实同步会话回调驱动，禁止用本地保存后的定时器伪造“同步中/已同步”；会话获取、dirty 标记与退出补发必须原子，退出边界不得丢失变更。
   - 违反代价：用户误以为已同步；失败被隐藏；会话边界变更只能等待心跳，延长收敛时间。

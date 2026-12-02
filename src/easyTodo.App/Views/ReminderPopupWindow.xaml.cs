@@ -31,10 +31,14 @@ public partial class ReminderPopupWindow : Window
     private int _mailNo;
     private bool _closing;
     private bool _busy;
+    private bool _acted;
 
     private static readonly Brush SealInk = new SolidColorBrush(Color.FromRgb(0x7F, 0xAE, 0x97));
 
-    private sealed record ReminderRow(Guid Id, string Title, DateTimeOffset? ReminderAt);
+    private sealed record ReminderRow(TodoTask Task);
+
+    /// <summary>用户未完成/延期就关闭提醒（含关闭按钮、Esc、应用退出）时触发，用于补写通知中心。</summary>
+    public event Action<TodoTask>? ReminderDismissed;
 
     public ReminderPopupWindow(TodoService service, ReminderScheduler scheduler, Action? playSound = null)
     {
@@ -46,7 +50,11 @@ public partial class ReminderPopupWindow : Window
         var desktop = SystemParameters.WorkArea;
         Left = Math.Max(desktop.Left, desktop.Right - Width - 18);
         Top = Math.Max(desktop.Top, desktop.Bottom - Height - 18);
-        Closing += (_, _) => _closing = true;
+        Closing += (_, _) =>
+        {
+            _closing = true;
+            RaiseUnhandled();
+        };
     }
 
     /// <summary>邮戳弧形 PARAVION：逐字母沿上半圆（半径 27，与邮戳同心）切线排布。</summary>
@@ -84,8 +92,8 @@ public partial class ReminderPopupWindow : Window
         var added = false;
         foreach (var t in tasks)
         {
-            if (_current?.Id == t.Id || _queue.Any(r => r.Id == t.Id)) continue;
-            _queue.Add(new ReminderRow(t.Id, t.Title, t.ReminderAt));
+            if (_current?.Task.Id == t.Id || _queue.Any(r => r.Task.Id == t.Id)) continue;
+            _queue.Add(new ReminderRow(t));
             added = true;
         }
 
@@ -107,12 +115,13 @@ public partial class ReminderPopupWindow : Window
         if (row is null) { Close(); return; }
         _queue.Remove(row);
         _current = row;
+        _acted = false;
         _mailNo++;
 
         MailTag.Text = $"TODO / {_mailNo:00}";
         RegisteredTag.Text = $"REGISTERED · {_mailNo:0000}";
-        TaskTitle.Text = row.Title;
-        if (row.ReminderAt is { } at)
+        TaskTitle.Text = row.Task.Title;
+        if (row.Task.ReminderAt is { } at)
         {
             DueTimeText.Text = $"{at:MM-dd} 周{"日一二三四五六"[(int)at.DayOfWeek % 7]} {at:HH:mm}";
             PostmarkDate.Text = at.ToString("MM.dd");
@@ -154,29 +163,31 @@ public partial class ReminderPopupWindow : Window
     {
         if (_busy || _current is not { } current) return;
         _busy = true;
+        _acted = true;
         HideFlyout();
         Stamp(complete, minutes);
         try
         {
-            if (complete) await _service.CompleteAsync(current.Id);
-            else await _scheduler.SnoozeAsync(current.Id, minutes);
+            if (complete) await _service.CompleteAsync(current.Task.Id);
+            else await _scheduler.SnoozeAsync(current.Task.Id, minutes);
         }
         catch (Exception ex)
         {
             Log.Error(ex, "提醒弹窗动作保存失败，任务 {TaskId}，完成 {Complete}，延期分钟 {Minutes}",
-                current.Id, complete, minutes);
+                current.Task.Id, complete, minutes);
         }
         await SettleAndAdvanceAsync();
     }
 
     private async void DismissAsync()
     {
-        if (_busy || _current is null) return;
+        if (_busy || _current is not { } current) return;
         _busy = true;
         HideFlyout();
+        _current = null;
+        ReminderDismissed?.Invoke(current.Task);
         PlayFlyOut();
         await Task.Delay(Motion(480));
-        _current = null;
         _busy = false;
         ShowNext();
     }
@@ -188,8 +199,18 @@ public partial class ReminderPopupWindow : Window
         PlayFlyOut();
         await Task.Delay(Motion(430));
         _current = null;
+        _acted = false;
         _busy = false;
         ShowNext();
+    }
+
+    /// <summary>窗口关闭时把当前未处理和仍排队中的提醒补写为待办到期记录。</summary>
+    private void RaiseUnhandled()
+    {
+        if (_current is { } current && !_acted) ReminderDismissed?.Invoke(current.Task);
+        foreach (var row in _queue) ReminderDismissed?.Invoke(row.Task);
+        _queue.Clear();
+        _current = null;
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)

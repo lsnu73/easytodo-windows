@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
 using easyTodo.App.Services;
@@ -21,6 +23,7 @@ public partial class App : Application
 {
     private IHost? _host;
     private Views.ReminderPopupWindow? _popup;
+    private NotificationService? _notifications;
     private Mutex? _singleInstanceMutex;
     private bool _saveFailureOpen;
     private DispatcherTimer? _notificationPruneTimer;
@@ -54,7 +57,20 @@ public partial class App : Application
         };
 
         // 单实例保护：数据目录共用同一份 json，双开会双写竞态（TD-3）
+        var restartRequested = AppRestart.IsRestartRequested(Environment.GetCommandLineArgs());
         _singleInstanceMutex = new Mutex(true, @"Local\easyTodo-single-instance", out var isNew);
+        if (!isNew && restartRequested)
+        {
+            // 托盘“重启软件”会先拉起新进程，等旧进程释放单实例锁后再接管
+            try
+            {
+                isNew = _singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(10));
+            }
+            catch (AbandonedMutexException)
+            {
+                isNew = true;
+            }
+        }
         if (!isNew)
         {
             Log.Warning("检测到已有 easyTodo 实例，本次启动退出");
@@ -136,7 +152,6 @@ public partial class App : Application
                 services.AddSingleton<CanvasLayoutStore>();
                 services.AddSingleton<ForegroundWatcher>();
                 services.AddSingleton<WidgetVisibilityService>();
-                services.AddSingleton<ToastService>();
                 services.AddSingleton<Ai.AiConfigFileService>();
                 services.AddSingleton<Ai.AiModelListClient>();
                 services.AddSingleton<Ai.AiTaskGenerator>();
@@ -160,28 +175,20 @@ public partial class App : Application
         };
         // 先订阅再启动宿主，避免启动补偿扫描早于订阅而丢通知。
         var scheduler = _host.Services.GetRequiredService<ReminderScheduler>();
-        var toast = _host.Services.GetRequiredService<ToastService>();
         var notifications = _host.Services.GetRequiredService<NotificationService>();
+        _notifications = notifications;
         var appSettings = _host.Services.GetRequiredService<SettingsStore>();
         appSettings.EnsureSyncDeviceId(); // 稳定设备 GUID：首次启动生成，设备绑定与 LWW 平局使用
         _host.Services.GetRequiredService<SyncClientBridge>(); // 先挂变更/网络转发，再启动同步引擎
         var clock = _host.Services.GetRequiredService<TimeProvider>();
 
+        // 应用运行中到期：只弹桌面右下角提醒；用户不处理关闭弹窗时才补写通知中心
         scheduler.ReminderDue += task =>
-            Dispatcher.Invoke(() =>
-            {
-                var notification = notifications.Publish(
-                    NotificationKind.TodoDue,
-                    "待办到期",
-                    task.Title,
-                    task.Id,
-                    $"{task.Id:N}@{task.ReminderAt:O}",
-                    new NotificationAction("查看代办", NotificationActionKind.OpenTask));
-                if (!appSettings.Settings.NotificationsShowImmediately) return;
-                if (notification is not null) notifications.MarkRead(notification.Id);
-                toast.ShowReminder(task.Title, task.Id);
-                GetPopup().AddRange([task]);
-            });
+            Dispatcher.Invoke(() => GetPopup().AddRange([task]));
+
+        // 启动补偿：应用当时未运行，错过桌面提醒，直接写入通知中心
+        scheduler.ReminderMissed += task =>
+            Dispatcher.Invoke(() => PublishDueNotification(task));
 
         scheduler.TaskOverdue += task =>
             Dispatcher.Invoke(() => notifications.Publish(
@@ -216,15 +223,13 @@ public partial class App : Application
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
 
-        // 托盘常驻（关主窗 = 隐藏，托盘「退出」才结束进程）；主机角色附配对码与设备撤销菜单（§10.1）
+        // 托盘常驻（关主窗 = 隐藏，托盘「关闭软件」才结束进程）；主机角色附配对码菜单（§10.1）
         var syncUi = _host.Services.GetRequiredService<SyncUiService>();
         _host.Services.GetRequiredService<TrayIconService>().Initialize(
             ShowMainWindow,
             syncUi.IsHost ? () => syncUi.PairingCode : null,
-            syncUi.IsHost ? syncUi.RegeneratePairingCode : null,
-            syncUi.IsHost ? () => syncUi.RevokeAllDevices() : null,
-            ShowTestReminder,
-            ShowTestNotification);
+            RestartApp,
+            RequestExit);
 
         mainWindow.Show();
 
@@ -238,7 +243,33 @@ public partial class App : Application
         _popup = new Views.ReminderPopupWindow(
             _host!.Services.GetRequiredService<TodoService>(),
             _host.Services.GetRequiredService<ReminderScheduler>());
+        _popup.ReminderDismissed += PublishDueNotification;
         return _popup;
+    }
+
+    /// <summary>补写一条待办到期记录；同一提醒时刻经来源键去重。</summary>
+    private void PublishDueNotification(Core.Models.TodoTask task)
+    {
+        var due = ReminderNotifications.Build(task);
+        _notifications?.Publish(
+            NotificationKind.TodoDue, due.Title, due.Message, task.Id, due.SourceKey, due.Action, due.OccurredAt);
+    }
+
+    /// <summary>托盘「重启软件」：拉起带 --restart 的新实例后退出当前进程。</summary>
+    private void RestartApp()
+    {
+        try
+        {
+            var processPath = Environment.ProcessPath;
+            if (processPath is null) return;
+            var (fileName, arguments) = AppRestart.BuildCommand(processPath, Assembly.GetEntryAssembly()?.Location);
+            Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = true });
+            RequestExit();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "重启软件失败，保持当前实例运行");
+        }
     }
 
     /// <summary>显示/隐藏主窗（窗口内与全局 app.show 热键）：隐藏或最小化时恢复，页面可见时收进托盘。</summary>
@@ -256,46 +287,6 @@ public partial class App : Application
         window.Show();
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         window.Activate();
-    }
-
-    /// <summary>托盘「测试提醒」：用未落库的演示任务手动弹一封信封通知（预览版式与交互；
-    /// 演示任务不进存储，对它点 完成/延期 只有动画反馈，不写数据）。</summary>
-    private void ShowTestReminder()
-    {
-        Dispatcher.Invoke(() =>
-        {
-            var demo = new Core.Models.TodoTask
-            {
-                Id = Guid.NewGuid(),
-                Title = "测试提醒（预览信封通知）",
-                DeviceId = Environment.MachineName,
-                ReminderAt = TimeProvider.System.GetLocalNow(),
-            };
-            GetPopup().AddRange([demo]);
-        });
-    }
-
-    private void ShowTestNotification()
-    {
-        Dispatcher.Invoke(() =>
-        {
-            ShowMainWindow();
-            var timer = new DispatcherTimer(DispatcherPriority.Background)
-            {
-                Interval = TimeSpan.FromMilliseconds(150),
-            };
-            timer.Tick += (_, _) =>
-            {
-                timer.Stop();
-                var item = _host?.Services.GetService<NotificationService>()?.Publish(
-                    NotificationKind.TodoDue,
-                    "测试提醒（预览信封通知）",
-                    "这是一条测试通知，用于预览航空信封通知中心。");
-                if (item is not null && MainWindow is easyTodo.App.MainWindow main)
-                    main.ShowNotificationToast(item);
-            };
-            timer.Start();
-        });
     }
 
     private void PublishErrorNotification(string message, Exception? error = null)

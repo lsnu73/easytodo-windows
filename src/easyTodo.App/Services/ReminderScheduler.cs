@@ -25,6 +25,9 @@ public sealed class ReminderScheduler : IHostedService
     /// <summary>到期提醒事件（UI 层订阅并弹窗；回调在工作线程，需自行切 UI 线程）。</summary>
     public event Action<TodoTask>? ReminderDue;
 
+    /// <summary>启动补偿扫描发现应用未运行时已到期的提醒；UI 只写入通知中心，不再弹桌面提醒。</summary>
+    public event Action<TodoTask>? ReminderMissed;
+
     /// <summary>活动任务超过截止时间仍未完成；通知服务按任务与截止时间去重。</summary>
     public event Action<TodoTask>? TaskOverdue;
 
@@ -44,7 +47,7 @@ public sealed class ReminderScheduler : IHostedService
     {
         Log.Information("提醒调度启动，扫描间隔 45 秒");
         // 立即做一次启动补偿扫描，再进入周期 tick
-        _ = Task.Run(ScanAsync, cancellationToken);
+        _ = Task.Run(() => ScanAsync(startup: true), cancellationToken);
         _timer = new Timer(_ => _ = ScanAsync(), null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
         return Task.CompletedTask;
     }
@@ -57,7 +60,7 @@ public sealed class ReminderScheduler : IHostedService
         return Task.CompletedTask;
     }
 
-    public async Task ScanAsync()
+    public async Task ScanAsync(bool startup = false)
     {
         try
         {
@@ -78,10 +81,12 @@ public sealed class ReminderScheduler : IHostedService
                     var key = FireKey(task.Id, at);
                     if (_fired.Contains(key)) continue;
 
-                    // 启动补偿：超过 24h 的陈旧提醒只记日志不弹（开发文档 10.1，防骚扰）
-                    if (now - at > TimeSpan.FromHours(24))
+                    // 启动补偿只写入通知中心：保留 7 天与通知记录一致；运行期陈旧提醒仍按 24h 防骚扰
+                    var age = now - at;
+                    if (ReminderScanPolicy.Classify(age, startup) == ReminderScanAction.Skip)
                     {
-                        Warn($"陈旧提醒已跳过（超过 24h）：任务 {task.Id}，提醒时刻 {at:yyyy-MM-dd HH:mm}");
+                        var limit = startup ? ReminderScanPolicy.StartupWindow : ReminderScanPolicy.RunningWindow;
+                        Warn($"陈旧提醒已跳过（超过 {(int)limit.TotalHours}h）：任务 {task.Id}，提醒时刻 {at:yyyy-MM-dd HH:mm}");
                     }
                     else
                     {
@@ -94,9 +99,12 @@ public sealed class ReminderScheduler : IHostedService
             SaveState();
             if (due.Count > 0)
             {
-                Log.Information("到期提醒已触发，数量 {Count}", due.Count);
+                Log.Information("到期提醒已触发，数量 {Count}，启动补偿 {Startup}", due.Count, startup);
                 foreach (var task in due)
-                    ReminderDue?.Invoke(task);
+                {
+                    if (startup) ReminderMissed?.Invoke(task);
+                    else ReminderDue?.Invoke(task);
+                }
             }
             if (overdue.Count > 0)
             {
