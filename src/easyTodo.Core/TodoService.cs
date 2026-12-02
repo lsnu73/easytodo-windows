@@ -49,6 +49,13 @@ public sealed class TodoService : ITodoService
         WeakReferenceMessenger.Default.Send(new TasksChangedMessage());
     }
 
+    private async Task PersistAuthoritativeAsync(CancellationToken ct)
+    {
+        if (_store is IFullTaskStore full) await full.ReplaceAllAsync(_tasks, ct);
+        else await _store.SaveAsync(_tasks, ct);
+        WeakReferenceMessenger.Default.Send(new TasksChangedMessage());
+    }
+
     public async Task<TodoTask> AddAsync(string title, DateTimeOffset? dueAt, Guid? parentId = null, TaskKind kind = TaskKind.Link, string note = "", CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
@@ -422,7 +429,7 @@ public sealed class TodoService : ITodoService
             var removed = before - _tasks.Count;
             if (removed > 0)
             {
-                await PersistAsync(ct);
+                await PersistAuthoritativeAsync(ct);
                 Log.Information("过期墓碑清理完成，清理数量 {Count}，保留期 {RetentionDays} 天", removed, retention.TotalDays);
             }
             return removed;
@@ -443,7 +450,7 @@ public sealed class TodoService : ITodoService
     /// 同步写入落盘后刷新内存缓存（主机合并、客户端拉回都会经存储直接写盘）。
     /// 不刷新会让后续本地写用旧缓存覆盖同步结果；刷新后广播变更让界面重建。
     /// </summary>
-    public async Task ReloadFromStoreAsync(CancellationToken ct = default)
+    public async Task ReloadFromStoreAsync(CancellationToken ct = default, bool fromSync = false)
     {
         await _gate.WaitAsync(ct);
         try
@@ -455,7 +462,7 @@ public sealed class TodoService : ITodoService
         {
             _gate.Release();
         }
-        WeakReferenceMessenger.Default.Send(new TasksChangedMessage());
+        WeakReferenceMessenger.Default.Send(new TasksChangedMessage(fromSync));
     }
 
     /// <summary>同步兜底加载：Query/All 在未初始化时直接读盘（本地文件 IO，可接受；启动时仍建议先走异步预热）。</summary>

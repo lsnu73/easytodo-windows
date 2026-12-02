@@ -31,3 +31,9 @@ public interface ITodoStore
     /// <summary>全量原子写。</summary>
     Task SaveAsync(IReadOnlyList<TodoTask> tasks, CancellationToken ct = default);
 }
+
+/// <summary>需要区分“本地全量权威覆盖”的存储（例如墓碑物理清理）：不并入同步发件箱。</summary>
+public interface IFullTaskStore : ITodoStore
+{
+    Task ReplaceAllAsync(IReadOnlyList<TodoTask> tasks, CancellationToken ct = default);
+}

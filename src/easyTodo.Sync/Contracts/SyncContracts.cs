@@ -6,7 +6,7 @@ namespace easyTodo.Sync.Contracts;
 /// <summary>同步协议常量（开发文档 §7.1）。</summary>
 public static class SyncProtocol
 {
-    public const int Version = 2;
+    public const int Version = 3;
     public const int DefaultHttpPort = 58080;
     public const int DefaultDiscoveryPort = 58082;
     public const string Magic = "EASYTODO";
@@ -82,6 +82,34 @@ public interface ISyncTaskStore
     IReadOnlyList<TodoTask> LoadAll();
     Task<IReadOnlyList<TodoTask>> LoadAllAsync(CancellationToken cancellationToken = default);
     Task SaveAsync(IReadOnlyList<TodoTask> tasks, CancellationToken cancellationToken = default);
+}
+
+/// <summary>一条等待主机确认的本地任务操作；任务载荷是完整状态，删除通过墓碑表达。</summary>
+public sealed record SyncOperation(Guid OperationId, TodoTask Task, DateTimeOffset EnqueuedAt);
+
+/// <summary>
+/// 事务型同步存储（桌面真实实现）：本地写与待发操作分开记录，远端应用与本地写共用同一把锁。
+/// 同步模块只通过本接口读写发件箱；未实现该接口的测试存储走旧路径。
+/// </summary>
+public interface ISyncOperationStore : ISyncTaskStore
+{
+    Task<IReadOnlyList<SyncOperation>> LoadPendingOperationsAsync(CancellationToken cancellationToken = default);
+
+    Task AcknowledgeOperationsAsync(IReadOnlyList<Guid> operationIds, CancellationToken cancellationToken = default);
+
+    Task DiscardPendingOperationsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>把当前全部本地任务登记为待发送操作（首次合并到新主机时使用）。</summary>
+    Task EnqueueAllAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>在同一把写锁内读取当前任务、应用远端结果并保存；不走本地发件箱。</summary>
+    Task<T> MutateTasksAsync<T>(
+        Func<IReadOnlyList<TodoTask>, (IReadOnlyList<TodoTask> Tasks, T Result)> mutate,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>用主机全量结果替换本地任务，同时保留尚未发送的本地操作。</summary>
+    Task ReplaceTasksPreservingPendingAsync(IReadOnlyList<TodoTask> tasks,
+        IReadOnlyCollection<Guid>? excludeOperationIds = null, CancellationToken cancellationToken = default);
 }
 
 public enum SyncPhase

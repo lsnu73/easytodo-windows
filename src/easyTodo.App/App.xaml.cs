@@ -74,8 +74,11 @@ public partial class App : Application
                 // 时钟注入（TD-1/?15）：UI 层统一走 TimeProvider，测试层可换 FakeTimeProvider
                 services.AddSingleton<TimeProvider>(TimeProvider.System);
 
-                // 存储 + 任务服务（开发文档 4、5）
-                services.AddSingleton<ITodoStore, JsonFileStore>();
+                // 存储 + 任务服务（开发文档 4、5）：同步事务层保证任务表与待发操作共用同一把写锁
+                services.AddSingleton<JsonFileStore>();
+                services.AddSingleton(sp => new Infrastructure.Sync.SyncTaskRepository(
+                    sp.GetRequiredService<JsonFileStore>()));
+                services.AddSingleton<ITodoStore>(sp => sp.GetRequiredService<Infrastructure.Sync.SyncTaskRepository>());
                 // 节假日日历：用户 holidays.json 覆盖内置 2026/2027 数据（?3）；API 数据落盘缓存
                 // holidays-cache.json + 按最后放假日期判断有效期（决策：节假日数据源 API 落盘缓存+有效期判断）
                 services.AddSingleton(sp =>
@@ -96,6 +99,7 @@ public partial class App : Application
                 // 同步（INV-024）：全部协议/配对/发现/SSE/对账在 easyTodo.Sync；这里只映射设置与存储适配
                 services.AddSingleton<TodoStoreSyncAdapter>();
                 services.AddSingleton<ISyncTaskStore>(sp => sp.GetRequiredService<TodoStoreSyncAdapter>());
+                services.AddSingleton<ISyncOperationStore>(sp => sp.GetRequiredService<TodoStoreSyncAdapter>());
                 services.AddSingleton<SyncUiService>();
                 services.AddSingleton<SyncClientBridge>();
                 services.AddEasyTodoSync(sp =>
