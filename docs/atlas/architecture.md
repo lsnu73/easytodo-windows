@@ -40,7 +40,7 @@ easyTodo.App ──┐
 | `src/easyTodo.Sync/` | 单一同步模块：Contracts / Protocol / Server / Client / Discovery / Composition |
 | `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形、通知中心与信封 |
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
-| `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater）+ 同步适配器（Sync/） |
+| `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater）+ 同步事务存储与适配器（Sync/：发件箱、远端写锁、缓存刷新） |
 | `src/easyTodo.App/Update` | Velopack 启动钩子与更新入口接线 |
 | `src/easyTodo.App/Services` | ReminderScheduler / NotificationService / Toast / TrayIcon / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
@@ -83,11 +83,13 @@ easyTodo.App ──┐
 - 纯代码控件（`SettingsDocumentsOverlay` / `TitleSearchBox` / `EnvelopeOverlay`(已删)，无 XAML）跨宿主搬移必须 INV-009 先断旧宿主再挂新宿主（2026-11-23 起搜索框常驻标题栏、不再与档案袋封口移宿，该场景随资料卷改版终结，规则仍适用于新浮层）；它们引用的资源只允许 App.xaml 应用级键（StaticResource 跨作用域坑同前）
 - 键盘链路硬规则（2026-11-27，见 [features/快捷键.md](features/快捷键.md)）：① 修饰键与实体键必须完全相等才命中，额外 Shift 或其他修饰键不触发；② 带 Alt 的组合 WPF 把实体键报成 `Key.System`，判定与录入都必须 `e.Key == Key.System ? e.SystemKey : e.Key` 还原；③ `Popup` 是独立 HWND，窗级 `PreviewKeyDown` 隧道够不到弹层内部——需要在弹层打开时可键盘操作的控件，必须同时挂窗级隧道与弹层根元素隧道（`TitleSearchBox.HandleNavKey` 双入口模式）；④ 页面数字直达同时接受顶部数字行 `D0–D9` 与小键盘 `NumPad0–NumPad9`，文本框聚焦时输入优先，裸数字不得绑定给自定义动作；上层浮层要吞背景交互时用透明命中遮罩（`Background=Transparent`，非 `null`）
 - 前置要求 DAG（任务3）：2026-11-21 起前置边放宽为任意两任务（画布跨树连线可建，禁自引用/重复/缺失/墓碑/环），读写路径经 `PrerequisiteGraph.ValidateSetPrerequisites` / `TodoService.SetPrerequisitesAsync`（INV-013）；解锁计数口径「直接前置 ∪ 父祖先链」被测试钉死（PrerequisiteGraphTests 截图用例），改口径先改测试
-- 同步实现只允许存在于 `easyTodo.Sync`（INV-024）：App 侧只允许设置映射、`ISyncTaskStore` 适配、`TasksChangedMessage`/网络恢复转发与界面展示；不得在 App 重写配对、SSE、防抖、LWW 或游标
-- 同步协议字段命名固定：HTTP JSON 一律 camelCase（手机端严格解析），UDP 发现报文一律 snake_case；改字段名必须同时改两端并补契约测试（`Protocol_json_uses_camel_case_field_names`）
+- 同步实现只允许存在于 `easyTodo.Sync`（INV-024）：App 侧只允许设置映射、事务型任务存储与同步适配、`TasksChangedMessage`/网络恢复转发和界面展示；不得在 App 重写配对、SSE、LWW 或游标
+- 同步协议字段命名固定：HTTP JSON 一律 camelCase（手机端严格解析），UDP 发现报文一律 snake_case；改字段名必须同时改两端并补契约测试（`Protocol_json_uses_camel_case_field_names`）。当前协议版本为 3
 - 同步数据端点保持 fail-closed：`/sync`、`/events`、`/heartbeat`、`/disconnect` 必须 Bearer 鉴权；主机只存 Token 哈希并绑定设备；PIN、Token、证明与任务标题不得进入日志
-- 本地变更统一 30 秒防抖（`SyncProtocol.LocalChangeDebounceSeconds`）：客户端按快照差异上传；主机按 UpdatedAt 快照差异推进 revision 并广播，推送前先刷新快照，落盘引起的界面刷新不得再次识别为本地变更。手动同步、网络恢复、收到新 revision、首次连接不等防抖
-- 客户端应用远端结果时先更新快照/游标再落盘，且不得把远端写入标记为本地变更；否则会出现“主机推送 → 手机拉取 → 手机立即回传”的回声，见 [pitfalls/2026-12-02-同步回声应用远端结果被当成本地变更.md](../lore/pitfalls/2026-12-02-同步回声应用远端结果被当成本地变更.md)
+- 本地任务变化先写入发件箱再写任务表，客户端只上传发件箱并在主机响应后确认；禁止再用“任务表与上次快照的差异”推断哪些变更已同步。主机消费本地发件箱与 `/sync` 合并必须在同一任务写锁内读取、修改和保存
+- 同步应用远端结果时通过事务型存储远端写入口保存，不得产生新的发件箱操作；刷新界面使用带 `FromSync` 标记的 `TasksChangedMessage`，同步桥不得把它识别为本地编辑
+- 本地变更统一 30 秒防抖（`SyncProtocol.LocalChangeDebounceSeconds`）：客户端上传发件箱、主机消费发件箱共用该窗口；手动同步、网络恢复、收到新 revision、首次连接不等防抖
+- 主机操作日志只用于启动时重放并压实到任务表，任务表是检查点；日志清空后不承担长期审计。新增同步写路径必须先写任务表检查点，再补齐日志尾部
 - 记录级 LWW 合并可能产生「引用已删除前置」的悬空边：任务视图、画布背纸与详情时间线消费前置闭包时必须跳过缺失节点，不得用 `First` 直接取，见 [pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md](../lore/pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md)
 - Style/DataTrigger 会改写的依赖属性禁止再在元素上写本地属性值：本地值优先级最高，会静默压过触发器 Setter（时间线圆点时 `StrokeDashArray` 写成 XML 属性导致 DataTrigger 的 `{x:Null}` 永不生效、已完成节点仍显示虚线——2026-11-21 实测）；这类属性一律只放 Style 默认 Setter，见 [../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md](../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md)
 

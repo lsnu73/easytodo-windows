@@ -22,6 +22,7 @@ public sealed class SyncUiService
     private readonly SyncDiscoveryService _discovery;
     private readonly TodoService _todo;
     private readonly SyncClientBridge _bridge;
+    private readonly ISyncOperationStore _operations;
 
     public SyncUiService(
         SettingsStore settings,
@@ -29,7 +30,8 @@ public sealed class SyncUiService
         SyncServerHostedService server,
         SyncDiscoveryService discovery,
         TodoService todo,
-        SyncClientBridge bridge)
+        SyncClientBridge bridge,
+        ISyncOperationStore operations)
     {
         _settings = settings;
         _client = client;
@@ -37,6 +39,7 @@ public sealed class SyncUiService
         _discovery = discovery;
         _todo = todo;
         _bridge = bridge;
+        _operations = operations;
     }
 
     public bool IsHost => string.Equals(_settings.Settings.Role, "host", StringComparison.OrdinalIgnoreCase);
@@ -129,13 +132,15 @@ public sealed class SyncUiService
             if (health is null) return "无法连接主机，请检查地址与防火墙";
             if (health.ProtocolVersion != SyncProtocol.Version) return "主机协议版本不兼容，请升级软件";
 
-            var mergeLocal = await AskMergeAsync(health.StoreId, health.DeviceName);
-            if (mergeLocal is null) return "已取消配对";
+            var merge = await AskMergeAsync(health.StoreId, health.DeviceName);
+            if (merge.MergeLocal is null) return "已取消配对";
+            if (merge.DiscardPending) await _operations.DiscardPendingOperationsAsync();
+            if (merge.MergeLocal == true) await _operations.EnqueueAllAsync();
 
             var result = await PairingClient.PairAsync(hostUrl, DeviceId, DeviceName, pin);
             SaveConnection(hostUrl, result.Token, result.StoreId);
             Log.Information("同步配对成功，主机 {Host}", hostUrl);
-            await _client.ConnectAsync(hostUrl, result.Token, result.StoreId, mergeLocal.Value, health.DeviceName);
+            await _client.ConnectAsync(hostUrl, result.Token, result.StoreId, merge.MergeLocal.Value, health.DeviceName);
             return $"已配对并连接 {health.DeviceName}";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
@@ -159,12 +164,14 @@ public sealed class SyncUiService
             if (health is null) return "无法连接主机，请检查地址与防火墙";
             if (health.ProtocolVersion != SyncProtocol.Version) return "主机协议版本不兼容，请升级软件";
 
-            var mergeLocal = await AskMergeAsync(health.StoreId, health.DeviceName);
-            if (mergeLocal is null) return "已取消连接";
+            var merge = await AskMergeAsync(health.StoreId, health.DeviceName);
+            if (merge.MergeLocal is null) return "已取消连接";
+            if (merge.DiscardPending) await _operations.DiscardPendingOperationsAsync();
+            if (merge.MergeLocal == true) await _operations.EnqueueAllAsync();
 
             SaveConnection(hostUrl, token, health.StoreId);
             Log.Information("开始连接同步主机 {Host}", hostUrl);
-            await _client.ConnectAsync(hostUrl, token, health.StoreId, mergeLocal.Value, health.DeviceName);
+            await _client.ConnectAsync(hostUrl, token, health.StoreId, merge.MergeLocal.Value, health.DeviceName);
             return $"正在连接 {health.DeviceName}";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -182,12 +189,12 @@ public sealed class SyncUiService
         return "已断开同步连接";
     }
 
-    /// <summary>首次连接某个数据空间且本地已有任务时询问合并方式；返回 null 表示取消。</summary>
-    private async Task<bool?> AskMergeAsync(string storeId, string hostName)
+    /// <summary>首次连接某个数据空间且本地已有任务时询问合并方式；合并标识为 null 表示取消。</summary>
+    private async Task<(bool? MergeLocal, bool DiscardPending)> AskMergeAsync(string storeId, string hostName)
     {
         var localCount = _todo.All().Count;
         var sameSpace = string.Equals(storeId, _settings.Settings.SyncStoreId, StringComparison.OrdinalIgnoreCase);
-        if (sameSpace || localCount == 0) return false;
+        if (sameSpace || localCount == 0) return (false, false);
         await Task.CompletedTask;
         var choice = MessageBox.Show(
             $"本机已有 {localCount} 条任务。连接主机「{hostName}」时如何处理？\n\n" +
@@ -195,9 +202,9 @@ public sealed class SyncUiService
             "连接同步主机", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
         return choice switch
         {
-            MessageBoxResult.Yes => true,
-            MessageBoxResult.No => false,
-            _ => null,
+            MessageBoxResult.Yes => (true, false),
+            MessageBoxResult.No => (false, true),
+            _ => (null, false),
         };
     }
 

@@ -44,8 +44,7 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
     private bool _syncWasFailing;
     private long _revisionCursor;
     private string? _storeId;
-    private Dictionary<string, long> _snapshot = [];
-    private bool _hasSnapshot;
+    private bool _hasState;
     private DateTimeOffset? _lastSyncedAt;
     private bool _mergeLocalOnce;
     private string? _hostUrl;
@@ -108,11 +107,10 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
         _token = token;
         _storeId = storeId;
         _manualDisconnect = false;
-        if (storeChanged || !_hasSnapshot)
+        if (storeChanged || !_hasState)
         {
             _revisionCursor = 0;
-            _snapshot = [];
-            _hasSnapshot = false;
+            _hasState = false;
             _lastSyncedAt = null;
             PersistState();
         }
@@ -266,13 +264,17 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
     private async Task SyncOnceAsync(CancellationToken cancellationToken)
     {
         var store = _options.TaskStore!;
+        if (store is not ISyncOperationStore operationsStore)
+            throw new InvalidOperationException("同步存储未实现发件箱接口");
+
         var staleOffline = _lastSyncedAt is null ||
                            _clock.GetUtcNow() - _lastSyncedAt > TimeSpan.FromDays(30);
-        var fullSync = !_hasSnapshot || staleOffline;
-        var local = await store.LoadAllAsync(cancellationToken);
-        List<TodoTask> changes;
-        if (fullSync) changes = _mergeLocalOnce ? local.ToList() : [];
-        else changes = DiffSnapshot(local);
+        var fullSync = !_hasState || staleOffline;
+        var pending = await operationsStore.LoadPendingOperationsAsync(cancellationToken);
+        var changes = pending.Take(SyncProtocol.MaxChangesPerRequest)
+            .Select(operation => operation.Task).ToList();
+        var sentOperationIds = pending.Take(changes.Count)
+            .Select(operation => operation.OperationId).ToList();
 
         var request = new SyncRequest(
             _options.DeviceId, _storeId ?? "", _revisionCursor, fullSync, _mergeLocalOnce, changes);
@@ -288,7 +290,7 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
             throw new SyncAuthException(SyncPhase.Revoked);
         if (response.StatusCode is HttpStatusCode.Conflict)
         {
-            // 数据空间变化：回读 health 取最新 StoreId，清空游标与快照，下一轮按全量对账
+            // 数据空间变化：回读 health 取最新 StoreId，清空游标，下一轮按全量对账
             if (_hostUrl is { } hostUrl &&
                 await SyncHttp.ProbeHealthAsync(hostUrl, TimeSpan.FromSeconds(3)) is { } health)
                 _storeId = health.StoreId;
@@ -299,36 +301,29 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
 
         var result = await response.Content.ReadFromJsonAsync<SyncResponse>(JsonOptions, cancellationToken)
                      ?? throw new InvalidOperationException("主机返回空响应");
-        var current = await store.LoadAllAsync(cancellationToken);
-        IReadOnlyList<TodoTask> final;
+
         if (result.ResetRequired)
         {
-            final = result.Changes;
-            if (!SameSet(current, final))
-                await store.SaveAsync(final, cancellationToken);
+            await operationsStore.ReplaceTasksPreservingPendingAsync(
+                result.Changes, sentOperationIds, cancellationToken);
         }
         else if (result.Changes.Count > 0)
         {
-            var merged = current.ToList();
-            foreach (var incoming in result.Changes)
+            await operationsStore.MutateTasksAsync(tasks =>
             {
-                var index = merged.FindIndex(task => task.Id == incoming.Id);
-                if (index < 0) merged.Add(incoming);
-                else if (LastWriteWinsResolver.Compare(merged[index], incoming) == LastWriteWinsResolver.Outcome.IncomingWins)
-                    merged[index] = incoming;
-            }
-            final = merged;
-            await store.SaveAsync(merged, cancellationToken);
+                var merged = MergeIncoming(tasks, result.Changes);
+                return (merged, true);
+            }, cancellationToken);
         }
-        else
-        {
-            final = current;
-        }
+
+        // 只确认本次真正上传的本地操作；请求期间新产生的编辑仍在发件箱里
+        await operationsStore.AcknowledgeOperationsAsync(sentOperationIds, cancellationToken);
+        if (pending.Any(operation => !sentOperationIds.Contains(operation.OperationId)))
+            Interlocked.Exchange(ref _dirty, 1);
 
         _revisionCursor = result.Cursor;
         _storeId = result.StoreId;
-        _snapshot = final.ToDictionary(task => task.Id.ToString(), task => task.UpdatedAt.UtcTicks);
-        _hasSnapshot = true;
+        _hasState = true;
         _lastSyncedAt = _clock.GetUtcNow();
         _mergeLocalOnce = false;
         PersistState();
@@ -336,22 +331,23 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
             _options.DeviceName, _hostName ?? _hostUrl ?? "主机", changes.Count, result.Changes.Count, result.Cursor);
     }
 
-    private List<TodoTask> DiffSnapshot(IReadOnlyList<TodoTask> local)
+    private static List<TodoTask> MergeIncoming(IReadOnlyList<TodoTask> local, IReadOnlyList<TodoTask> incoming)
     {
-        if (!_hasSnapshot) return local.ToList();
-        return local.Where(task =>
-            !_snapshot.TryGetValue(task.Id.ToString(), out var ticks) || ticks != task.UpdatedAt.UtcTicks).ToList();
+        var merged = local.ToList();
+        foreach (var item in incoming)
+        {
+            var index = merged.FindIndex(task => task.Id == item.Id);
+            if (index < 0) merged.Add(item);
+            else if (LastWriteWinsResolver.Compare(merged[index], item) == LastWriteWinsResolver.Outcome.IncomingWins)
+                merged[index] = item;
+        }
+        return merged;
     }
-
-    private static bool SameSet(IReadOnlyList<TodoTask> left, IReadOnlyList<TodoTask> right) =>
-        left.Count == right.Count && left.All(task => right.Any(other =>
-            other.Id == task.Id && other.UpdatedAt == task.UpdatedAt && other.DeletedAt == task.DeletedAt));
 
     private void ResetClientSpace()
     {
         _revisionCursor = 0;
-        _snapshot = [];
-        _hasSnapshot = false;
+        _hasState = false;
         _lastSyncedAt = null;
         PersistState();
     }
@@ -498,8 +494,7 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
             if (state is null) return;
             _storeId = state.StoreId;
             _revisionCursor = state.Cursor;
-            _snapshot = state.Snapshot ?? [];
-            _hasSnapshot = state.Snapshot is not null;
+            _hasState = true;
             _lastSyncedAt = state.LastSyncedAt;
             _hostName = state.HostName;
         }
@@ -518,7 +513,7 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
                 Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
                 var tmp = _statePath + ".tmp";
                 File.WriteAllText(tmp, JsonSerializer.Serialize(
-                    new ClientState(_storeId, _revisionCursor, _snapshot, _lastSyncedAt, _hostName), JsonOptions));
+                    new ClientState(_storeId, _revisionCursor, _lastSyncedAt, _hostName), JsonOptions));
                 File.Move(tmp, _statePath, overwrite: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -531,7 +526,6 @@ public sealed class SyncClientHostedService : IHostedService, IDisposable
     private sealed record ClientState(
         string? StoreId,
         long Cursor,
-        Dictionary<string, long>? Snapshot,
         DateTimeOffset? LastSyncedAt,
         string? HostName);
 

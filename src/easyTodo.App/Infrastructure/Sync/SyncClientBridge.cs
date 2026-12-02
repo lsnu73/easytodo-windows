@@ -26,7 +26,10 @@ public sealed class SyncClientBridge : IDisposable
         _server = server;
         _settings = settings;
         WeakReferenceMessenger.Default.Register<SyncClientBridge, TasksChangedMessage>(
-            this, (bridge, _) => bridge.OnLocalChanged());
+            this, (bridge, message) =>
+            {
+                if (!message.FromSync) bridge.OnLocalChanged();
+            });
         NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
     }
 

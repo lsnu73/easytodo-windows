@@ -31,7 +31,9 @@
 | %APPDATA%\easyTodo\data\notifications.json | 近 7 天通知、已读状态与通知动作 | 首次产生通知 | 否 | 退出不删；过期记录由通知服务清理；卸载 ? |
 | %APPDATA%\easyTodo\data\sync-server-state.json | 主机数据空间 StoreId 与 revision | 主机角色启动 | 是（丢弃后数据空间重建，客户端需重新全量对账） | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\sync-devices.json | 已配对设备（名称、Token 哈希、配对/最近联系时间） | 主机首次配对设备 | 是（删除后所有客户端需重新配对） | 退出不删；撤销设备会原子重写；卸载 ? |
-| %APPDATA%\easyTodo\data\sync-state.json | 客户端 StoreId、游标、上传快照、最近成功时间与最近连接主机名 | 客户端首次同步 | 否，可丢弃后全量对账 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\data\sync-state.json | 客户端 StoreId、游标、最近成功时间与最近连接主机名 | 客户端首次同步 | 否，可丢弃后全量对账 | 退出不删；旧版快照字段不再使用；卸载 ? |
+| %APPDATA%\easyTodo\data\sync-outbox.json | 本机尚未被主机确认的任务操作（发件箱） | 首次本地任务保存或升级迁移 | 是，未同步编辑；丢弃会重发或丢失待确认变更 | 退出不删；保存任务前先写，同步确认后原子重写；卸载 ? |
+| %APPDATA%\easyTodo\data\sync-operation-log.json | 主机本轮运行已分配版本、尚未压实到任务表的操作日志 | 主机应用同步或本地发件箱后 | 通常可丢弃（任务表是检查点）；损坏会丢失本轮崩溃恢复能力 | 启动重放后清空；原子 `.tmp` 替换；卸载 ? |
 | %APPDATA%\easyTodo\data\sync-tokens.json（旧版） | 旧版明文配对令牌；升级时迁移为 sync-devices.json 的哈希记录 | 旧版本配对时 | 迁移后不再写入 | 保留但不读取；卸载 ? |
 | %APPDATA%\easyTodo\logs\easyTodo-*.log | Serilog 运行日志，按日期和文件大小滚动 | 应用启动后首次写日志 | 否 | 退出不删；保留 30 天；卸载 ? |
 | %LOCALAPPDATA%\easyTodo\current | Velopack 安装版程序文件 | 首次安装或更新 | 是，安装目录 | 由 Velopack 卸载器处理；实机清理策略 ? |
@@ -48,7 +50,7 @@
 | 画布布局 | data\canvas-layout.json | JSON | 用户自行备份 | 无效项收敛，不阻止任务数据 |
 | 提醒状态 | data\reminder-state.json | JSON | 无需迁移 | 过期记录由提醒服务清理 |
 | 通知 | data\notifications.json | JSON | 无需迁移；不参与局域网同步 | 仅保留近 7 天，坏记录收敛加载 |
-| 同步设备与游标 | data\sync-server-state.json、data\sync-devices.json、data\sync-state.json | JSON，原子 `.tmp` 替换 | 主机状态与设备表建议保留；客户端状态可丢弃后全量对账 | 设备表只存 Token 哈希；旧版明文令牌文件迁移为哈希 |
+| 同步设备与游标 | data\sync-server-state.json、data\sync-devices.json、data\sync-state.json、data\sync-outbox.json、data\sync-operation-log.json | JSON，原子 `.tmp` 替换 | 主机状态、设备表与发件箱建议保留；客户端状态可丢弃后全量对账 | 设备表只存 Token 哈希；旧版明文令牌文件迁移为哈希；旧客户端状态快照字段忽略；发件箱先于任务表写入 |
 
 ## 缓存与日志
 

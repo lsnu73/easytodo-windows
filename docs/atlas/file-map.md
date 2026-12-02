@@ -21,16 +21,17 @@ src/
 │   │   ├── ProviderModels.cs — [AI模型配置] schema v2 厂商/认证/模型/阶梯配置与内置模板（次：AI任务生成）
 │   │   └── RequestBodyComposer.cs — [AI模型配置] 厂商/模型/档位分层合并与传输保护键（次：AI任务生成）
 │   ├── App.xaml — [纸堆主界面] 应用级色板、常规字体、标题栏圆角按钮与分段控件、纸张边框 Tooltip 样式（次：设置资料卷）
-│   ├── App.xaml.cs — [纸堆主界面] Host 组装与 Serilog；启动前订阅提醒/逾期/扫描失败并写入通知中心；全局异常与保存失败通知（携带异常全文）；同步设备 GUID 生成、SyncOptions 工厂与同步适配器注册；托盘与主窗显隐；托盘测试通知延迟发布并强制弹出；Host 启动后触发自动更新检查（次：通知中心、提醒调度与托盘常驻、快捷键、AI模型配置、设置资料卷、运行日志、自动更新、局域网同步）
+│   ├── App.xaml.cs — [纸堆主界面] Host 组装与 Serilog；启动前订阅提醒/逾期/扫描失败并写入通知中心；全局异常与保存失败通知（携带异常全文）；同步设备 GUID 生成、SyncOptions 工厂、事务型任务存储与同步适配器注册；托盘与主窗显隐；托盘测试通知延迟发布并强制弹出；Host 启动后触发自动更新检查（次：通知中心、提醒调度与托盘常驻、快捷键、AI模型配置、设置资料卷、运行日志、自动更新、局域网同步）
 │   ├── Infrastructure/
 │   │   ├── ArtBrushes.cs — [纸堆主界面] 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 便利贴磁贴 + 阴影同形烘焙（次：任务详情）
 │   │   ├── CubicBezierEase.cs — [纸堆主界面] 纸张 / 纸条缓动曲线
 │   │   ├── PaperMotion.cs — [纸堆主界面] 完全动画基准 300ms；关闭/极速/完全三档时长与全局动画缩放（次：设置资料卷、任务详情、画布视图）
 │   │   ├── PaperShadowUpdater.cs — [纸堆主界面] 纸张阴影延迟刷新：尺寸变化合并为最后一次任务，停止变化 120ms 后重烘阴影（次：任务详情、日历视图、画布视图）
 │   │   ├── Sync/
-│   │   │   ├── SyncClientBridge.cs — [局域网同步] `TasksChangedMessage` 与网络恢复转发给同步客户端
-│   │   │   ├── SyncUiService.cs — [局域网同步] 设置页与托盘的同步门面：配对/连接/断开/设备撤销/候选刷新、设备改名、手动同步（主机先推送），首次连接合并询问；只暴露在线 `ConnectedDevices` 并转发设备变化事件（次：设置资料卷）
-│   │   │   └── TodoStoreSyncAdapter.cs — [局域网同步] `ITodoStore` → `ISyncTaskStore` 适配
+│   │   │   ├── SyncClientBridge.cs — [局域网同步] `TasksChangedMessage`（忽略 `FromSync`）与网络恢复转发给同步客户端
+│   │   │   ├── SyncTaskRepository.cs — [局域网同步] 事务型任务存储：发件箱先写、任务表后写、远端写锁、启动补写、升级登记全部任务、首次合并登记全部任务（次：任务模型与存储）
+│   │   │   ├── SyncUiService.cs — [局域网同步] 设置页与托盘的同步门面：配对/连接/断开/设备撤销/候选刷新、设备改名、手动同步；首次合并登记全部本地任务，以主机为准清空发件箱；只暴露在线 `ConnectedDevices`（次：设置资料卷）
+│   │   │   └── TodoStoreSyncAdapter.cs — [局域网同步] `ITodoStore` → `ISyncTaskStore`/`ISyncOperationStore` 适配；远端写入后刷新 TodoService 缓存
 │   │   └── WindowTaskViewSupport.cs — [通知中心] 去掉浮层 WS_EX_TOOLWINDOW 并挂主窗 owner，使 Popup 与信纸随主窗在任务视图分组与隐藏
 │   ├── MainWindow.xaml — [纸堆主界面] 桌面场景容器 `DeskScene`（木纹/装饰/纸堆，设置开卷时作为背景快照的截取范围）与标题栏、飞纸条、撤销纸条层级（次：设置资料卷）
 │   ├── MainWindow.xaml.cs — [纸堆主界面] 自绘标题栏（同步芯片：箭头图标 + 上次同步时间 + 点击手动同步与旋转反馈、三档动画分段控件、通知与设置图标、最大化安全内边距）、通知入口/队列/强制测试通知/弹窗定位/Window 类级关闭处理器/`ParentSafely` 兼容 Run 的父级遍历/标题栏非客户区 HWND 钩子/失活关闭/延期与日志动作/弹窗点击打开通知中心/复制报错动作、搜索与资料卷、布局引擎、resize Render 合并与无动画布局、级联关闭、列表/日历/画布、详情路由、快捷键与中央输入区、设置开卷背景快照与恢复（次：通知中心、日历视图、画布视图、任务详情、设置资料卷、快捷键、AI任务生成、局域网同步）
@@ -93,7 +94,7 @@ src/
 │   ├── Abstractions/
 │   │   ├── IConflictResolver.cs — [局域网同步] 裁决抽象（云端替换点）
 │   │   ├── ITodoService.cs — [任务服务与视图] 服务接口；AddAsync 支持 title/dueAt/parentId/kind/note/ct
-│   │   └── ITodoStore.cs — [任务模型与存储] 存储接口 + SaveFailed/TaskSaveFailure（阶段、路径、异常、任务数、只读 JSON 快照）
+│   │   └── ITodoStore.cs — [任务模型与存储] 存储接口 + SaveFailed/TaskSaveFailure（阶段、路径、异常、任务数、只读 JSON 快照）；`IFullTaskStore` 供墓碑物理清理等本地权威全量写（次：局域网同步）
 │   ├── Models/
 │   │   └── TodoTask.cs — [任务模型与存储] 权威模型（第 4 章）
 │   ├── Relations/
@@ -110,28 +111,29 @@ src/
 │   │   ├── JsonFileStore.cs — [任务模型与存储] 原子写 + 收敛 + 迁移 + 保存失败事件与只读快照
 │   │   └── LoadConvergence.cs — [任务模型与存储] 收敛加载纯函数 + Save/Export 共用 SerializeFile
 │   ├── Sync/
-│   │   └── TasksChangedMessage.cs — [任务服务与视图] 变更广播
+│   │   └── TasksChangedMessage.cs — [任务服务与视图] 变更广播；`FromSync` 区分本地编辑与同步应用，避免回声上传（次：局域网同步）
 │   ├── TimeParsing/
 │   │   ├── NaturalTimeParser.cs — [中文时间解析] 入口纯函数；新增 dateOnlyTime 重载
 │   │   ├── NaturalTimeResult.cs — [中文时间解析] 结果记录 + HasExplicitTime + ReminderHintMapper/RecurrenceHintMapper
 │   │   └── TimeRules.cs — [中文时间解析] 规则表
-│   ├── TodoService.cs — [任务服务与视图] 服务实现（串行写 + 缓存）；普通更新重算提醒，SnoozeReminderAsync 直接延期 ReminderAt（次：分步任务与父子关系、提醒调度与托盘常驻）
+│   ├── TodoService.cs — [任务服务与视图] 服务实现（串行写 + 缓存）；普通更新重算提醒，SnoozeReminderAsync 直接延期 ReminderAt；墓碑清理走权威全量写，同步后刷新缓存带 `fromSync` 标记（次：分步任务与父子关系、提醒调度与托盘常驻、局域网同步）
 │   └── Updates/
 │       ├── UpdateCheckPolicy.cs — [自动更新] 自动更新检查开关与 24 小时间隔判断纯函数
 │       └── UpdateSourceResolver.cs — [自动更新] 固定 GitHub 仓库地址校验与规范化纯函数
 └── easyTodo.Sync/
     ├── Client/
-    │   └── SyncClientHostedService.cs — [局域网同步] 30 秒防抖、手动立即对账、SSE 重连、心跳、增量/全量对账、游标/快照/主机名；`PairingClient`
+    │   └── SyncClientHostedService.cs — [局域网同步] 发件箱上传与确认、30 秒防抖、SSE 重连、心跳、增量/全量对账、游标/最近成功时间/主机名；`PairingClient`
     ├── Composition/
     │   └── ServiceCollectionExtensions.cs — [局域网同步] `AddEasyTodoSync` 按角色装配主机/客户端/发现
     ├── Contracts/
-    │   └── SyncContracts.cs — [局域网同步] `SyncOptions`、HTTP camelCase / 发现 snake_case DTO、`ISyncTaskStore`、`SyncStatus` 阶段、路由与协议常量
+    │   └── SyncContracts.cs — [局域网同步] `SyncOptions`、HTTP camelCase / 发现 snake_case DTO、`ISyncTaskStore`/`ISyncOperationStore`/`SyncOperation`、`SyncStatus` 阶段、路由与协议常量（版本 3）
     ├── Discovery/
     │   └── SyncDiscoveryService.cs — [局域网同步] mDNS 广告/扫描、UDP 58082 应答与探测、候选去重与 health 探活
     ├── Protocol/
     │   └── SyncProtocol.cs — [局域网同步] LWW 与墓碑级联、PIN HMAC 证明、Token 哈希、配对限流
     └── Server/
-        └── SyncServerHostedService.cs — [局域网同步] Kestrel 主机、health/pair/sync/events/heartbeat/disconnect、设备哈希表与最近来源 IP、SSE 通道与在线设备过滤、实例级 SyncGate、设备表/连接变化事件、主机本地变更推送与手动广播
+        ├── SyncOperationLog.cs — [局域网同步] 主机尾部操作日志：已分配版本的任务快照，启动重放后清空
+        └── SyncServerHostedService.cs — [局域网同步] Kestrel 主机、health/pair/sync/events/heartbeat/disconnect、设备哈希表与最近来源 IP、SSE 通道与在线设备过滤、实例级 SyncGate、`/sync` 在任务写锁内合并、主机发件箱消费、操作日志重放、设备表/连接变化事件
 
 tests/
 ├── easyTodo.App.Tests/
@@ -164,16 +166,17 @@ tests/
 | 文件 | 主归属功能 | 次要归属 | 说明 |
 |---|---|---|---|
 | `src/easyTodo.Core/Models/TodoTask.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 权威模型（第 4 章） |
-| `src/easyTodo.Core/Abstractions/ITodoStore.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 存储接口 + SaveFailed/TaskSaveFailure（阶段、路径、异常、任务数、只读 JSON 快照） |
+| `src/easyTodo.Core/Abstractions/ITodoStore.cs` | [任务模型与存储](features/任务模型与存储.md) | [局域网同步](features/局域网同步.md) | 存储接口 + SaveFailed/TaskSaveFailure（阶段、路径、异常、任务数、只读 JSON 快照）；`IFullTaskStore` 供墓碑物理清理等本地权威全量写 |
 | `src/easyTodo.Core/Storage/JsonFileStore.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 原子写 + 收敛 + 迁移 + 保存失败事件与只读快照 |
 | `src/easyTodo.Core/Storage/LoadConvergence.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 收敛加载纯函数 + Save/Export 共用 SerializeFile |
 | `src/easyTodo.Core/Abstractions/ITodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | — | 服务接口；AddAsync 支持 title/dueAt/parentId/kind/note/ct |
-| `src/easyTodo.Core/TodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | 服务实现（串行写 + 缓存）；普通更新重算提醒，SnoozeReminderAsync 直接延期 ReminderAt |
-| `src/easyTodo.Core/Sync/TasksChangedMessage.cs` | [任务服务与视图](features/任务服务与视图.md) | — | 变更广播 |
-| `src/easyTodo.Sync/Contracts/SyncContracts.cs` | [局域网同步](features/局域网同步.md) | — | `SyncOptions`、HTTP camelCase / 发现 snake_case DTO、`ISyncTaskStore`、`SyncStatus` 阶段、路由与协议常量 |
+| `src/easyTodo.Core/TodoService.cs` | [任务服务与视图](features/任务服务与视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[提醒调度与托盘常驻](features/提醒调度与托盘常驻.md)、[局域网同步](features/局域网同步.md) | 服务实现（串行写 + 缓存）；普通更新重算提醒，SnoozeReminderAsync 直接延期 ReminderAt；墓碑清理走权威全量写，同步后刷新缓存带 `fromSync` 标记 |
+| `src/easyTodo.Core/Sync/TasksChangedMessage.cs` | [任务服务与视图](features/任务服务与视图.md) | [局域网同步](features/局域网同步.md) | 变更广播；`FromSync` 区分本地编辑与同步应用，避免回声上传 |
+| `src/easyTodo.Sync/Contracts/SyncContracts.cs` | [局域网同步](features/局域网同步.md) | — | `SyncOptions`、HTTP camelCase / 发现 snake_case DTO、`ISyncTaskStore`/`ISyncOperationStore`/`SyncOperation`、`SyncStatus` 阶段、路由与协议常量（版本 3） |
 | `src/easyTodo.Sync/Protocol/SyncProtocol.cs` | [局域网同步](features/局域网同步.md) | — | LWW 与墓碑级联、PIN HMAC 证明、Token 哈希、配对限流 |
-| `src/easyTodo.Sync/Server/SyncServerHostedService.cs` | [局域网同步](features/局域网同步.md) | — | Kestrel 主机、health/pair/sync/events/heartbeat/disconnect、设备哈希表与最近来源 IP、SSE 通道与在线设备过滤、实例级 SyncGate、设备表/连接变化事件、主机本地变更推送与手动广播 |
-| `src/easyTodo.Sync/Client/SyncClientHostedService.cs` | [局域网同步](features/局域网同步.md) | — | 30 秒防抖、手动立即对账、SSE 重连、心跳、增量/全量对账、游标/快照/主机名；`PairingClient` |
+| `src/easyTodo.Sync/Server/SyncServerHostedService.cs` | [局域网同步](features/局域网同步.md) | — | Kestrel 主机、health/pair/sync/events/heartbeat/disconnect、设备哈希表与最近来源 IP、SSE 通道与在线设备过滤、实例级 SyncGate、`/sync` 在任务写锁内合并、主机发件箱消费、操作日志重放、设备表/连接变化事件 |
+| `src/easyTodo.Sync/Server/SyncOperationLog.cs` | [局域网同步](features/局域网同步.md) | — | 主机尾部操作日志：已分配版本的任务快照，启动重放后清空 |
+| `src/easyTodo.Sync/Client/SyncClientHostedService.cs` | [局域网同步](features/局域网同步.md) | — | 发件箱上传与确认、30 秒防抖、SSE 重连、心跳、增量/全量对账、游标/最近成功时间/主机名；`PairingClient` |
 | `src/easyTodo.Sync/Discovery/SyncDiscoveryService.cs` | [局域网同步](features/局域网同步.md) | — | mDNS 广告/扫描、UDP 58082 应答与探测、候选去重与 health 探活 |
 | `src/easyTodo.Sync/Composition/ServiceCollectionExtensions.cs` | [局域网同步](features/局域网同步.md) | — | `AddEasyTodoSync` 按角色装配主机/客户端/发现 |
 | `src/easyTodo.Core/Scheduling/ReminderCalculator.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 提醒策略推导 |
@@ -189,12 +192,13 @@ tests/
 | `src/easyTodo.Core/Updates/UpdateSourceResolver.cs` | [自动更新](features/自动更新.md) | — | 固定 GitHub 仓库地址校验与规范化纯函数 |
 | `src/easyTodo.Core/Updates/UpdateCheckPolicy.cs` | [自动更新](features/自动更新.md) | — | 自动更新检查开关与 24 小时间隔判断纯函数 |
 | `src/easyTodo.Core/Abstractions/IConflictResolver.cs` | [局域网同步](features/局域网同步.md) | — | 裁决抽象（云端替换点） |
-| `src/easyTodo.App/Infrastructure/Sync/TodoStoreSyncAdapter.cs` | [局域网同步](features/局域网同步.md) | — | `ITodoStore` → `ISyncTaskStore` 适配 |
-| `src/easyTodo.App/Infrastructure/Sync/SyncUiService.cs` | [局域网同步](features/局域网同步.md) | [设置资料卷](features/设置资料卷.md) | 设置页与托盘的同步门面：配对/连接/断开/设备撤销/候选刷新、设备改名、手动同步（主机先推送），首次连接合并询问；只暴露在线 `ConnectedDevices` 并转发设备变化事件 |
-| `src/easyTodo.App/Infrastructure/Sync/SyncClientBridge.cs` | [局域网同步](features/局域网同步.md) | — | `TasksChangedMessage` 与网络恢复转发给同步客户端 |
+| `src/easyTodo.App/Infrastructure/Sync/SyncTaskRepository.cs` | [局域网同步](features/局域网同步.md) | [任务模型与存储](features/任务模型与存储.md) | 事务型任务存储：发件箱先写、任务表后写、远端写锁、启动补写、升级登记全部任务、首次合并登记全部任务 |
+| `src/easyTodo.App/Infrastructure/Sync/TodoStoreSyncAdapter.cs` | [局域网同步](features/局域网同步.md) | — | `ITodoStore` → `ISyncTaskStore`/`ISyncOperationStore` 适配；远端写入后刷新 TodoService 缓存 |
+| `src/easyTodo.App/Infrastructure/Sync/SyncUiService.cs` | [局域网同步](features/局域网同步.md) | [设置资料卷](features/设置资料卷.md) | 设置页与托盘的同步门面：配对/连接/断开/设备撤销/候选刷新、设备改名、手动同步；首次合并登记全部本地任务，以主机为准清空发件箱；只暴露在线 `ConnectedDevices` |
+| `src/easyTodo.App/Infrastructure/Sync/SyncClientBridge.cs` | [局域网同步](features/局域网同步.md) | — | `TasksChangedMessage`（忽略 `FromSync`）与网络恢复转发给同步客户端 |
 | `src/easyTodo.App/App.xaml` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 应用级色板、常规字体、标题栏圆角按钮与分段控件、纸张边框 Tooltip 样式 |
 | `src/easyTodo.App/Program.cs` | [自动更新](features/自动更新.md) | — | WPF 入口，首先执行 Velopack 启动钩子 |
-| `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [通知中心](features/通知中心.md)、[提醒调度与托盘常驻](features/提醒调度与托盘常驻.md)、[快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[设置资料卷](features/设置资料卷.md)、[运行日志](features/运行日志.md)、[自动更新](features/自动更新.md)、[局域网同步](features/局域网同步.md) | Host 组装与 Serilog；启动前订阅提醒/逾期/扫描失败并写入通知中心；全局异常与保存失败通知（携带异常全文）；同步设备 GUID 生成、SyncOptions 工厂与同步适配器注册；托盘与主窗显隐；托盘测试通知延迟发布并强制弹出；Host 启动后触发自动更新检查 |
+| `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [通知中心](features/通知中心.md)、[提醒调度与托盘常驻](features/提醒调度与托盘常驻.md)、[快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[设置资料卷](features/设置资料卷.md)、[运行日志](features/运行日志.md)、[自动更新](features/自动更新.md)、[局域网同步](features/局域网同步.md) | Host 组装与 Serilog；启动前订阅提醒/逾期/扫描失败并写入通知中心；全局异常与保存失败通知（携带异常全文）；同步设备 GUID 生成、SyncOptions 工厂、事务型任务存储与同步适配器注册；托盘与主窗显隐；托盘测试通知延迟发布并强制弹出；Host 启动后触发自动更新检查 |
 | `src/easyTodo.App/Services/NotificationService.cs` | [通知中心](features/通知中心.md) | — | 六种通知类型、主/附加动作、7 天清理、来源去重、已读状态、删除全部、原子保存、发布时刻 PublishedAt、异常全文 Detail |
 | `src/easyTodo.App/Views/NotificationCenter.cs` | [通知中心](features/通知中心.md) | — | 428px 紧凑通知列表、全部/未读筛选、全部已读、删除全部、隐藏滚动条、单封直接展开、视口至少一封展开高度、无间距紧接、即时悬浮、按目标布局解析悬停、独立信纸请求；内嵌信纸的统一说明副标题、逾期「仍未完成」印章、按钮间距与异常全文滚动块 |
 | `src/easyTodo.App/Views/NotificationLetterWindow.cs` | [通知中心](features/通知中心.md) | — | 独立信纸窗口、固定最终大小、内容从信封矩形扩展/缩回、打开时置顶于通知中心、通知正文与动作、应用失活关闭、随主窗归组 |

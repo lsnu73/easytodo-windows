@@ -32,6 +32,7 @@ public sealed class SyncServerHostedService : IHostedService
     private readonly Dictionary<Guid, DateTimeOffset> _localSnapshot = new();
     private readonly SemaphoreSlim _syncGate = new(1, 1);
     private readonly string _statePath;
+    private readonly SyncOperationLog _operationLog;
     private WebApplication? _app;
     private readonly object _challengeGate = new();
 
@@ -59,6 +60,7 @@ public sealed class SyncServerHostedService : IHostedService
         _clock = clock ?? TimeProvider.System;
         _limiter = new PairingRateLimiter(clock);
         _statePath = options.ServerStatePath;
+        _operationLog = new SyncOperationLog(Path.Combine(Path.GetDirectoryName(_statePath)!, "sync-operation-log.json"));
         LoadState(out var storeId, out var revision);
         StoreId = storeId;
         Revision = revision;
@@ -113,37 +115,58 @@ public sealed class SyncServerHostedService : IHostedService
     }
 
     /// <summary>
-    /// 主机本地新增/修改/删除后推进 revision 并广播：与客户端上传同一条拉取链路（记录级 LWW + 墓碑），
-    /// 不改变合并语义；无实际变更时为空操作。返回是否真的推送了新变更。
+    /// 主机本地新增/修改/删除后推进 revision 并广播：读取本地发件箱，在同一把任务写锁内分配序号、
+    /// 保存并确认。主机重启不会再把未推送任务当成已同步。
     /// </summary>
     public async Task<bool> PushHostLocalChangesAsync()
     {
         if (!IsHost) return false;
-        int changedCount;
+        if (_store is not ISyncOperationStore operations) return false;
+        var pending = await operations.LoadPendingOperationsAsync();
+        if (pending.Count == 0) return false;
+
+        var changedCount = 0;
+        long revision = Revision;
         await _syncGate.WaitAsync();
         try
         {
-            var tasks = await _store.LoadAllAsync();
-            var changed = tasks
-                .Where(task => !_localSnapshot.TryGetValue(task.Id, out var updated) || updated != task.UpdatedAt)
+            var latest = pending
+                .GroupBy(operation => operation.Task.Id)
+                .Select(group => group.OrderBy(operation => operation.EnqueuedAt).Last())
                 .ToList();
-            if (changed.Count == 0) return false;
-            changedCount = changed.Count;
-            var revision = Revision;
-            foreach (var task in changed)
+            var changedTasks = await operations.MutateTasksAsync(tasks =>
             {
-                revision++;
-                task.Revision = revision;
-            }
-            RefreshLocalSnapshot(tasks);
-            await _store.SaveAsync(tasks);
+                var updated = tasks.ToList();
+                var changed = new List<TodoTask>();
+                foreach (var operation in latest)
+                {
+                    var index = updated.FindIndex(task => task.Id == operation.Task.Id);
+                    if (index < 0)
+                    {
+                        revision++;
+                        var added = operation.Task with { Revision = revision };
+                        updated.Add(added);
+                        changed.Add(added);
+                        continue;
+                    }
+                    var task = updated[index];
+                    revision++;
+                    task.Revision = revision;
+                    changed.Add(task);
+                }
+                return (updated, changed);
+            });
+            changedCount = changedTasks.Count;
             SetRevision(revision);
+            _operationLog.Append(changedTasks);
+            await operations.AcknowledgeOperationsAsync(pending.Select(operation => operation.OperationId).ToList());
         }
         finally
         {
             _syncGate.Release();
         }
 
+        if (changedCount == 0) return false;
         BroadcastRevision(Revision);
         _options.StatusChanged?.Invoke(new SyncStatus(SyncPhase.Hosting, false, _clock.GetUtcNow()));
         Log.Information("设备 {DeviceName} 向已连接客户端推送变更 {Count} 条，版本 {Revision}",
@@ -156,9 +179,45 @@ public sealed class SyncServerHostedService : IHostedService
         foreach (var task in tasks) _localSnapshot[task.Id] = task.UpdatedAt;
     }
 
+    internal void AppendOperationLog(IEnumerable<TodoTask> tasks) => _operationLog.Append(tasks);
+
+    private async Task ReplayOperationLogAsync()
+    {
+        var entries = _operationLog.Entries.OrderBy(entry => entry.Seq).ToList();
+        if (entries.Count == 0 || _store is not ISyncOperationStore operations) return;
+        try
+        {
+            await operations.MutateTasksAsync(tasks =>
+            {
+                var updated = tasks.ToList();
+                foreach (var entry in entries)
+                {
+                    var index = updated.FindIndex(task => task.Id == entry.Task.Id);
+                    if (index < 0)
+                    {
+                        updated.Add(entry.Task with { Revision = entry.Seq });
+                        continue;
+                    }
+                    if (LastWriteWinsResolver.Compare(updated[index], entry.Task) ==
+                        LastWriteWinsResolver.Outcome.IncomingWins)
+                        updated[index] = entry.Task with { Revision = entry.Seq };
+                }
+                return (updated, true);
+            });
+            _operationLog.Clear();
+            Log.Information("同步操作日志已重放并压实 {Count} 条", entries.Count);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "同步操作日志重放失败，保留日志等待下次启动");
+        }
+    }
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         if (!IsHost) return;
+
+        await ReplayOperationLogAsync();
 
         var tasks = _store.LoadAll();
         var maxTaskRevision = tasks.Count == 0 ? 0 : tasks.Max(task => task.Revision);
@@ -177,6 +236,20 @@ public sealed class SyncServerHostedService : IHostedService
             StoreId, Revision, _options.Port);
         _options.StatusChanged?.Invoke(new SyncStatus(SyncPhase.Hosting, false, null));
         _ = _app.RunAsync(cancellationToken);
+        if (_store is ISyncOperationStore)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await PushHostLocalChangesAsync();
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "主机启动后推送本地待发操作失败");
+                }
+            }, CancellationToken.None);
+        }
         await Task.CompletedTask;
     }
 
@@ -630,23 +703,51 @@ internal static class SyncEndpointMapper
             await server.SyncGate.WaitAsync();
             try
             {
-                var authoritative = await server.Store.LoadAllAsync();
-                var currentRevision = authoritative.Count == 0 ? 0 : authoritative.Max(task => task.Revision);
-                var startRevision = Math.Max(currentRevision, server.Revision);
-                var (applied, rejected, merged, newRevision) =
-                    LastWriteWinsResolver.ApplyChanges(authoritative, payload.Changes, startRevision);
-
-                if (applied.Count > 0)
+                List<string> applied;
+                List<RejectedItem> rejected;
+                List<TodoTask> merged;
+                long newRevision;
+                if (server.Store is ISyncOperationStore operations)
                 {
-                    // 先刷新本地快照再落盘：落盘触发的界面刷新不得被再次识别为主机本地变更
-                    server.RefreshLocalSnapshot(merged);
-                    await server.Store.SaveAsync(merged);
+                    // 读取、合并、保存与本地编辑共用同一把锁；请求期间的主机本地写不会被旧表覆盖
+                    (applied, rejected, merged, newRevision) = await operations.MutateTasksAsync(tasks =>
+                    {
+                        var currentRevision = tasks.Count == 0 ? 0 : tasks.Max(task => task.Revision);
+                        var startRevision = Math.Max(currentRevision, server.Revision);
+                        var result = LastWriteWinsResolver.ApplyChanges(tasks, payload.Changes, startRevision);
+                        return (result.Merged, (result.Applied, result.Rejected, result.Merged, result.NewRevision));
+                    });
+                }
+                else
+                {
+                    var authoritative = await server.Store.LoadAllAsync();
+                    var currentRevision = authoritative.Count == 0 ? 0 : authoritative.Max(task => task.Revision);
+                    var startRevision = Math.Max(currentRevision, server.Revision);
+                    (applied, rejected, merged, newRevision) =
+                        LastWriteWinsResolver.ApplyChanges(authoritative, payload.Changes, startRevision);
+                    if (applied.Count > 0)
+                    {
+                        server.RefreshLocalSnapshot(merged);
+                        await server.Store.SaveAsync(merged);
+                    }
                 }
                 if (newRevision != server.Revision) server.SetRevision(newRevision);
+                if (server.Store is ISyncOperationStore && applied.Count > 0)
+                {
+                    var appliedIds = applied.Select(Guid.Parse).ToHashSet();
+                    server.AppendOperationLog(merged.Where(task => appliedIds.Contains(task.Id)));
+                }
 
                 var pull = payload.FullSync
                     ? merged.ToList()
                     : merged.Where(task => task.Revision > payload.Cursor && task.Revision <= newRevision).ToList();
+                if (!payload.FullSync && rejected.Count > 0)
+                {
+                    // 被拒绝的版本可能比本地还旧；把主机权威版本一并下发，避免客户端保留旧值直到全量同步
+                    var rejectedIds = rejected.Select(item => item.Id).ToHashSet();
+                    foreach (var task in merged.Where(task => rejectedIds.Contains(task.Id)))
+                        if (pull.All(item => item.Id != task.Id)) pull.Add(task);
+                }
 
                 if (applied.Count > 0) server.BroadcastRevision(newRevision);
                 server.Options.StatusChanged?.Invoke(new SyncStatus(SyncPhase.Hosting, false, server.ClockNow));
