@@ -24,6 +24,7 @@
 | 改标题栏图标、按钮布局或动画三档 | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改应用内更新 / GitHub Actions 打包发布 / 多 Tag 版本选择 | [features/自动更新.md](features/自动更新.md) |
 | 改应用图标 / 托盘图标 / 安装包图标 | [features/提醒调度与托盘常驻.md](features/提醒调度与托盘常驻.md)（图标资源与托盘加载）、[features/自动更新.md](features/自动更新.md)（安装包图标） |
+| 改托盘菜单 / 重启软件 / 配对码显示 | [features/提醒调度与托盘常驻.md](features/提醒调度与托盘常驻.md)（菜单与重启）、[features/局域网同步.md](features/局域网同步.md)（配对码） |
 | 改通知中心、堆叠信封、通知类型或通知动作 | [features/通知中心.md](features/通知中心.md) |
 | 改设置入口 / 设置资料卷五卷与内联编辑 / 预览装饰与开卷背景快照 | [features/设置资料卷.md](features/设置资料卷.md) |
 | 改快捷键（可改绑动作 / 系统级热键 / 固定键位链 / 页面数字直达） | [features/快捷键.md](features/快捷键.md) |

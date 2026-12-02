@@ -9,7 +9,7 @@
 - Microsoft.Extensions.Hosting（DI 容器 + IHostedService 生命周期）
 - Serilog（统一运行日志、按天滚动、保留 30 天）
 - 同步：单一 `easyTodo.Sync` 模块（进程内 Kestrel、Makaretu.Dns mDNS、UDP 发现、客户端主动 SSE），Core 为平台中立 `net10.0`
-- Microsoft.Toolkit.Uwp.Notifications（Toast）、Velopack（Windows 安装、增量包与应用内更新）
+- Velopack（Windows 安装、增量包与应用内更新）
 - AI 请求使用 `HttpClient` 直连 OpenAI 兼容端点，不引用 `Microsoft.Extensions.AI`
 
 ## 分层与依赖方向（硬约束）
@@ -42,7 +42,7 @@ easyTodo.App ──┐
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
 | `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater）+ 同步事务存储与适配器（Sync/：发件箱、远端写锁、缓存刷新） |
 | `src/easyTodo.App/Update` | Velopack 启动钩子与更新入口接线 |
-| `src/easyTodo.App/Services` | ReminderScheduler / NotificationService / Toast / TrayIcon / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
+| `src/easyTodo.App/Services` | ReminderScheduler / ReminderScanPolicy / ReminderNotifications / NotificationService / TrayIcon / TrayMenuText / AppRestart / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
 | `scripts/` | 发布辅助脚本；`scripts/select_latest_tag.py` 选择最高语义版本 Tag，`scripts/tests/` 使用 Python unittest 验证纯函数 |

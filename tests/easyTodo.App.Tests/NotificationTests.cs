@@ -998,54 +998,6 @@ public sealed class NotificationTests
     }
 
     [Fact]
-    public void Tray_test_notification_publishes_demo_record()
-    {
-        WpfTestRunner.Run(() =>
-        {
-            var animations = MainWindow.AnimationsEnabled;
-            MainWindow.AnimationsEnabled = false;
-            var dir = TempDir();
-            IHost? host = null;
-            MainWindow? window = null;
-            var hostField = typeof(App).GetField("_hostStatic", BindingFlags.Static | BindingFlags.NonPublic)!;
-            var instanceHostField = typeof(App).GetField("_host", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            var oldHost = hostField.GetValue(null);
-            var app = Application.Current!;
-            var oldMainWindow = app.MainWindow;
-            try
-            {
-                host = BuildHost(dir, new SettingsStore(Path.Combine(dir, "settings.json")));
-                hostField.SetValue(null, host);
-                instanceHostField.SetValue(app, host);
-                window = host.Services.GetRequiredService<MainWindow>();
-                PrepareWindow(window);
-                app.MainWindow = window;
-
-                typeof(App).GetMethod("ShowTestNotification", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .Invoke(app, null);
-                var service = host.Services.GetRequiredService<NotificationService>();
-                WaitUntil(() => service.Notifications.Count == 1);
-                var notification = service.Notifications.Single();
-                notification.Kind.ShouldBe(NotificationKind.TodoDue);
-                notification.Title.ShouldBe("测试提醒（预览信封通知）");
-                var toast = GetField<Popup>(window, "_notificationToastPopup");
-                WaitUntil(() => toast.IsOpen);
-                toast.IsOpen.ShouldBeTrue();
-            }
-            finally
-            {
-                app.MainWindow = oldMainWindow;
-                window?.Close();
-                host?.Dispose();
-                hostField.SetValue(null, oldHost);
-                instanceHostField.SetValue(app, null);
-                DeleteDir(dir);
-                MainWindow.AnimationsEnabled = animations;
-            }
-        });
-    }
-
-    [Fact]
     public void Switching_software_closes_notification_center_and_letter_window()
     {
         WpfTestRunner.Run(() =>

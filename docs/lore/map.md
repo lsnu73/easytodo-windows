@@ -79,17 +79,24 @@
 
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）
-- 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；延期 → `TodoService.SnoozeReminderAsync` 直接增加当前 ReminderAt（不回写策略）；ReminderDue/TaskOverdue/ScanFailed → NotificationService 写本地历史；ReminderDue → ToastService + ReminderPopupWindow 双通道（弹窗队列展示，动作回写走同一 SnoozeAsync/CompleteAsync）；通知中心信纸的延期按钮也走同一 SnoozeAsync
-- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；延期不得改用 `UpdateAsync`，否则重算会覆盖延期值（INV-022）；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；托盘「测试提醒」的演示任务不落库，别把它当真实任务调试写路径；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)（2026-11-28 修订为无斜纹、正式类型、放大字号与三档动画）；**音效只在 ShowNext 实际弹出队首时播放一次**，AddRange 只入队，排队提醒不提前响，重复 Id 不发声
+- 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；延期 → `TodoService.SnoozeReminderAsync` 直接增加当前 ReminderAt（不回写策略）；ReminderDue（运行中到期）→ ReminderPopupWindow；ReminderMissed（启动补偿）与 ReminderDismissed（弹窗未处理关闭）→ NotificationService 写“待办到期”；TaskOverdue/ScanFailed → NotificationService 写本地历史；通知中心信纸的延期按钮也走同一 SnoozeAsync
+- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；延期不得改用 `UpdateAsync`，否则重算会覆盖延期值（INV-022）；**启动补偿只写通知中心、运行中扫描才弹窗**（2026-12-02 新增：启动补偿回溯 7 天，运行期仍按 24h 防骚扰；两条路径不能共用同一个事件，否则应用重开后旧提醒会重新弹窗）；未处理关闭必须由弹窗触发 `ReminderDismissed`，完成/延期不得触发；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)（2026-11-28 修订为无斜纹、正式类型、放大字号与三档动画；2026-12-02 移除托盘测试入口）；**音效只在 ShowNext 实际弹出队首时播放一次**，AddRange 只入队，排队提醒不提前响，重复 Id 不发声
 - 决策依据：见 [decisions/2026-11-29-提醒延期使用专用写入口.md](decisions/2026-11-29-提醒延期使用专用写入口.md)
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/通知中心.md](../atlas/features/通知中心.md)
 
 ### 通知来源、存储与弹出策略
-- 职责：把到期、逾期、系统错误、AI 配置错误、扫描异常和里程碑统一写入本地通知中心，再按类型与主窗可见性决定弹出或只增加未读
-- 关键依赖：`ReminderScheduler` / `AiTaskGenerator` / `App` 全局异常 → `NotificationService.Publish` → `MainWindow.OnNotificationPublished` → 标题栏角标、按钮下队列或桌面提醒；`SettingsStore.NotificationsShowImmediately` 是直接显示与静默的分支；通知中心信纸动作 → `MainWindow.ExecuteNotificationAction/ExecuteNotificationAdditionalAction` → 任务、设置、提醒扫描、延期或日志
-- 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；扫描失败按日期去重，避免每 45 秒重复入库；堆叠步进为 55px，展开卡片占 224px 且下一封紧接其下（2026-12-02 起移除 55px 间距），末卡必须额外保留完整高度，短列表必须顶对齐；悬停按真实指针移动 + 目标布局基准值解析，不能依赖信封级 `MouseEnter`：WPF 布局变化会自动重新命中并补发进入/离开，动画中间位置（152px 卡片重叠、55px 步进）会把指针算到更靠下的信封；点击信封只请求独立信纸窗口，通知 `Popup` 保持打开，主窗负责先左移弹窗再按弹窗右缘定位信纸；应用失活时通知弹窗与信纸窗口必须同时关闭，窗口焦点交接的 500ms 内不得误关；托盘测试通知调用 `ShowNotificationToast` 强制入队，绕过即时弹出设置；打开信纸标记已读，未读筛选下会重建列表；直接显示时标记已读，静默时保持未读；信纸动画完成后必须释放布局时钟（INV-023）。系统错误通知必须携带异常全文（`Publish(..., detail:)`），信封摘要取 `BuildErrorSummary` 首行、副标题放说明文字，复制报错走附加动作 `CopyErrorInfo`；弹窗卡片与通知中心卡片同源，但弹窗必须同时订阅主动作、附加动作与关闭，只订主动作会让弹窗上的次按钮点了没反应（2026-12-02 修复）；点击弹窗卡片本体打开通知中心，不直接执行动作
-- 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)、[decisions/2026-11-29-通知中心与信纸使用独立窗口.md](decisions/2026-11-29-通知中心与信纸使用独立窗口.md)
+- 职责：把逾期、系统错误、AI 配置错误、扫描异常和里程碑写入本地通知中心；待办到期由桌面弹窗优先，未处理关闭或应用未运行才补写通知中心
+- 关键依赖：`ReminderScheduler` / `AiTaskGenerator` / `App` 全局异常 → `NotificationService.Publish` → `MainWindow.OnNotificationPublished` → 标题栏角标、按钮下队列或桌面提醒；`ReminderDue` → `ReminderPopupWindow`，`ReminderMissed` / `ReminderDismissed` → `App.PublishDueNotification`；`SettingsStore.NotificationsShowImmediately` 只决定普通通知直接显示还是静默；通知中心信纸动作 → `MainWindow.ExecuteNotificationAction/ExecuteNotificationAdditionalAction` → 任务、设置、提醒扫描、延期或日志
+- 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；到期提醒的运行中扫描与启动补偿必须走不同事件，启动补偿只写通知中心且最多回溯 7 天；补写记录由来源键去重，完成/延期不得触发补写；扫描失败按日期去重，避免每 45 秒重复入库；堆叠步进为 55px，展开卡片占 224px 且下一封紧接其下（2026-12-02 起移除 55px 间距），末卡必须额外保留完整高度，短列表必须顶对齐；悬停按真实指针移动 + 目标布局基准值解析，不能依赖信封级 `MouseEnter`：WPF 布局变化会自动重新命中并补发进入/离开，动画中间位置（152px 卡片重叠、55px 步进）会把指针算到更靠下的信封；点击信封只请求独立信纸窗口，通知 `Popup` 保持打开，主窗负责先左移弹窗再按弹窗右缘定位信纸；应用失活时通知弹窗与信纸窗口必须同时关闭，窗口焦点交接的 500ms 内不得误关；打开信纸标记已读，未读筛选下会重建列表；直接显示时标记已读，静默时保持未读；信纸动画完成后必须释放布局时钟（INV-023）。系统错误通知必须携带异常全文（`Publish(..., detail:)`），信封摘要取 `BuildErrorSummary` 首行、副标题放说明文字，复制报错走附加动作 `CopyErrorInfo`；弹窗卡片与通知中心卡片同源，但弹窗必须同时订阅主动作、附加动作与关闭，只订主动作会让弹窗上的次按钮点了没反应（2026-12-02 修复）；点击弹窗卡片本体打开通知中心，不直接执行动作
+- 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)、[decisions/2026-11-29-通知中心与信纸使用独立窗口.md](decisions/2026-11-29-通知中心与信纸使用独立窗口.md)、[decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md](decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md)
 - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)、[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
+
+### 托盘菜单与重启
+- 职责：托盘菜单只保留显示主窗 / 配对码（仅主机）/ 关闭软件 / 重启软件；配对码菜单动态显示“配对码 123456”，点击弹窗不带括号说明
+- 关键依赖：`TrayIconService.Initialize` ← `App.ShowMainWindow` / `SyncUiService.PairingCode` / `App.RestartApp` / `App.RequestExit`；`RestartApp` → `Process.Start(当前进程, --restart)` → `App.OnStartup` 在已有实例时 `WaitOne(10s)` → 旧实例 `OnExit` 释放单实例锁；关闭必须走 `RequestExit`，不能直接 `Application.Shutdown`（`MainWindow.OnClosing` 会取消并隐藏）
+- 易错点：重启不能先释放互斥量再启动新实例，必须让新实例等待旧实例释放；`Environment.ProcessPath` 指向 dotnet 时要带入口程序集路径；配对码文本在菜单 `Opening` 时刷新，重新加回括号说明会与用户口径不一致；测试提醒、测试通知、重新生成配对码和撤销全部设备只保留在设置资料卷同步页，不要重新加回托盘
+- 决策依据：见 [decisions/2026-12-02-托盘菜单精简与重启实现.md](decisions/2026-12-02-托盘菜单精简与重启实现.md)
+- 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/局域网同步.md](../atlas/features/局域网同步.md)
 
 ### 节假日日历单例共享 `HolidayCalendar`
 - 职责：法定节假日/调休数据（官方 API 按年拉取 + 内置兜底）是三处消费的同一份事实：重复推进（CompleteAsync/Skip 的 WorkdaysOnly/HolidaysOnly）、重复任务未来虚拟展开（日历/当日纸 `TasksDueOn` + 今天/明天/近7天列表纸 `TaskListViewModel.Refresh`，2026-11-22 起双消费 → OccursOn）、台历假/班角标（BuildCalendarBody → GetKind）

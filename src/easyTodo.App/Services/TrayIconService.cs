@@ -7,7 +7,7 @@ using Microsoft.Win32;
 namespace easyTodo.App.Services;
 
 /// <summary>
-/// 托盘常驻（开发文档 10.1 / P0 验收）：关主窗 ≠ 退出；托盘菜单 显示主窗 / 测试提醒 / 退出。
+/// 托盘常驻（开发文档 10.1 / P0 验收）：关主窗 ≠ 退出；托盘菜单 显示主窗 / 配对码 / 关闭软件 / 重启软件。
 /// 用 WinForms NotifyIcon（无第三方依赖）。图标取应用资源 Assets/app.ico，加载失败回退系统默认。
 /// </summary>
 public sealed class TrayIconService : IDisposable
@@ -15,8 +15,7 @@ public sealed class TrayIconService : IDisposable
     private NotifyIcon? _icon;
 
     public void Initialize(Action showMainWindow, Func<string?>? pairingCode = null,
-        Action? regeneratePairingCode = null, Action? revokeAllDevices = null,
-        Action? testReminder = null, Action? testNotification = null)
+        Action? restartApp = null, Action? closeApp = null)
     {
         if (_icon is not null) return;
 
@@ -28,33 +27,28 @@ public sealed class TrayIconService : IDisposable
         };
 
         var menu = new ContextMenuStrip();
+        menu.Items.Add(TrayMenuText.ShowMainWindow, null, (_, _) => showMainWindow());
         if (pairingCode is not null)
         {
             var codeItem = new ToolStripMenuItem("配对码");
             codeItem.Click += (_, _) =>
             {
                 var code = pairingCode() ?? "已停止";
-                System.Windows.MessageBox.Show($"局域网配对码：{code}{Environment.NewLine}客户端在「设置 → 同步连接」输入此码完成配对。",
+                System.Windows.MessageBox.Show(TrayMenuText.PairingCodeDialog(code),
                     "easyTodo 同步配对", MessageBoxButton.OK, MessageBoxImage.Information);
             };
             menu.Items.Add(codeItem);
-            menu.Opening += (_, _) => codeItem.Text = $"配对码 {(pairingCode() ?? "已停止")}（局域网客户端配对用）";
+            menu.Opening += (_, _) => codeItem.Text = TrayMenuText.PairingCodeItem(pairingCode());
         }
-        if (regeneratePairingCode is not null)
-            menu.Items.Add("重新生成配对码", null, (_, _) => regeneratePairingCode());
-        if (revokeAllDevices is not null)
-            menu.Items.Add("撤销全部设备", null, (_, _) => revokeAllDevices());
-        menu.Items.Add("显示主窗", null, (_, _) => showMainWindow());
-        if (testReminder is not null)
-            menu.Items.Add("测试提醒", null, (_, _) => testReminder());
-        if (testNotification is not null)
-            menu.Items.Add("测试通知", null, (_, _) => testNotification());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("退出", null, (_, _) =>
+        menu.Items.Add(TrayMenuText.CloseApp, null, (_, _) =>
         {
             _icon.Visible = false;
-            Application.Current.Shutdown();
+            if (closeApp is not null) closeApp();
+            else Application.Current.Shutdown();
         });
+        if (restartApp is not null)
+            menu.Items.Add(TrayMenuText.RestartApp, null, (_, _) => restartApp());
         _icon.ContextMenuStrip = menu;
         _icon.DoubleClick += (_, _) => showMainWindow();
     }
