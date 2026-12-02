@@ -32,8 +32,8 @@ public sealed class PageNavigationTests : IDisposable
         service.FindByKey(false, Key.NumPad4)!.Id.ShouldBe("todo.today");
         service.FindByKey(true, Key.NumPad1)!.Id.ShouldBe("settings.sync");
         service.FindByKey(true, Key.D1)!.Id.ShouldBe("settings.sync");
-        PageNavigationService.Targets.Count(target => target.IsSettings).ShouldBe(4);
-        PageNavigationService.Find("settings.widget").ShouldBeNull();
+        PageNavigationService.Targets.Count(target => target.IsSettings).ShouldBe(5);
+        PageNavigationService.Find("settings.widget")!.DefaultDigit.ShouldBe(3);
     }
 
     [Fact]
@@ -50,6 +50,7 @@ public sealed class PageNavigationTests : IDisposable
             ["todo.undated"] = 6,
             ["todo.trash"] = 7,
             ["settings.sync"] = 1,
+            ["settings.widget"] = 3,
             ["settings.ai"] = 2,
             ["settings.hotkey"] = 5,
             ["settings.about"] = 4,

@@ -284,7 +284,8 @@ public partial class MainWindow : Window
         {
             if (id == "app.show") (App.Current as App)?.ToggleMainWindow();
         };
-        _settingsDocs = new SettingsDocumentsOverlay(settingsVm, _hotkeys, _pageNavigation);
+        _settingsDocs = new SettingsDocumentsOverlay(settingsVm, _hotkeys, _pageNavigation,
+            App.Services.GetService<Infrastructure.Sync.SyncUiService>());
         _deskSceneBlur.Freeze();
         Panel.SetZIndex(_settingsDocs, 62); // 压过画布展开态(60)，低于标题栏(70)与撤销纸条(90)
         RootGrid.Children.Add(_settingsDocs);

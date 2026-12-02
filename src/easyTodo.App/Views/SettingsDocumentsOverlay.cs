@@ -77,6 +77,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             "设置资料直达", "D I G I T S",
             [
                 ("page.settings.sync", null, null),
+                ("page.settings.widget", null, null),
                 ("page.settings.ai", null, null),
                 ("page.settings.hotkey", null, null),
                 ("page.settings.about", null, null),
@@ -106,7 +107,8 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static readonly SettingsCategory[] Categories =
     [
-        new("sync", "同步与桌面组件", ["角色（主机 / 客户端）", "主机地址", "配对令牌", "局域网增量同步", "启用组件", "在其他应用中显示"], ""),
+        new("sync", "同步连接", ["角色（主机 / 客户端）", "主机地址", "配对", "配对码", "已配对设备", "撤销设备", "重新生成配对码", "断开连接"], ""),
+        new("widget", "桌面组件", ["启用组件", "在其他应用中显示"], ""),
         new("ai", "AI 任务生成", ["添加模型厂商", "模型厂商", "Base URL", "API Key（加密落盘）", "获取模型列表", "自定义参数", "思考强度", "高级设置", "重新加载配置文件"], ""),
         new("hotkey", "快捷键", HotkeySearchEntries(), ""),
         new("about", "关于", ["easyTodo · 纸堆原型", "通知", "即时弹出通知", "仅显示未读通知数量", "近7天通知", "更新", "检查更新", "自动检查更新", "数据目录 %APPDATA%\\easyTodo"], ""),
@@ -122,6 +124,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         (.46, .06, 8.5, .53),
         (-.40, .88, 5.5, .49),
         (.55, .94, -10.5, .62),
+        (-.10, .50, -5.5, .55),
     ];
 
     /// <summary>条带态槽位（窗口缩窄、左右放不下预览时退回，同样按卷号对应）：fx = 相对窗口中心的横向比例，fy = 条带内微调，rot = 倾角。
@@ -130,8 +133,9 @@ public sealed class SettingsDocumentsOverlay : Grid
     [
         (-.30, -.012, -7),
         (.29, .010, 6),
-        (-.34, .012, 5),
-        (.31, -.010, -6.5),
+        (-.38, .012, 5),
+        (.00, -.010, -6.5),
+        (.38, .010, 7),
     ];
 
     private const double SideGutter = 20;  // 中央纸左右保留
@@ -143,6 +147,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     private readonly SettingsViewModel _vm;
     private readonly HotkeyService _hotkeys;
     private readonly PageNavigationService _pageNavigation;
+    private readonly Infrastructure.Sync.SyncUiService? _syncUi;
     private readonly Rectangle _dim;
     private readonly Canvas _docsCanvas;
     private readonly TextBlock _hint;
@@ -201,11 +206,16 @@ public sealed class SettingsDocumentsOverlay : Grid
     /// <summary>资料收回开始；主窗把搜索框切回「搜代办」模式。</summary>
     public event Action? Closed;
 
-    public SettingsDocumentsOverlay(SettingsViewModel vm, HotkeyService hotkeys, PageNavigationService pageNavigation)
+    public SettingsDocumentsOverlay(
+        SettingsViewModel vm,
+        HotkeyService hotkeys,
+        PageNavigationService pageNavigation,
+        Infrastructure.Sync.SyncUiService? syncUi = null)
     {
         _vm = vm;
         _hotkeys = hotkeys;
         _pageNavigation = pageNavigation;
+        _syncUi = syncUi;
         IsHitTestVisible = false;
         Visibility = Visibility.Collapsed;
 
@@ -1098,40 +1108,17 @@ public sealed class SettingsDocumentsOverlay : Grid
         return doc.Category.Key switch
         {
             "sync" => BuildSyncBody(),
+            "widget" => BuildWidgetBody(),
             "ai" => BuildAiBody(doc),
             "hotkey" => BuildHotkeyBody(doc),
             _ => BuildAboutBody(),
         };
     }
 
-    private FrameworkElement BuildSyncBody()
+    /// <summary>桌面组件设置（2026-12-02 从「同步与桌面组件」拆出独立资料）。</summary>
+    private FrameworkElement BuildWidgetBody()
     {
-        Action saveQuiet = () => _vm.SaveSync(notify: false);
         var stack = new StackPanel();
-        stack.Children.Add(SectionLabel("同步"));
-
-        stack.Children.Add(RoleRow(PillGroup(
-            [("主机", "host"), ("客户端", "client")], _vm.SyncRole,
-            v =>
-            {
-                _vm.SyncRole = v;
-                saveQuiet();
-                ShowSaved(_frontDoc, "角色已改，重启应用后生效");
-            })));
-
-        stack.Children.Add(FieldRow("主机地址", FieldBox(_vm.SyncHostUrl, t =>
-        {
-            _vm.SyncHostUrl = t;
-            ScheduleSave(saveQuiet);
-        })));
-
-        stack.Children.Add(FieldRow("配对令牌", FieldBox(_vm.SyncToken, t =>
-        {
-            _vm.SyncToken = t;
-            ScheduleSave(saveQuiet);
-        })));
-
-        stack.Children.Add(NoteLine("两台设备互为备份，改动互通；主机托盘「显示配对码」→ 客户端配对获取令牌。", top: 14));
         stack.Children.Add(SectionLabel("桌面组件"));
         stack.Children.Add(ToggleRow("启用组件", "关闭后桌面组件完全停用", _vm.WidgetEnabled, v =>
         {
@@ -1143,8 +1130,205 @@ public sealed class SettingsDocumentsOverlay : Grid
             _vm.WidgetShowInOtherApps = v;
             _vm.SaveWidget(notify: false);
         }));
+        stack.Children.Add(NoteLine("桌面组件只显示今日待办；任务数据与同步状态见「同步连接」资料。", 14));
         return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
+
+    /// <summary>同步连接（开发文档 §10.1）：角色、设备标识、主机配对与已配对设备、客户端发现与连接。</summary>
+    private FrameworkElement BuildSyncBody()
+    {
+        Action saveQuiet = () => _vm.SaveSync(notify: false);
+        var stack = new StackPanel();
+        stack.Children.Add(SectionLabel("连接"));
+
+        stack.Children.Add(RoleRow(PillGroup(
+            [("主机", "host"), ("客户端", "client")], _vm.SyncRole,
+            v =>
+            {
+                _vm.SyncRole = v;
+                saveQuiet();
+                ShowSaved(_frontDoc, "角色已改，重启应用后生效");
+                RefreshSyncPage();
+            })));
+
+        var deviceName = _syncUi?.DeviceName ?? Environment.MachineName;
+        var deviceId = _syncUi?.DeviceId;
+        stack.Children.Add(StaticRow("本机设备", $"{deviceName} · {ShortId(deviceId)}"));
+
+        if (_syncUi is not null && _syncUi.IsHost)
+        {
+            stack.Children.Add(SectionLabel("主机配对"));
+            stack.Children.Add(FieldRow("配对码", HostPairingPanel()));
+            stack.Children.Add(FieldRow("已配对设备", PairedDevicesPanel()));
+            stack.Children.Add(NoteLine("在客户端「同步连接」资料中输入六位配对码完成配对；撤销设备会立即断开它的长连接。", 12));
+        }
+        else
+        {
+            stack.Children.Add(SectionLabel("发现主机"));
+            stack.Children.Add(FieldRow("候选主机", CandidatesPanel()));
+            stack.Children.Add(FieldRow("主机地址", FieldBox(_vm.SyncHostUrl, t =>
+            {
+                _vm.SyncHostUrl = t;
+                ScheduleSave(saveQuiet);
+            })));
+            var pinBox = FieldBox("", _ => { });
+            pinBox.MaxLength = 6;
+            stack.Children.Add(FieldRow("配对码", pinBox));
+            stack.Children.Add(ClientActionsPanel(pinBox));
+            stack.Children.Add(NoteLine("首次连接新主机且本机已有任务时会询问合并方式；取消不会修改本地任务。", 12));
+        }
+        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    private FrameworkElement HostPairingPanel()
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(new TextBlock
+        {
+            Text = _syncUi?.PairingCode ?? "------",
+            FontFamily = Mono(),
+            FontSize = 22,
+            FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(Red),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 14, 0),
+        });
+        var regenerate = GhostButton("重新生成配对码");
+        regenerate.Click += (_, _) =>
+        {
+            _syncUi?.RegeneratePairingCode();
+            ShowSaved(_frontDoc, "已重新生成配对码");
+            RefreshSyncPage();
+        };
+        panel.Children.Add(regenerate);
+        return panel;
+    }
+
+    private FrameworkElement PairedDevicesPanel()
+    {
+        var panel = new StackPanel();
+        var devices = _syncUi?.PairedDevices ?? [];
+        if (devices.Count == 0)
+        {
+            panel.Children.Add(NoteLine("暂无已配对设备。", 0));
+            return panel;
+        }
+        foreach (var device in devices)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+            var seen = device.LastSeenAt is { } last ? $"最近 {last.ToLocalTime():MM-dd HH:mm}" : "尚未连接";
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{device.DeviceName} · {ShortId(device.DeviceId)} · {seen}",
+                FontFamily = Serif(),
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Body),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0),
+            });
+            var revoke = GhostButton("撤销");
+            revoke.Click += (_, _) =>
+            {
+                var message = _syncUi?.RevokeDevice(device.DeviceId) ?? "运行时不可用";
+                ShowSaved(_frontDoc, message);
+                RefreshSyncPage();
+            };
+            row.Children.Add(revoke);
+            panel.Children.Add(row);
+        }
+        var revokeAll = GhostButton("撤销全部设备");
+        revokeAll.Margin = new Thickness(0, 6, 0, 0);
+        revokeAll.Click += (_, _) =>
+        {
+            var message = _syncUi?.RevokeAllDevices() ?? "运行时不可用";
+            ShowSaved(_frontDoc, message);
+            RefreshSyncPage();
+        };
+        panel.Children.Add(revokeAll);
+        return panel;
+    }
+
+    private FrameworkElement CandidatesPanel()
+    {
+        var panel = new StackPanel();
+        var candidates = _syncUi?.Candidates ?? [];
+        if (candidates.Count == 0)
+            panel.Children.Add(NoteLine("尚未发现主机：同网段主机需开启 mDNS/UDP 发现，或直接填写地址与配对码。", 0));
+        foreach (var host in candidates)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{host.DeviceName} · {host.Url}",
+                FontFamily = Serif(),
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Body),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0),
+            });
+            var pick = GhostButton("填入地址");
+            pick.Click += (_, _) =>
+            {
+                _vm.SyncHostUrl = host.Url;
+                _vm.SaveSync(notify: false);
+                ShowSaved(_frontDoc, "已填入主机地址，输入配对码后连接");
+                RefreshSyncPage();
+            };
+            row.Children.Add(pick);
+            panel.Children.Add(row);
+        }
+        var refresh = GhostButton("刷新发现");
+        refresh.Margin = new Thickness(0, 6, 0, 0);
+        refresh.Click += async (_, _) =>
+        {
+            if (_syncUi is null) return;
+            RefreshSyncPageMessage(await _syncUi.RefreshCandidatesAsync());
+        };
+        panel.Children.Add(refresh);
+        return panel;
+    }
+
+    private FrameworkElement ClientActionsPanel(TextBox pinBox)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        var connect = GhostButton("连接");
+        connect.Click += async (_, _) =>
+        {
+            if (_syncUi is null) return;
+            RefreshSyncPageMessage(await _syncUi.ConnectAsync(_vm.SyncHostUrl));
+        };
+        var pair = GhostButton("配对并连接");
+        pair.Click += async (_, _) =>
+        {
+            if (_syncUi is null) return;
+            RefreshSyncPageMessage(await _syncUi.PairAsync(_vm.SyncHostUrl, pinBox.Text));
+        };
+        var disconnect = GhostButton("断开");
+        disconnect.Click += async (_, _) =>
+        {
+            if (_syncUi is null) return;
+            RefreshSyncPageMessage(await _syncUi.DisconnectAsync());
+        };
+        panel.Children.Add(connect);
+        panel.Children.Add(pair);
+        panel.Children.Add(disconnect);
+        return panel;
+    }
+
+    private void RefreshSyncPageMessage(string message)
+    {
+        ShowSaved(_frontDoc, message);
+        RefreshSyncPage();
+    }
+
+    private void RefreshSyncPage()
+    {
+        if (_frontDoc is not { Category.Key: "sync" } doc) return;
+        doc.BodyHost.Content = BuildSyncBody();
+    }
+
+    private static string ShortId(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "—" : value.Length <= 8 ? value : value[..8];
 
     private static FrameworkElement RoleRow(FrameworkElement editor)
     {
