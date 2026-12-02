@@ -1,6 +1,6 @@
 # 技术架构
 
-最后校验：2026-12-01
+最后校验：2026-12-03
 
 ## 技术栈
 
@@ -45,7 +45,7 @@ easyTodo.App ──┐
 | `src/easyTodo.App/Services` | ReminderScheduler / ReminderScanPolicy / ReminderNotifications / NotificationService / TrayIcon / TrayMenuText / AppRestart / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
-| `scripts/` | 发布辅助脚本；`scripts/select_latest_tag.py` 选择最高语义版本 Tag，`scripts/tests/` 使用 Python unittest 验证纯函数 |
+| `scripts/` | 发布辅助脚本；`scripts/release-version.mjs` 统一更新 App 版本并创建发布提交/Tag，`scripts/select_latest_tag.py` 选择最高语义版本 Tag；`scripts/tests/` 使用 Python unittest 与 Node `node:test` 验证纯函数 |
 
 ## 编码约定
 
@@ -75,6 +75,7 @@ easyTodo.App ──┐
 - 纸面展开/折叠动画用 **Clip 矩形 RectAnimation、ScaleTransform 恒 1**（render-only 不触发布局）；禁止非均匀 ScaleX/ScaleY 承载内容形变（压扁文字+收尾跳变），见 [../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md](../lore/pitfalls/2026-11-19-折叠非均匀缩放压扁文字.md)
 - 主窗自绘标题栏用 **WindowChrome**（普通状态 CaptionHeight=38 / 最大化 44 / GlassFrameThickness=0 / UseAeroCaptionButtons=false），禁用 `WindowStyle=None`（最大化盖任务栏）；最大化时 `UpdateExpandedChrome` 增加 6px 顶部安全内边距，避免搜索框上边框被屏幕裁切。标题带内交互元素必须设 `WindowChrome.IsHitTestVisibleInChrome="True"` 否则点击被 caption 拖拽带吞掉；任何收起标题栏的路径必须同步把 `WindowChrome.CaptionHeight` 置 0，复位时按窗口状态恢复。全局 UI 动画由 `MainWindow.AnimationMode` 分为关闭/极速/完全三档，`AnimationsEnabled` 为关闭档的兼容判定；新增主窗级动画一律走统一入口（Choreograph、`PaperMotion.Scale` 等）并判断开关，禁止绕过入口各写各的 BeginAnimation
 - Velopack 启动钩子必须在 `Program.Main` 的 WPF 启动逻辑前执行；应用更新源只读取构建时注入的 `AssemblyMetadata("RepositoryUrl")`，不提供用户可配置更新源。发布流程见 [features/自动更新.md](features/自动更新.md)
+- 版本号只通过 `scripts/release-version.mjs` 修改；发布 Tag 必须与 `src/easyTodo.App/easyTodo.App.csproj` 的 `<Version>` 一致，发布工作流会在构建前校验。禁止只手工打 Tag 而不更新源码版本。
 - 「内存缓存+落盘」存储写路径同一步更新内存投影与磁盘（INV-011，`CanvasLayoutStore.Save`）；只写盘不改内存 = UI 静默读旧数据
 - 活页纸列表行距对齐（任务6，2026-11-21 实测增距）：列表行（BuildItemRow）一行恒 **42px** = `ArtBrushes.LooseLeafPitch`（单行标题省略号，芯片右移），分组头/chainhide 同取 42px（原 28px，用户口径「行高增加 1/2」，行数增减只动该常量）；横格画在**滚动内容背景**（`StackPanel.Background = LooseLeafRuling`）随内容走，行恒坐线——新增列表类纸面照此办理，禁止再叠静态横格层（双层画重）；列表内容左缘 ≥66 让开 46px 朱红装订线、右缘 26（原型 .pc）
 - 对「刚被同步重建、尚未完成 Loaded」的元素禁做坐标计算（`TransformToVisual` 等）：数据广播（TasksChangedMessage）会在记下/更新瞬间同步重建控件树，新元素未挂入呈现树时与主窗「不共享共同的上级」直接抛 InvalidOperationException——此类坐标动画一律延迟 `DispatcherPriority.Loaded` 执行并判 `IsLoaded`，见 [../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)

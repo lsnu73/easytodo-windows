@@ -31,6 +31,9 @@ jobs:
       - name: Test release tag selection
         run: python3 -m unittest discover -s scripts/tests -v
 
+      - name: Test release version script
+        run: node --test scripts/tests/release-version.test.mjs
+
       - name: Select latest tag
         id: select
         run: python3 scripts/select_latest_tag.py --current "$GITHUB_REF_NAME" --github-output "$GITHUB_OUTPUT"
@@ -53,6 +56,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - name: Verify source version matches release tag
+        shell: pwsh
+        run: node scripts/release-version.mjs --check "$env:RELEASE_VERSION"
 
       - name: Test pure functions
         run: dotnet test tests/easyTodo.Core.Tests/easyTodo.Core.Tests.csproj -c Release
