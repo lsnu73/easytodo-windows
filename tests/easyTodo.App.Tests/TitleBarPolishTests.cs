@@ -20,6 +20,7 @@ using easyTodo.Core.Abstractions;
 using easyTodo.Core.Models;
 using easyTodo.Core.Storage;
 using easyTodo.Core.Sync;
+using easyTodo.Sync.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
@@ -238,14 +239,13 @@ public sealed class TitleBarPolishTests
                 vm.SyncBusy.ShouldBeFalse();
                 vm.SyncText.ShouldBe("等待同步");
 
-                vm.UpdateSyncStatus(new SyncStatus(false, now, true));
+                vm.UpdateSyncStatus(new SyncStatus(SyncPhase.Online, false, now));
                 PumpDispatcher();
                 vm.SyncText.ShouldBe($"已同步 {now.ToLocalTime():HH:mm}");
 
-                vm.UpdateSyncStatus(new SyncStatus(false, null, false));
+                vm.UpdateSyncStatus(new SyncStatus(SyncPhase.Offline, false, null));
                 PumpDispatcher();
-                vm.SyncText.ShouldStartWith("同步失败");
-                vm.SyncText.ShouldContain("同步失败");
+                vm.SyncText.ShouldStartWith("已离线");
             }
             finally { DeleteDir(dir); }
         });

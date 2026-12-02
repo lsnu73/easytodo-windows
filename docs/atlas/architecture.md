@@ -8,24 +8,22 @@
 - CommunityToolkit.Mvvm（`[ObservableProperty]` / `[RelayCommand]` / `WeakReferenceMessenger`）
 - Microsoft.Extensions.Hosting（DI 容器 + IHostedService 生命周期）
 - Serilog（统一运行日志、按天滚动、保留 30 天）
-- Microsoft.Toolkit.Uwp.Notifications（Toast）、Makaretu.Dns（mDNS）、Velopack（Windows 安装、增量包与应用内更新）
+- 同步：单一 `easyTodo.Sync` 模块（进程内 Kestrel、Makaretu.Dns mDNS、UDP 发现、客户端主动 SSE），Core 为平台中立 `net10.0`
+- Microsoft.Toolkit.Uwp.Notifications（Toast）、Velopack（Windows 安装、增量包与应用内更新）
 - AI 请求使用 `HttpClient` 直连 OpenAI 兼容端点，不引用 `Microsoft.Extensions.AI`
 
 ## 分层与依赖方向（硬约束）
 
 ```
-easyTodo.App ──→ easyTodo.Client
-      │                │
-      └──→ easyTodo.SyncServer
-                  │
-                  ▼
-            easyTodo.Core   （纯净层：零 UI / 零 Windows 包）
+easyTodo.App ──┐
+               ├──→ easyTodo.Sync ──→ easyTodo.Core
+未来 CloudHost ┘
 ```
 
-- Core 不引用任何 UI/Windows 专属包；SyncServer 与 Client 互不引用，经 Core 的 SyncContracts 通信
-- App 只通过接口消费下层能力；禁止绕过 `ITodoService` 直接读写存储或调用同步
-
-> v2 目标约束（INV-024）：同步能力将收口到单一 `easyTodo.Sync` 模块，App 只通过存储/状态/UI 端口接入；上图与下方目录仍描述当前已落地结构。目标依赖方向和云端迁移边界见 [局域网同步开发文档.md §4](../局域网同步开发文档.md#4-目标架构)，决策见 [同步能力集中于单一模块](../lore/decisions/2026-11-30-同步能力集中于单一模块.md)。
+- `easyTodo.Sync` 承载全部同步协议、配对、发现、SSE、防抖、LWW、游标与会话；不得引用 WPF、WinForms、App 或具体存储
+- `easyTodo.Core` 为平台中立 `net10.0`：零 UI / 零 Windows 包，也不得反向引用 Sync
+- App 只通过接口消费下层能力：同步经 `SyncOptions` / `ISyncTaskStore` / `SyncStatus` 接入；禁止绕过 `ITodoService` 直接读写存储或调用同步
+- 同步模块边界见 [INV-024](../lore/invariants.md#inv-024)；当前代码已按该约束收口
 
 ## 目录职责
 
@@ -36,14 +34,13 @@ easyTodo.App ──→ easyTodo.Client
 | `src/easyTodo.Core/TimeParsing` | 中文时间解析（纯函数） |
 | `src/easyTodo.Core/Scheduling` | 提醒推导 / 重复推进 / 节假日（纯函数） |
 | `src/easyTodo.Core/Relations` | 父子关系校验：单父、禁环、级联推导 |
-| `src/easyTodo.Core/Sync` | 同步契约 + LWW 裁决（纯函数） |
+| `src/easyTodo.Core/Sync` | 仅保留 `TasksChangedMessage` 业务变更广播 |
 | `src/easyTodo.Core/Updates` | 固定 GitHub 更新源校验与自动检查策略（纯函数） |
 | `src/easyTodo.Core/Storage` | JsonFileStore 全量原子写 + 收敛加载 + 保存失败事件与只读快照 |
-| `src/easyTodo.SyncServer/` | 进程内 Kestrel 承载同步 API |
-| `src/easyTodo.Client/` | 心跳/对账/notify 监听/防抖触发/mDNS |
+| `src/easyTodo.Sync/` | 单一同步模块：Contracts / Protocol / Server / Client / Discovery / Composition |
 | `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形、通知中心与信封 |
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
-| `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater） |
+| `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater）+ 同步适配器（Sync/） |
 | `src/easyTodo.App/Update` | Velopack 启动钩子与更新入口接线 |
 | `src/easyTodo.App/Services` | ReminderScheduler / NotificationService / Toast / TrayIcon / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
@@ -86,8 +83,12 @@ easyTodo.App ──→ easyTodo.Client
 - 纯代码控件（`SettingsDocumentsOverlay` / `TitleSearchBox` / `EnvelopeOverlay`(已删)，无 XAML）跨宿主搬移必须 INV-009 先断旧宿主再挂新宿主（2026-11-23 起搜索框常驻标题栏、不再与档案袋封口移宿，该场景随资料卷改版终结，规则仍适用于新浮层）；它们引用的资源只允许 App.xaml 应用级键（StaticResource 跨作用域坑同前）
 - 键盘链路硬规则（2026-11-27，见 [features/快捷键.md](features/快捷键.md)）：① 修饰键与实体键必须完全相等才命中，额外 Shift 或其他修饰键不触发；② 带 Alt 的组合 WPF 把实体键报成 `Key.System`，判定与录入都必须 `e.Key == Key.System ? e.SystemKey : e.Key` 还原；③ `Popup` 是独立 HWND，窗级 `PreviewKeyDown` 隧道够不到弹层内部——需要在弹层打开时可键盘操作的控件，必须同时挂窗级隧道与弹层根元素隧道（`TitleSearchBox.HandleNavKey` 双入口模式）；④ 页面数字直达同时接受顶部数字行 `D0–D9` 与小键盘 `NumPad0–NumPad9`，文本框聚焦时输入优先，裸数字不得绑定给自定义动作；上层浮层要吞背景交互时用透明命中遮罩（`Background=Transparent`，非 `null`）
 - 前置要求 DAG（任务3）：2026-11-21 起前置边放宽为任意两任务（画布跨树连线可建，禁自引用/重复/缺失/墓碑/环），读写路径经 `PrerequisiteGraph.ValidateSetPrerequisites` / `TodoService.SetPrerequisitesAsync`（INV-013）；解锁计数口径「直接前置 ∪ 父祖先链」被测试钉死（PrerequisiteGraphTests 截图用例），改口径先改测试
+- 同步实现只允许存在于 `easyTodo.Sync`（INV-024）：App 侧只允许设置映射、`ISyncTaskStore` 适配、`TasksChangedMessage`/网络恢复转发与界面展示；不得在 App 重写配对、SSE、防抖、LWW 或游标
+- 同步协议字段命名固定：HTTP JSON 一律 camelCase（手机端严格解析），UDP 发现报文一律 snake_case；改字段名必须同时改两端并补契约测试（`Protocol_json_uses_camel_case_field_names`）
+- 同步数据端点保持 fail-closed：`/sync`、`/events`、`/heartbeat`、`/disconnect` 必须 Bearer 鉴权；主机只存 Token 哈希并绑定设备；PIN、Token、证明与任务标题不得进入日志
+- 记录级 LWW 合并可能产生「引用已删除前置」的悬空边：任务视图、画布背纸与详情时间线消费前置闭包时必须跳过缺失节点，不得用 `First` 直接取，见 [pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md](../lore/pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md)
 - Style/DataTrigger 会改写的依赖属性禁止再在元素上写本地属性值：本地值优先级最高，会静默压过触发器 Setter（时间线圆点时 `StrokeDashArray` 写成 XML 属性导致 DataTrigger 的 `{x:Null}` 永不生效、已完成节点仍显示虚线——2026-11-21 实测）；这类属性一律只放 Style 默认 Setter，见 [../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md](../lore/pitfalls/2026-11-21-WPF本地值压过样式触发器.md)
 
 ## 配置项
 
-见 [system-resources.md](system-resources.md)（实际写入路径、凭据、端口与清理）与开发文档 §14（配置语义总表）。AI 端点、认证、模型与思考档位由 %APPDATA%\easyTodo\config\providers.json 驱动，第三方契约见 [interfaces.md](interfaces.md)。自动更新设置保存在 settings.json 的 `AutoCheckUpdates` / `LastUpdateCheckAt`；GitHub 仓库地址由构建元数据 `RepositoryUrl` 提供。
+见 [system-resources.md](system-resources.md)（实际写入路径、凭据、端口与清理）与开发文档 §14（配置语义总表）。AI 端点、认证、模型与思考档位由 %APPDATA%\easyTodo\config\providers.json 驱动，第三方契约见 [interfaces.md](interfaces.md)。自动更新设置保存在 settings.json 的 `AutoCheckUpdates` / `LastUpdateCheckAt`；GitHub 仓库地址由构建元数据 `RepositoryUrl` 提供。同步设置字段（`Role` / `SyncDeviceId` / `SyncStoreId` / `SyncHostUrl` / `SyncToken` / `SyncManualDisconnect`）与三个同步状态文件见 [features/局域网同步.md](features/局域网同步.md)。

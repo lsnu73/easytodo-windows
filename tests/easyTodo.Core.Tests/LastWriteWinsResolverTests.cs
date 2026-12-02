@@ -1,5 +1,5 @@
 using easyTodo.Core.Models;
-using easyTodo.Core.Sync;
+using easyTodo.Sync.Protocol;
 using Shouldly;
 using Xunit;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;

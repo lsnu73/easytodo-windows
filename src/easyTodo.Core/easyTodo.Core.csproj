@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0-windows</TargetFramework>
+        <!-- 平台中立（INV-024）：同步模块与未来云端主机都依赖本层，不得保留 net10.0-windows -->
+        <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <!-- 纯净层：零 UI / 零 Windows 专属包依赖（开发文档 3.1/3.2） -->

@@ -14,8 +14,9 @@ public sealed class TrayIconService : IDisposable
 {
     private NotifyIcon? _icon;
 
-    public void Initialize(Action showMainWindow, string? pairingCode = null, Action? testReminder = null,
-        Action? testNotification = null)
+    public void Initialize(Action showMainWindow, Func<string?>? pairingCode = null,
+        Action? regeneratePairingCode = null, Action? revokeAllDevices = null,
+        Action? testReminder = null, Action? testNotification = null)
     {
         if (_icon is not null) return;
 
@@ -27,10 +28,22 @@ public sealed class TrayIconService : IDisposable
         };
 
         var menu = new ContextMenuStrip();
-        if (pairingCode is { } code)
-            menu.Items.Add($"配对码 {code}（局域网客户端配对用）", null, (_, _) =>
-                System.Windows.MessageBox.Show($"局域网配对码：{code}{Environment.NewLine}客户端输入此码完成配对。",
-                    "easyTodo 同步配对", MessageBoxButton.OK, MessageBoxImage.Information));
+        if (pairingCode is not null)
+        {
+            var codeItem = new ToolStripMenuItem("配对码");
+            codeItem.Click += (_, _) =>
+            {
+                var code = pairingCode() ?? "已停止";
+                System.Windows.MessageBox.Show($"局域网配对码：{code}{Environment.NewLine}客户端在「设置 → 同步连接」输入此码完成配对。",
+                    "easyTodo 同步配对", MessageBoxButton.OK, MessageBoxImage.Information);
+            };
+            menu.Items.Add(codeItem);
+            menu.Opening += (_, _) => codeItem.Text = $"配对码 {(pairingCode() ?? "已停止")}（局域网客户端配对用）";
+        }
+        if (regeneratePairingCode is not null)
+            menu.Items.Add("重新生成配对码", null, (_, _) => regeneratePairingCode());
+        if (revokeAllDevices is not null)
+            menu.Items.Add("撤销全部设备", null, (_, _) => revokeAllDevices());
         menu.Items.Add("显示主窗", null, (_, _) => showMainWindow());
         if (testReminder is not null)
             menu.Items.Add("测试提醒", null, (_, _) => testReminder());

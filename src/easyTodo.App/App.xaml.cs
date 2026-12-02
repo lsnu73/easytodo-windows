@@ -2,12 +2,12 @@ using System.Windows;
 using System.Windows.Threading;
 using easyTodo.App.Services;
 using easyTodo.App.ViewModels;
+using easyTodo.App.Infrastructure.Sync;
 using easyTodo.Core;
 using easyTodo.Core.Abstractions;
 using easyTodo.Core.Storage;
-using easyTodo.Core.Sync;
-using easyTodo.SyncServer;
-using easyTodo.Client;
+using easyTodo.Sync.Composition;
+using easyTodo.Sync.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
@@ -87,27 +87,34 @@ public partial class App : Application
                         ? new Core.Scheduling.HolidayCalendar(File.ReadAllText(file), cachePath: cachePath, clock: TimeProvider.System)
                         : new Core.Scheduling.HolidayCalendar(Core.Scheduling.HolidayCalendar.BuiltinJson, cachePath: cachePath, clock: TimeProvider.System);
                 });
-                services.AddSingleton<TodoService>();
+                services.AddSingleton(sp => new TodoService(
+                    sp.GetRequiredService<ITodoStore>(),
+                    sp.GetRequiredService<TimeProvider>(),
+                    sp.GetRequiredService<SettingsStore>().Settings.SyncDeviceId,
+                    sp.GetRequiredService<Core.Scheduling.HolidayCalendar>()));
                 services.AddSingleton<ITodoService>(sp => sp.GetRequiredService<TodoService>()); // TombstonePruneService 依赖接口
-                // 同步（角色为运行时配置：Settings.Role == host / client，开发文档 12.1；默认 client + 本机地址）
-                services.AddSingleton(sp =>
+                // 同步（INV-024）：全部协议/配对/发现/SSE/对账在 easyTodo.Sync；这里只映射设置与存储适配
+                services.AddSingleton<TodoStoreSyncAdapter>();
+                services.AddSingleton<ISyncTaskStore>(sp => sp.GetRequiredService<TodoStoreSyncAdapter>());
+                services.AddSingleton<SyncUiService>();
+                services.AddSingleton<SyncClientBridge>();
+                services.AddEasyTodoSync(sp =>
                 {
-                    var settings = sp.GetRequiredService<SettingsStore>();
+                    var settings = sp.GetRequiredService<SettingsStore>().Settings;
                     var viewModel = sp.GetRequiredService<TaskListViewModel>();
                     return new SyncOptions
                     {
-                        Role = settings.Settings.Role,
-                        HostUrl = string.IsNullOrWhiteSpace(settings.Settings.SyncHostUrl)
-                            ? "http://127.0.0.1:58080"
-                            : settings.Settings.SyncHostUrl,
-                        Token = string.IsNullOrWhiteSpace(settings.Settings.SyncToken) ? null : settings.Settings.SyncToken,
-                        DeviceId = Environment.MachineName,
-                        StoreFactory = () => sp.GetRequiredService<ITodoStore>(),
+                        Role = settings.Role,
+                        HostUrl = string.IsNullOrWhiteSpace(settings.SyncHostUrl) ? null : settings.SyncHostUrl,
+                        StoreId = string.IsNullOrWhiteSpace(settings.SyncStoreId) ? null : settings.SyncStoreId,
+                        Token = string.IsNullOrWhiteSpace(settings.SyncToken) ? null : settings.SyncToken,
+                        DeviceId = settings.SyncDeviceId,
+                        DeviceName = Environment.MachineName,
+                        ManualDisconnect = settings.SyncManualDisconnect,
+                        TaskStore = sp.GetRequiredService<ISyncTaskStore>(),
                         StatusChanged = viewModel.UpdateSyncStatus,
                     };
                 });
-                services.AddTodoSyncServer(sp => sp.GetRequiredService<SyncOptions>());
-                services.AddTodoSyncClient(sp => sp.GetRequiredService<SyncOptions>());
 
                 // 维护：启动 + 每 24h 物理清理 30 天墓碑（12.5）
                 services.AddHostedService<TombstonePruneService>();
@@ -150,6 +157,8 @@ public partial class App : Application
         var toast = _host.Services.GetRequiredService<ToastService>();
         var notifications = _host.Services.GetRequiredService<NotificationService>();
         var appSettings = _host.Services.GetRequiredService<SettingsStore>();
+        appSettings.EnsureSyncDeviceId(); // 稳定设备 GUID：首次启动生成，设备绑定与 LWW 平局使用
+        _host.Services.GetRequiredService<SyncClientBridge>(); // 先挂变更/网络转发，再启动同步引擎
         var clock = _host.Services.GetRequiredService<TimeProvider>();
 
         scheduler.ReminderDue += task =>
@@ -201,24 +210,15 @@ public partial class App : Application
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
 
-        // 托盘常驻（关主窗 = 隐藏，托盘「退出」才结束进程）；主机角色附配对码菜单（12.2-3）
-        var syncServer = _host.Services.GetServices<IHostedService>().OfType<SyncServerHostedService>().FirstOrDefault();
+        // 托盘常驻（关主窗 = 隐藏，托盘「退出」才结束进程）；主机角色附配对码与设备撤销菜单（§10.1）
+        var syncUi = _host.Services.GetRequiredService<SyncUiService>();
         _host.Services.GetRequiredService<TrayIconService>().Initialize(
-            ShowMainWindow, syncServer?.PairingCode, ShowTestReminder, ShowTestNotification);
-
-        // mDNS（12.2-1）：主机注册广告；客户端扫描自动填默认地址（未手编 SyncHostUrl 时）
-        if (syncServer is not null)
-        {
-            var advertiser = new easyTodo.Client.Discovery.MdnsAdvertiser();
-            advertiser.Start(Environment.MachineName, 58080);
-        }
-        else
-        {
-            var discovery = new easyTodo.Client.Discovery.MdnsDiscovery();
-            discovery.HostFound += (deviceId, ip, port) =>
-                Log.Information("mDNS 发现主机 {DeviceId}，地址 {Address}:{Port}", deviceId, ip, port);
-            discovery.Start();
-        }
+            ShowMainWindow,
+            syncUi.IsHost ? () => syncUi.PairingCode : null,
+            syncUi.IsHost ? syncUi.RegeneratePairingCode : null,
+            syncUi.IsHost ? () => syncUi.RevokeAllDevices() : null,
+            ShowTestReminder,
+            ShowTestNotification);
 
         mainWindow.Show();
 

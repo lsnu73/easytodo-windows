@@ -17,7 +17,9 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- LWW 已迁入 easyTodo.Sync（INV-024），纯函数测试随迁移 -->
         <ProjectReference Include="..\..\src\easyTodo.Core\easyTodo.Core.csproj" />
+        <ProjectReference Include="..\..\src\easyTodo.Sync\easyTodo.Sync.csproj" />
     </ItemGroup>
 
 </Project>

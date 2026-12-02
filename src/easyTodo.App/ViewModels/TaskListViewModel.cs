@@ -10,6 +10,7 @@ using easyTodo.Core.Scheduling;
 using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using easyTodo.Core.TimeParsing;
 using easyTodo.Core.Sync;
+using easyTodo.Sync.Contracts;
 
 namespace easyTodo.App.ViewModels;
 
@@ -105,14 +106,20 @@ public partial class TaskListViewModel : ObservableObject
         void Apply()
         {
             if (status.LastSyncedAt is { } lastSyncedAt) _lastSyncedAt = lastSyncedAt;
-            SyncBusy = status.IsSyncing;
-            SyncText = status.IsSyncing
-                ? "同步中…"
-                : status.Succeeded == false
-                    ? $"同步失败{LastSyncedSuffix()}"
-                    : _lastSyncedAt is { } last
-                        ? $"已同步 {last.ToLocalTime():HH:mm}"
-                        : "等待同步";
+            SyncBusy = status.Phase is SyncPhase.Connecting or SyncPhase.Syncing;
+            SyncText = status.Phase switch
+            {
+                SyncPhase.WaitingPairing => "等待配对",
+                SyncPhase.Hosting => "同步主机",
+                SyncPhase.Connecting => "正在连接…",
+                SyncPhase.Syncing => "同步中…",
+                SyncPhase.Online => _lastSyncedAt is { } last ? $"已同步 {last.ToLocalTime():HH:mm}" : "已连接",
+                SyncPhase.Offline => $"已离线{LastSyncedSuffix()}",
+                SyncPhase.PairRequired => "需要重新配对",
+                SyncPhase.Revoked => "设备已撤销",
+                SyncPhase.Incompatible => "协议不兼容",
+                _ => "等待同步",
+            };
         }
         if (dispatcher is null) Apply();
         else dispatcher.BeginInvoke(Apply);
@@ -282,9 +289,16 @@ public partial class TaskListViewModel : ObservableObject
     }
 
     /// <summary>前置连通闭包（双向，2026-11-22 分步序号用）：收分步家族（与 CanvasViewModel.StepFamilyIds /
-    /// DetailViewModel DAG 时间线同一口径，实现下沉 Core PrerequisiteGraph.ConnectedComponent）。</summary>
-    private static List<TodoTask> PrereqComponent(List<TodoTask> all, Guid id) =>
-        PrerequisiteGraph.ConnectedComponent(all, id).Select(g => all.First(t => t.Id == g)).ToList();
+    /// DetailViewModel DAG 时间线同一口径，实现下沉 Core PrerequisiteGraph.ConnectedComponent）。
+    /// 同步按记录级 LWW 合并，可能拉回「引用了已删除前置」的记录；缺失节点直接跳过，不能让列表刷新崩溃。</summary>
+    private static List<TodoTask> PrereqComponent(List<TodoTask> all, Guid id)
+    {
+        var byId = all.ToDictionary(t => t.Id);
+        return PrerequisiteGraph.ConnectedComponent(all, id)
+            .Where(byId.ContainsKey)
+            .Select(g => byId[g])
+            .ToList();
+    }
 
     private static bool SameDay(DateTimeOffset a, DateTimeOffset b) => a.LocalDateTime.Date == b.LocalDateTime.Date;
 

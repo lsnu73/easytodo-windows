@@ -16,18 +16,12 @@
 - 决策依据：见 [decisions/2026-11-28-添加代办使用中央输入区.md](decisions/2026-11-28-添加代办使用中央输入区.md)
 - 代码索引：见 [atlas/features/添加代办.md](../atlas/features/添加代办.md)、[atlas/features/快捷键.md](../atlas/features/快捷键.md)
 
-### SyncOptions 注册归属
-- 职责：同步运行时配置的唯一注册点在 `App.xaml.cs`；`AddTodoSyncServer/Client` 只消费工厂
-- 关键依赖：`SettingsStore.Role` → `SyncOptions.Role` → `SyncServerHostedService` 是否启动 Kestrel
-- 易错点：见 [pitfalls/2026-11-18-DI自引用注册导致启动卡死.md](pitfalls/2026-11-18-DI自引用注册导致启动卡死.md)
-- 决策依据：见 [decisions/2026-11-18-托盘与WinForms混用.md](decisions/2026-11-18-托盘与WinForms混用.md)（同属 App 层混用决策）
-
-### 同步真实状态与会话退出边界
-- 职责：标题栏同步状态只反映真实网络会话，本地保存仅表示“等待同步”
-- 关键依赖：`SyncTrigger` 30 秒防抖 → `SyncClientHostedService.SyncOnceAsync` → `SyncOptions.StatusChanged` → `TaskListViewModel.UpdateSyncStatus` → `MainWindow.ApplySyncState`；会话获取、dirty 标记与退出补发共用原子状态
-- 易错点：不得用本地保存后的 600ms 定时器伪造同步状态；`_syncing` 清零后必须再检查 dirty，否则退出边界变更只能等待心跳；状态文案只显示等待、同步中、已同步或同步失败，不再添加“同步模型 ·”前缀
-- 决策依据：见 [decisions/2026-11-28-同步状态只报告真实会话.md](decisions/2026-11-28-同步状态只报告真实会话.md)
-- 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)
+### 同步模块与界面适配链（easyTodo.Sync）
+- 职责：全部同步协议、配对、发现、SSE、对账、防抖、LWW、游标与会话逻辑只存在于 `easyTodo.Sync`；App 只做设置映射、存储适配、变更/网络转发与界面展示（INV-024）
+- 关键依赖：`SettingsStore`（Role / SyncDeviceId / SyncStoreId / SyncHostUrl / SyncToken / SyncManualDisconnect）→ App.xaml.cs 的 `SyncOptions` 工厂 → `SyncServerHostedService` / `SyncClientHostedService` / `SyncDiscoveryService`；`TasksChangedMessage` → `SyncClientBridge.NotifyLocalChanged()`；`SyncStatus` → `TaskListViewModel.UpdateSyncStatus` → `MainWindow.ApplySyncState`；设置页与托盘 → `SyncUiService` → 主机/客户端控制接口
+- 易错点：协议字段命名固定——HTTP camelCase、UDP snake_case，手机端严格解析，改字段必须两端同步并补 `Protocol_json_uses_camel_case_field_names`；数据端点必须 fail-closed，Token 只存哈希并绑定设备，PIN/Token/证明不得进日志；记录级 LWW 可产生悬空前置，视图/画布/时间线消费闭包必须跳过缺失节点（见 [pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md](pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md)）；30 秒防抖与客户端主动 SSE 不得恢复反向 notify 或 58081 监听；同步状态只按真实会话阶段显示（INV-021），不得用本地保存伪造成功；角色切换与端口配置修改后需重启应用才生效
+- 决策依据：见 [decisions/2026-12-02-局域网同步v2桌面端落地.md](decisions/2026-12-02-局域网同步v2桌面端落地.md)、[decisions/2026-11-30-同步能力集中于单一模块.md](decisions/2026-11-30-同步能力集中于单一模块.md)、[decisions/2026-11-28-同步状态只报告真实会话.md](decisions/2026-11-28-同步状态只报告真实会话.md)
+- 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)
 
 ### UseWindowsForms 混用（App 项目）
 - 职责：托盘 NotifyIcon 用 WinForms 实现（csproj `<UseWindowsForms>`）

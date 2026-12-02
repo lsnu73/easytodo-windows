@@ -1,4 +1,4 @@
-using easyTodo.Core.Sync;
+using easyTodo.Sync.Contracts;
 using Shouldly;
 using Xunit;
 

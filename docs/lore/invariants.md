@@ -127,5 +127,5 @@
 - **INV-024** 全部同步能力必须集中在单一 `easyTodo.Sync` 模块；App/UI/具体存储不得承载协议、配对、发现、SSE、防抖、LWW、游标或会话逻辑，Sync 模块不得反向依赖 App、WPF、WinForms 或具体存储。
   - 违反代价：未来迁移到云端时需要同时抽取多个项目并复制协议/裁决逻辑，产生双份实现、行为漂移和难以排查的耦合。
   - 强制点：目标项目引用图与架构测试；`easyTodo.Sync.csproj` 只允许引用 `easyTodo.Core` 和同步基础库，App 仅通过 Sync 暴露的端口交互。
-  - ⚠️ 此条暂无代码强制，属目标架构约定；当前同步代码仍分散在 `Core/Sync`、`SyncServer`、`Client`。
-  - 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)、[局域网同步开发文档.md](../局域网同步开发文档.md)
+  - ✅ 2026-12-02 已落地桌面端：旧 `Core/Sync` 协议、`SyncServer`、`Client` 已删除；`easyTodo.Core` 改为 `net10.0`；Android 客户端尚未实现。
+  - 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)、[局域网同步开发文档.md](../局域网同步开发文档.md)、[decisions/2026-12-02-局域网同步v2桌面端落地.md](decisions/2026-12-02-局域网同步v2桌面端落地.md)

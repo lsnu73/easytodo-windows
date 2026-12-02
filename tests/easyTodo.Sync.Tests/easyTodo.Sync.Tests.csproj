@@ -12,8 +12,7 @@
     <PackageReference Include="Shouldly" Version="4.3.0" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\easyTodo.SyncServer\easyTodo.SyncServer.csproj" />
+    <ProjectReference Include="..\..\src\easyTodo.Sync\easyTodo.Sync.csproj" />
     <ProjectReference Include="..\..\src\easyTodo.Core\easyTodo.Core.csproj" />
-    <ProjectReference Include="..\..\src\easyTodo.Client\easyTodo.Client.csproj" />
   </ItemGroup>
 </Project>

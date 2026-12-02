@@ -13,11 +13,20 @@ public sealed class AppSettings
     /// <summary>同步角色：host / client（第 12 章接入）。</summary>
     public string Role { get; set; } = "client";
 
-    /// <summary>主机地址（client 用；空 = 默认本机 127.0.0.1:58080）。</summary>
-    public string SyncHostUrl { get; set; } = "http://127.0.0.1:58080";
+    /// <summary>本安装实例稳定设备 ID（GUID）；首次启动生成，LWW 平局与设备绑定使用它。</summary>
+    public string SyncDeviceId { get; set; } = "";
 
-    /// <summary>配对签发的长期 Bearer token（12.2-3；空 = 未配对不鉴权）。</summary>
+    /// <summary>客户端当前主机的数据空间 ID；换主机时重置游标。</summary>
+    public string SyncStoreId { get; set; } = "";
+
+    /// <summary>主机地址（client 用；空 = 未连接）。</summary>
+    public string SyncHostUrl { get; set; } = "";
+
+    /// <summary>配对签发的长期 Bearer Token（本机凭据，不参与同步）。</summary>
     public string SyncToken { get; set; } = "";
+
+    /// <summary>用户手动断开后阻止自动重连，直到再次连接。</summary>
+    public bool SyncManualDisconnect { get; set; }
 
     /// <summary>是否启用桌面组件。</summary>
     public bool WidgetEnabled { get; set; } = true;
@@ -108,5 +117,14 @@ public sealed class SettingsStore
         {
             Log.Warning(ex, "settings.json 写入失败");
         }
+    }
+
+    /// <summary>同步设备 ID 首次生成：稳定 GUID 只用于设备绑定与 LWW 平局，展示仍用电脑名。</summary>
+    public void EnsureSyncDeviceId()
+    {
+        if (Guid.TryParseExact(Settings.SyncDeviceId, "N", out _)) return;
+        Settings.SyncDeviceId = Guid.NewGuid().ToString("N");
+        Save();
+        Log.Information("已生成本机同步设备 ID");
     }
 }

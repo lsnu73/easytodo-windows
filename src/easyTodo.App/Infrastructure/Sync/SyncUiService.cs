@@ -1,0 +1,174 @@
+using System.Windows;
+using easyTodo.App.Services;
+using easyTodo.Core;
+using easyTodo.Sync.Client;
+using easyTodo.Sync.Contracts;
+using easyTodo.Sync.Discovery;
+using easyTodo.Sync.Protocol;
+using easyTodo.Sync.Server;
+
+namespace easyTodo.App.Infrastructure.Sync;
+
+/// <summary>
+/// 设置页与托盘使用的同步门面（开发文档 §10.1）：只映射设置、转发连接/配对/设备管理请求，
+/// 不包含 PIN 校验、Token 签发、SSE 解析、LWW 或防抖逻辑。
+/// </summary>
+public sealed class SyncUiService
+{
+    private readonly SettingsStore _settings;
+    private readonly SyncClientHostedService _client;
+    private readonly SyncServerHostedService _server;
+    private readonly SyncDiscoveryService _discovery;
+    private readonly TodoService _todo;
+
+    public SyncUiService(
+        SettingsStore settings,
+        SyncClientHostedService client,
+        SyncServerHostedService server,
+        SyncDiscoveryService discovery,
+        TodoService todo)
+    {
+        _settings = settings;
+        _client = client;
+        _server = server;
+        _discovery = discovery;
+        _todo = todo;
+    }
+
+    public bool IsHost => string.Equals(_settings.Settings.Role, "host", StringComparison.OrdinalIgnoreCase);
+
+    public string DeviceId => _settings.Settings.SyncDeviceId;
+
+    public string DeviceName => Environment.MachineName;
+
+    public string? PairingCode => IsHost ? _server.PairingCode : null;
+
+    public IReadOnlyList<PairedDeviceInfo> PairedDevices => IsHost ? _server.PairedDevices : [];
+
+    public IReadOnlyList<DiscoveredHost> Candidates => IsHost ? [] : _discovery.Candidates;
+
+    public string CurrentHostUrl => _settings.Settings.SyncHostUrl;
+
+    public bool IsConnected => _client.IsConnected;
+
+    public void RegeneratePairingCode() => _server.RegeneratePairingCode();
+
+    public string RevokeDevice(string deviceId) =>
+        _server.RevokeDevice(deviceId) ? "已撤销该设备" : "设备不存在或已撤销";
+
+    public string RevokeAllDevices()
+    {
+        if (MessageBox.Show("撤销全部设备后，所有客户端需要重新输入配对码。确定继续？", "撤销全部设备",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return "已取消";
+        _server.RevokeAll();
+        return "已撤销全部设备";
+    }
+
+    public async Task<string> RefreshCandidatesAsync()
+    {
+        if (IsHost) return "主机角色不需要发现其他主机";
+        var count = await _discovery.ProbeAsync(CancellationToken.None);
+        return count > 0 ? $"发现 {count} 台主机" : "未发现主机，可手动填写地址";
+    }
+
+    /// <summary>客户端配对并连接：challenge → 证明 → confirm，成功后保存 Token/StoreId 并立即建立同步会话。</summary>
+    public async Task<string> PairAsync(string hostUrl, string pin)
+    {
+        if (IsHost) return "主机角色不需要配对";
+        hostUrl = NormalizeHostUrl(hostUrl);
+        if (hostUrl is null) return "主机地址必须是 http://IP:端口";
+        pin = pin.Trim();
+        if (pin.Length != 6 || !pin.All(char.IsAsciiDigit)) return "配对码必须是六位数字";
+
+        try
+        {
+            var health = await SyncHttp.ProbeHealthAsync(hostUrl, TimeSpan.FromSeconds(3));
+            if (health is null) return "无法连接主机，请检查地址与防火墙";
+            if (health.ProtocolVersion != SyncProtocol.Version) return "主机协议版本不兼容，请升级软件";
+
+            var mergeLocal = await AskMergeAsync(health.StoreId, health.DeviceName);
+            if (mergeLocal is null) return "已取消配对";
+
+            var result = await PairingClient.PairAsync(hostUrl, DeviceId, DeviceName, pin);
+            SaveConnection(hostUrl, result.Token, result.StoreId);
+            await _client.ConnectAsync(hostUrl, result.Token, result.StoreId, mergeLocal.Value);
+            return $"已配对并连接 {health.DeviceName}";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            return $"配对失败：{ex.Message}";
+        }
+    }
+
+    /// <summary>使用已保存的 Token 连接（或切换到指定主机）。</summary>
+    public async Task<string> ConnectAsync(string hostUrl)
+    {
+        if (IsHost) return "主机角色不需要连接";
+        hostUrl = NormalizeHostUrl(hostUrl);
+        if (hostUrl is null) return "主机地址必须是 http://IP:端口";
+        var token = _settings.Settings.SyncToken;
+        if (string.IsNullOrWhiteSpace(token)) return "尚未配对，请先输入配对码";
+
+        try
+        {
+            var health = await SyncHttp.ProbeHealthAsync(hostUrl, TimeSpan.FromSeconds(3));
+            if (health is null) return "无法连接主机，请检查地址与防火墙";
+            if (health.ProtocolVersion != SyncProtocol.Version) return "主机协议版本不兼容，请升级软件";
+
+            var mergeLocal = await AskMergeAsync(health.StoreId, health.DeviceName);
+            if (mergeLocal is null) return "已取消连接";
+
+            SaveConnection(hostUrl, token, health.StoreId);
+            await _client.ConnectAsync(hostUrl, token, health.StoreId, mergeLocal.Value);
+            return $"正在连接 {health.DeviceName}";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return $"连接失败：{ex.Message}";
+        }
+    }
+
+    public async Task<string> DisconnectAsync()
+    {
+        await _client.DisconnectAsync();
+        _settings.Settings.SyncManualDisconnect = true;
+        _settings.Save();
+        return "已断开同步连接";
+    }
+
+    /// <summary>首次连接某个数据空间且本地已有任务时询问合并方式；返回 null 表示取消。</summary>
+    private async Task<bool?> AskMergeAsync(string storeId, string hostName)
+    {
+        var localCount = _todo.All().Count;
+        var sameSpace = string.Equals(storeId, _settings.Settings.SyncStoreId, StringComparison.OrdinalIgnoreCase);
+        if (sameSpace || localCount == 0) return false;
+        await Task.CompletedTask;
+        var choice = MessageBox.Show(
+            $"本机已有 {localCount} 条任务。连接主机「{hostName}」时如何处理？\n\n" +
+            "是：合并本地任务（主机按更新时间裁决）\n否：以主机为准（本地任务将由主机数据替换）\n取消：本次不连接",
+            "连接同步主机", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
+        return choice switch
+        {
+            MessageBoxResult.Yes => true,
+            MessageBoxResult.No => false,
+            _ => null,
+        };
+    }
+
+    private void SaveConnection(string hostUrl, string token, string storeId)
+    {
+        _settings.Settings.SyncHostUrl = hostUrl;
+        _settings.Settings.SyncToken = token;
+        _settings.Settings.SyncStoreId = storeId;
+        _settings.Settings.SyncManualDisconnect = false;
+        _settings.Save();
+    }
+
+    internal static string? NormalizeHostUrl(string url)
+    {
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return null;
+        if (uri.Scheme is not ("http" or "https")) return null;
+        return uri.ToString().TrimEnd('/');
+    }
+}

@@ -22,13 +22,17 @@
 | 路径 | 内容 | 何时创建 | 是否必须保留 | 卸载 / 退出时是否清除 |
 |---|---|---|---|---|
 | %APPDATA%\easyTodo\config\providers.json | AI 厂商/模型配置与 API Key 密文 | 首次加载 AI 配置或保存设置 | 迁移配置时应保留 | 退出不删；卸载 ? |
-| %APPDATA%\easyTodo\config\settings.json | 同步、组件、通知、自动更新、快捷键、页面数字、隐私确认等设置 | 首次保存设置 | 是 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\config\settings.json | 同步（角色、设备 GUID、数据空间、主机地址、设备 Token、手动断开）、组件、通知、自动更新、快捷键、页面数字、隐私确认等设置 | 首次保存设置 | 是 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\config\holidays.json | 用户节假日覆盖数据 | 数据加载/保存时 | 是 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\config\holidays-cache.json | 官方节假日年度缓存 | 成功拉取或手动刷新 | 否，可重新拉取 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\tasks.json | 任务全量数据 | 首次保存任务 | 是，核心用户数据 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\canvas-layout.json | 画布卡片与视口布局 | 保存画布布局 | 建议保留 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\reminder-state.json | 提醒调度游标/状态 | 提醒服务运行 | 否 | 退出不删；卸载 ? |
 | %APPDATA%\easyTodo\data\notifications.json | 近 7 天通知、已读状态与通知动作 | 首次产生通知 | 否 | 退出不删；过期记录由通知服务清理；卸载 ? |
+| %APPDATA%\easyTodo\data\sync-server-state.json | 主机数据空间 StoreId 与 revision | 主机角色启动 | 是（丢弃后数据空间重建，客户端需重新全量对账） | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\data\sync-devices.json | 已配对设备（名称、Token 哈希、配对/最近联系时间） | 主机首次配对设备 | 是（删除后所有客户端需重新配对） | 退出不删；撤销设备会原子重写；卸载 ? |
+| %APPDATA%\easyTodo\data\sync-state.json | 客户端 StoreId、游标、上传快照与最近成功时间 | 客户端首次同步 | 否，可丢弃后全量对账 | 退出不删；卸载 ? |
+| %APPDATA%\easyTodo\data\sync-tokens.json（旧版） | 旧版明文配对令牌；升级时迁移为 sync-devices.json 的哈希记录 | 旧版本配对时 | 迁移后不再写入 | 保留但不读取；卸载 ? |
 | %APPDATA%\easyTodo\logs\easyTodo-*.log | Serilog 运行日志，按日期和文件大小滚动 | 应用启动后首次写日志 | 否 | 退出不删；保留 30 天；卸载 ? |
 | %LOCALAPPDATA%\easyTodo\current | Velopack 安装版程序文件 | 首次安装或更新 | 是，安装目录 | 由 Velopack 卸载器处理；实机清理策略 ? |
 | %LOCALAPPDATA%\easyTodo\Update.exe | Velopack 更新器 | 首次安装 | 是，更新依赖 | 由 Velopack 卸载器处理；实机清理策略 ? |
@@ -44,6 +48,7 @@
 | 画布布局 | data\canvas-layout.json | JSON | 用户自行备份 | 无效项收敛，不阻止任务数据 |
 | 提醒状态 | data\reminder-state.json | JSON | 无需迁移 | 过期记录由提醒服务清理 |
 | 通知 | data\notifications.json | JSON | 无需迁移；不参与局域网同步 | 仅保留近 7 天，坏记录收敛加载 |
+| 同步设备与游标 | data\sync-server-state.json、data\sync-devices.json、data\sync-state.json | JSON，原子 `.tmp` 替换 | 主机状态与设备表建议保留；客户端状态可丢弃后全量对账 | 设备表只存 Token 哈希；旧版明文令牌文件迁移为哈希 |
 
 ## 缓存与日志
 
@@ -63,10 +68,10 @@
 
 | 端口 | 用途 | 绑定地址 | 是否可配置 |
 |---|---|---|---|
-| 58080（默认） | 局域网同步主机 HTTP API | 当前同步网络的监听地址 | 是，`SyncOptions` |
-| 58081（默认） | 局域网同步客户端 notify 监听 | 当前同步网络的监听地址 | 是，`SyncOptions` |
+| 58080（默认） | 局域网同步主机 HTTP API（health/pair/sync/events/heartbeat/disconnect） | 0.0.0.0（仅主机角色监听） | 是，`SyncOptions.Port` |
+| 58082（默认） | 局域网同步 UDP 发现应答（主机）/ 探测广播（客户端） | 0.0.0.0（主机角色） | 是，`SyncOptions.DiscoveryPort` |
 
-同步服务由用户启用后启动；未启用时不监听同步端口。AI 配置只主动访问用户配置的厂商 HTTPS/HTTP 端点，不开放本地端口。
+同步服务由角色配置决定监听：主机启动 Kestrel 与 UDP 应答并注册 mDNS；客户端不监听入站端口，只主动发起 HTTP/SSE。AI 配置只主动访问用户配置的厂商 HTTPS/HTTP 端点，不开放本地端口。
 
 ## 凭据与密钥
 

@@ -37,7 +37,7 @@
 | 改画布视图/连线/展开态 | [features/画布视图.md](features/画布视图.md) |
 | 改 AI 生成任务 | [features/AI任务生成.md](features/AI任务生成.md) |
 | 改 AI 厂商/模型/Key/思考强度/模型列表 | [features/AI模型配置.md](features/AI模型配置.md) |
-| 改局域网同步或同步状态显示 | [features/局域网同步.md](features/局域网同步.md) |
+| 改局域网同步（协议/配对/发现/SSE）或同步状态显示 | [features/局域网同步.md](features/局域网同步.md) |
 | 改桌面组件 | [features/桌面组件.md](features/桌面组件.md) |
 | 改运行日志级别、文案、路径、滚动或保留期 | [features/运行日志.md](features/运行日志.md) |
 | 遇到编译/运行问题 | [getting-started.md](getting-started.md) 排障节 |

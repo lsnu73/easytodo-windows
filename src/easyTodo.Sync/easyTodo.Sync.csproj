@@ -1,22 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0-windows</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>easyTodo.Sync</RootNamespace>
     </PropertyGroup>
 
     <ItemGroup>
-        <!-- 心跳 / 对账 / notify 监听所需的生命周期与 DI 抽象（第 12 章接入） -->
-        <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+        <!-- 进程内 Kestrel 承载同步 API；SSE 与发现均为平台无关实现 -->
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="Makaretu.Dns" Version="2.0.1" />
         <PackageReference Include="Makaretu.Dns.Multicast" Version="0.27.0" />
         <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.0" />
         <PackageReference Include="Serilog" Version="4.4.0" />
+        <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
     </ItemGroup>
 
     <ItemGroup>
-        <!-- 依赖方向（开发文档 3.2）：Client → Core；与 SyncServer 互不引用 -->
+        <!-- 依赖方向（INV-024）：App/CloudHost → Sync → Core；不得引用 WPF、WinForms、App 或具体存储 -->
         <ProjectReference Include="..\easyTodo.Core\easyTodo.Core.csproj" />
     </ItemGroup>
 

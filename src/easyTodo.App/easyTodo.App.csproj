@@ -43,9 +43,9 @@
     </ItemGroup>
 
     <ItemGroup>
-        <!-- 依赖方向（开发文档 3.2）：App → Client / SyncServer，二者互不引用，共同依赖 Core -->
-        <ProjectReference Include="..\easyTodo.Client\easyTodo.Client.csproj" />
-        <ProjectReference Include="..\easyTodo.SyncServer\easyTodo.SyncServer.csproj" />
+        <!-- 依赖方向（INV-024）：App → Sync → Core；同步实现只存在于 easyTodo.Sync -->
+        <ProjectReference Include="..\easyTodo.Sync\easyTodo.Sync.csproj" />
+        <ProjectReference Include="..\easyTodo.Core\easyTodo.Core.csproj" />
     </ItemGroup>
 
 </Project>
