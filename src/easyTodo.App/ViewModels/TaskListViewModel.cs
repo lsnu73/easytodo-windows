@@ -30,7 +30,6 @@ public partial class TaskListViewModel : ObservableObject
         WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) =>
         {
             Refresh(dataChanged: true);
-            MarkSyncWaiting();
         });
         Refresh();
     }
@@ -89,17 +88,6 @@ public partial class TaskListViewModel : ObservableObject
     /// MainWindow 的纸面控件树按 (视图, 版本) 缓存复用——切纸零重建（2026-11-19 内存优化）。</summary>
     public int DataVersion { get; private set; }
 
-    private void MarkSyncWaiting()
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        void Waiting()
-        {
-            SyncText = SyncBusy ? "同步中…" : "等待同步";
-        }
-        if (dispatcher is null) Waiting();
-        else dispatcher.BeginInvoke(Waiting);
-    }
-
     public void UpdateSyncStatus(SyncStatus status)
     {
         var dispatcher = Application.Current?.Dispatcher;
@@ -107,27 +95,11 @@ public partial class TaskListViewModel : ObservableObject
         {
             if (status.LastSyncedAt is { } lastSyncedAt) _lastSyncedAt = lastSyncedAt;
             SyncBusy = status.Phase is SyncPhase.Connecting or SyncPhase.Syncing;
-            SyncText = status.Phase switch
-            {
-                SyncPhase.WaitingPairing => "等待配对",
-                SyncPhase.Hosting => _lastSyncedAt is { } hostLast ? $"上次同步 {hostLast.ToLocalTime():HH:mm}" : "等待同步",
-                SyncPhase.Connecting => "正在连接…",
-                SyncPhase.Syncing => "同步中…",
-                SyncPhase.Online => _lastSyncedAt is { } last ? $"上次同步 {last.ToLocalTime():HH:mm}" : "已连接",
-                SyncPhase.Offline => $"已离线{LastSyncedSuffix()}",
-                SyncPhase.PairRequired => "需要重新配对",
-                SyncPhase.Revoked => "设备已撤销",
-                SyncPhase.Incompatible => "协议不兼容",
-                _ => "等待同步",
-            };
+            SyncText = SyncStatusText.Format(status.Phase, _lastSyncedAt);
         }
         if (dispatcher is null) Apply();
         else dispatcher.BeginInvoke(Apply);
     }
-
-    private string LastSyncedSuffix() => _lastSyncedAt is { } last
-        ? $"（上次 {last.ToLocalTime():HH:mm}）"
-        : "";
 
     // ===== 视图数据 =====
     public void Refresh(bool dataChanged = true)
