@@ -240,7 +240,9 @@ public sealed class AiSettingsCascadeTests
                 .Count(element => Equals(element.Tag, "ai-provider-advanced-line")).ShouldBe(2);
             Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-provider-advanced:a")).ShouldBeFalse();
             Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "自定义参数").ShouldBeTrue();
-            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "全部模型高级设置").ShouldBeTrue();
+            Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "全部模型高级设置").ShouldBeFalse();
+            Descendants<Button>((DependencyObject)frontBody.Content)
+                .Any(button => (button.Tag as string)?.StartsWith("ai-model-advanced-edit") == true).ShouldBeFalse();
             Descendants<TextBlock>((DependencyObject)frontBody.Content).Any(text => text.Text == "默认档位").ShouldBeFalse();
             Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-save-provider-advanced")).ShouldBeFalse();
             Descendants<Button>((DependencyObject)frontBody.Content).Any(button => Equals(button.Tag, "ai-test-connection")).ShouldBeTrue();

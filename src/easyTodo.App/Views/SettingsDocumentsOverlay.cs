@@ -2102,11 +2102,11 @@ public sealed class SettingsDocumentsOverlay : Grid
             RefreshFrontContent();
         };
         stack.Children.Add(advancedHeader);
-        if (advancedOpen) stack.Children.Add(BuildAiProviderAdvanced(providerId, persisted, doc, saveAi));
+        if (advancedOpen) stack.Children.Add(BuildAiProviderAdvanced(doc, saveAi));
         return stack;
     }
 
-    private FrameworkElement BuildAiProviderAdvanced(string providerId, ProviderConfig? persisted, DocSheet doc, Action saveAi)
+    private FrameworkElement BuildAiProviderAdvanced(DocSheet doc, Action saveAi)
     {
         var stack = new StackPanel();
         var paramsSection = SectionLabel("自定义参数");
@@ -2128,28 +2128,6 @@ public sealed class SettingsDocumentsOverlay : Grid
                 if (_vm.SaveProviderAdvancedConfig(levelId)) ShowSaved(doc, "思考强度已生效");
                 RefreshFrontContent();
             }));
-
-        stack.Children.Add(SectionLabel("全部模型高级设置"));
-        foreach (var model in persisted?.Models ?? [])
-        {
-            var summary = $"{model.Label} · 参数 {model.StaticParams.Count} · {(model.Ladder is null ? "无思考阶梯" : $"思考 {model.Ladder.Path}")}";
-            var row = new Grid { Margin = new Thickness(0, 5, 0, 0) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(NoteLine(summary, top: 0));
-            var edit = GhostButton("修改模型");
-            edit.Tag = $"ai-model-advanced-edit:{model.Id}";
-            edit.Margin = new Thickness(8, 0, 0, 0);
-            edit.Click += (_, e) =>
-            {
-                e.Handled = true;
-                _deleteArmedModelId = null;
-                OpenAiModelDetail(providerId, model.Id);
-            };
-            Grid.SetColumn(edit, 1);
-            row.Children.Add(edit);
-            stack.Children.Add(row);
-        }
 
         var utilities = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
         var reload = GhostButton("重新加载配置");
