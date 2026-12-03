@@ -1,6 +1,6 @@
 # 文件 → 功能反查表
 
-最后校验：2026-12-01
+最后校验：2026-12-03
 
 > 只收录有业务含义的源文件。表格是唯一数据源；目录树由 project-atlas-write 的 render-file-map-tree.sh 生成，不要手改。
 
@@ -32,9 +32,10 @@ src/
 │   │   │   ├── SyncTaskRepository.cs — [局域网同步] 事务型任务存储：发件箱先写、任务表后写、远端写锁、启动补写、升级登记全部任务、首次合并登记全部任务（次：任务模型与存储）
 │   │   │   ├── SyncUiService.cs — [局域网同步] 设置页与托盘的同步门面：配对/连接/断开/设备撤销/候选刷新、设备改名、手动同步；首次合并登记全部本地任务，以主机为准清空发件箱；只暴露在线 `ConnectedDevices`（次：设置资料卷）
 │   │   │   └── TodoStoreSyncAdapter.cs — [局域网同步] `ITodoStore` → `ISyncTaskStore`/`ISyncOperationStore` 适配；远端写入后刷新 TodoService 缓存
+│   │   ├── WidgetTaskFilter.cs — [桌面组件] 组件任务范围纯函数：未删除 + Active + 到期日 = 今天，按 DueAt 排序
 │   │   └── WindowTaskViewSupport.cs — [通知中心] 去掉浮层 WS_EX_TOOLWINDOW 并挂主窗 owner，使 Popup 与信纸随主窗在任务视图分组与隐藏
-│   ├── MainWindow.xaml — [纸堆主界面] 桌面场景容器 `DeskScene`（木纹/装饰/纸堆，设置开卷时作为背景快照的截取范围）与标题栏、飞纸条、撤销纸条层级（次：设置资料卷）
-│   ├── MainWindow.xaml.cs — [纸堆主界面] 自绘标题栏（同步芯片：箭头图标 + 上次同步时间 + 点击手动同步与旋转反馈、三档动画分段控件、通知与设置图标、最大化安全内边距）、通知入口/队列/弹窗定位/Window 类级关闭处理器/`ParentSafely` 兼容 Run 的父级遍历/标题栏非客户区 HWND 钩子/失活关闭/延期与日志动作/弹窗点击打开通知中心/复制报错动作、搜索与资料卷、布局引擎、resize Render 合并与无动画布局、级联关闭、列表/日历/画布、详情路由、快捷键与中央输入区、设置开卷背景快照与恢复（次：通知中心、日历视图、画布视图、任务详情、设置资料卷、快捷键、AI任务生成、局域网同步）
+│   ├── MainWindow.xaml — [纸堆主界面] 桌面场景容器 `DeskScene`（木纹/装饰/纸堆，设置开卷时作为背景快照的截取范围）与标题栏（左侧无框图标、右侧无边框满高按钮）、飞纸条、撤销纸条层级（次：设置资料卷）
+│   ├── MainWindow.xaml.cs — [纸堆主界面] 自绘标题栏（同步芯片：箭头图标 + 上次同步时间 + 点击手动同步与旋转反馈、三档动画分段控件、通知与设置图标、无边框满高系统按钮与最大化反向外扩）、通知入口/队列/弹窗定位/Window 类级关闭处理器/`ParentSafely` 兼容 Run 的父级遍历/标题栏非客户区 HWND 钩子/失活关闭/延期与日志动作/弹窗点击打开通知中心/复制报错动作、搜索与资料卷、布局引擎、resize Render 合并与无动画布局、级联关闭、列表/日历/画布、详情路由、快捷键与中央输入区、设置开卷背景快照与恢复（次：通知中心、日历视图、画布视图、任务详情、设置资料卷、快捷键、AI任务生成、局域网同步）
 │   ├── Program.cs — [自动更新] WPF 入口，首先执行 Velopack 启动钩子
 │   ├── Services/
 │   │   ├── AppLogging.cs — [运行日志] Serilog 配置：日志目录、按天滚动、30 天保留、10 MB 单文件上限和退出刷新
@@ -63,14 +64,15 @@ src/
 │   │   ├── DetailViewModel.cs — [任务详情] 详情 VM（500ms 防抖 + 回显属性 + 时间线 + 线路布局 ApplyRailLayout→RailColumn/RailEdgeLanes）（次：分步任务与父子关系）
 │   │   ├── NewTaskDraft.cs — [添加代办] 中央输入区数据：标题、细节、截止时间、提醒与重复规则
 │   │   ├── SettingsViewModel.cs — [AI模型配置] 同步/AI/组件/通知/自动更新设置状态与存档；AI 厂商/模型草稿、连接测试、模型列表隔离、四列参数与思考表格、首个档位默认生效、ModelActiveLevelId（次：通知中心、局域网同步、桌面组件、设置资料卷、自动更新）
+│   │   ├── SyncStatusText.cs — [局域网同步] 同步芯片文案纯函数：按 `SyncPhase` 与最近成功时间生成阶段文案（次：纸堆主界面）
 │   │   ├── TaskItemViewModel.cs — [纸堆主界面] 条目 VM + 芯片（stepidx = 分步序号「i/N」+ timeod 逾期红，2026-11-22；dueOverride/EffectiveDue 虚拟实例显示时间 + WeekGroup 按行分组）（次：分步任务与父子关系）
-│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换、五视图数据、前置过滤（同步回拉的悬空前置跳过）、详情路由、撤销与当日纸；真实同步阶段文案（次：局域网同步、分步任务与父子关系、日历视图、任务服务与视图）
+│   │   └── TaskListViewModel.cs — [纸堆主界面] 视图切换、五视图数据、前置过滤（同步回拉的悬空前置跳过）、详情路由、撤销与当日纸；同步芯片接线（保留最近成功时间并调用 `SyncStatusText.Format`，任务变化不再重置文案）（次：局域网同步、分步任务与父子关系、日历视图、任务服务与视图）
 │   └── Views/
 │       ├── CalendarView.xaml.cs — [日历视图] 独立日历视图壳（占位，主窗当前代码构建）
 │       ├── CanvasView.xaml.cs — [画布视图] 独立画布视图壳（占位，主窗当前代码构建）
 │       ├── ChainCanvasSheet.xaml.cs — [画布视图] 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮 / 级联左侧导航 / 窄窗紧凑头部 / 「＋ 放置任务」 / 自动布局 / 拖拽 / 连线事件 / 展开钮 / 「＋ 放置任务」+ PlaceTask 手动放置（会话级 _extraIds，2026-11-22）（次：分步任务与父子关系、任务详情）
 │       ├── DaySheet.xaml.cs — [日历视图] 当日纸控件 xaml + 活页纸壳外观 / 收回事件 / 级联左侧导航（任务行由主窗 BuildItemRow 注入）（次：纸堆主界面）
-│       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/图钉置顶/胶囊最小化+拖拽/DIP 换算）
+│       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/图钉置顶/胶囊最小化+拖拽/DIP 换算）；任务范围调用 `WidgetTaskFilter.TodayCandidates`（只今日到期）
 │       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 完成盖章 / 删除盖章 / 三格弹层（子树来源放行；时间格使用 PaperDateTimePicker 纸面月历与双表盘）/ 集合重建重挂 ItemsSource（行容器跟随广播刷新）/ ⇄画布切换钮 / git-graph 图道（线路驱动逐边路径 DrawRailPaths + 回退车道驱动，rail 列宽随车道数加宽）+ 圆圈点击 + 级联左侧导航（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
 │       ├── NotificationCenter.cs — [通知中心] 428px 紧凑通知列表、全部/未读筛选、全部已读、删除全部、隐藏滚动条、单封直接展开、视口至少一封展开高度、无间距紧接、即时悬浮、按目标布局解析悬停、独立信纸请求；内嵌信纸的统一说明副标题、逾期「仍未完成」印章、按钮间距与异常全文滚动块
 │       ├── NotificationEnvelope.cs — [通知中心] 380×152/224 信封、六类类型色、航空条纹、齿孔邮票、邮戳、条码、头部未读印章与悬停披露、头部发布时间、逾期标题/截止时间下划线、系统错误副标题/异常首行摘要/复制报错按钮；无左侧类型长条与取走盖章
@@ -82,7 +84,7 @@ src/
 │       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 到期提醒弹窗：队列、正式类型、去斜纹、放大字号、三档动画、标题区盖章与实际显示音效（次：通知中心）
 │       ├── RenameDeviceDialog.cs — [设置资料卷] 同步设备名单行输入对话框（次：局域网同步）
 │       ├── SaveFailureDialog.xaml.cs — [任务模型与存储] 保存失败原因、未保存警告、导出与退出流程
-│       ├── SettingsDocumentsOverlay.cs — [设置资料卷] 五卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览打孔带与「资料 · 0X」编号及静态骨架 / 纸片按钮与启用状态 / 同步连接页（角色、配对码重新生成/复制、在线设备列表与刷新、设备改名、发现与连接）与桌面组件页 / 设备变化只重建列表区域 / 醒目页眉提示 → 内联编辑、防抖与滚动恢复 / 关于卷自动更新 / AI 厂商与模型级联 / 快捷键紧凑索引 / 设置检索 MatchEntries（次：快捷键、AI模型配置、局域网同步、桌面组件、自动更新）
+│       ├── SettingsDocumentsOverlay.cs — [设置资料卷] 五卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览打孔带与「资料 · 0X」编号及静态骨架 / 纸片按钮与启用状态 / 同步连接页（角色两段式、配对码行与角色行同构、在线设备列表与刷新、设备改名、发现与连接）与桌面组件页 / 设备变化只重建列表区域 / 醒目页眉提示 → 内联编辑、防抖与滚动恢复 / 关于卷自动更新 / AI 厂商与模型级联 / 快捷键紧凑索引 / 设置检索 MatchEntries（次：快捷键、AI模型配置、局域网同步、桌面组件、自动更新）
 │       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ PlayFlip 目标纸张翻转 + 窄屏字号与预览标题字距（次：日历视图）
 │       ├── StepDependencyDialog.xaml.cs — [任务详情] 分步虚线圆圈三选弹窗（取消 / 仍要完成 / 连同前置一起完成）（次：分步任务与父子关系）
 │       ├── StepViews/
@@ -153,7 +155,9 @@ tests/
 │   ├── ReminderRoutingAndTrayTests.cs — [提醒调度与托盘常驻] 到期通知来源键与业务时间、启动补偿/运行中扫描窗口、配对码文案、重启参数与启动命令纯函数回归（次：通知中心、局域网同步）
 │   ├── SaveFailureTests.cs — [任务模型与存储] 保存失败导出读回与弹窗原因/警告
 │   ├── SettingsDocumentStyleTests.cs — [设置资料卷] 五卷分类、不透明档案纸、四孔、预览打孔/骨架与骨架宽度纯函数、同步页与桌面组件页、开关说明与纸片按钮回归
-│   └── TitleBarPolishTests.cs — [纸堆主界面] 标题栏图标、三档动画、同步状态、通知外部关闭与 resize 无动画布局回归（次：局域网同步、通知中心）
+│   ├── SyncStatusTextTests.cs — [局域网同步] 同步芯片文案纯函数回归：阶段标签、上次同步时间、离线时间后缀（次：纸堆主界面）
+│   ├── TitleBarPolishTests.cs — [纸堆主界面] 标题栏图标、三档动画、同步状态、通知外部关闭与 resize 无动画布局回归（次：局域网同步、通知中心）
+│   └── WidgetTaskFilterTests.cs — [桌面组件] 今日范围、未定时排除、已完成/已删除排除与按 DueAt 排序回归
 ├── easyTodo.Core.Tests/
 │   ├── LastWriteWinsResolverTests.cs — [局域网同步] LWW 时序、平局拆分、墓碑与级联纯函数回归（引用 `easyTodo.Sync.Protocol`）
 │   ├── RailLayoutTests.cs — [任务详情] 图道线路布局 9 用例（镜像 NextTodo rail.test.ts：链 1 车道/扇出 2/扇入 2/汇入 3/宁多车道不交叉/超限剪枝/车道不穿无关节点列/无边 null/反序边跳过）
@@ -208,10 +212,10 @@ tests/
 | `src/easyTodo.App/Views/NotificationLetterWindow.cs` | [通知中心](features/通知中心.md) | — | 独立信纸窗口、固定最终大小、内容从信封矩形扩展/缩回、打开时置顶于通知中心、通知正文与动作、应用失活关闭、随主窗归组 |
 | `src/easyTodo.App/Views/NotificationEnvelope.cs` | [通知中心](features/通知中心.md) | — | 380×152/224 信封、六类类型色、航空条纹、齿孔邮票、邮戳、条码、头部未读印章与悬停披露、头部发布时间、逾期标题/截止时间下划线、系统错误副标题/异常首行摘要/复制报错按钮；无左侧类型长条与取走盖章 |
 | `src/easyTodo.App/Infrastructure/WindowTaskViewSupport.cs` | [通知中心](features/通知中心.md) | — | 去掉浮层 WS_EX_TOOLWINDOW 并挂主窗 owner，使 Popup 与信纸随主窗在任务视图分组与隐藏 |
-| `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [通知中心](features/通知中心.md)、[日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md)、[设置资料卷](features/设置资料卷.md)、[快捷键](features/快捷键.md)、[AI任务生成](features/AI任务生成.md)、[局域网同步](features/局域网同步.md) | 自绘标题栏（同步芯片：箭头图标 + 上次同步时间 + 点击手动同步与旋转反馈、三档动画分段控件、通知与设置图标、最大化安全内边距）、通知入口/队列/弹窗定位/Window 类级关闭处理器/`ParentSafely` 兼容 Run 的父级遍历/标题栏非客户区 HWND 钩子/失活关闭/延期与日志动作/弹窗点击打开通知中心/复制报错动作、搜索与资料卷、布局引擎、resize Render 合并与无动画布局、级联关闭、列表/日历/画布、详情路由、快捷键与中央输入区、设置开卷背景快照与恢复 |
-| `src/easyTodo.App/MainWindow.xaml` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 桌面场景容器 `DeskScene`（木纹/装饰/纸堆，设置开卷时作为背景快照的截取范围）与标题栏、飞纸条、撤销纸条层级 |
+| `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [通知中心](features/通知中心.md)、[日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md)、[设置资料卷](features/设置资料卷.md)、[快捷键](features/快捷键.md)、[AI任务生成](features/AI任务生成.md)、[局域网同步](features/局域网同步.md) | 自绘标题栏（同步芯片：箭头图标 + 上次同步时间 + 点击手动同步与旋转反馈、三档动画分段控件、通知与设置图标、无边框满高系统按钮与最大化反向外扩）、通知入口/队列/弹窗定位/Window 类级关闭处理器/`ParentSafely` 兼容 Run 的父级遍历/标题栏非客户区 HWND 钩子/失活关闭/延期与日志动作/弹窗点击打开通知中心/复制报错动作、搜索与资料卷、布局引擎、resize Render 合并与无动画布局、级联关闭、列表/日历/画布、详情路由、快捷键与中央输入区、设置开卷背景快照与恢复 |
+| `src/easyTodo.App/MainWindow.xaml` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 桌面场景容器 `DeskScene`（木纹/装饰/纸堆，设置开卷时作为背景快照的截取范围）与标题栏（左侧无框图标、右侧无边框满高按钮）、飞纸条、撤销纸条层级 |
 | `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md) | 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ PlayFlip 目标纸张翻转 + 窄屏字号与预览标题字距 |
-| `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs` | [设置资料卷](features/设置资料卷.md) | [快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md)、[自动更新](features/自动更新.md) | 五卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览打孔带与「资料 · 0X」编号及静态骨架 / 纸片按钮与启用状态 / 同步连接页（角色、配对码重新生成/复制、在线设备列表与刷新、设备改名、发现与连接）与桌面组件页 / 设备变化只重建列表区域 / 醒目页眉提示 → 内联编辑、防抖与滚动恢复 / 关于卷自动更新 / AI 厂商与模型级联 / 快捷键紧凑索引 / 设置检索 MatchEntries |
+| `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs` | [设置资料卷](features/设置资料卷.md) | [快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md)、[自动更新](features/自动更新.md) | 五卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览打孔带与「资料 · 0X」编号及静态骨架 / 纸片按钮与启用状态 / 同步连接页（角色两段式、配对码行与角色行同构、在线设备列表与刷新、设备改名、发现与连接）与桌面组件页 / 设备变化只重建列表区域 / 醒目页眉提示 → 内联编辑、防抖与滚动恢复 / 关于卷自动更新 / AI 厂商与模型级联 / 快捷键紧凑索引 / 设置检索 MatchEntries |
 | `src/easyTodo.App/Views/RenameDeviceDialog.cs` | [设置资料卷](features/设置资料卷.md) | [局域网同步](features/局域网同步.md) | 同步设备名单行输入对话框 |
 | `src/easyTodo.App/Views/TitleSearchBox.cs` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 标题栏中央搜索框：28px 高、4px 圆角；代办/设置条目双模式检索 + ↑/↓ 高亮与 Enter 激活统一走 HandleNavKey（窗级 + 弹层双隧道，焦点在何处都能选） |
 | `src/easyTodo.App/Services/HotkeyService.cs` | [快捷键](features/快捷键.md) | [设置资料卷](features/设置资料卷.md) | 六动作可改绑表 Actions（含 task.create 默认空格）/ Matches 命中 / Bind 冲突校验落盘 / RegisterHotKey 系统级热键 |
@@ -232,7 +236,8 @@ tests/
 | `src/easyTodo.Core/Relations/StepCurrentSelector.cs` | [桌面组件](features/桌面组件.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md) | 当前步骤推导纯函数（前置感知：首个前置全完成的 Active，回退首个 Active）；桌面组件折叠行与当日纸/日历分步折叠共用 |
 | `src/easyTodo.App/Services/AppLogging.cs` | [运行日志](features/运行日志.md) | — | Serilog 配置：日志目录、按天滚动、30 天保留、10 MB 单文件上限和退出刷新 |
 | `src/easyTodo.App/Services/WidgetLog.cs` | [桌面组件](features/桌面组件.md) | [运行日志](features/运行日志.md) | 桌面组件诊断入口，内部转 Serilog Debug，文案为中文可读句 |
-| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [局域网同步](features/局域网同步.md)、[分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换、五视图数据、前置过滤（同步回拉的悬空前置跳过）、详情路由、撤销与当日纸；真实同步阶段文案 |
+| `src/easyTodo.App/ViewModels/TaskListViewModel.cs` | [纸堆主界面](features/纸堆主界面.md) | [局域网同步](features/局域网同步.md)、[分步任务与父子关系](features/分步任务与父子关系.md)、[日历视图](features/日历视图.md)、[任务服务与视图](features/任务服务与视图.md) | 视图切换、五视图数据、前置过滤（同步回拉的悬空前置跳过）、详情路由、撤销与当日纸；同步芯片接线（保留最近成功时间并调用 `SyncStatusText.Format`，任务变化不再重置文案） |
+| `src/easyTodo.App/ViewModels/SyncStatusText.cs` | [局域网同步](features/局域网同步.md) | [纸堆主界面](features/纸堆主界面.md) | 同步芯片文案纯函数：按 `SyncPhase` 与最近成功时间生成阶段文案 |
 | `src/easyTodo.App/ViewModels/NewTaskDraft.cs` | [添加代办](features/添加代办.md) | — | 中央输入区数据：标题、细节、截止时间、提醒与重复规则 |
 | `src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs` | [添加代办](features/添加代办.md) | [纸堆主界面](features/纸堆主界面.md)、[快捷键](features/快捷键.md)、[AI任务生成](features/AI任务生成.md) | 中央添加代办输入区：时间/提醒/重复、PaperDateTimePicker 弹层与窗口定位、标题/细节、多行粘贴、Enter/Shift+Enter、AI 处理中状态 |
 | `src/easyTodo.App/Views/PaperDateTimePicker.xaml.cs` | [添加代办](features/添加代办.md) | [任务详情](features/任务详情.md) | 纸面时间选择器：月历、小时/分钟表盘、删除时间与相对时间快捷按钮；选择、清空与窗口定位 |
@@ -275,8 +280,11 @@ tests/
 | `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [通知中心](features/通知中心.md)、[局域网同步](features/局域网同步.md) | 托盘图标（Assets/app.ico 按 SM_CXSMICON 取帧，失败回退系统默认）+ 菜单（显示主窗/配对码/关闭软件/重启软件） |
 | `src/easyTodo.App/Services/TrayMenuText.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [局域网同步](features/局域网同步.md) | 托盘菜单文案纯函数：配对码动态文本与无括号弹窗说明 |
 | `src/easyTodo.App/Services/AppRestart.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 重启参数识别与 dotnet/exe 启动命令构造 |
-| `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/图钉置顶/胶囊最小化+拖拽/DIP 换算） |
+| `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/图钉置顶/胶囊最小化+拖拽/DIP 换算）；任务范围调用 `WidgetTaskFilter.TodayCandidates`（只今日到期） |
+| `src/easyTodo.App/Infrastructure/WidgetTaskFilter.cs` | [桌面组件](features/桌面组件.md) | — | 组件任务范围纯函数：未删除 + Active + 到期日 = 今天，按 DueAt 排序 |
 | `tests/easyTodo.App.Tests/DesktopWidgetTests.cs` | [桌面组件](features/桌面组件.md) | — | 默认设置、旧显示范围迁移、图钉置顶与启用/关闭生命周期回归 |
+| `tests/easyTodo.App.Tests/WidgetTaskFilterTests.cs` | [桌面组件](features/桌面组件.md) | — | 今日范围、未定时排除、已完成/已删除排除与按 DueAt 排序回归 |
+| `tests/easyTodo.App.Tests/SyncStatusTextTests.cs` | [局域网同步](features/局域网同步.md) | [纸堆主界面](features/纸堆主界面.md) | 同步芯片文案纯函数回归：阶段标签、上次同步时间、离线时间后缀 |
 | `src/easyTodo.App/Services/ForegroundWatcher.cs` | [桌面组件](features/桌面组件.md) | [运行日志](features/运行日志.md) | 前台监听 + 桌面壳类名判定；Stop 清理钩子、轮询与去重状态；`DescribeForeground` 生成中文日志句 |
 | `src/easyTodo.App/Services/WidgetVisibilityService.cs` | [桌面组件](features/桌面组件.md) | — | 组件启用/关闭生命周期、显示范围策略与隐藏去抖 |
 | `src/easyTodo.App/Services/SettingsStore.cs` | [桌面组件](features/桌面组件.md) | [通知中心](features/通知中心.md)、[快捷键](features/快捷键.md)、[自动更新](features/自动更新.md)、[局域网同步](features/局域网同步.md) | settings.json：组件启用/显示范围/置顶、通知即时弹出、自动更新检查、快捷键与页面数字；同步设备 GUID/设备名/StoreId/手动断开；旧组件可见性字段迁移；NaN 坐标持久化 |

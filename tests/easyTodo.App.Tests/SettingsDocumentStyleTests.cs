@@ -89,10 +89,14 @@ public sealed class SettingsDocumentStyleTests
                 var syncBody = (FrameworkElement)GetField<ContentControl>(front, "BodyHost").Content;
                 Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-row")).ShouldBe(5);
                 Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-key")).ShouldBe(5);
-                Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-value")).ShouldBe(5);
-                Descendants<TextBlock>(syncBody).Any(text => text.Text == "主机：其他设备连接到本机；客户端：连接主机。\n修改后需重启应用。").ShouldBeTrue();
-                var roleDescription = Descendants<Border>(syncBody).Single(border => Equals(border.Tag, "settings-role-description"));
-                Grid.GetColumn(roleDescription).ShouldBe(1);
+                Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-value")).ShouldBe(6);
+                Descendants<TextBlock>(syncBody).Any(text => text.Text == "主机：其他设备连接到本机。").ShouldBeTrue();
+                Descendants<TextBlock>(syncBody).Any(text => text.Text == "客户端：连接主机。").ShouldBeTrue();
+                Descendants<TextBlock>(syncBody).Any(text => text.Text == "修改后需重启应用。").ShouldBeTrue();
+                var roleDescriptions = Descendants<Border>(syncBody)
+                    .Where(border => Equals(border.Tag, "settings-role-description")).ToArray();
+                roleDescriptions.Length.ShouldBe(2);
+                roleDescriptions.ShouldAllBe(border => Grid.GetColumn(border) == 1);
                 var roleValue = Descendants<Border>(syncBody).First(border => Equals(border.Tag, "settings-form-value") && Grid.GetColumn(border) == 2);
                 Descendants<TextBlock>(syncBody).Any(text => text.Text == "?").ShouldBeFalse();
                 foreach (var doc in docs.Where(doc => !ReferenceEquals(doc, front)))
@@ -108,7 +112,7 @@ public sealed class SettingsDocumentStyleTests
 
                 window.UpdateLayout();
                 overlay.UpdateLayout();
-                roleDescription.ActualWidth.ShouldBeGreaterThan(80);
+                roleDescriptions[0].ActualWidth.ShouldBeGreaterThan(80);
                 roleValue.ActualWidth.ShouldBeGreaterThan(80);
                 overlay.ShowCategory("widget").ShouldBeTrue();
                 window.UpdateLayout();

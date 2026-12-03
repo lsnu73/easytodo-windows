@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-12-03（桌面组件范围、同步芯片与标题栏、设置角色行） | 桌面组件只显示今天到期的活动任务（新增 `WidgetTaskFilter.TodayCandidates` 纯函数，未定时不再进入组件）；同步芯片文案改由 `SyncStatusText.Format` 纯函数生成，任务变化广播不再重置为“等待同步”；标题栏左侧控件去外框、图标统一在同一水平线，右侧最小化/最大化/关闭改为 46px 宽无边框满高按钮，未读角标移到通知图标右上方；设置同步页角色拆成主机/客户端两段各配按钮，配对码行改为与角色行同构。修订 桌面组件、局域网同步、纸堆主界面、设置资料卷、glossary、file-map（目录树 126 文件）、changelog；lore 新增坑点 1 条与决策 1 条 |
 | 2026-12-03（本地安装包命令） | 新增 `scripts/package-windows.mjs`：读取当前 `<Version>`，执行 `dotnet publish` 与本地 `vpk pack`，产物写入 `.artifacts/releases/`；新增 `.config/dotnet-tools.json` 固定 vpk 1.2.161，发布工作流改用本地工具清单。更新 `.gitignore`、getting-started、architecture、自动更新、README task-router |
 | 2026-12-03（发布版本脚本） | 新增 `scripts/release-version.mjs`：统一更新 App `<Version>`，可用 `--commit --tag` 创建 `chore(release): vX.Y.Z` 提交与 Tag，`--check` 校验源码与发布版本一致，并扫描 `src/` 下未登记的版本项目文件。发布工作流增加 Node 版本脚本测试与 Tag/源码版本一致性检查；修订 getting-started、architecture、自动更新、README task-router |
 | 2026-12-03（两条同步通用经验） | 新增 playbook 经验 2 条：[手机连接电脑的局域网连接建立](playbook/手机连接电脑的局域网连接建立.md)（固定主机、发现、一次性配对、令牌鉴权、SSE、定期查询与断线重连时限）与 [多端待办数据的同步与一致性维护](playbook/多端待办数据的同步与一致性维护.md)（主设备、待发操作、版本游标、记录级最后写入优先、删除标记、防止重复上传与首次合并）。更新 playbook 索引与 README 阅读顺序，局域网同步功能文档补两条反向链接；未改代码 |

@@ -1139,15 +1139,8 @@ public sealed class SettingsDocumentsOverlay : Grid
         var stack = new StackPanel();
         stack.Children.Add(SectionLabel("连接"));
 
-        stack.Children.Add(RoleRow(PillGroup(
-            [("主机", "host"), ("客户端", "client")], _vm.SyncRole,
-            v =>
-            {
-                _vm.SyncRole = v;
-                saveQuiet();
-                ShowSaved(_frontDoc, "角色已改，重启应用后生效");
-                RefreshSyncPage();
-            })));
+        stack.Children.Add(RoleRow(saveQuiet));
+        stack.Children.Add(NoteLine("修改后需重启应用。", 6));
 
         var deviceName = _syncUi?.DeviceName ?? Environment.MachineName;
         var deviceId = _syncUi?.DeviceId;
@@ -1157,7 +1150,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         if (_syncUi is not null && _syncUi.IsHost)
         {
             stack.Children.Add(SectionLabel("主机配对"));
-            stack.Children.Add(FieldRow("配对码", HostPairingPanel()));
+            stack.Children.Add(PairingCodeRow());
             _pairedDevicesHost = new ContentControl { Content = PairedDevicesPanel() };
             stack.Children.Add(FieldRow("已连接设备", _pairedDevicesHost));
             stack.Children.Add(NoteLine("在客户端「同步连接」资料中输入六位配对码完成配对；断开连接的设备会从列表移除，重新连接后恢复显示。", 12));
@@ -1208,31 +1201,50 @@ public sealed class SettingsDocumentsOverlay : Grid
         return grid;
     }
 
-    private FrameworkElement HostPairingPanel()
+    /// <summary>配对码整行：与角色行同一结构，分隔线来自右侧按钮单元格的左边框，满高贯穿整行。</summary>
+    private FrameworkElement PairingCodeRow()
     {
+        var paper = new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xFD, 0xF6));
+        var line = new SolidColorBrush(Brown);
         var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(108) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var code = new TextBlock
+
+        grid.Children.Add(new Border
         {
-            Text = _syncUi?.PairingCode ?? "------",
-            FontFamily = Mono(),
-            FontSize = 22,
-            FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(Red),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        grid.Children.Add(code);
-        var divider = new Border
+            Tag = "settings-form-key",
+            Background = new SolidColorBrush(Color.FromArgb(0x2E, 0x8A, 0x6A, 0x3F)),
+            BorderBrush = line,
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Padding = new Thickness(8, 6, 8, 6),
+            Child = new TextBlock
+            {
+                Text = "配对码",
+                FontSize = 12.5,
+                FontFamily = Serif(),
+                Foreground = new SolidColorBrush(Body),
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+
+        var codeCell = new Border
         {
-            Width = 1,
-            Margin = new Thickness(16, 2, 16, 2),
-            Background = new SolidColorBrush(Color.FromArgb(0x66, 0x6F, 0x62, 0x47)),
-            VerticalAlignment = VerticalAlignment.Stretch,
+            Tag = "settings-form-value",
+            Background = paper,
+            Padding = new Thickness(10, 6, 10, 6),
+            Child = new TextBlock
+            {
+                Text = _syncUi?.PairingCode ?? "------",
+                FontFamily = Mono(),
+                FontSize = 22,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Red),
+                VerticalAlignment = VerticalAlignment.Center,
+            },
         };
-        Grid.SetColumn(divider, 1);
-        grid.Children.Add(divider);
+        Grid.SetColumn(codeCell, 1);
+        grid.Children.Add(codeCell);
 
         var actions = new StackPanel
         {
@@ -1258,9 +1270,27 @@ public sealed class SettingsDocumentsOverlay : Grid
             ShowSaved(_frontDoc, "配对码已复制");
         };
         actions.Children.Add(copy);
-        Grid.SetColumn(actions, 2);
-        grid.Children.Add(actions);
-        return grid;
+
+        var actionsCell = new Border
+        {
+            Background = paper,
+            BorderBrush = line,
+            BorderThickness = new Thickness(1, 0, 0, 0),
+            Padding = new Thickness(8, 6, 8, 6),
+            Child = actions,
+        };
+        Grid.SetColumn(actionsCell, 2);
+        grid.Children.Add(actionsCell);
+
+        return new Border
+        {
+            Tag = "settings-form-row",
+            MinHeight = 56,
+            Margin = new Thickness(0, 6, 0, 0),
+            BorderBrush = line,
+            BorderThickness = new Thickness(1),
+            Child = grid,
+        };
     }
 
     private void OnPairedDevicesChanged()
@@ -1440,18 +1470,22 @@ public sealed class SettingsDocumentsOverlay : Grid
     private static string ShortId(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "—" : value.Length <= 8 ? value : value[..8];
 
-    private static FrameworkElement RoleRow(FrameworkElement editor)
+    private FrameworkElement RoleRow(Action saveQuiet)
     {
         var paper = new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xFD, 0xF6));
+        var line = new SolidColorBrush(Brown);
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(108) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.Children.Add(new Border
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var key = new Border
         {
             Tag = "settings-form-key",
             Background = new SolidColorBrush(Color.FromArgb(0x2E, 0x8A, 0x6A, 0x3F)),
-            BorderBrush = new SolidColorBrush(Brown),
+            BorderBrush = line,
             BorderThickness = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(8, 8, 8, 8),
             Child = new TextBlock
@@ -1462,41 +1496,63 @@ public sealed class SettingsDocumentsOverlay : Grid
                 Foreground = new SolidColorBrush(Body),
                 VerticalAlignment = VerticalAlignment.Center,
             },
-        });
-        var description = new Border
+        };
+        Grid.SetRowSpan(key, 2);
+        grid.Children.Add(key);
+
+        // 两个说明各配一个按钮：主机说明后跟主机按钮，客户端说明后跟客户端按钮（上下两段，中间细分隔线）
+        void AddPart(int row, string description, string label, string role)
         {
-            Tag = "settings-role-description",
-            Background = paper,
-            Padding = new Thickness(10, 7, 10, 7),
-            Child = new TextBlock
+            var descriptionCell = new Border
             {
-                Text = "主机：其他设备连接到本机；客户端：连接主机。\n修改后需重启应用。",
-                FontSize = 11,
-                FontFamily = Serif(),
-                Foreground = new SolidColorBrush(Muted),
-                TextWrapping = TextWrapping.Wrap,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-        Grid.SetColumn(description, 1);
-        grid.Children.Add(description);
-        var value = new Border
-        {
-            Tag = "settings-form-value",
-            Background = paper,
-            BorderBrush = new SolidColorBrush(Brown),
-            BorderThickness = new Thickness(1, 0, 0, 0),
-            Padding = new Thickness(8, 6, 8, 6),
-            Child = editor,
-        };
-        Grid.SetColumn(value, 2);
-        grid.Children.Add(value);
+                Tag = "settings-role-description",
+                Background = paper,
+                BorderBrush = line,
+                BorderThickness = new Thickness(0, row == 0 ? 0 : 1, 0, 0),
+                Padding = new Thickness(10, 7, 10, 7),
+                Child = new TextBlock
+                {
+                    Text = description,
+                    FontSize = 11,
+                    FontFamily = Serif(),
+                    Foreground = new SolidColorBrush(Muted),
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            Grid.SetColumn(descriptionCell, 1);
+            Grid.SetRow(descriptionCell, row);
+            grid.Children.Add(descriptionCell);
+
+            var valueCell = new Border
+            {
+                Tag = "settings-form-value",
+                Background = paper,
+                BorderBrush = line,
+                BorderThickness = new Thickness(1, row == 0 ? 0 : 1, 0, 0),
+                Padding = new Thickness(8, 6, 8, 6),
+                Child = PillGroup([(label, role)], _vm.SyncRole, v =>
+                {
+                    _vm.SyncRole = v;
+                    saveQuiet();
+                    ShowSaved(_frontDoc, "角色已改，重启应用后生效");
+                    RefreshSyncPage();
+                }),
+            };
+            Grid.SetColumn(valueCell, 2);
+            Grid.SetRow(valueCell, row);
+            grid.Children.Add(valueCell);
+        }
+
+        AddPart(0, "主机：其他设备连接到本机。", "主机", "host");
+        AddPart(1, "客户端：连接主机。", "客户端", "client");
+
         return new Border
         {
             Tag = "settings-form-row",
             MinHeight = 56,
             Margin = new Thickness(0, 6, 0, 0),
-            BorderBrush = new SolidColorBrush(Brown),
+            BorderBrush = line,
             BorderThickness = new Thickness(1),
             Child = grid,
         };
