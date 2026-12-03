@@ -63,7 +63,7 @@ public sealed class AiTaskGenerator
             if (content is null)
                 return await LocalFallbackAsync(userInput, details, "AI 返回结构异常，已按本地解析创建");
 
-            var created = await CreateFromAiJsonAsync(content, details);
+            var created = await CreateFromAiJsonAsync(content, details, userInput);
             if (created == 0)
                 return await LocalFallbackAsync(userInput, details, "AI 返回内容校验失败，已按本地解析创建");
             return FallbackLevel.Ai;
@@ -145,7 +145,7 @@ public sealed class AiTaskGenerator
     };
 
     /// <summary>TaskDraftValidator：title 必填 / dueAt 合法 ISO8601 / steps 一层嵌套；入库走统一写路径。</summary>
-    private async Task<int> CreateFromAiJsonAsync(string content, string? details)
+    private async Task<int> CreateFromAiJsonAsync(string content, string? details, string userInput)
     {
         // 模型可能包 ```json 围栏
         var trimmed = content.Trim();
@@ -160,6 +160,7 @@ public sealed class AiTaskGenerator
         var root = JsonNode.Parse(trimmed) as JsonObject;
         if (root?["tasks"] is not JsonArray tasks) return 0;
 
+        var localParse = NaturalTimeParser.Parse(userInput, _clock.GetLocalNow());
         var count = 0;
         foreach (var t in tasks.OfType<JsonObject>())
         {
@@ -172,12 +173,19 @@ public sealed class AiTaskGenerator
             if (t["dueAt"] is JsonValue dv && dv.TryGetValue<string>(out var dueStr)
                 && DateTimeOffset.TryParse(dueStr, out var parsed))
                 dueAt = parsed;
+            dueAt = AiDueAtPolicy.Normalize(dueAt, localParse);
 
             var taskDetails = t["details"] is JsonValue nv && nv.TryGetValue<string>(out var detailsStr)
                 ? detailsStr.Trim()
                 : "";
             var task = await _service.AddAsync(title, dueAt,
                 note: taskDetails.Length > 0 ? taskDetails : count == 0 ? details ?? "" : "");
+            var recurrenceText = t["recurrence"] is JsonValue rv && rv.TryGetValue<string>(out var recurrenceValue)
+                ? recurrenceValue
+                : null;
+            var recurrence = AiRecurrencePolicy.Resolve(recurrenceText, localParse.Recurrence);
+            if (recurrence != RecurrenceRule.None)
+                await _service.UpdateAsync(task.Id, item => item.Recurrence = recurrence);
             count++;
 
             if (t["steps"] is JsonArray steps)

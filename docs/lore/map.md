@@ -160,10 +160,10 @@
 
 ### AI 配置、设置草稿与生成请求的共同真源
 - 职责：设置中的厂商/模型草稿保存后，生成链必须从同一份持久化配置读取生效厂商、默认模型和有效思考档位，不能各自维护一套连接参数
-- 关键依赖：`SettingsViewModel.SaveProvider` → `AiConfigFileService` 原子落盘与明文迁移 → `ActiveProvider/DefaultModel` → `RequestBodyComposer` → `AiTaskGenerator`；模型资料卷关闭/切厂商前的 `FlushSave` 必须完成，否则在途草稿与请求真源不一致
-- 易错点：模型阶梯与厂商阶梯的档位归属不能复制/串写（INV-015）；每个阶梯的第一个档位是默认值和删除生效档位后的回退值，不要再引入第二套默认档位状态；Key 密文和主密钥的生命周期不能拆开处理（INV-014）；模型列表异步回调必须绑定连接代次，否则旧厂商结果覆盖新状态。旧 SettingsWindow/SettingsView 已删除，新增配置项只接资料卷；漏接 Categories 或 BuildXxxBody 会导致搜索不到或中央页为空。AI 正文刷新统一走保留滚动位置的入口。AI 传输保持 `HttpClient` 直连，不引入 `Microsoft.Extensions.AI`；引入新抽象时必须重新验证参数合并、备用模型和降级链
+- 关键依赖：`SettingsViewModel.SaveProvider` → `AiConfigFileService` 原子落盘与明文迁移 → `ActiveProvider/DefaultModel` → `RequestBodyComposer` → `AiTaskGenerator` →（`PromptBuilder` 提示词 + `AiDueAtPolicy` / `AiRecurrencePolicy` 归一）→ `TodoService`；模型资料卷关闭/切厂商前的 `FlushSave` 必须完成，否则在途草稿与请求真源不一致
+- 易错点：模型阶梯与厂商阶梯的档位归属不能复制/串写（INV-015）；每个阶梯的第一个档位是默认值和删除生效档位后的回退值，不要再引入第二套默认档位状态；Key 密文和主密钥的生命周期不能拆开处理（INV-014）；模型列表异步回调必须绑定连接代次，否则旧厂商结果覆盖新状态。旧 SettingsWindow/SettingsView 已删除，新增配置项只接资料卷；漏接 Categories 或 BuildXxxBody 会导致搜索不到或中央页为空。AI 正文刷新统一走保留滚动位置的入口。AI 传输保持 `HttpClient` 直连，不引入 `Microsoft.Extensions.AI`；引入新抽象时必须重新验证参数合并、备用模型和降级链。**AI 生成字段不能只靠提示词**：结构化 Schema 增字段必须同步生成器与本地回退，截止时间与重复规则分别经 `AiDueAtPolicy` / `AiRecurrencePolicy` 归一；缺失重复字段会导致“每周/每月”输入只生成单次任务（见 [pitfalls/2026-12-04-AI生成任务丢失重复规则.md](pitfalls/2026-12-04-AI生成任务丢失重复规则.md)）；有日期无时刻默认 09:00，新增字段或默认值需补纯函数与集成测试
 - 代码索引：见 [atlas/features/AI模型配置.md](../atlas/features/AI模型配置.md)、[atlas/features/AI任务生成.md](../atlas/features/AI任务生成.md)
-- 决策依据：见 [decisions/2026-11-26-API-Key密文与凭据主密钥分离.md](decisions/2026-11-26-API-Key密文与凭据主密钥分离.md)、[decisions/2026-11-26-多厂商参数分层与思考档位继承.md](decisions/2026-11-26-多厂商参数分层与思考档位继承.md)、[decisions/2026-11-26-模型列表请求按连接配置失效.md](decisions/2026-11-26-模型列表请求按连接配置失效.md)
+- 决策依据：见 [decisions/2026-11-26-API-Key密文与凭据主密钥分离.md](decisions/2026-11-26-API-Key密文与凭据主密钥分离.md)、[decisions/2026-11-26-多厂商参数分层与思考档位继承.md](decisions/2026-11-26-多厂商参数分层与思考档位继承.md)、[decisions/2026-11-26-模型列表请求按连接配置失效.md](decisions/2026-11-26-模型列表请求按连接配置失效.md)、[decisions/2026-12-04-AI生成任务的截止时间与重复规则归一.md](decisions/2026-12-04-AI生成任务的截止时间与重复规则归一.md)
 
 ### 设置入口链（标题栏钮 → 资料卷 → 五卷存档）
 - 职责：设置只有一个入口——标题栏设置图标 / Ctrl+Alt+S，二者必须同路径

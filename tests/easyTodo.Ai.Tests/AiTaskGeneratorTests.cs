@@ -355,6 +355,60 @@ public sealed class AiTaskGeneratorTests
         }
     }
 
+    [Fact]
+    public async Task Ai_response_without_recurrence_uses_local_word_and_default_nine()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-recurrence-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var configPath = Path.Combine(dir, "providers.json");
+            File.WriteAllText(configPath, $$"""
+                {
+                  "activeVendorId": "a",
+                  "vendors": [{
+                    "id": "a",
+                    "baseUrl": "http://127.0.0.1:{{port}}/v1",
+                    "apiKey": "sk-recurrence",
+                    "defaultModelId": "plain-model",
+                    "models": [{ "id": "plain-model" }]
+                  }]
+                }
+                """);
+            var config = new AiConfigFileService(configPath, _ => new byte[32]);
+            config.Load();
+            var todos = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")), deviceId: "ai-test");
+            var generator = new AiTaskGenerator(config, todos);
+            var aiContent = """
+                {"tasks":[{"title":"完成建设银行任务中心任务","details":"【时间】每月1号\n原文依据：每月1号完成建设银行任务中心每月任务","dueAt":"2027-01-01T00:00:00+08:00"}]}
+                """;
+            var response = new JsonObject
+            {
+                ["choices"] = new JsonArray(new JsonObject
+                {
+                    ["message"] = new JsonObject { ["content"] = aiContent },
+                }),
+            }.ToJsonString();
+
+            var capture = CaptureRequestAsync(listener, response);
+            var result = await generator.GenerateAsync("每月1号完成建设银行任务中心每月任务");
+            await capture.WaitAsync(TimeSpan.FromSeconds(5));
+
+            result.ShouldBe(FallbackLevel.Ai);
+            var task = todos.All().Single();
+            task.Recurrence.ShouldBe(RecurrenceRule.Monthly);
+            task.DueAt.ShouldBe(new DateTimeOffset(2027, 1, 1, 9, 0, 0, TimeSpan.FromHours(8)));
+        }
+        finally
+        {
+            listener.Stop();
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private static async Task<(string Path, string Authorization, JsonObject Body)> CaptureRequestAsync(
         TcpListener listener,
         string response = """{"choices":[{"message":{"content":"{\"tasks\":[{\"title\":\"AI 任务\"}]}"}}]}""",

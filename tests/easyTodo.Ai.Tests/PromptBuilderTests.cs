@@ -39,9 +39,14 @@ public sealed class PromptBuilderTests
 
         system.ShouldContain("经过处理提炼");
         system.ShouldContain("不得直接照抄用户输入");
-        system.ShouldContain("地点、事件、注意事项");
+        system.ShouldContain("【地点】【时间】【事件】");
+        system.ShouldContain("09:00");
+        system.ShouldContain("recurrence");
+        system.ShouldContain("weekly");
         system.ShouldContain("原文依据");
-        system.ShouldContain("原文片段 → 地点/事件/注意事项");
+        system.ShouldContain("原样引用");
+        system.ShouldContain("不要写“未提及”");
+        system.ShouldNotContain("原文片段 →");
         PromptBuilder.StructuredOutputSchema.ShouldContain("\"details\"");
     }
 }

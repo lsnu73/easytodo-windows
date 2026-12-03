@@ -1,6 +1,6 @@
 # 文件 → 功能反查表
 
-最后校验：2026-12-03
+最后校验：2026-12-04
 
 > 只收录有业务含义的源文件。表格是唯一数据源；目录树由 project-atlas-write 的 render-file-map-tree.sh 生成，不要手改。
 
@@ -12,11 +12,13 @@ src/
 ├── easyTodo.App/
 │   ├── Ai/
 │   │   ├── AiConfigFileService.cs — [AI模型配置] 原子保存、明文 Key 加密迁移、解密与主密钥轮换（次：AI任务生成）
+│   │   ├── AiDueAtPolicy.cs — [AI任务生成] AI 截止时间归一纯函数：无明确时刻统一当日 09:00，模型缺日期时回退本地日期
 │   │   ├── AiModelListClient.cs — [AI模型配置] OpenAI 兼容 GET /models、连接测试、15 秒超时与错误反馈
-│   │   ├── AiTaskGenerator.cs — [AI任务生成] 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 逐条写入 details 与本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI（次：AI模型配置）
+│   │   ├── AiRecurrencePolicy.cs — [AI任务生成] AI 重复规则归一纯函数：模型值优先，缺失或无法识别时回退本地重复词
+│   │   ├── AiTaskGenerator.cs — [AI任务生成] 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 逐条写入 details、截止时间与重复规则归一、本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI（次：AI模型配置）
 │   │   ├── ApiKeyCipher.cs — [AI模型配置] AES-256-GCM 与 32 字节主密钥生成
 │   │   ├── CredentialStore.cs — [AI模型配置] Windows 凭据主密钥、命名账户、归属校验与本机持久化
-│   │   ├── PromptBuilder.cs — [AI任务生成] 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题、整理地点/事件/注意事项与原文依据
+│   │   ├── PromptBuilder.cs — [AI任务生成] 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题，按【地点】【时间】【事件】标注实际存在的信息、原样引用原文，缺时刻默认 09:00，并按重复词填写 recurrence
 │   │   ├── ProviderCatalog.cs — [AI模型配置] 配置收敛、旧字段兼容、默认值与明文迁移标记
 │   │   ├── ProviderModels.cs — [AI模型配置] schema v2 厂商/认证/模型/阶梯配置与内置模板（次：AI任务生成）
 │   │   └── RequestBodyComposer.cs — [AI模型配置] 厂商/模型/档位分层合并与传输保护键（次：AI任务生成）
@@ -295,7 +297,9 @@ tests/
 | `src/easyTodo.App/Ai/AiConfigFileService.cs` | [AI模型配置](features/AI模型配置.md) | [AI任务生成](features/AI任务生成.md) | 原子保存、明文 Key 加密迁移、解密与主密钥轮换 |
 | `src/easyTodo.App/Ai/CredentialStore.cs` | [AI模型配置](features/AI模型配置.md) | — | Windows 凭据主密钥、命名账户、归属校验与本机持久化 |
 | `src/easyTodo.App/Ai/AiModelListClient.cs` | [AI模型配置](features/AI模型配置.md) | — | OpenAI 兼容 GET /models、连接测试、15 秒超时与错误反馈 |
-| `src/easyTodo.App/Ai/PromptBuilder.cs` | [AI任务生成](features/AI任务生成.md) | — | 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题、整理地点/事件/注意事项与原文依据 |
-| `src/easyTodo.App/Ai/AiTaskGenerator.cs` | [AI任务生成](features/AI任务生成.md) | [AI模型配置](features/AI模型配置.md) | 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 逐条写入 details 与本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI |
+| `src/easyTodo.App/Ai/PromptBuilder.cs` | [AI任务生成](features/AI任务生成.md) | — | 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题，按【地点】【时间】【事件】标注实际存在的信息、原样引用原文，缺时刻默认 09:00，并按重复词填写 recurrence |
+| `src/easyTodo.App/Ai/AiDueAtPolicy.cs` | [AI任务生成](features/AI任务生成.md) | — | AI 截止时间归一纯函数：无明确时刻统一当日 09:00，模型缺日期时回退本地日期 |
+| `src/easyTodo.App/Ai/AiRecurrencePolicy.cs` | [AI任务生成](features/AI任务生成.md) | — | AI 重复规则归一纯函数：模型值优先，缺失或无法识别时回退本地重复词 |
+| `src/easyTodo.App/Ai/AiTaskGenerator.cs` | [AI任务生成](features/AI任务生成.md) | [AI模型配置](features/AI模型配置.md) | 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 逐条写入 details、截止时间与重复规则归一、本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI |
 | `src/easyTodo.App/Services/UpdateService.cs` | [自动更新](features/自动更新.md) | [设置资料卷](features/设置资料卷.md) | Velopack 更新服务：固定 GitHub 源、24 小时自动检查、手动检查/下载/应用重启、状态与进度 |
 | `src/easyTodo.App/Update/VelopackWiring.cs` | [自动更新](features/自动更新.md) | — | Velopack 启动钩子配置，关闭启动时自动应用已下载更新 |

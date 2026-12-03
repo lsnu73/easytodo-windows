@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-12-04（AI 生成提示词、时间与重复归一） | AI 任务生成提示词改为只列输入中实际存在的【地点】【时间】【事件】等信息，缺少的项省略，“原文依据”原样引用用户输入，不再输出注意事项与分析；有日期无时刻时 `dueAt` 默认 09:00，新增 `AiDueAtPolicy` 归一；结构化输出新增 `recurrence`，新增 `AiRecurrencePolicy`，模型缺失时回退本地重复词，AI 生成的任务可正确设置每周/每月等重复规则。移除 AI 厂商高级设置中的「全部模型高级设置」与每模型修改入口，模型仍从模型行进入模型资料卷。修订 AI任务生成、AI模型配置、_index、file-map（目录树 128 文件）、changelog；lore 新增决策 1 条与坑点 1 条 |
 | 2026-12-03（桌面组件范围、同步芯片与标题栏、设置角色行） | 桌面组件只显示今天到期的活动任务（新增 `WidgetTaskFilter.TodayCandidates` 纯函数，未定时不再进入组件）；同步芯片文案改由 `SyncStatusText.Format` 纯函数生成，任务变化广播不再重置为“等待同步”；标题栏左侧控件去外框、图标统一在同一水平线，右侧最小化/最大化/关闭改为 46px 宽无边框满高按钮，未读角标移到通知图标右上方；设置同步页角色拆成主机/客户端两段各配按钮，配对码行改为与角色行同构。修订 桌面组件、局域网同步、纸堆主界面、设置资料卷、glossary、file-map（目录树 126 文件）、changelog；lore 新增坑点 1 条与决策 1 条 |
 | 2026-12-03（本地安装包命令） | 新增 `scripts/package-windows.mjs`：读取当前 `<Version>`，执行 `dotnet publish` 与本地 `vpk pack`，产物写入 `.artifacts/releases/`；新增 `.config/dotnet-tools.json` 固定 vpk 1.2.161，发布工作流改用本地工具清单。更新 `.gitignore`、getting-started、architecture、自动更新、README task-router |
 | 2026-12-03（发布版本脚本） | 新增 `scripts/release-version.mjs`：统一更新 App `<Version>`，可用 `--commit --tag` 创建 `chore(release): vX.Y.Z` 提交与 Tag，`--check` 校验源码与发布版本一致，并扫描 `src/` 下未登记的版本项目文件。发布工作流增加 Node 版本脚本测试与 Tag/源码版本一致性检查；修订 getting-started、architecture、自动更新、README task-router |
