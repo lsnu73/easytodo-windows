@@ -1078,6 +1078,10 @@ public partial class MainWindow : Window
         TitleBarGrid.Margin = maximized && !hide
             ? new Thickness(14, TitleBarMaximizedTopInset, 0, 0)
             : new Thickness(14, 0, 0, 0);
+        // 标题栏内容整体下移安全内边距时，系统按钮反向顶出，保持按钮与标题栏等高
+        TitleRightStack.Margin = maximized && !hide
+            ? new Thickness(0, -TitleBarMaximizedTopInset, 0, 0)
+            : new Thickness(0);
 
         var chrome = WindowChrome.GetWindowChrome(this);
         if (chrome is not null) chrome.CaptionHeight = hide ? 0 : TitleBar.Height;
@@ -3848,7 +3852,7 @@ public partial class MainWindow : Window
         AnimModeControl.Visibility = ActualWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
 
         var leftWidth = TitleLeftStack.ActualWidth;
-        var rightWidth = TitleRightStack.ActualWidth > 0 ? TitleRightStack.ActualWidth : 126;
+        var rightWidth = TitleRightStack.ActualWidth > 0 ? TitleRightStack.ActualWidth : 138;
         var available = ActualWidth - leftWidth - rightWidth - 48;
         var searchWidth = Math.Clamp(available, 180, 320);
         var searchLeft = leftWidth + 12 + Math.Max(0, (available - searchWidth) / 2);
