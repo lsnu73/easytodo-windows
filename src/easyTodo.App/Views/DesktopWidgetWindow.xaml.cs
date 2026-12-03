@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.Messaging;
 using easyTodo.Core;
 using easyTodo.Core.Relations;
 using easyTodo.Core.Sync;
-using TaskStatus = easyTodo.Core.Models.TaskStatus;
 using easyTodo.Core.Abstractions;
 using easyTodo.Core.Models;
 using easyTodo.App.Infrastructure;
@@ -75,13 +74,9 @@ public partial class DesktopWidgetWindow : Window
         var today = _clock.GetLocalNow().LocalDateTime.Date;
         var all = _service.All();
 
-        // 查询范围不变（11.3）：Active 且（无到期或到期日 = 今天），按 DueAt 排序；
-        // 不再 Take(12) —— 列表限高约 5 行，超出滚轮查看（④）
-        var candidates = all
-            .Where(t => t.DeletedAt is null && t.Status == TaskStatus.Active &&
-                        (t.DueAt is null || t.DueAt.Value.LocalDateTime.Date == today))
-            .OrderBy(t => t.DueAt)
-            .ToList();
+        // 查询范围（11.3）：只显示今天到期的 Active 任务，未定时代办不进组件；
+        // 列表限高约 5 行，超出滚轮查看（④）
+        var candidates = WidgetTaskFilter.TodayCandidates(all, today);
 
         // 分步折叠（②）：候选集中「有未完成 Step 子任务」的父任务折叠成一行；
         // 无子步骤或全部子步骤已完成的父任务按普通行显示（圆圈完成父任务本身）
