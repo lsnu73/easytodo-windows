@@ -36,4 +36,55 @@ public static class StepCurrentSelector
 
         return (steps[zeroBased], zeroBased + 1, steps.Count);
     }
+
+    /// <summary>
+    /// 把候选行中的父子分步组折叠为当前步骤（未定时列表用）：
+    /// 父任务行替换为当前步骤；同组其他步骤行隐藏；父任务不在候选行时，步骤行只保留当前步骤。
+    /// 非分步任务保持原顺序原样返回。
+    /// </summary>
+    public static IReadOnlyList<TodoTask> CollapseToCurrentSteps(
+        IReadOnlyList<TodoTask> rows, IReadOnlyList<TodoTask> all)
+    {
+        var byId = all.ToDictionary(t => t.Id);
+        var currentByParent = new Dictionary<Guid, TodoTask>();
+        foreach (var parentId in all
+                     .Where(t => t.Kind == TaskKind.Step && t.ParentTaskId is not null && t.DeletedAt is null)
+                     .Select(t => t.ParentTaskId!.Value)
+                     .Distinct())
+        {
+            if (!byId.TryGetValue(parentId, out var parent) || parent.DeletedAt is not null) continue;
+            if (Current(parent, all) is { } current)
+                currentByParent[parentId] = current.Step;
+        }
+
+        var parentsInRows = rows
+            .Where(t => currentByParent.ContainsKey(t.Id))
+            .Select(t => t.Id)
+            .ToHashSet();
+
+        var result = new List<TodoTask>(rows.Count);
+        var emitted = new HashSet<Guid>();
+        foreach (var task in rows)
+        {
+            // 父任务行 → 只保留当前步骤
+            if (currentByParent.TryGetValue(task.Id, out var current) && task.Id != current.Id)
+            {
+                if (emitted.Add(current.Id)) result.Add(current);
+                continue;
+            }
+
+            if (task.Kind == TaskKind.Step && task.ParentTaskId is { } parentId)
+            {
+                // 父任务也在候选中：由父任务行统一折叠，步骤行不单独出现
+                if (parentsInRows.Contains(parentId)) continue;
+                // 父任务不在候选中：只保留当前步骤，后续未完成步骤隐藏
+                if (currentByParent.TryGetValue(parentId, out var parentCurrent) && task.Id != parentCurrent.Id)
+                    continue;
+            }
+
+            if (emitted.Add(task.Id)) result.Add(task);
+        }
+
+        return result;
+    }
 }

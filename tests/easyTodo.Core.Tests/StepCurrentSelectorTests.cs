@@ -231,4 +231,102 @@ public class StepCurrentSelectorTests
         current.Value.Index.ShouldBe(1); // 墓碑不占号：s1 是过滤后列表的第 1 位
         current.Value.Total.ShouldBe(1); // 墓碑不计入总步数
     }
+
+    // ===== CollapseToCurrentSteps：未定时列表只保留当前步骤 =====
+
+    [Fact]
+    public void Collapse_replaces_parent_row_with_current_step_and_hides_later_steps()
+    {
+        var parent = Make("装修书房", T0);
+        var s1 = Make("量尺寸", T0.AddMinutes(1), parent.Id, TaskKind.Step);
+        var s2 = Make("买板材", T0.AddMinutes(2), parent.Id, TaskKind.Step);
+        var all = new[] { parent, s1, s2 };
+
+        var result = StepCurrentSelector.CollapseToCurrentSteps([parent, s1, s2], all);
+
+        result.ToArray().ShouldBe([s1]);
+    }
+
+    [Fact]
+    public void Collapse_advances_to_next_step_after_current_completes()
+    {
+        var parent = Make("装修书房", T0);
+        var s1 = Make("量尺寸", T0.AddMinutes(1), parent.Id, TaskKind.Step, TaskStatus.Completed);
+        var s2 = Make("买板材", T0.AddMinutes(2), parent.Id, TaskKind.Step);
+        var s3 = Make("刷漆", T0.AddMinutes(3), parent.Id, TaskKind.Step);
+        var all = new[] { parent, s1, s2, s3 };
+
+        var result = StepCurrentSelector.CollapseToCurrentSteps([parent, s2, s3], all);
+
+        result.ToArray().ShouldBe([s2]); // 已完成的 s1 不在未定时列表；当前步骤推进到 s2
+    }
+
+    [Fact]
+    public void Collapse_filters_step_rows_when_parent_is_not_in_rows()
+    {
+        var parent = Make("装修书房", T0);
+        parent.DueAt = T0; // 父任务已定时，不在未定时列表
+        var s1 = Make("量尺寸", T0.AddMinutes(1), parent.Id, TaskKind.Step);
+        var s2 = Make("买板材", T0.AddMinutes(2), parent.Id, TaskKind.Step);
+        var all = new[] { parent, s1, s2 };
+
+        var result = StepCurrentSelector.CollapseToCurrentSteps([s1, s2], all);
+
+        result.ToArray().ShouldBe([s1]); // 只保留当前步骤，后续步骤隐藏
+    }
+
+    [Fact]
+    public void Collapse_does_not_inject_a_current_step_that_is_absent_from_rows()
+    {
+        var parent = Make("装修书房", T0);
+        var current = Make("当前步骤（已定时）", T0.AddMinutes(1), parent.Id, TaskKind.Step);
+        current.DueAt = T0.AddDays(1);
+        var later = Make("后续步骤（未定时）", T0.AddMinutes(2), parent.Id, TaskKind.Step);
+        var all = new[] { parent, current, later };
+
+        var result = StepCurrentSelector.CollapseToCurrentSteps([later], all);
+
+        result.ShouldBeEmpty(); // 父任务不在候选中时，不为后续步骤补入已定时的当前步骤
+    }
+
+    [Fact]
+    public void Collapse_respects_blocking_prerequisites_when_picking_current_step()
+    {
+        var parent = Make("装修书房", T0);
+        var blocked = Make("被挡步骤", T0.AddMinutes(1), parent.Id, TaskKind.Step);
+        var gate = Make("门卫步骤", T0.AddMinutes(2), parent.Id, TaskKind.Step);
+        blocked.PrerequisiteIds = [gate.Id];
+        var all = new[] { parent, blocked, gate };
+
+        var result = StepCurrentSelector.CollapseToCurrentSteps([parent, blocked, gate], all);
+
+        result.ToArray().ShouldBe([gate]); // 首个可做步骤是门卫，被挡步骤与更后步骤不显示
+    }
+
+    [Fact]
+    public void Collapse_keeps_regular_tasks_in_their_original_order()
+    {
+        var parent = Make("装修书房", T0);
+        var s1 = Make("量尺寸", T0.AddMinutes(1), parent.Id, TaskKind.Step);
+        var first = Make("普通任务一", T0.AddMinutes(2));
+        var second = Make("普通任务二", T0.AddMinutes(3));
+        var all = new[] { parent, s1, first, second };
+
+        var result = StepCurrentSelector.CollapseToCurrentSteps([first, parent, second], all);
+
+        result.ToArray().ShouldBe([first, s1, second]);
+    }
+
+    [Fact]
+    public void Collapse_keeps_parent_when_all_steps_are_completed()
+    {
+        var parent = Make("装修书房", T0);
+        var s1 = Make("量尺寸", T0.AddMinutes(1), parent.Id, TaskKind.Step, TaskStatus.Completed);
+        var s2 = Make("买板材", T0.AddMinutes(2), parent.Id, TaskKind.Step, TaskStatus.Completed);
+        var all = new[] { parent, s1, s2 };
+
+        var result = StepCurrentSelector.CollapseToCurrentSteps([parent], all);
+
+        result.ToArray().ShouldBe([parent]); // 没有当前步骤时父任务按普通任务显示
+    }
 }

@@ -172,6 +172,12 @@ public partial class TaskListViewModel : ObservableObject
                     .ThenBy(r => r.EffDue ?? DateTimeOffset.MaxValue)
                     .ThenBy(r => r.Task.UpdatedAt)
                     .ToList();
+            if (CurrentView == SheetViewId.Undated)
+                // 未定时纸：父子分步组只保留当前步骤（与当日纸/日历同口径）
+                orderedRows = StepCurrentSelector
+                    .CollapseToCurrentSteps(orderedRows.Select(r => r.Task).ToList(), all)
+                    .Select(t => (t, t.DueAt))
+                    .ToList();
 
             foreach (var (t, eff) in orderedRows)
             {
@@ -240,7 +246,8 @@ public partial class TaskListViewModel : ObservableObject
                 + Enumerable.Range(0, 7).Sum(i => Virtual(now.AddDays(i))),
             [SheetViewId.Calendar] = all.Count(t => t.DueAt is not null),
             [SheetViewId.Canvas] = 0,
-            [SheetViewId.Undated] = front.Count(t => t.Status == TaskStatus.Active && t.DueAt is null),
+            [SheetViewId.Undated] = StepCurrentSelector.CollapseToCurrentSteps(
+                front.Where(t => t.Status == TaskStatus.Active && t.DueAt is null).ToList(), all).Count,
             [SheetViewId.Trash] = _service.Query(TaskViewFilter.Deleted).Count,
         };
         OnPropertyChanged(nameof(PreviewCounts));
