@@ -49,7 +49,7 @@ public class NaturalTimeParserTests
     [Fact]
     public void Date_only_uses_caller_default_time() =>
         NaturalTimeParser.Parse("明天去买菜", Now, TimeSpan.FromHours(14, 30)).Time!
-            .ShouldBe(Now.Date.AddDays(1).AddHours(14).AddMinutes(30));
+            .ShouldBe(new DateTimeOffset(Now.Date.AddDays(1).AddHours(14).AddMinutes(30), Now.Offset));
 
     // ===== 星期 =====
     [Fact]
