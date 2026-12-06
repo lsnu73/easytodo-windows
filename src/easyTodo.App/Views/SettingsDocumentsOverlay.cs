@@ -3049,7 +3049,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         }));
 
         stack.Children.Add(SectionLabel("应用"));
-        stack.Children.Add(StaticRow("应用", "easyTodo · 纸堆原型"));
+        stack.Children.Add(StaticRow("程序目录", Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)));
         stack.Children.Add(StaticRow("数据目录", dataDir));
         return stack;
     }
