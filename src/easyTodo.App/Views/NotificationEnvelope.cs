@@ -106,7 +106,7 @@ public sealed class NotificationEnvelope : UserControl
         canvas.Children.Add(_flap);
 
         var head = new Grid { Width = 294, Height = 15 };
-        Canvas.SetLeft(head, 66);
+        Canvas.SetLeft(head, 34);
         Canvas.SetTop(head, 12);
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -139,14 +139,14 @@ public sealed class NotificationEnvelope : UserControl
             FontSize = 19,
             FontWeight = FontWeights.SemiBold,
             Foreground = AirMailArt.InkBrush,
-            Width = 292,
+            Width = 300,
             Height = 64,
             LineHeight = 32,
             TextWrapping = TextWrapping.Wrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Tag = "notification-title",
         };
-        Canvas.SetLeft(_title, 66);
+        Canvas.SetLeft(_title, 34);
         Canvas.SetTop(_title, 29);
         canvas.Children.Add(_title);
 
@@ -155,13 +155,13 @@ public sealed class NotificationEnvelope : UserControl
             FontFamily = AirMailArt.SansFont,
             FontSize = 11.5,
             Foreground = AirMailArt.Brush("#8A8478"),
-            Width = 292,
+            Width = 300,
             Height = 18,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Collapsed,
             Tag = "notification-subtitle",
         };
-        Canvas.SetLeft(_subtitle, 66);
+        Canvas.SetLeft(_subtitle, 34);
         Canvas.SetTop(_subtitle, 64);
         canvas.Children.Add(_subtitle);
 
@@ -171,14 +171,14 @@ public sealed class NotificationEnvelope : UserControl
             FontSize = 13,
             LineHeight = 22,
             Foreground = AirMailArt.MutedBrush,
-            Width = 292,
+            Width = 300,
             Height = 22,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Opacity = 0,
             RenderTransform = _summaryShift,
             Tag = "notification-summary",
         };
-        Canvas.SetLeft(_summary, 66);
+        Canvas.SetLeft(_summary, 34);
         Canvas.SetTop(_summary, 101);
         canvas.Children.Add(_summary);
 
@@ -187,14 +187,14 @@ public sealed class NotificationEnvelope : UserControl
             FontFamily = AirMailArt.MonoFont,
             FontSize = 11,
             Foreground = AirMailArt.MutedBrush,
-            Width = 292,
+            Width = 300,
             Height = 18,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Opacity = 0,
             RenderTransform = _metaShift,
             Tag = "notification-meta",
         };
-        Canvas.SetLeft(_meta, 66);
+        Canvas.SetLeft(_meta, 34);
         Canvas.SetTop(_meta, 131);
         canvas.Children.Add(_meta);
 
@@ -208,7 +208,7 @@ public sealed class NotificationEnvelope : UserControl
             RenderTransform = _actionsShift,
             Tag = "notification-actions",
         };
-        Canvas.SetLeft(_actions, 66);
+        Canvas.SetLeft(_actions, 34);
         Canvas.SetTop(_actions, 164);
         canvas.Children.Add(_actions);
 
@@ -271,7 +271,7 @@ public sealed class NotificationEnvelope : UserControl
             Foreground = AirMailArt.StripeRedBrush,
         };
         // 放在头部时间左侧，作为未读印章；点开信纸后隐藏
-        Canvas.SetRight(_unreadStamp, 96);
+        Canvas.SetRight(_unreadStamp, 150);
         Canvas.SetTop(_unreadStamp, 6);
         canvas.Children.Add(_unreadStamp);
 

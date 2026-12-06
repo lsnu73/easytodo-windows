@@ -578,7 +578,7 @@ internal sealed class NotificationLetter : Border
     private readonly TextBlock _sub;
     private readonly TextBlock _registered;
     private readonly TextBlock _body;
-    private readonly ScrollViewer _detailScroll;
+    private readonly ScrollViewer _contentScroll;
     private readonly TextBlock _detailText;
     private readonly TextBlock _dueLabel;
     private readonly TextBlock _dueValue;
@@ -669,7 +669,7 @@ internal sealed class NotificationLetter : Border
         header.Children.Add(_stamp);
         content.Children.Add(header);
 
-        var perforation = new Grid { Height = 14, Margin = new Thickness(0, 26, 0, 24) };
+        var perforation = new Grid { Height = 14, Margin = new Thickness(0, 12, 0, 14) };
         var dots = new Rectangle { Height = 3, Fill = AirMailArt.PerforationBrush, VerticalAlignment = VerticalAlignment.Center };
         perforation.Children.Add(dots);
         _registered = new TextBlock
@@ -696,9 +696,6 @@ internal sealed class NotificationLetter : Border
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Top,
         };
-        var bodyPanel = new DockPanel();
-        DockPanel.SetDock(_body, Dock.Top);
-        bodyPanel.Children.Add(_body);
         _detailText = new TextBlock
         {
             FontFamily = AirMailArt.MonoFont,
@@ -706,19 +703,22 @@ internal sealed class NotificationLetter : Border
             LineHeight = 18,
             Foreground = AirMailArt.Brush("#5A544C"),
             TextWrapping = TextWrapping.Wrap,
-        };
-        _detailScroll = new ScrollViewer
-        {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Margin = new Thickness(0, 14, 0, 0),
             Visibility = Visibility.Collapsed,
             Tag = "letter-error-detail",
-            Content = _detailText,
         };
-        bodyPanel.Children.Add(_detailScroll);
-        Grid.SetRow(bodyPanel, 2);
-        content.Children.Add(bodyPanel);
+        var bodyStack = new StackPanel();
+        bodyStack.Children.Add(_body);
+        bodyStack.Children.Add(_detailText);
+        _contentScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Tag = "letter-content-scroll",
+            Content = bodyStack,
+        };
+        Grid.SetRow(_contentScroll, 2);
+        content.Children.Add(_contentScroll);
 
         _dueCard = new Border
         {
@@ -726,21 +726,33 @@ internal sealed class NotificationLetter : Border
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(2),
             Background = new SolidColorBrush(Color.FromArgb(0x9E, 0xFC, 0xFA, 0xF2)),
-            Padding = new Thickness(20, 18, 20, 18),
-            Margin = new Thickness(0, 26, 0, 0),
+            Padding = new Thickness(16, 10, 16, 10),
+            Margin = new Thickness(0, 16, 0, 0),
         };
         var dueGrid = new Grid();
         dueGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         dueGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var dueLeft = new StackPanel();
-        _dueLabel = new TextBlock { FontFamily = AirMailArt.MonoFont, FontSize = 10, Foreground = AirMailArt.MutedBrush, Margin = new Thickness(0, 0, 0, 8) };
+        _dueLabel = new TextBlock { FontFamily = AirMailArt.MonoFont, FontSize = 10, Foreground = AirMailArt.MutedBrush, Margin = new Thickness(0, 0, 0, 4) };
         dueLeft.Children.Add(_dueLabel);
-        _dueValue = new TextBlock { FontFamily = AirMailArt.MonoFont, FontSize = 32, FontWeight = FontWeights.Bold, Foreground = AirMailArt.InkBrush };
-        dueLeft.Children.Add(_dueValue);
-        _dueDate = new TextBlock { FontFamily = AirMailArt.MonoFont, FontSize = 11, Foreground = AirMailArt.MutedBrush, Margin = new Thickness(0, 8, 0, 0) };
-        dueLeft.Children.Add(_dueDate);
+        var timeRow = new Grid();
+        timeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        timeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _dueValue = new TextBlock { FontFamily = AirMailArt.MonoFont, FontSize = 28, FontWeight = FontWeights.Bold, Foreground = AirMailArt.InkBrush, VerticalAlignment = VerticalAlignment.Bottom };
+        timeRow.Children.Add(_dueValue);
+        _dueDate = new TextBlock
+        {
+            FontFamily = AirMailArt.MonoFont,
+            FontSize = 11,
+            Foreground = AirMailArt.MutedBrush,
+            Margin = new Thickness(12, 0, 0, 4),
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        Grid.SetColumn(_dueDate, 1);
+        timeRow.Children.Add(_dueDate);
+        dueLeft.Children.Add(timeRow);
         dueGrid.Children.Add(dueLeft);
-        _dueDial = AirMailArt.CreateDial(62, AirMailArt.PostmarkBrush);
+        _dueDial = AirMailArt.CreateDial(48, AirMailArt.PostmarkBrush);
         _dueDial.Opacity = .32;
         _dueDial.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(_dueDial, 1);
@@ -784,7 +796,7 @@ internal sealed class NotificationLetter : Border
         Grid.SetRow(_dueCard, 3);
         content.Children.Add(_dueCard);
 
-        var footer = new Grid { Margin = new Thickness(0, 26, 0, 0) };
+        var footer = new Grid { Margin = new Thickness(0, 16, 0, 0) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _buttons = new WrapPanel { VerticalAlignment = VerticalAlignment.Bottom };
@@ -869,26 +881,17 @@ internal sealed class NotificationLetter : Border
         if (notification.Kind == NotificationKind.SoftwareError)
         {
             var reason = NotificationEnvelope.BuildErrorSummary(notification);
-            if (notification.Message.Length > 0)
-            {
-                _body.Inlines.Add(notification.Message);
-                if (reason.Length > 0)
-                {
-                    _body.Inlines.Add(new System.Windows.Documents.LineBreak());
-                    _body.Inlines.Add(new System.Windows.Documents.LineBreak());
-                }
-            }
             if (reason.Length > 0)
                 _body.Inlines.Add(new System.Windows.Documents.Run(reason) { FontWeight = FontWeights.SemiBold });
             _detailText.Text = notification.Detail ?? "";
-            _detailScroll.Visibility = string.IsNullOrEmpty(notification.Detail)
+            _detailText.Visibility = string.IsNullOrEmpty(notification.Detail)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
         }
         else
         {
             _body.Inlines.Add(notification.Message);
-            _detailScroll.Visibility = Visibility.Collapsed;
+            _detailText.Visibility = Visibility.Collapsed;
         }
 
         var due = DueCopy(notification);
