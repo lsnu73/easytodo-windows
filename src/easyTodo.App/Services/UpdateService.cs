@@ -206,8 +206,20 @@ public sealed class UpdateService
         }
 
         _settings.Save();
-        Log.Information("开始应用更新：{Version}", asset.Version);
-        _manager.ApplyUpdatesAndRestart(asset);
+        (System.Windows.Application.Current as App)?.MarkExitReason(ExitReason.UpdateRestart);
+        Log.Information("应用退出，退出原因：{Reason}，目标版本 {Version}",
+            ExitReasonText.Describe(ExitReason.UpdateRestart), asset.Version);
+        // 更新器通常直接结束进程，不会走 OnExit；先清掉会话标记，避免下次启动误报“上次未正常退出”。
+        CrashLogRecovery.EndSession();
+        try
+        {
+            _manager.ApplyUpdatesAndRestart(asset);
+        }
+        catch
+        {
+            CrashLogRecovery.BeginSession();
+            throw;
+        }
         return true;
     }
 

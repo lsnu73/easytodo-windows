@@ -67,6 +67,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly AiConfigFileService _aiConfig;
     private readonly WidgetVisibilityService? _widgetService;
     private readonly AiModelListClient _modelClient;
+    private readonly AutoStartService? _autoStartService;
     private LadderConfig? _newProviderLadder;
     private int _modelFetchGeneration;
     private string? _modelFetchProviderId;
@@ -79,12 +80,14 @@ public partial class SettingsViewModel : ObservableObject
         SettingsStore settings,
         AiConfigFileService aiConfig,
         WidgetVisibilityService? widgetService = null,
-        AiModelListClient? modelClient = null)
+        AiModelListClient? modelClient = null,
+        AutoStartService? autoStartService = null)
     {
         _settings = settings;
         _aiConfig = aiConfig;
         _widgetService = widgetService;
         _modelClient = modelClient ?? new AiModelListClient();
+        _autoStartService = autoStartService;
         _aiConfig.Load();
 
         _syncRole = settings.Settings.Role;
@@ -94,6 +97,7 @@ public partial class SettingsViewModel : ObservableObject
         _widgetShowInOtherApps = settings.Settings.WidgetShowInOtherApps;
         _notificationsShowImmediately = settings.Settings.NotificationsShowImmediately;
         _autoCheckUpdates = settings.Settings.AutoCheckUpdates;
+        _autoStartEnabled = settings.Settings.AutoStartEnabled;
 
         ReloadProviderOptions();
         var provider = _aiConfig.ActiveProvider();
@@ -1284,6 +1288,7 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private bool _notificationsShowImmediately;
     [ObservableProperty] private bool _autoCheckUpdates;
+    [ObservableProperty] private bool _autoStartEnabled;
 
     [RelayCommand]
     private void SaveNotifications() => SaveNotifications(notify: true);
@@ -1303,6 +1308,17 @@ public partial class SettingsViewModel : ObservableObject
         _settings.Settings.AutoCheckUpdates = AutoCheckUpdates;
         _settings.Save();
         if (notify) Notify?.Invoke("更新设置已保存");
+    }
+
+    [RelayCommand]
+    private void SaveAutoStart() => SaveAutoStart(notify: true);
+
+    public void SaveAutoStart(bool notify)
+    {
+        _settings.Settings.AutoStartEnabled = AutoStartEnabled;
+        _settings.Save();
+        _autoStartService?.Apply(AutoStartEnabled);
+        if (notify) Notify?.Invoke(AutoStartEnabled ? "已开启开机自启动" : "已关闭开机自启动");
     }
 
     [RelayCommand]

@@ -54,6 +54,9 @@ public sealed class AppSettings
 
     public DateTimeOffset? LastUpdateCheckAt { get; set; }
 
+    /// <summary>登录 Windows 后是否自动启动应用（写当前用户 Run 键）。</summary>
+    public bool AutoStartEnabled { get; set; }
+
     /// <summary>快捷键覆盖表（动作 Id → 键位文本，如 "Ctrl+Alt+S"）；缺项用 HotkeyService 默认键位。</summary>
     public Dictionary<string, string> Hotkeys { get; set; } = [];
 

@@ -111,7 +111,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         new("widget", "桌面组件", ["启用组件", "在其他应用中显示"], ""),
         new("ai", "AI 任务生成", ["添加模型厂商", "模型厂商", "Base URL", "API Key（加密落盘）", "获取模型列表", "自定义参数", "思考强度", "高级设置", "重新加载配置文件"], ""),
         new("hotkey", "快捷键", HotkeySearchEntries(), ""),
-        new("about", "关于", ["easyTodo · 纸堆原型", "通知", "即时弹出通知", "仅显示未读通知数量", "近7天通知", "更新", "检查更新", "自动检查更新", "数据目录 %APPDATA%\\easyTodo"], ""),
+        new("about", "关于", ["easyTodo · 纸堆原型", "启动", "开机自启动", "通知", "即时弹出通知", "仅显示未读通知数量", "近7天通知", "更新", "检查更新", "自动检查更新", "数据目录 %APPDATA%\\easyTodo"], ""),
     ];
 
     /// <summary>散落态槽位（窗口够宽时用，按资料卷号一一对应，换位时其余资料不动）：
@@ -3040,6 +3040,13 @@ public sealed class SettingsDocumentsOverlay : Grid
         stack.Children.Add(status);
         stack.Children.Add(progress);
         Refresh();
+
+        stack.Children.Add(SectionLabel("启动"));
+        stack.Children.Add(ToggleRow("开机自启动", "登录 Windows 后自动启动 easyTodo；可在系统「启动应用」中关闭", _vm.AutoStartEnabled, v =>
+        {
+            _vm.AutoStartEnabled = v;
+            _vm.SaveAutoStart(notify: false);
+        }));
 
         stack.Children.Add(SectionLabel("应用"));
         stack.Children.Add(StaticRow("应用", "easyTodo · 纸堆原型"));

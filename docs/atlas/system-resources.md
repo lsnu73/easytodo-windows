@@ -1,6 +1,6 @@
 # 系统资源清单
 
-最后校验：2026-12-01
+最后校验：2026-12-06
 适用项目类型：C 端客户端（WPF 桌面 App）
 
 > 登记 easyTodo 在用户设备上实际写入、占用或监听的资源。退出应用不等于删除用户数据；安装/卸载行为未找到脚本依据的部分标 `?`。
@@ -15,7 +15,7 @@
 
 | 键路径 | 值名 | 作用 | 写入时机 | 卸载是否清除 |
 |---|---|---|---|---|
-| ? | ? | 当前代码未发现应用主动写入业务注册表键；热键/凭据通过 Win32 API 管理 | — | ? 未找到安装/卸载脚本 |
+| `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | `easyTodo` | 开机自启动：用户登录后启动 easyTodo；值为当前程序完整路径（dotnet 运行时附加入口程序集） | 用户在设置「关于」卷开启时写入；应用启动时按 `AutoStartEnabled` 对账；关闭时删除 | 在设置中关闭或手动删除该值 |
 
 ## 文件与目录
 
@@ -36,6 +36,7 @@
 | %APPDATA%\easyTodo\data\sync-operation-log.json | 主机本轮运行已分配版本、尚未压实到任务表的操作日志 | 主机应用同步或本地发件箱后 | 通常可丢弃（任务表是检查点）；损坏会丢失本轮崩溃恢复能力 | 启动重放后清空；原子 `.tmp` 替换；卸载 ? |
 | %APPDATA%\easyTodo\data\sync-tokens.json（旧版） | 旧版明文配对令牌；升级时迁移为 sync-devices.json 的哈希记录 | 旧版本配对时 | 迁移后不再写入 | 保留但不读取；卸载 ? |
 | %APPDATA%\easyTodo\logs\easyTodo-*.log | Serilog 运行日志，按日期和文件大小滚动 | 应用启动后首次写日志 | 否 | 退出不删；保留 30 天；卸载 ? |
+| %APPDATA%\easyTodo\logs\session.open | 会话标记：记录本次启动时间，用于下次启动检测异常退出 | 单实例检查通过后写入 | 否 | 正常退出、关机/注销或更新重启时删除；崩溃/强制结束/断电后保留 |
 | %LOCALAPPDATA%\easyTodo\current | Velopack 安装版程序文件 | 首次安装或更新 | 是，安装目录 | 由 Velopack 卸载器处理；实机清理策略 ? |
 | %LOCALAPPDATA%\easyTodo\Update.exe | Velopack 更新器 | 首次安装 | 是，更新依赖 | 由 Velopack 卸载器处理；实机清理策略 ? |
 | %LOCALAPPDATA%\easyTodo\*.nupkg / *.partial | Velopack 完整包、增量包与未完成下载 | 检查或下载更新 | 否，更新缓存 | 退出不删；Velopack 启动时清理旧包；卸载 ? |
@@ -64,7 +65,7 @@
 
 | 名称 | 类型（服务 / 计划任务 / 注册表 Run / LaunchAgent） | 作用 | 注册位置 | 卸载是否移除 |
 |---|---|---|---|---|
-| 无 | — | 当前代码未注册 Windows 服务、计划任务或开机自启；关闭主窗后由托盘常驻 | — | — |
+| easyTodo 开机自启动 | 注册表 Run | 用户登录 Windows 后启动应用；默认关闭，由设置开关控制 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `easyTodo` 值 | 在设置中关闭或手动删除；卸载 ? |
 
 ## 网络监听与端口
 
@@ -87,7 +88,7 @@
 
 ## 卸载与残留清单
 
-- 卸载时应当删除：Velopack 安装目录与更新器由安装器处理；`%APPDATA%\easyTodo`、凭据账户和日志是否删除仍为 `?`，需实机卸载验证。
+- 卸载时应当删除：Velopack 安装目录与更新器由安装器处理；`HKCU\...\Run` 的 `easyTodo` 开机启动值需在卸载时移除；`%APPDATA%\easyTodo`、凭据账户和日志是否删除仍为 `?`，需实机卸载验证。
 - 按设计保留：退出应用不删除任务、配置、画布布局、通知或凭据；「删除 `%APPDATA%\easyTodo` 即重置」仅适用于文件数据。
 - 已知残留（登记进 [tech-debt.md](tech-debt.md)）：仅删除应用数据目录不会删除 Credential Manager 主密钥；需要单独清理 `easytodo/crypto-key` 与被引用的 `easytodo/ai-key/*` 账户。
 - 换机迁移：providers.json 的密文依赖原主密钥；仅复制 JSON 无法解密，应重新录入 API Key，或在受控环境迁移对应凭据。

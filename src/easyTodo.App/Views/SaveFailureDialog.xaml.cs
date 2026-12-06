@@ -69,7 +69,7 @@ public partial class SaveFailureDialog : Window
     private void OnContinueClick(object sender, RoutedEventArgs e) => Close();
     private void OnCloseClick(object sender, RoutedEventArgs e)
     {
-        (Application.Current as App)?.RequestExit();
+        (Application.Current as App)?.RequestExit(ExitReason.SaveFailure);
         Close();
     }
 

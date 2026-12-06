@@ -167,7 +167,7 @@ public sealed class SettingsDocumentStyleTests
                 var aboutBody = (FrameworkElement)GetField<ContentControl>(front, "BodyHost").Content;
                 var aboutToggles = Descendants<Button>(aboutBody)
                     .Where(button => Equals(button.Tag, "settings-toggle-button")).ToArray();
-                aboutToggles.Length.ShouldBe(2); // 即时弹出 + 自动检查更新
+                aboutToggles.Length.ShouldBe(3); // 即时弹出 + 自动检查更新 + 开机自启动
                 var toggle = aboutToggles[0];
                 toggle.Content.ShouldBe("已启用");
                 var enabledColor = ((SolidColorBrush)toggle.Background).Color;

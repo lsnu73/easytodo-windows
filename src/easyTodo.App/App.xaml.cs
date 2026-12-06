@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 using easyTodo.App.Services;
@@ -27,6 +28,8 @@ public partial class App : Application
     private Mutex? _singleInstanceMutex;
     private bool _saveFailureOpen;
     private DispatcherTimer? _notificationPruneTimer;
+    private ExitReason _exitReason = ExitReason.Unknown;
+    private bool _sessionMarkerOwned;
 
     /// <summary>退出标记：托盘「退出」后允许主窗真正关闭。</summary>
     public static bool IsExiting { get; private set; }
@@ -52,8 +55,20 @@ public partial class App : Application
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
+            if (e.IsTerminating) _exitReason = ExitReason.UnhandledException;
             Log.Fatal(e.ExceptionObject as Exception, "AppDomain 未捕获异常，终止={IsTerminating}", e.IsTerminating);
             PublishErrorNotification("软件发生严重错误，详情已写入运行日志", e.ExceptionObject as Exception);
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error(e.Exception, "后台任务未观察异常");
+            e.SetObserved();
+        };
+        // FailFast / 原生崩溃无法被托管事件捕获；这里只留下底层异常的线索，真正的崩溃记录由 CrashLogRecovery 在下次启动时导入。
+        AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
+        {
+            if (e.Exception is AccessViolationException or SEHException or OutOfMemoryException or BadImageFormatException)
+                Log.Error(e.Exception, "捕获到底层严重异常");
         };
 
         // 单实例保护：数据目录共用同一份 json，双开会双写竞态（TD-3）
@@ -78,10 +93,12 @@ public partial class App : Application
                 MessageBoxButton.OK, MessageBoxImage.Information);
             _singleInstanceMutex.Dispose();
             _singleInstanceMutex = null;
-            AppLogging.Close();
-            Shutdown();
+            RequestExit(ExitReason.SecondInstance);
             return;
         }
+
+        // 单实例检查通过后再会话标记：第二实例退出时不能清掉主实例的标记。
+        _sessionMarkerOwned = CrashLogRecovery.BeginSession();
 
         _host = Host.CreateDefaultBuilder()
             .UseSerilog()
@@ -149,6 +166,7 @@ public partial class App : Application
                 services.AddSingleton<HotkeyService>();
                 services.AddSingleton<PageNavigationService>();
                 services.AddSingleton<SettingsStore>();
+                services.AddSingleton<AutoStartService>();
                 services.AddSingleton<CanvasLayoutStore>();
                 services.AddSingleton<ForegroundWatcher>();
                 services.AddSingleton<WidgetVisibilityService>();
@@ -179,6 +197,7 @@ public partial class App : Application
         _notifications = notifications;
         var appSettings = _host.Services.GetRequiredService<SettingsStore>();
         appSettings.EnsureSyncDeviceId(); // 稳定设备 GUID：首次启动生成，设备绑定与 LWW 平局使用
+        _host.Services.GetRequiredService<AutoStartService>().Apply(appSettings.Settings.AutoStartEnabled);
         _host.Services.GetRequiredService<SyncClientBridge>(); // 先挂变更/网络转发，再启动同步引擎
         var clock = _host.Services.GetRequiredService<TimeProvider>();
 
@@ -229,7 +248,7 @@ public partial class App : Application
             ShowMainWindow,
             syncUi.IsHost ? () => syncUi.PairingCode : null,
             RestartApp,
-            RequestExit);
+            () => RequestExit(ExitReason.TrayClose));
 
         mainWindow.Show();
 
@@ -264,7 +283,7 @@ public partial class App : Application
             if (processPath is null) return;
             var (fileName, arguments) = AppRestart.BuildCommand(processPath, Assembly.GetEntryAssembly()?.Location);
             Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = true });
-            RequestExit();
+            RequestExit(ExitReason.TrayRestart);
         }
         catch (Exception ex)
         {
@@ -317,16 +336,30 @@ public partial class App : Application
         }
     }
 
-    public void RequestExit()
+    public void RequestExit(ExitReason reason = ExitReason.Unknown)
     {
+        _exitReason = reason;
         IsExiting = true;
         Shutdown();
+    }
+
+    /// <summary>供更新等外部路径在进程结束前登记退出原因。</summary>
+    internal void MarkExitReason(ExitReason reason) => _exitReason = reason;
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        _exitReason = ExitReasonText.FromSessionEnding(e.ReasonSessionEnding);
+        Log.Information("系统会话结束，应用即将退出，原因：{Reason}", ExitReasonText.Describe(_exitReason));
+        // 关机/注销是系统正常结束会话，不作为崩溃处理。
+        if (_sessionMarkerOwned) CrashLogRecovery.EndSession();
+        base.OnSessionEnding(e);
     }
 
     protected override async void OnExit(ExitEventArgs e)
     {
         IsExiting = true;
-        Log.Information("应用退出");
+        Log.Information("应用退出，退出原因：{Reason}，退出代码 {ExitCode}",
+            ExitReasonText.Describe(_exitReason), e.ApplicationExitCode);
         try
         {
             _notificationPruneTimer?.Stop();
@@ -352,6 +385,7 @@ public partial class App : Application
         }
         finally
         {
+            if (_sessionMarkerOwned) CrashLogRecovery.EndSession();
             AppLogging.Close();
         }
 
