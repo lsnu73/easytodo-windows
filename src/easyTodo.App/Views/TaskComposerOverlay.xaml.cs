@@ -4,9 +4,11 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using easyTodo.App.ViewModels;
 using easyTodo.Core.Models;
 using easyTodo.Core.TimeParsing;
+using Serilog;
 
 namespace easyTodo.App.Views;
 
@@ -47,6 +49,8 @@ public partial class TaskComposerOverlay : UserControl
     private bool _reminderEdited;
     private bool _recurrenceEdited;
     private bool _syncing;
+    private bool _imeComposing;
+    private bool _titleSplitScheduled;
 
     public event Action<NewTaskDraft>? AddRequested;
     public event Action<NewTaskDraft>? AiRequested;
@@ -65,6 +69,10 @@ public partial class TaskComposerOverlay : UserControl
         foreach (var (label, rule) in ReminderOptions) _reminderByLabel[label] = rule;
         foreach (var (label, rule) in RecurrenceOptions) _recurrenceByLabel[label] = rule;
         DataObject.AddPastingHandler(TitleInput, OnTitlePasting);
+        // 输入法一次性提交整段文本时，TextChanged 仍在输入法/文本存储的处理栈内；
+        // 此时同步改写 TextBox.Text 会重入并让进程崩溃。记录组合状态，等组合结束后再拆标题。
+        TextCompositionManager.AddPreviewTextInputStartHandler(TitleInput, OnTitleCompositionStarted);
+        TextCompositionManager.AddPreviewTextInputHandler(TitleInput, OnTitleCompositionCompleted);
         Loaded += (_, _) =>
         {
             if (Window.GetWindow(this) is { } window)
@@ -131,17 +139,70 @@ public partial class TaskComposerOverlay : UserControl
         if (_syncing) return;
         if (TitleInput.Text.Length > MaxTitleLength)
         {
-            var overflow = TitleInput.Text[MaxTitleLength..];
-            _syncing = true;
-            TitleInput.Text = TitleInput.Text[..MaxTitleLength];
-            DetailsInput.Text += overflow;
+            ScheduleTitleOverflowSplit();
+            return; // 拆分回调里再解析，避免在批量输入过程中读半成品文本
+        }
+        if (!_imeComposing) ParseComposerText();
+    }
+
+    private void OnTitleCompositionStarted(object sender, TextCompositionEventArgs e)
+    {
+        _imeComposing = true;
+        Log.Debug("标题输入法组合开始");
+    }
+
+    private void OnTitleCompositionCompleted(object sender, TextCompositionEventArgs e)
+    {
+        _imeComposing = false;
+        Log.Debug("标题输入法组合结束，标题长度 {Length}", TitleInput.Text.Length);
+        if (TitleInput.Text.Length > MaxTitleLength) ScheduleTitleOverflowSplit();
+        else ParseComposerText();
+    }
+
+    /// <summary>延迟到当前输入事件处理完再改 TextBox.Text，避免输入法批量提交时重入文本存储。</summary>
+    private void ScheduleTitleOverflowSplit()
+    {
+        if (_imeComposing || _titleSplitScheduled) return;
+        _titleSplitScheduled = true;
+        Log.Debug("标题超过 {Max} 字，准备拆分到细节，当前长度 {Length}", MaxTitleLength, TitleInput.Text.Length);
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _titleSplitScheduled = false;
+            if (!IsLoaded || !IsVisible) return;
+            ApplyTitleOverflowSplit();
+        }));
+    }
+
+    private void ApplyTitleOverflowSplit()
+    {
+        if (_imeComposing) return;
+        var (title, details) = SplitOverflow(TitleInput.Text, DetailsInput.Text);
+        if (title == TitleInput.Text && details == DetailsInput.Text) return;
+
+        _syncing = true;
+        try
+        {
+            TitleInput.Text = title;
+            DetailsInput.Text = details;
             DetailsInput.Visibility = Visibility.Visible;
             HintText.Text = "Enter 记下 · Shift+Enter 换行";
-            _syncing = false;
-            DetailsInput.Focus();
-            DetailsInput.CaretIndex = DetailsInput.Text.Length;
         }
+        finally
+        {
+            _syncing = false;
+        }
+        DetailsInput.Focus();
+        DetailsInput.CaretIndex = DetailsInput.Text.Length;
+        Log.Debug("标题拆分完成，标题长度 {TitleLength}，细节长度 {DetailsLength}", title.Length, details.Length);
         ParseComposerText();
+    }
+
+    /// <summary>把标题超过 maxTitleLength 的部分追加到细节末尾（纯函数）。</summary>
+    public static (string Title, string Details) SplitOverflow(
+        string title, string details, int maxTitleLength = MaxTitleLength)
+    {
+        if (title.Length <= maxTitleLength) return (title, details);
+        return (title[..maxTitleLength], details + title[maxTitleLength..]);
     }
 
     private void OnDetailsTextChanged(object sender, TextChangedEventArgs e)
@@ -340,9 +401,11 @@ public partial class TaskComposerOverlay : UserControl
 
     private NewTaskDraft? CreateDraft()
     {
-        var title = TitleInput.Text.Trim();
+        // 拆分可能还在后台等待（输入法刚提交）；提交前同步算一次，避免标题超长、细节丢字。
+        var (rawTitle, details) = SplitOverflow(TitleInput.Text, DetailsInput.Text);
+        var title = rawTitle.Trim();
         if (title.Length == 0) return null;
-        return new NewTaskDraft(title, DetailsInput.Text.TrimEnd(), _dueAt, _reminder, _recurrence);
+        return new NewTaskDraft(title, details.TrimEnd(), _dueAt, _reminder, _recurrence);
     }
 
     private void OnOverlayMouseDown(object sender, MouseButtonEventArgs e)

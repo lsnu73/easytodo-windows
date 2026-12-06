@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 using easyTodo.App.ViewModels;
 using easyTodo.App.Views;
 using easyTodo.Core.Models;
@@ -16,6 +17,13 @@ public sealed class TaskComposerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 27, 12, 0, 0,
         TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 11, 27, 12, 0, 0)));
+
+    private static void PumpBackground()
+    {
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
+    }
 
     [Fact]
     public void Long_title_moves_overflow_to_details_and_parses_schedule()
@@ -35,6 +43,7 @@ public sealed class TaskComposerTests
                 var reminder = (ComboBox)composer.FindName("ReminderInput");
 
                 title.Text = "明天下午3点开会 提前15分钟 这是一段很长的任务细节";
+                PumpBackground();
                 composer.UpdateLayout();
 
                 title.Text.Length.ShouldBe(TaskComposerOverlay.MaxTitleLength);

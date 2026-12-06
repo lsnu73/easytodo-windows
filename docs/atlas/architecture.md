@@ -1,6 +1,6 @@
 # 技术架构
 
-最后校验：2026-12-03
+最后校验：2026-12-06
 
 ## 技术栈
 
@@ -42,7 +42,7 @@ easyTodo.App ──┐
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
 | `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater）+ 同步事务存储与适配器（Sync/：发件箱、远端写锁、缓存刷新） |
 | `src/easyTodo.App/Update` | Velopack 启动钩子与更新入口接线 |
-| `src/easyTodo.App/Services` | ReminderScheduler / ReminderScanPolicy / ReminderNotifications / NotificationService / TrayIcon / TrayMenuText / AppRestart / WidgetVisibility / AppLogging / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
+| `src/easyTodo.App/Services` | ReminderScheduler / ReminderScanPolicy / ReminderNotifications / NotificationService / TrayIcon / TrayMenuText / AppRestart / WidgetVisibility / AppLogging / CrashLogRecovery / ExitReason / AutoStart / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
 | `scripts/` | 发布辅助脚本；`scripts/release-version.mjs` 统一更新 App 版本并创建发布提交/Tag，`scripts/package-windows.mjs` 本地生成 Windows 安装包，`scripts/select_latest_tag.py` 选择最高语义版本 Tag；`.config/dotnet-tools.json` 固定 `vpk` 版本；`scripts/tests/` 使用 Python unittest 与 Node `node:test` 验证纯函数 |
@@ -80,6 +80,8 @@ easyTodo.App ──┐
 - 活页纸列表行距对齐（任务6，2026-11-21 实测增距）：列表行（BuildItemRow）一行恒 **42px** = `ArtBrushes.LooseLeafPitch`（单行标题省略号，芯片右移），分组头/chainhide 同取 42px（原 28px，用户口径「行高增加 1/2」，行数增减只动该常量）；横格画在**滚动内容背景**（`StackPanel.Background = LooseLeafRuling`）随内容走，行恒坐线——新增列表类纸面照此办理，禁止再叠静态横格层（双层画重）；列表内容左缘 ≥66 让开 46px 朱红装订线、右缘 26（原型 .pc）
 - 对「刚被同步重建、尚未完成 Loaded」的元素禁做坐标计算（`TransformToVisual` 等）：数据广播（TasksChangedMessage）会在记下/更新瞬间同步重建控件树，新元素未挂入呈现树时与主窗「不共享共同的上级」直接抛 InvalidOperationException——此类坐标动画一律延迟 `DispatcherPriority.Loaded` 执行并判 `IsLoaded`，见 [../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](../../lore/pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)
 - 运行日志统一使用 Serilog，禁止在业务代码中直接调用 `Console.WriteLine`。调试、操作信息、警告和错误分别使用 `Log.Debug/Information/Warning/Error`，异常必须传入对应 Log 方法以保留堆栈。日志写入 `%APPDATA%\easyTodo\logs\easyTodo-.log`，按天滚动、单文件 10 MB、保留 30 天；不得记录 API Key、Bearer Token、配对码或任务标题。日志文案一律使用中文完整句，技术参数写在句内，不写 `key=value` 式英文诊断串；Microsoft Hosting/Kestrel 的英文 Info 由 `MinimumLevel.Override("Microsoft", Warning)` 收敛，详见 [features/运行日志.md](features/运行日志.md)
+- 异常捕获必须覆盖三类托管入口：`DispatcherUnhandledException`、`AppDomain.UnhandledException`、`TaskScheduler.UnobservedTaskException`；底层严重异常由 `FirstChanceException` 过滤记录。`Environment.FailFast`、原生崩溃和强制结束不会触发托管事件，也不执行 `finally`，不得假设 `OnExit` 一定运行；异常退出信息必须依靠会话标记在下次启动时从 Windows 事件日志导入，见 [features/运行日志.md](features/运行日志.md)
+- TextBox 文本改写必须与输入法组合解耦：禁止在 `TextChanged` 或输入法组合事件处理栈内同步改写 `TextBox.Text` 或切换焦点；批量文本输入后的截断、拆分必须延迟到当前输入事件结束后执行，并在提交前用纯函数再计算一次。违反时 WPF `TextStore` 会触发 `Invariant.FailFast` 直接终止进程，见 [pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md](../lore/pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md)
 - 全局异常日志安全网：App.OnStartup 挂 `DispatcherUnhandledException` + `AppDomain.UnhandledException`，分别写 Error/Fatal 并保活；诊断日志使用 Serilog 时间戳，豁免 TimeProvider 约定
 - 纯代码控件（`SettingsDocumentsOverlay` / `TitleSearchBox` / `EnvelopeOverlay`(已删)，无 XAML）跨宿主搬移必须 INV-009 先断旧宿主再挂新宿主（2026-11-23 起搜索框常驻标题栏、不再与档案袋封口移宿，该场景随资料卷改版终结，规则仍适用于新浮层）；它们引用的资源只允许 App.xaml 应用级键（StaticResource 跨作用域坑同前）
 - 键盘链路硬规则（2026-11-27，见 [features/快捷键.md](features/快捷键.md)）：① 修饰键与实体键必须完全相等才命中，额外 Shift 或其他修饰键不触发；② 带 Alt 的组合 WPF 把实体键报成 `Key.System`，判定与录入都必须 `e.Key == Key.System ? e.SystemKey : e.Key` 还原；③ `Popup` 是独立 HWND，窗级 `PreviewKeyDown` 隧道够不到弹层内部——需要在弹层打开时可键盘操作的控件，必须同时挂窗级隧道与弹层根元素隧道（`TitleSearchBox.HandleNavKey` 双入口模式）；④ 页面数字直达同时接受顶部数字行 `D0–D9` 与小键盘 `NumPad0–NumPad9`，文本框聚焦时输入优先，裸数字不得绑定给自定义动作；上层浮层要吞背景交互时用透明命中遮罩（`Background=Transparent`，非 `null`）

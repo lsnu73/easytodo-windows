@@ -1,6 +1,6 @@
 # 术语表
 
-最后校验：2026-12-02
+最后校验：2026-12-06
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -54,6 +54,9 @@
 | 启动补偿（startup compensation） | 「补弹欠账」「启动时补提醒」「错过的提醒」 | `src/easyTodo.App/Services/ReminderScheduler.cs:63` 的 `ScanAsync(bool startup)`；`src/easyTodo.App/Services/ReminderScanPolicy.cs:16` 的 `Classify` | 应用启动后立即扫描应用未运行期间到期的提醒；启动补偿只写入通知中心，最多回溯 7 天，不再弹桌面提醒 | 周期扫描（运行中弹桌面提醒）、逾期通知 |
 | 托盘菜单（tray menu） | 「托盘右键菜单」「右键托盘图标」 | `src/easyTodo.App/Services/TrayIconService.cs:17` 的 `Initialize`；`src/easyTodo.App/Services/TrayMenuText.cs:4` 的 `TrayMenuText`；`src/easyTodo.App/Services/AppRestart.cs:4` 的 `AppRestart` | 托盘图标右键菜单：显示主窗 / 配对码（仅主机，动态显示六位码）/ 关闭软件 / 重启软件；双击托盘唤回主窗 | 标题栏按钮、设置资料卷同步页 |
 | 背景模糊（desk scene blur） | 「背景模糊」「打开设置时背景变糊」「背景（代办纸张层级）模糊」「截屏再模糊」 | `src/easyTodo.App/MainWindow.xaml:37` 的 `DeskScene`；`src/easyTodo.App/MainWindow.xaml.cs:3787` 的 `ShowSettingsBackdropBlur` / `:3828` 的 `HideSettingsBackdropBlur` | 设置资料卷摊开前把 `DeskScene` 截成静态位图，隐藏真实桌面并显示带模糊的 Image（`RenderingBias.Performance` + `BitmapCache`）；设置页动画期间背景不重绘，收卷移除快照恢复；标题栏、飞纸条与撤销纸条不模糊 | 背景压暗（未使用）、画布展开态、实时模糊 |
+| 开机自启动（auto start） | 「开机自启动权限」「开机启动」「启动项」 | `src/easyTodo.App/Services/AutoStartService.cs:16` 的 `Apply`；命令行构造 `:49` 的 `AutoStartCommand` | 通过当前用户 Run 键在登录 Windows 后启动 easyTodo；开关保存在 settings.json 的 `AutoStartEnabled`，应用启动时按设置对账 | 桌面组件启用、托盘常驻 |
+| 退出原因（exit reason） | 「退出原因」「为什么退出」「退出日志」 | `src/easyTodo.App/Services/ExitReason.cs:6` 的 `ExitReason` / `:20` 的 `ExitReasonText`；写入 `src/easyTodo.App/App.xaml.cs:361` | 应用退出时写入日志的中文原因：托盘关闭/重启、更新重启、保存失败、已有实例、关机、注销、未处理异常 | 异常退出恢复、普通崩溃堆栈 |
+| 异常退出恢复（crash recovery） | 「程序闪退没有日志」「上次未正常退出」「崩溃记录」 | `src/easyTodo.App/Services/CrashLogRecovery.cs:19` 的 `BeginSession` / `:75` 的 `ImportSystemCrashEvents` | 启动时检查会话标记；上次未正常退出则从 Windows 事件日志导入 easyTodo 的崩溃堆栈并写入应用日志 | FailFast（无法捕获）、普通运行日志 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
 > 复核于 2026-12-03（组件范围、同步芯片与标题栏）：新增「组件任务范围」术语；修订 自绘标题栏（无边框按钮、图标同线、角标右上）、同步状态（文案纯函数、任务变化不重置）2 行。
@@ -105,5 +108,5 @@
 | 添加代办输入区（task composer） | 「添加代办窗口」「中央输入框」「空格添加代办」 | `src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs:11` 的 `TaskComposerOverlay` | 列表纸空态提示的可改绑快捷键所打开的中央输入区：解析时间/提醒/重复，手动选择日期时分，标题超过 20 字转入细节，支持普通添加与 AI 拆解 | 列表纸底部旧输入栏（已删除）、画布放置面板 |
 | git-graph 图道（timeline rail） | 「时间线的展示样式」「时间线连线」「图道」「泳道」「泳道线」「git 提交图」「时间线背景太白」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:651` 的 `RebuildRail`（车道列 `src/easyTodo.App/ViewModels/DetailViewModel.cs:26` 的 `RailColumn`；布局算法 `src/easyTodo.Core/Relations/RailLayout.cs` 的 `Layout`） | Timeline 形态左侧图道（2026-11-21 晚改线路驱动，迁移 NextTodo rail.ts）：每条依赖边画完整路径，扇出/扇入边共享车道——主干贯穿 + 逐个分叉弯，同级分支并列呈现；4 策略取交叉最少，上限 3 车道（rail 宽度自适应加宽，圆心 x=18+列×36），超限回退主干/副车道竖线 + 段首 S 弯 + 尾梢；2.2px，颜色按源节点状态（青绿 #1D6B5C/灰 #B9C2BD）；纸色透明底，30px 圆圈（青绿实环=可做/已完成、灰虚线=后置）+ 33px 行号 + 矢量肘形连接符 | 前置要求 DAG（数据语义）、经典蓝头时间线（Chain 形态）、画布背纸分层布局（另一套）、列表连线（画布） |
 | 分步序号芯片（step index chip） | 「当前代办序号/分步任务总代办数」「i/N」「分步任务序号」 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs` 的 `RefreshChips`（stepIndex/stepCount；样式 `src/easyTodo.App/MainWindow.xaml.cs:1547` 的 `BuildChip` stepidx） | 列表中分步任务成员行在「重复」芯片后显示族内序号/总步数（1 起步）；序与时间线行序同源——父子树步骤=同父兄弟 TopologicalOrderChildren，画布前置链成员=连通闭包×LayerTopologicalOrder 展开序（链首也编 1/N，N=整链含被门控隐藏成员） | 前置要求「等 N 项」、桌面组件折叠行「第 N/M 步」 |
-| 当前步骤（current step） | 「当前需要完成的代办」「现在该做的那一步」 | `src/easyTodo.Core/Relations/StepCurrentSelector.cs:17` 的 `Current` | 父子分步组中首个前置已完成且状态为活动任务的步骤；全部被前置阻塞时回退首个活动步骤 | 分步序号芯片、前置要求 |
+| 当前步骤（current step） | 「当前需要完成的代办」「现在该做的那一步」「未定时只显示当前步骤」 | `src/easyTodo.Core/Relations/StepCurrentSelector.cs:17` 的 `Current`；未定时折叠 `:45` 的 `CollapseToCurrentSteps` | 父子分步组中首个前置已完成且状态为活动任务的步骤；未定时列表、当日纸、日历和桌面组件共用该口径 | 分步序号芯片、前置要求 |
 | 时间顺序校验（time order check） | 「后置时间必须晚于前置」「时间冲突弹窗」「强制执行」「取消时间修改」「取消连线」 | `src/easyTodo.App/ViewModels/DetailViewModel.cs:433` 的 `CollectTimeOrderConflicts`（详情保存）/ `src/easyTodo.App/ViewModels/CanvasViewModel.cs:271` 的 `ConnectAsync`（连线）/ `src/easyTodo.App/Views/TimeConflictDialog.xaml.cs` 的 `Show`/`ShowConnect` | 分步任务中后置代办时间原则上必须晚于前置（软约束）：详情改时间、画布连线建前置两个入口冲突时弹窗裁决（取消[默认，Esc]/强制执行）；仅改时间时校验、无时间一侧不约束、存量冲突不拦 | 前置要求（数据语义）、链式先后顺序 |

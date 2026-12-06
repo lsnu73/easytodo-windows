@@ -12,7 +12,7 @@
 ### 添加代办输入区与快捷键链
 - 职责：列表纸不再常驻底部输入栏；空态提示与键盘分发共用 `HotkeyService.Actions` 的 `task.create`，中央输入区把标题/细节/时间/提醒/重复交给同一添加链路
 - 关键依赖：`HotkeyService.Actions` → `MainWindow.OnPreviewKeyDown` → `TaskComposerOverlay` → `NewTaskDraft` → `TaskListViewModel.AddFromDraftAsync` → `TodoService.AddAsync(note)`；AI 拆解从同一 `NewTaskDraft` 取标题与细节
-- 易错点：新增添加快捷键必须同步 Actions、主窗分发、HotkeyGroups 和空态提示，否则出现“能改绑但按了没反应”或提示键位与真实绑定不一致；空态键帽还必须在独立 42px 横线行内支持点击打开输入区；RootGrid 必须保持可聚焦，关闭输入区后焦点回到 RootGrid，否则非纸张区域按空格无效；时间选择器必须用 Popup 绑定 PlacementTarget，不能改用 ContextMenu（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）
+- 易错点：新增添加快捷键必须同步 Actions、主窗分发、HotkeyGroups 和空态提示，否则出现“能改绑但按了没反应”或提示键位与真实绑定不一致；空态键帽还必须在独立 42px 横线行内支持点击打开输入区；RootGrid 必须保持可聚焦，关闭输入区后焦点回到 RootGrid，否则非纸张区域按空格无效；时间选择器必须用 Popup 绑定 PlacementTarget，不能改用 ContextMenu（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）；标题超过 20 字时**不得在 `TextChanged` 或输入法组合处理栈内同步改写 `TextBox.Text` 或切换焦点**——第三方语音输入法一次提交整段文本会触发 WPF `TextStore` 的 `Invariant.FailFast` 直接退出进程（见 [pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md](pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md)、INV-025）
 - 决策依据：见 [decisions/2026-11-28-添加代办使用中央输入区.md](decisions/2026-11-28-添加代办使用中央输入区.md)
 - 代码索引：见 [atlas/features/添加代办.md](../atlas/features/添加代办.md)、[atlas/features/快捷键.md](../atlas/features/快捷键.md)
 
@@ -32,7 +32,8 @@
 ### 分步任务的三种表达
 - 职责：「步骤」= 带 `ParentTaskId` 的普通任务（树），而非内嵌列表；2026-11-21 起新建关系走前置边（连线写 PrerequisiteIds，树边只读展示历史链）——**新分步任务的主形态=画布前置链**，新建父子步骤已无 UI 入口（「加一个步骤」2026-11-22 移除，AddStep 写路径保留）
 - 关键依赖：详情纸时间线（`DetailViewModel.RefreshCollections` 按父查子，递归整棵子树）↔ 画布连线（`CanvasViewModel.ConnectAsync` 写 `SetPrerequisitesAsync` 前置边，树边只读——勿再改回 SetParentAsync）↔ 画布背纸（`ChainCanvasSheet` 子树投影 + 手动放置 _extraIds，连线经 MainWindow 路由回同一 CanvasViewModel）——三者是同一数据的三种视图，改关系校验必须三边同时验证；画布放置带出家族也跨两图（`CanvasViewModel.StepFamilyIds` = 父子树 ∪ 前置链双向 BFS，2026-11-22 决策）
-- 易错点：AI 管线产出的 steps 也走 `AddAsync(parentId)`，保持一层；禁止引入嵌套 steps 模型
+- 易错点：AI 管线产出的 steps 也走 `AddAsync(parentId)`，保持一层；禁止引入嵌套 steps 模型；未定时列表的当前步骤折叠同样只认 Core `StepCurrentSelector`——`CollapseToCurrentSteps` 负责父任务行替换与后续步骤隐藏，预览计数必须同口径，不要在视图层另写一套当前步骤判断（决策见 [decisions/2026-12-06-未定时列表按当前步骤折叠分步任务.md](decisions/2026-12-06-未定时列表按当前步骤折叠分步任务.md)）
+- 决策依据：见 [decisions/2026-12-06-未定时列表按当前步骤折叠分步任务.md](decisions/2026-12-06-未定时列表按当前步骤折叠分步任务.md)、[decisions/2026-11-27-当日纸按当前步骤过滤.md](decisions/2026-11-27-当日纸按当前步骤过滤.md)
 - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
 
 ### 详情纸 DataContext 统一路由
@@ -93,10 +94,17 @@
 
 ### 托盘菜单与重启
 - 职责：托盘菜单只保留显示主窗 / 配对码（仅主机）/ 关闭软件 / 重启软件；配对码菜单动态显示“配对码 123456”，点击弹窗不带括号说明
-- 关键依赖：`TrayIconService.Initialize` ← `App.ShowMainWindow` / `SyncUiService.PairingCode` / `App.RestartApp` / `App.RequestExit`；`RestartApp` → `Process.Start(当前进程, --restart)` → `App.OnStartup` 在已有实例时 `WaitOne(10s)` → 旧实例 `OnExit` 释放单实例锁；关闭必须走 `RequestExit`，不能直接 `Application.Shutdown`（`MainWindow.OnClosing` 会取消并隐藏）
+- 关键依赖：`TrayIconService.Initialize` ← `App.ShowMainWindow` / `SyncUiService.PairingCode` / `App.RestartApp` / `App.RequestExit`；`RestartApp` → `Process.Start(当前进程, --restart)` → `App.OnStartup` 在已有实例时 `WaitOne(10s)` → 旧实例 `OnExit` 释放单实例锁；关闭必须走 `RequestExit`，不能直接 `Application.Shutdown`（`MainWindow.OnClosing` 会取消并隐藏）；`RequestExit` 必须携带 `ExitReason`，供退出日志使用
 - 易错点：重启不能先释放互斥量再启动新实例，必须让新实例等待旧实例释放；`Environment.ProcessPath` 指向 dotnet 时要带入口程序集路径；配对码文本在菜单 `Opening` 时刷新，重新加回括号说明会与用户口径不一致；测试提醒、测试通知、重新生成配对码和撤销全部设备只保留在设置资料卷同步页，不要重新加回托盘
 - 决策依据：见 [decisions/2026-12-02-托盘菜单精简与重启实现.md](decisions/2026-12-02-托盘菜单精简与重启实现.md)
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/局域网同步.md](../atlas/features/局域网同步.md)
+
+### 运行日志与异常退出恢复
+- 职责：托管异常由 `DispatcherUnhandledException` / `AppDomain.UnhandledException` / `TaskScheduler.UnobservedTaskException` / `FirstChanceException` 记录；`Environment.FailFast` 与原生崩溃无法捕获，由会话标记在下次启动时发现并导入 Windows 事件日志
+- 关键依赖：`CrashLogRecovery.BeginSession` 在单实例检查通过后写 `%APPDATA%\easyTodo\logs\session.open` 并检查上次标记；`EndSession` 由 `OnExit`、`OnSessionEnding` 与更新重启调用；`ExitReason` 由 `RequestExit` 写入并出现在 `OnExit` 日志；`EventLogReader` 读取 `.NET Runtime` / `Application Error` 中时间范围内的 easyTodo 事件
+- 易错点：不能假设 `OnExit` 一定执行——FailFast/强杀/断电时不会；不能只依赖托管异常事件来证明「应用没有崩溃」；更新器直接结束进程前必须清理会话标记，否则下次启动误报；关机/注销也属于正常结束；导入系统事件日志只取标记时间之后的事件，并按来源去重；日志仍不得记录任务标题、PIN、Token
+- 决策依据：见 [decisions/2026-12-06-异常退出检测与系统崩溃记录导入.md](decisions/2026-12-06-异常退出检测与系统崩溃记录导入.md)、[decisions/2026-11-27-统一使用Serilog按天保留30天日志.md](decisions/2026-11-27-统一使用Serilog按天保留30天日志.md)
+- 代码索引：见 [atlas/features/运行日志.md](../atlas/features/运行日志.md)
 
 ### 节假日日历单例共享 `HolidayCalendar`
 - 职责：法定节假日/调休数据（官方 API 按年拉取 + 内置兜底）是三处消费的同一份事实：重复推进（CompleteAsync/Skip 的 WorkdaysOnly/HolidaysOnly）、重复任务未来虚拟展开（日历/当日纸 `TasksDueOn` + 今天/明天/近7天列表纸 `TaskListViewModel.Refresh`，2026-11-22 起双消费 → OccursOn）、台历假/班角标（BuildCalendarBody → GetKind）

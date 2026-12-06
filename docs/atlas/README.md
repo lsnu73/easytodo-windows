@@ -17,7 +17,7 @@
 | 我要… | 看哪里 |
 |---|---|
 | 改任务数据模型/存储 | [features/任务模型与存储.md](features/任务模型与存储.md) |
-| 改任务增删改查/视图过滤 | [features/任务服务与视图.md](features/任务服务与视图.md) |
+| 改任务增删改查/视图过滤（含未定时分步当前步骤折叠） | [features/任务服务与视图.md](features/任务服务与视图.md)、[features/分步任务与父子关系.md](features/分步任务与父子关系.md) |
 | 改主窗纸堆 UI / 列表交互 | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改添加代办输入区 / 快捷键 / 标题与细节 / 手动时间 / AI 拆解 | [features/添加代办.md](features/添加代办.md) |
 | 改标题栏搜索框（含 ↑/↓ 导航） | [features/纸堆主界面.md](features/纸堆主界面.md) |
@@ -42,6 +42,8 @@
 | 改局域网同步（协议/配对/发现/SSE/发件箱与操作日志）或同步状态显示 | [features/局域网同步.md](features/局域网同步.md) |
 | 改桌面组件 | [features/桌面组件.md](features/桌面组件.md) |
 | 改运行日志级别、文案、路径、滚动或保留期 | [features/运行日志.md](features/运行日志.md) |
+| 改退出原因日志、异常退出检测、崩溃记录导入 | [features/运行日志.md](features/运行日志.md) |
+| 改开机自启动 / 启动项注册表 | [features/设置资料卷.md](features/设置资料卷.md)（关于卷开机自启动）、[system-resources.md](system-resources.md) |
 | 遇到编译/运行问题 | [getting-started.md](getting-started.md) 排障节 |
 
 ## 协作约定

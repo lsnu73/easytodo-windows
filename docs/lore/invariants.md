@@ -95,9 +95,11 @@
 
 - **INV-018** 运行日志必须统一使用 Serilog，按日期切片并保留 30 天；调试、操作信息、警告和错误必须使用对应级别，异常必须保留堆栈。日志不得记录 API Key、Bearer Token、配对码或任务标题。
   - 违反代价：WinExe 标准输出不可靠导致问题无日志；自定义文件缺少滚动会持续占满磁盘；敏感信息落盘会随备份或日志分享泄露。
-  - 强制点：`src/easyTodo.App/Services/AppLogging.cs:13`（目录、按天滚动、30 天保留、10 MB 单文件上限）、`src/easyTodo.App/App.xaml.cs:38`（启动初始化）、`src/easyTodo.App/App.xaml.cs:247`（退出刷新）、`src/easyTodo.SyncServer/SyncServerHostedService.cs:65`（Kestrel 接入）。
+  - 强制点：`src/easyTodo.App/Services/AppLogging.cs:13`（目录、按天滚动、30 天保留、10 MB 单文件上限）、`src/easyTodo.App/App.xaml.cs:42`（启动初始化）、`src/easyTodo.App/Services/CrashLogRecovery.cs:19`（会话标记与系统崩溃记录导入）、`src/easyTodo.App/App.xaml.cs:358`（退出刷新）。
   - ⚠️ 禁止直接 `Console.WriteLine` 和敏感信息过滤目前依赖代码检查，没有编译期强制。
+  - `Environment.FailFast`、原生崩溃、强制结束和断电无法被托管事件捕获，也不会执行 `finally`；不得假设 `OnExit` 一定运行，异常退出信息必须依靠会话标记在下次启动时导入 Windows 事件日志。
   - 代码索引：见 [atlas/features/运行日志.md](../atlas/features/运行日志.md)
+  > 修订于 2026-12-06：补充 FailFast/原生崩溃无法捕获的边界，以及会话标记与系统崩溃记录导入。
 
 - **INV-019** 全局动画必须读取 `PaperMotion`：`StandardDuration` 固定为 300ms，`CurrentDuration` 按关闭/极速/完全返回 0/150ms/300ms，其他全局动画使用 `Scale`；不得在代办纸切换、详情/当日纸级联、设置资料卷、AI 模型级联、画布展开折叠、详情特效、提醒或组件入口分别写死时长。关闭档必须直接显示最终状态，设置卷开合不得使用 stagger 延长整体过渡。
   - 违反代价：同类交互速度不一致，极速档被硬编码动画打断，关闭档仍有残留动画。
@@ -130,3 +132,8 @@
   - 强制点：目标项目引用图与架构测试；`easyTodo.Sync.csproj` 只允许引用 `easyTodo.Core` 和同步基础库，App 仅通过 Sync 暴露的端口交互。
   - ✅ 2026-12-02 已落地桌面端：旧 `Core/Sync` 协议、`SyncServer`、`Client` 已删除；`easyTodo.Core` 改为 `net10.0`；Android 客户端尚未实现。
   - 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)、[局域网同步开发文档.md](../局域网同步开发文档.md)、[decisions/2026-12-02-局域网同步v2桌面端落地.md](decisions/2026-12-02-局域网同步v2桌面端落地.md)
+
+- **INV-025** 禁止在 `TextBox.TextChanged` 或输入法组合事件处理栈内同步改写 `TextBox.Text` 或切换焦点；批量文本输入后的截断、拆分必须延迟到当前输入事件结束后执行，并在提交前用纯函数再计算一次。
+  - 违反代价：WPF `TextStore` 在输入法组合结束阶段检测到内部不变量被破坏，调用 `Environment.FailFast` 直接终止进程；`DispatcherUnhandledException`、`AppDomain.UnhandledException` 与应用日志都来不及执行。
+  - 强制点：`src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs:137`（`OnTitleTextChanged` 只安排拆分）、`:163`（延迟到 `DispatcherPriority.Background`）、`:201`（`SplitOverflow` 纯函数）、`:402`（提交前同步拆分）；测试 `tests/easyTodo.App.Tests/TaskComposerTitleLimitTests.cs`、`TaskComposerTests.cs`。
+  - 代码索引：见 [atlas/features/添加代办.md](../atlas/features/添加代办.md)、[pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md](pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md)
