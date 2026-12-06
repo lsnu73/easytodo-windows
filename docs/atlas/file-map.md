@@ -15,10 +15,10 @@ src/
 │   │   ├── AiDueAtPolicy.cs — [AI任务生成] AI 截止时间归一纯函数：无明确时刻统一当日 09:00，模型缺日期时回退本地日期
 │   │   ├── AiModelListClient.cs — [AI模型配置] OpenAI 兼容 GET /models、连接测试、15 秒超时与错误反馈
 │   │   ├── AiRecurrencePolicy.cs — [AI任务生成] AI 重复规则归一纯函数：模型值优先，缺失或无法识别时回退本地重复词
-│   │   ├── AiTaskGenerator.cs — [AI任务生成] 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 逐条写入 details、截止时间与重复规则归一、本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI（次：AI模型配置）
+│   │   ├── AiTaskGenerator.cs — [AI任务生成] 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 逐条写入 details、截止时间与重复规则归一、先后任务 prerequisiteIndexes 解析并写入前置关系、本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI（次：AI模型配置）
 │   │   ├── ApiKeyCipher.cs — [AI模型配置] AES-256-GCM 与 32 字节主密钥生成
 │   │   ├── CredentialStore.cs — [AI模型配置] Windows 凭据主密钥、命名账户、归属校验与本机持久化
-│   │   ├── PromptBuilder.cs — [AI任务生成] 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题，按【地点】【时间】【事件】标注实际存在的信息、原样引用原文，缺时刻默认 09:00，并按重复词填写 recurrence
+│   │   ├── PromptBuilder.cs — [AI任务生成] 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题，按【地点】【时间】【事件】标注实际存在的信息、原样引用原文，缺时刻默认 09:00，并按重复词填写 recurrence；禁止汇总父任务，先后独立任务用 prerequisiteIndexes 表达前置关系
 │   │   ├── ProviderCatalog.cs — [AI模型配置] 配置收敛、旧字段兼容、默认值与明文迁移标记
 │   │   ├── ProviderModels.cs — [AI模型配置] schema v2 厂商/认证/模型/阶梯配置与内置模板（次：AI任务生成）
 │   │   └── RequestBodyComposer.cs — [AI模型配置] 厂商/模型/档位分层合并与传输保护键（次：AI任务生成）
@@ -89,7 +89,7 @@ src/
 │       ├── ReminderPopupWindow.xaml.cs — [提醒调度与托盘常驻] 到期提醒弹窗：队列、正式类型、去斜纹、放大字号、三档动画、标题区盖章与实际显示音效（次：通知中心）
 │       ├── RenameDeviceDialog.cs — [设置资料卷] 同步设备名单行输入对话框（次：局域网同步）
 │       ├── SaveFailureDialog.xaml.cs — [任务模型与存储] 保存失败原因、未保存警告、导出与退出流程；关闭软件时登记退出原因（次：运行日志）
-│       ├── SettingsDocumentsOverlay.cs — [设置资料卷] 五卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览打孔带与「资料 · 0X」编号及静态骨架 / 纸片按钮与启用状态 / 同步连接页（角色两段式、配对码行与角色行同构、在线设备列表与刷新、设备改名、发现与连接）与桌面组件页 / 关于卷通知、更新、开机自启动与应用信息 / 设备变化只重建列表区域 / 醒目页眉提示 → 内联编辑、防抖与滚动恢复 / AI 厂商与模型级联 / 快捷键紧凑索引 / 设置检索 MatchEntries（次：快捷键、AI模型配置、局域网同步、桌面组件、自动更新）
+│       ├── SettingsDocumentsOverlay.cs — [设置资料卷] 五卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览打孔带与「资料 · 0X」编号及静态骨架 / 纸片按钮与启用状态 / 同步连接页（角色两段式、配对码行与角色行同构、在线设备列表与刷新、设备改名、发现与连接）与桌面组件页 / 关于卷通知、更新、开机自启动、程序目录与数据目录 / 设备变化只重建列表区域 / 醒目页眉提示 → 内联编辑、防抖与滚动恢复 / AI 厂商与模型级联 / 快捷键紧凑索引 / 设置检索 MatchEntries（次：快捷键、AI模型配置、局域网同步、桌面组件、自动更新）
 │       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ PlayFlip 目标纸张翻转 + 窄屏字号与预览标题字距（次：日历视图）
 │       ├── StepDependencyDialog.xaml.cs — [任务详情] 分步虚线圆圈三选弹窗（取消 / 仍要完成 / 连同前置一起完成）（次：分步任务与父子关系）
 │       ├── StepViews/
@@ -224,7 +224,7 @@ tests/
 | `src/easyTodo.App/MainWindow.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [通知中心](features/通知中心.md)、[日历视图](features/日历视图.md)、[画布视图](features/画布视图.md)、[任务详情](features/任务详情.md)、[设置资料卷](features/设置资料卷.md)、[快捷键](features/快捷键.md)、[AI任务生成](features/AI任务生成.md)、[局域网同步](features/局域网同步.md) | 自绘标题栏（同步芯片：箭头图标 + 上次同步时间 + 点击手动同步与旋转反馈、三档动画分段控件、通知与设置图标、无边框满高系统按钮与最大化反向外扩）、通知入口/队列/弹窗定位/Window 类级关闭处理器/`ParentSafely` 兼容 Run 的父级遍历/标题栏非客户区 HWND 钩子/失活关闭/延期与日志动作/弹窗点击打开通知中心/复制报错动作、搜索与资料卷、布局引擎、resize Render 合并与无动画布局、级联关闭、列表/日历/画布、详情路由、快捷键与中央输入区、设置开卷背景快照与恢复 |
 | `src/easyTodo.App/MainWindow.xaml` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 桌面场景容器 `DeskScene`（木纹/装饰/纸堆，设置开卷时作为背景快照的截取范围）与标题栏（左侧无框图标、右侧无边框满高按钮）、飞纸条、撤销纸条层级 |
 | `src/easyTodo.App/Views/SheetView.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [日历视图](features/日历视图.md) | 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ PlayFlip 目标纸张翻转 + 窄屏字号与预览标题字距 |
-| `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs` | [设置资料卷](features/设置资料卷.md) | [快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md)、[自动更新](features/自动更新.md) | 五卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览打孔带与「资料 · 0X」编号及静态骨架 / 纸片按钮与启用状态 / 同步连接页（角色两段式、配对码行与角色行同构、在线设备列表与刷新、设备改名、发现与连接）与桌面组件页 / 关于卷通知、更新、开机自启动与应用信息 / 设备变化只重建列表区域 / 醒目页眉提示 → 内联编辑、防抖与滚动恢复 / AI 厂商与模型级联 / 快捷键紧凑索引 / 设置检索 MatchEntries |
+| `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs` | [设置资料卷](features/设置资料卷.md) | [快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md)、[自动更新](features/自动更新.md) | 五卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览打孔带与「资料 · 0X」编号及静态骨架 / 纸片按钮与启用状态 / 同步连接页（角色两段式、配对码行与角色行同构、在线设备列表与刷新、设备改名、发现与连接）与桌面组件页 / 关于卷通知、更新、开机自启动、程序目录与数据目录 / 设备变化只重建列表区域 / 醒目页眉提示 → 内联编辑、防抖与滚动恢复 / AI 厂商与模型级联 / 快捷键紧凑索引 / 设置检索 MatchEntries |
 | `src/easyTodo.App/Views/RenameDeviceDialog.cs` | [设置资料卷](features/设置资料卷.md) | [局域网同步](features/局域网同步.md) | 同步设备名单行输入对话框 |
 | `src/easyTodo.App/Views/TitleSearchBox.cs` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 标题栏中央搜索框：28px 高、4px 圆角；代办/设置条目双模式检索 + ↑/↓ 高亮与 Enter 激活统一走 HandleNavKey（窗级 + 弹层双隧道，焦点在何处都能选） |
 | `src/easyTodo.App/Services/HotkeyService.cs` | [快捷键](features/快捷键.md) | [设置资料卷](features/设置资料卷.md) | 六动作可改绑表 Actions（含 task.create 默认空格）/ Matches 命中 / Bind 冲突校验落盘 / RegisterHotKey 系统级热键 |
@@ -311,9 +311,9 @@ tests/
 | `src/easyTodo.App/Ai/AiConfigFileService.cs` | [AI模型配置](features/AI模型配置.md) | [AI任务生成](features/AI任务生成.md) | 原子保存、明文 Key 加密迁移、解密与主密钥轮换 |
 | `src/easyTodo.App/Ai/CredentialStore.cs` | [AI模型配置](features/AI模型配置.md) | — | Windows 凭据主密钥、命名账户、归属校验与本机持久化 |
 | `src/easyTodo.App/Ai/AiModelListClient.cs` | [AI模型配置](features/AI模型配置.md) | — | OpenAI 兼容 GET /models、连接测试、15 秒超时与错误反馈 |
-| `src/easyTodo.App/Ai/PromptBuilder.cs` | [AI任务生成](features/AI任务生成.md) | — | 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题，按【地点】【时间】【事件】标注实际存在的信息、原样引用原文，缺时刻默认 09:00，并按重复词填写 recurrence |
+| `src/easyTodo.App/Ai/PromptBuilder.cs` | [AI任务生成](features/AI任务生成.md) | — | 系统提示词、东八区时间上下文、标题与细节用户消息、结构化输出 Schema；要求提炼标题，按【地点】【时间】【事件】标注实际存在的信息、原样引用原文，缺时刻默认 09:00，并按重复词填写 recurrence；禁止汇总父任务，先后独立任务用 prerequisiteIndexes 表达前置关系 |
 | `src/easyTodo.App/Ai/AiDueAtPolicy.cs` | [AI任务生成](features/AI任务生成.md) | — | AI 截止时间归一纯函数：无明确时刻统一当日 09:00，模型缺日期时回退本地日期 |
 | `src/easyTodo.App/Ai/AiRecurrencePolicy.cs` | [AI任务生成](features/AI任务生成.md) | — | AI 重复规则归一纯函数：模型值优先，缺失或无法识别时回退本地重复词 |
-| `src/easyTodo.App/Ai/AiTaskGenerator.cs` | [AI任务生成](features/AI任务生成.md) | [AI模型配置](features/AI模型配置.md) | 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 逐条写入 details、截止时间与重复规则归一、本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI |
+| `src/easyTodo.App/Ai/AiTaskGenerator.cs` | [AI任务生成](features/AI任务生成.md) | [AI模型配置](features/AI模型配置.md) | 当前厂商/模型请求、标题与细节输入、response_format 格式降级、AI JSON 逐条写入 details、截止时间与重复规则归一、先后任务 prerequisiteIndexes 解析并写入前置关系、本地解析降级；HttpClient 直连，不引入 Microsoft.Extensions.AI |
 | `src/easyTodo.App/Services/UpdateService.cs` | [自动更新](features/自动更新.md) | [设置资料卷](features/设置资料卷.md)、[运行日志](features/运行日志.md) | Velopack 更新服务：固定 GitHub 源、24 小时自动检查、手动检查/下载/应用重启、状态与进度；更新重启登记退出原因并清理会话标记 |
 | `src/easyTodo.App/Update/VelopackWiring.cs` | [自动更新](features/自动更新.md) | — | Velopack 启动钩子配置，关闭启动时自动应用已下载更新 |

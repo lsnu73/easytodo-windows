@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using easyTodo.Core;
 using easyTodo.Core.Models;
 using easyTodo.Core.TimeParsing;
+using Serilog;
 
 namespace easyTodo.App.Ai;
 
@@ -144,7 +145,7 @@ public sealed class AiTaskGenerator
         },
     };
 
-    /// <summary>TaskDraftValidator：title 必填 / dueAt 合法 ISO8601 / steps 一层嵌套；入库走统一写路径。</summary>
+    /// <summary>TaskDraftValidator：title 必填 / dueAt 合法 ISO8601 / steps 一层嵌套；prerequisiteIndexes 只接受更早且标题有效的任务。</summary>
     private async Task<int> CreateFromAiJsonAsync(string content, string? details, string userInput)
     {
         // 模型可能包 ```json 围栏
@@ -160,14 +161,23 @@ public sealed class AiTaskGenerator
         var root = JsonNode.Parse(trimmed) as JsonObject;
         if (root?["tasks"] is not JsonArray tasks) return 0;
 
-        var localParse = NaturalTimeParser.Parse(userInput, _clock.GetLocalNow());
-        var count = 0;
-        foreach (var t in tasks.OfType<JsonObject>())
+        var nodes = tasks.Select(node => node as JsonObject).ToArray();
+        var titles = new string?[nodes.Length];
+        for (var index = 0; index < nodes.Length; index++)
         {
-            var title = t["title"] is JsonValue tv && tv.TryGetValue<string>(out var titleStr) && !string.IsNullOrWhiteSpace(titleStr)
-                ? titleStr.Trim()
-                : null;
-            if (title is null) continue; // title 必填，非法条目跳过
+            if (nodes[index] is not { } node) continue;
+            if (node["title"] is JsonValue titleValue
+                && titleValue.TryGetValue<string>(out var titleText)
+                && !string.IsNullOrWhiteSpace(titleText))
+                titles[index] = titleText.Trim();
+        }
+
+        var localParse = NaturalTimeParser.Parse(userInput, _clock.GetLocalNow());
+        var createdIds = new Guid?[nodes.Length];
+        var count = 0;
+        for (var index = 0; index < nodes.Length; index++)
+        {
+            if (nodes[index] is not { } t || titles[index] is not { } title) continue;
 
             DateTimeOffset? dueAt = null;
             if (t["dueAt"] is JsonValue dv && dv.TryGetValue<string>(out var dueStr)
@@ -180,6 +190,7 @@ public sealed class AiTaskGenerator
                 : "";
             var task = await _service.AddAsync(title, dueAt,
                 note: taskDetails.Length > 0 ? taskDetails : count == 0 ? details ?? "" : "");
+            createdIds[index] = task.Id;
             var recurrenceText = t["recurrence"] is JsonValue rv && rv.TryGetValue<string>(out var recurrenceValue)
                 ? recurrenceValue
                 : null;
@@ -198,7 +209,48 @@ public sealed class AiTaskGenerator
                 }
             }
         }
+
+        // 全部任务创建完成后再写前置关系：模型只返回下标，真实任务 ID 在写入阶段才生成。
+        for (var index = 0; index < nodes.Length; index++)
+        {
+            if (nodes[index] is not { } node || createdIds[index] is not { } taskId) continue;
+            if (node["prerequisiteIndexes"] is not JsonArray indexes) continue;
+
+            var prerequisites = new List<Guid>();
+            foreach (var item in indexes)
+            {
+                if (!TryGetIndex(item, out var prerequisiteIndex)) continue;
+                if (prerequisiteIndex < 0 || prerequisiteIndex >= index) continue;
+                if (createdIds[prerequisiteIndex] is not { } prerequisiteId) continue;
+                if (prerequisiteId == taskId || prerequisites.Contains(prerequisiteId)) continue;
+                prerequisites.Add(prerequisiteId);
+            }
+            if (prerequisites.Count == 0) continue;
+
+            try
+            {
+                await _service.SetPrerequisitesAsync(taskId, prerequisites);
+            }
+            catch (InvalidOperationException ex)
+            {
+                Log.Warning(ex, "AI 生成任务设置前置失败，任务 {TaskId}", taskId);
+            }
+        }
+
         return count;
+    }
+
+    private static bool TryGetIndex(JsonNode? node, out int index)
+    {
+        index = 0;
+        if (node is not JsonValue value) return false;
+        if (value.TryGetValue<int>(out index)) return true;
+        if (value.TryGetValue<long>(out var longValue) && longValue is >= int.MinValue and <= int.MaxValue)
+        {
+            index = (int)longValue;
+            return true;
+        }
+        return value.TryGetValue<string>(out var text) && int.TryParse(text, out index);
     }
 
     /// <summary>降级链第 2/3 级：本地规则解析单条任务。重复词自动设重复类型（2026-11-22，与列表加栏同映射）。</summary>

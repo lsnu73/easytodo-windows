@@ -329,6 +329,92 @@ public sealed class AiTaskGeneratorTests
     }
 
     [Fact]
+    public async Task Ai_generated_sequential_tasks_write_prerequisite_chain()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-prerequisite-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var configPath = Path.Combine(dir, "providers.json");
+            File.WriteAllText(configPath, $$"""
+                {
+                  "activeVendorId": "a",
+                  "vendors": [{
+                    "id": "a",
+                    "baseUrl": "http://127.0.0.1:{{port}}/v1",
+                    "apiKey": "sk-chain",
+                    "defaultModelId": "plain-model",
+                    "models": [{ "id": "plain-model" }]
+                  }]
+                }
+                """);
+            var aiContent = new JsonObject
+            {
+                ["tasks"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["title"] = "到工商银行更换手机号",
+                        ["details"] = "事件：到工商银行更换手机号",
+                    },
+                    new JsonObject
+                    {
+                        ["title"] = "到建设银行更换手机号",
+                        ["details"] = "事件：到建设银行更换手机号",
+                        ["prerequisiteIndexes"] = new JsonArray(JsonValue.Create(0), JsonValue.Create(2)),
+                    },
+                    new JsonObject
+                    {
+                        ["title"] = "到邮政银行更换手机号",
+                        ["details"] = "事件：到邮政银行更换手机号",
+                        ["prerequisiteIndexes"] = new JsonArray(JsonValue.Create(1), JsonValue.Create(99)),
+                    },
+                    new JsonObject
+                    {
+                        ["title"] = "骑自行车",
+                        ["details"] = "事件：骑自行车",
+                        ["prerequisiteIndexes"] = new JsonArray(JsonValue.Create(1), JsonValue.Create(2)),
+                    }),
+            }.ToJsonString();
+            var response = new JsonObject
+            {
+                ["choices"] = new JsonArray(new JsonObject
+                {
+                    ["message"] = new JsonObject { ["content"] = aiContent },
+                }),
+            }.ToJsonString();
+            var config = new AiConfigFileService(configPath, _ => new byte[32]);
+            config.Load();
+            var todos = new TodoService(new JsonFileStore(Path.Combine(dir, "tasks.json")), deviceId: "ai-test");
+            var generator = new AiTaskGenerator(config, todos);
+
+            var capture = CaptureRequestAsync(listener, response);
+            var result = await generator.GenerateAsync("先去工商银行更换手机号，然后去建设银行，再去邮政银行，最后骑自行车");
+            await capture.WaitAsync(TimeSpan.FromSeconds(5));
+
+            result.ShouldBe(FallbackLevel.Ai);
+            var tasks = todos.All().ToArray();
+            tasks.Length.ShouldBe(4);
+            var industrial = tasks.Single(task => task.Title == "到工商银行更换手机号");
+            var construction = tasks.Single(task => task.Title == "到建设银行更换手机号");
+            var postal = tasks.Single(task => task.Title == "到邮政银行更换手机号");
+            var bike = tasks.Single(task => task.Title == "骑自行车");
+
+            industrial.PrerequisiteIds.ShouldBeEmpty();
+            construction.PrerequisiteIds.ToArray().ShouldBe(new[] { industrial.Id });
+            postal.PrerequisiteIds.ToArray().ShouldBe(new[] { construction.Id });
+            bike.PrerequisiteIds.ToArray().ShouldBe(new[] { construction.Id, postal.Id });
+        }
+        finally
+        {
+            listener.Stop();
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Local_fallback_preserves_details_and_reminder()
     {
         var dir = Path.Combine(Path.GetTempPath(), "easyTodo-ai-local-note-tests", Guid.NewGuid().ToString("N"));

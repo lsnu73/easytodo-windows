@@ -46,7 +46,12 @@ public sealed class PromptBuilderTests
         system.ShouldContain("原文依据");
         system.ShouldContain("原样引用");
         system.ShouldContain("不要写“未提及”");
+        system.ShouldContain("prerequisiteIndexes");
+        system.ShouldContain("严禁生成");
+        system.ShouldContain("任务总结");
+        system.ShouldContain("不要用一个父任务把多件独立待办包进 steps");
         system.ShouldNotContain("原文片段 →");
         PromptBuilder.StructuredOutputSchema.ShouldContain("\"details\"");
+        PromptBuilder.StructuredOutputSchema.ShouldContain("\"prerequisiteIndexes\"");
     }
 }
