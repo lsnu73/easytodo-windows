@@ -135,5 +135,5 @@
 
 - **INV-025** 禁止在 `TextBox.TextChanged` 或输入法组合事件处理栈内同步改写 `TextBox.Text` 或切换焦点；批量文本输入后的截断、拆分必须延迟到当前输入事件结束后执行，并在提交前用纯函数再计算一次。
   - 违反代价：WPF `TextStore` 在输入法组合结束阶段检测到内部不变量被破坏，调用 `Environment.FailFast` 直接终止进程；`DispatcherUnhandledException`、`AppDomain.UnhandledException` 与应用日志都来不及执行。
-  - 强制点：`src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs:137`（`OnTitleTextChanged` 只安排拆分）、`:163`（延迟到 `DispatcherPriority.Background`）、`:201`（`SplitOverflow` 纯函数）、`:402`（提交前同步拆分）；测试 `tests/easyTodo.App.Tests/TaskComposerTitleLimitTests.cs`、`TaskComposerTests.cs`。
+  - 强制点：`src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs:138`（`OnTitleTextChanged` 只安排拆分）、`:175`（延迟到 `DispatcherPriority.Background`）、`:214`（`SplitOverflow` 纯函数）、`:417`（提交前同步拆分）；测试 `tests/easyTodo.App.Tests/TaskComposerTitleLimitTests.cs`、`TaskComposerTests.cs`。
   - 代码索引：见 [atlas/features/添加代办.md](../atlas/features/添加代办.md)、[pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md](pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md)

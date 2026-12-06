@@ -7,6 +7,9 @@
         <Style x:Key="ComposerAddButtonStyle" TargetType="Button" BasedOn="{StaticResource BrassBtn}">
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
             <Setter Property="RenderTransform" Value="{x:Null}" />
+            <Setter Property="Padding" Value="10,2" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Style.Triggers>
                 <Trigger Property="IsPressed" Value="True">
                     <Setter Property="RenderTransform">
@@ -17,6 +20,9 @@
         </Style>
         <Style x:Key="ComposerAiButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostBtn}">
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="Padding" Value="10,2" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Style.Triggers>
                 <Trigger Property="IsPressed" Value="True">
                     <Setter Property="RenderTransform">
@@ -24,6 +30,59 @@
                     </Setter>
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ComposerComboStyle" TargetType="ComboBox">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
+            <Setter Property="Background" Value="#80FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource Ink3Brush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Background="{TemplateBinding Background}"
+                                          BorderBrush="{TemplateBinding BorderBrush}"
+                                          BorderThickness="{TemplateBinding BorderThickness}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" />
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                            <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0"
+                                  Data="M0,0 L4,4 L8,0" Stroke="{StaticResource Ink3Brush}" StrokeThickness="1.2"
+                                  IsHitTestVisible="False" />
+                            <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                <Border MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                        Background="{StaticResource PaperBrush}" BorderBrush="{StaticResource Ink3Brush}"
+                                        BorderThickness="1" CornerRadius="6">
+                                    <ScrollViewer>
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
 
     </UserControl.Resources>
@@ -43,8 +102,11 @@
                 </Grid.RowDefinitions>
 
                 <WrapPanel Grid.Row="0" x:Name="FieldPanel" Margin="0,0,0,12">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,14,6" VerticalAlignment="Center">
-                        <TextBlock Text="时间" FontSize="11" Foreground="{StaticResource Ink2Brush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,12,6" VerticalAlignment="Center">
+                        <Grid Width="24" Height="28" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock Text="时间" FontSize="11" Foreground="{StaticResource Ink2Brush}"
+                                       VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
+                        </Grid>
                         <Button x:Name="TimeFieldButton" Width="154" Height="28" Padding="6,2"
                                 FontSize="12" Style="{StaticResource GhostBtn}" Click="OnTimePickClick"
                                 ToolTip="点击选择日期和时间">
@@ -55,15 +117,21 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,14,6" VerticalAlignment="Center">
-                        <TextBlock Text="提醒" FontSize="11" Foreground="{StaticResource Ink2Brush}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox x:Name="ReminderInput" Width="126" FontSize="12" ToolTip="选择提醒时间"
-                                  SelectionChanged="OnReminderSelectionChanged" KeyDown="OnComposerKeyDown" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,12,6" VerticalAlignment="Center">
+                        <Grid Width="24" Height="28" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock Text="提醒" FontSize="11" Foreground="{StaticResource Ink2Brush}"
+                                       VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
+                        </Grid>
+                        <ComboBox x:Name="ReminderInput" Width="126" Style="{StaticResource ComposerComboStyle}"
+                                  ToolTip="选择提醒时间" SelectionChanged="OnReminderSelectionChanged" KeyDown="OnComposerKeyDown" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
-                        <TextBlock Text="重复" FontSize="11" Foreground="{StaticResource Ink2Brush}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox x:Name="RecurrenceInput" Width="126" FontSize="12" ToolTip="选择重复规则"
-                                  SelectionChanged="OnRecurrenceSelectionChanged" KeyDown="OnComposerKeyDown" />
+                        <Grid Width="24" Height="28" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock Text="重复" FontSize="11" Foreground="{StaticResource Ink2Brush}"
+                                       VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
+                        </Grid>
+                        <ComboBox x:Name="RecurrenceInput" Width="126" Style="{StaticResource ComposerComboStyle}"
+                                  ToolTip="选择重复规则" SelectionChanged="OnRecurrenceSelectionChanged" KeyDown="OnComposerKeyDown" />
                     </StackPanel>
                 </WrapPanel>
 
@@ -74,17 +142,29 @@
                                                ClearRequested="OnManualTimeClear" />
                 </Popup>
 
-                <TextBox x:Name="TitleInput" Grid.Row="1" FontFamily="{StaticResource ReadableFont}" FontSize="17"
-                         Background="#66FFFFFF" BorderBrush="{StaticResource BrassBrush}" BorderThickness="0,0,0,2"
-                         Padding="8,9,8,9" AcceptsReturn="False" TextWrapping="NoWrap"
-                         ToolTip="输入标题；Shift+Enter 展开细节；Enter 记下"
-                         TextChanged="OnTitleTextChanged" PreviewKeyDown="OnTitlePreviewKeyDown" />
+                <Grid Grid.Row="1">
+                    <TextBox x:Name="TitleInput" FontFamily="{StaticResource ReadableFont}" FontSize="17"
+                             Background="#66FFFFFF" BorderBrush="{StaticResource BrassBrush}" BorderThickness="0,0,0,2"
+                             Padding="8,9,8,9" AcceptsReturn="False" TextWrapping="NoWrap"
+                             ToolTip="输入标题；Shift+Enter 展开细节；Enter 记下"
+                             TextChanged="OnTitleTextChanged" PreviewKeyDown="OnTitlePreviewKeyDown" />
+                    <TextBlock x:Name="TitlePlaceholder" Text="输入待办标题" IsHitTestVisible="False"
+                               Margin="11,0,0,0" VerticalAlignment="Center"
+                               FontFamily="{StaticResource ReadableFont}" FontSize="17"
+                               Foreground="#8A8478" />
+                </Grid>
 
-                <TextBox x:Name="DetailsInput" Grid.Row="2" FontFamily="{StaticResource ReadableFont}" FontSize="14"
-                         Background="#55FFFFFF" BorderBrush="{StaticResource Ink3Brush}" BorderThickness="0,0,0,1"
-                         Padding="8,9,8,9" Margin="0,8,0,0" MinHeight="96" AcceptsReturn="True" TextWrapping="Wrap"
-                         Visibility="Collapsed" ToolTip="输入任务细节；Enter 记下，Shift+Enter 换行"
-                         TextChanged="OnDetailsTextChanged" PreviewKeyDown="OnDetailsPreviewKeyDown" />
+                <Grid Grid.Row="2">
+                    <TextBox x:Name="DetailsInput" FontFamily="{StaticResource ReadableFont}" FontSize="14"
+                             Background="#55FFFFFF" BorderBrush="{StaticResource Ink3Brush}" BorderThickness="0,0,0,1"
+                             Padding="8,9,8,9" Margin="0,8,0,0" MinHeight="96" AcceptsReturn="True" TextWrapping="Wrap"
+                             Visibility="Collapsed" ToolTip="输入任务细节；Enter 记下，Shift+Enter 换行"
+                             TextChanged="OnDetailsTextChanged" PreviewKeyDown="OnDetailsPreviewKeyDown" />
+                    <TextBlock x:Name="DetailsPlaceholder" Text="输入待办细节（可选）" IsHitTestVisible="False"
+                               Margin="11,17,0,0" VerticalAlignment="Top"
+                               FontFamily="{StaticResource ReadableFont}" FontSize="14"
+                               Foreground="#8A8478" Visibility="Collapsed" />
+                </Grid>
 
                 <DockPanel Grid.Row="3" Margin="0,14,0,0" LastChildFill="False">
                     <TextBlock x:Name="HintText" DockPanel.Dock="Left" Text="Enter 记下 · Shift+Enter 展开细节"

@@ -37,4 +37,4 @@ Windows 自带 Win+H 逐字提交时几乎不会单次超过 20 字，因此不�
 ## 相关功能代码
 
 - 功能文档：[atlas/features/添加代办.md](../../atlas/features/添加代办.md)、[atlas/features/运行日志.md](../../atlas/features/运行日志.md)
-- 触发位置：`src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs:137`（`OnTitleTextChanged`）
+- 触发位置：`src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs:138`（`OnTitleTextChanged`）

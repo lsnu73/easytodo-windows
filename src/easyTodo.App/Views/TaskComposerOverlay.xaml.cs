@@ -129,6 +129,7 @@ public partial class TaskComposerOverlay : UserControl
         TitleInput.Clear();
         DetailsInput.Clear();
         DetailsInput.Visibility = Visibility.Collapsed;
+        UpdatePlaceholders();
         HintText.Text = "Enter 记下 · Shift+Enter 展开细节";
         RefreshFieldControls();
         _syncing = false;
@@ -137,12 +138,23 @@ public partial class TaskComposerOverlay : UserControl
     private void OnTitleTextChanged(object sender, TextChangedEventArgs e)
     {
         if (_syncing) return;
+        UpdatePlaceholders();
         if (TitleInput.Text.Length > MaxTitleLength)
         {
             ScheduleTitleOverflowSplit();
             return; // 拆分回调里再解析，避免在批量输入过程中读半成品文本
         }
         if (!_imeComposing) ParseComposerText();
+    }
+
+    private void UpdatePlaceholders()
+    {
+        TitlePlaceholder.Visibility = TitleInput.Text.Length == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        DetailsPlaceholder.Visibility = DetailsInput.Text.Length == 0 && DetailsInput.Visibility == Visibility.Visible
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void OnTitleCompositionStarted(object sender, TextCompositionEventArgs e)
@@ -193,6 +205,7 @@ public partial class TaskComposerOverlay : UserControl
         }
         DetailsInput.Focus();
         DetailsInput.CaretIndex = DetailsInput.Text.Length;
+        UpdatePlaceholders();
         Log.Debug("标题拆分完成，标题长度 {TitleLength}，细节长度 {DetailsLength}", title.Length, details.Length);
         ParseComposerText();
     }
@@ -209,6 +222,7 @@ public partial class TaskComposerOverlay : UserControl
     {
         if (_syncing) return;
         if (DetailsInput.Text.Length > 0) DetailsInput.Visibility = Visibility.Visible;
+        UpdatePlaceholders();
         ParseComposerText();
     }
 
@@ -227,6 +241,7 @@ public partial class TaskComposerOverlay : UserControl
         if (remaining.Length == 0) return;
         DetailsInput.Text += remaining;
         DetailsInput.Visibility = Visibility.Visible;
+        UpdatePlaceholders();
         HintText.Text = "Enter 记下 · Shift+Enter 换行";
     }
 
