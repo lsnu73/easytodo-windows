@@ -310,7 +310,8 @@ public partial class MainWindow : Window
         _notificationCenter = new NotificationCenter();
         _notificationLetterWindow = new NotificationLetterWindow(this);
         _notificationCenter.CloseRequested += CloseNotificationCenter;
-        _notificationCenter.NotificationActionRequested += async notification => await ExecuteNotificationAction(notification);
+        _notificationCenter.NotificationActionRequested += async notification =>
+            await ExecuteNotificationAction(notification, NotificationActionOrigin.Center);
         _notificationCenter.NotificationAdditionalActionRequested += async (notification, action) =>
             await ExecuteNotificationAdditionalAction(notification, action);
         _notificationCenter.NotificationReadRequested += notification => _notifications.MarkRead(notification.Id);
@@ -335,7 +336,8 @@ public partial class MainWindow : Window
             var hostBounds = new Rect(origin.X, origin.Y, popupWidth, popupHeight);
             _notificationLetterWindow.Open(notification, sequence, bounds, hostBounds);
         };
-        _notificationLetterWindow.PrimaryActionRequested += async notification => await ExecuteNotificationAction(notification);
+        _notificationLetterWindow.PrimaryActionRequested += async notification =>
+            await ExecuteNotificationAction(notification, NotificationActionOrigin.Letter);
         _notificationLetterWindow.AdditionalActionRequested += async (notification, action) =>
             await ExecuteNotificationAdditionalAction(notification, action);
         _notificationLetterWindow.AppDeactivated += CloseNotificationCenter;
@@ -4253,7 +4255,7 @@ public partial class MainWindow : Window
         card.SetNotification(notification, showCloseButton: true);
         // 点击弹窗本体不再直接消失/执行动作，改为打开通知中心查看历史与操作
         card.Activated += _ => OpenNotificationCenter();
-        card.ActionRequested += async item => await ExecuteNotificationAction(item);
+        card.ActionRequested += async item => await ExecuteNotificationAction(item, NotificationActionOrigin.Toast);
         card.AdditionalActionRequested += async (item, action) => await ExecuteNotificationAdditionalAction(item, action);
         card.CloseRequested += _ => AdvanceNotificationToast();
         _currentNotificationToast = card;
@@ -4288,12 +4290,23 @@ public partial class MainWindow : Window
         popup.HorizontalOffset = left - origin.X;
     }
 
-    private async Task ExecuteNotificationAction(AppNotification notification, bool markRead = true)
+    private enum NotificationActionOrigin
+    {
+        Toast,
+        Center,
+        Letter,
+    }
+
+    private async Task ExecuteNotificationAction(
+        AppNotification notification, NotificationActionOrigin origin, bool markRead = true)
     {
         if (markRead) _notifications.MarkRead(notification.Id);
-        CloseNotificationCenter();
-        DismissNotificationToast();
         var action = notification.Action;
+        // 气泡或通知中心里点「完成」：不打开/不关闭通知中心，只删掉该通知并就地刷新卡片
+        var keepCenterOpen = origin != NotificationActionOrigin.Toast &&
+                             action?.Kind == NotificationActionKind.CompleteTask;
+        if (origin == NotificationActionOrigin.Toast) DismissNotificationToast();
+        else if (!keepCenterOpen) CloseNotificationCenter();
         if (action is null) return;
         try
         {
@@ -4307,7 +4320,9 @@ public partial class MainWindow : Window
                     break;
                 case NotificationActionKind.CompleteTask when notification.TaskId is { } completedId:
                     await App.Services.GetRequiredService<Core.TodoService>().CompleteAsync(completedId);
-                    _vm.ShowSnackManual("已完成通知中的代办");
+                    _notifications.DeleteTaskReminders(completedId);
+                    if (keepCenterOpen && _notificationCenterPopup.IsOpen) RefreshNotificationCenter();
+                    _vm.ShowSnackManual("已完成通知中的待办");
                     break;
                 case NotificationActionKind.RescanReminders:
                     await App.Services.GetRequiredService<Services.ReminderScheduler>().ScanAsync();

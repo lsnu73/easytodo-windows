@@ -185,7 +185,7 @@ public sealed class NotificationEnvelope : UserControl
         _meta = new TextBlock
         {
             FontFamily = AirMailArt.MonoFont,
-            FontSize = 11,
+            FontSize = MetaFontSize,
             Foreground = AirMailArt.MutedBrush,
             Width = 300,
             Height = 18,
@@ -297,15 +297,38 @@ public sealed class NotificationEnvelope : UserControl
         var isError = notification.Kind == NotificationKind.SoftwareError;
         _subtitle.Text = isError ? notification.Message : "";
         _subtitle.Visibility = isError ? Visibility.Visible : Visibility.Collapsed;
-        _summary.Text = isError ? BuildErrorSummary(notification) : notification.Message;
+        var highlight = UsesTaskTitleHighlight(notification.Kind);
+        if (highlight)
+        {
+            _summary.Inlines.Clear();
+            _summary.Inlines.Add(new System.Windows.Documents.Run(BuildTaskTitle(notification))
+            {
+                Background = TaskTitleHighlightBrush,
+            });
+        }
+        else
+        {
+            _summary.Text = isError ? BuildErrorSummary(notification) : notification.Message;
+        }
         if (isError)
         {
             Canvas.SetTop(_summary, 92);
             _summary.Height = 44;
             _summary.TextWrapping = TextWrapping.Wrap;
         }
+        else if (highlight)
+        {
+            // 待办标题竖直居中于「类型名底部(29+32)」与「截止信息顶部(131)」之间
+            _summary.FontSize = IsExpanded ? TaskTitleExpandedFontSize : TaskTitleFontSize;
+            _summary.LineHeight = TaskTitleSummaryHeight;
+            Canvas.SetTop(_summary, TaskTitleSummaryTop);
+            _summary.Height = TaskTitleSummaryHeight;
+            _summary.TextWrapping = TextWrapping.NoWrap;
+        }
         else
         {
+            _summary.FontSize = PlainSummaryFontSize;
+            _summary.LineHeight = 22;
             Canvas.SetTop(_summary, 101);
             _summary.Height = 22;
             _summary.TextWrapping = TextWrapping.NoWrap;
@@ -339,7 +362,11 @@ public sealed class NotificationEnvelope : UserControl
         AnimateDouble(this, HeightProperty, target, duration, ease);
 
         var titleDuration = ReducedMotion ? TimeSpan.Zero : PaperMotion.Scale(TimeSpan.FromMilliseconds(130));
-        AnimateDouble(_title, TextBlock.FontSizeProperty, expanded ? 24 : 19, titleDuration, ease);
+        AnimateDouble(_title, TextBlock.FontSizeProperty,
+            expanded ? TypeTitleExpandedFontSize : TypeTitleFontSize, titleDuration, ease);
+        if (Notification is { } current && UsesTaskTitleHighlight(current.Kind))
+            AnimateDouble(_summary, TextBlock.FontSizeProperty,
+                expanded ? TaskTitleExpandedFontSize : TaskTitleFontSize, titleDuration, ease);
 
         var reveal = expanded && !IsOpen;
         var revealEase = CubicBezierEase.Css(.25, .1, .25, 1);
@@ -439,6 +466,7 @@ public sealed class NotificationEnvelope : UserControl
         BeginAnimation(HeightProperty, null);
         BeginAnimation(Canvas.TopProperty, null);
         _title.BeginAnimation(TextBlock.FontSizeProperty, null);
+        _summary.BeginAnimation(TextBlock.FontSizeProperty, null);
         _summary.BeginAnimation(UIElement.OpacityProperty, null);
         _meta.BeginAnimation(UIElement.OpacityProperty, null);
         _actions.BeginAnimation(UIElement.OpacityProperty, null);
@@ -459,21 +487,56 @@ public sealed class NotificationEnvelope : UserControl
     }
 
     public const string OverdueMessageTail = " 已过截止时间，仍未完成。";
+    /// <summary>信封元信息（截止时间等）字号。</summary>
+    public const double MetaFontSize = 11;
+    /// <summary>普通摘要（非待办类）字号。</summary>
+    public const double PlainSummaryFontSize = 13;
+    /// <summary>通知类型名字号；待办标题只比它小 1 号。</summary>
+    public const double TypeTitleFontSize = 19;
+    public const double TypeTitleExpandedFontSize = 24;
+    public const double TaskTitleFontSize = TypeTitleFontSize - 1;
+    public const double TaskTitleExpandedFontSize = TypeTitleExpandedFontSize - 1;
     internal const string OverdueMetaTail = " · 仍未完成";
 
-    // 逾期信封：待办标题与截止时间是真正的消息，用下划线与装饰性的邮政文字区分
+    // 类型名盒子 29..61，截止信息顶部 131，待办标题居中在两者中点（96），盒子高 30。
+    private const double TaskTitleSummaryTop = 81;
+    private const double TaskTitleSummaryHeight = 30;
+
+    /// <summary>待办标题的荧光笔底色：只覆盖文字盒子的下半截，像真荧光笔只扫过半个字高。</summary>
+    public static Brush TaskTitleHighlightBrush { get; } = CreateTaskTitleHighlightBrush();
+
+    private static Brush CreateTaskTitleHighlightBrush()
+    {
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0, 1),
+        };
+        brush.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
+        brush.GradientStops.Add(new GradientStop(Colors.Transparent, .5));
+        brush.GradientStops.Add(new GradientStop(((SolidColorBrush)AirMailArt.HighlighterBrush).Color, .5));
+        brush.GradientStops.Add(new GradientStop(((SolidColorBrush)AirMailArt.HighlighterBrush).Color, 1));
+        brush.Freeze();
+        return brush;
+    }
+
+    /// <summary>待办类通知（到期/逾期）的正文就是待办标题，用荧光笔强调而不是下划线。</summary>
+    public static bool UsesTaskTitleHighlight(NotificationKind kind) =>
+        kind is NotificationKind.TodoDue or NotificationKind.Overdue;
+
+    /// <summary>待办标题：兼容旧记录，剥掉历史消息尾部「已过截止时间，仍未完成。」。</summary>
+    public static string BuildTaskTitle(AppNotification notification)
+    {
+        var message = notification.Message;
+        return UsesTaskTitleHighlight(notification.Kind)
+               && message.EndsWith(OverdueMessageTail, StringComparison.Ordinal)
+            ? message[..^OverdueMessageTail.Length]
+            : message;
+    }
+
+    // 逾期信封：截止时间是真正的消息，用下划线与装饰性的邮政文字区分；标题改用荧光笔（见 UpdateNotification）
     private void ApplyOverdueEmphasis(AppNotification notification)
     {
-        if (notification.Message.EndsWith(OverdueMessageTail, StringComparison.Ordinal))
-        {
-            var taskTitle = notification.Message[..^OverdueMessageTail.Length];
-            if (taskTitle.Length > 0)
-            {
-                _summary.Inlines.Clear();
-                _summary.Inlines.Add(new System.Windows.Documents.Underline(new System.Windows.Documents.Run(taskTitle)));
-                _summary.Inlines.Add(new System.Windows.Documents.Run(OverdueMessageTail.TrimStart()));
-            }
-        }
         _meta.Inlines.Clear();
         _meta.Inlines.Add(new System.Windows.Documents.Run("截止 "));
         _meta.Inlines.Add(new System.Windows.Documents.Underline(new System.Windows.Documents.Run(
@@ -632,6 +695,7 @@ internal static class AirMailArt
     public static readonly Brush StampDeepBrush = Brush("#0F4C45");
     public static readonly Brush StampGreenBrush = Brush("#165049");
     public static readonly Brush TodoBrush = Brush("#2B5A4C");
+    public static readonly Brush HighlighterBrush = Brush("#FFF0A8");
     public static readonly Brush PerfBrush = Brush("#C7B894");
 
     public static Brush StripeBrush { get; } = CreateStripe();

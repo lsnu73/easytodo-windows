@@ -213,10 +213,10 @@ public partial class App : Application
             Dispatcher.Invoke(() => notifications.Publish(
                 NotificationKind.Overdue,
                 "待办逾期",
-                $"{task.Title}{Views.NotificationEnvelope.OverdueMessageTail}",
+                task.Title,
                 task.Id,
                 $"{task.Id:N}@{task.DueAt:O}",
-                new NotificationAction("完成代办", NotificationActionKind.CompleteTask),
+                new NotificationAction("完成待办", NotificationActionKind.CompleteTask),
                 task.DueAt));
 
         scheduler.ScanFailed += message =>

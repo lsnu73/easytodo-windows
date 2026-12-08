@@ -5,16 +5,16 @@
 ### 任务变更广播链 `TasksChangedMessage`
 - 职责：任务写盘后的唯一变更通知，五处消费方靠它保持一致
 - 关键依赖：`TodoService`（发送方）→ `TaskListViewModel` / `SyncClientHostedService(IRecipient)` / `SyncTrigger` / `DesktopWidgetWindow`（消费方）
-- 易错点：新增任务视图/消费方时必须注册 Messenger，否则静默不刷新；`DetailViewModel` 故意**不**整体重建（保输入焦点），只调 `RefreshCollections` + `ReloadExternalFields`（2026-11-22 跨纸实时渲染：回读字段差异赋值，防抖挂起时整段跳过防冲字、_loading 守卫防回写循环——别"顺手"改成全量重建，也别去掉守卫，否则用户敲字会被广播冲掉/回读触发二次保存）；**集合重建后视图必须重挂 ItemsSource**（2026-11-22 新增）：`RefreshCollections` 每次广播都换新集合实例，`DetailSheet` 的 TimelineList/StepsList 是命令式挂载（非 XAML Binding），`OnVmPropertyChanged` 里漏重挂 = 行容器停留旧集合（时间线完成代办圆圈不更新而 rail 连线颜色是对的——连线读 VM 新数据、行渲染旧集合，见 [pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md](pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md)）
+- 易错点：新增任务视图/消费方时必须注册 Messenger，否则静默不刷新；`DetailViewModel` 故意**不**整体重建（保输入焦点），只调 `RefreshCollections` + `ReloadExternalFields`（2026-11-22 跨纸实时渲染：回读字段差异赋值，防抖挂起时整段跳过防冲字、_loading 守卫防回写循环——别"顺手"改成全量重建，也别去掉守卫，否则用户敲字会被广播冲掉/回读触发二次保存）；**集合重建后视图必须重挂 ItemsSource**（2026-11-22 新增）：`RefreshCollections` 每次广播都换新集合实例，`DetailSheet` 的 TimelineList/StepsList 是命令式挂载（非 XAML Binding），`OnVmPropertyChanged` 里漏重挂 = 行容器停留旧集合（时间线完成待办圆圈不更新而 rail 连线颜色是对的——连线读 VM 新数据、行渲染旧集合，见 [pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md](pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md)）
 - 易错点（2026-11-21 新增）：广播是**同步**的——发送方调用栈内主窗就完成页身重建，刚换上的新元素要等一轮 dispatcher 才 Loaded；广播后立刻对页身新元素做 `TransformToVisual` 等坐标计算必抛“不共享共同的上级”（记下飞纸条崩溃实锤）。坐标类动画一律延迟 `DispatcherPriority.Loaded` 并判 `IsLoaded`，见 [pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)。2026-11-28 中央添加输入区不再随列表重建，但添加后会关闭，飞纸条仍保留 Loaded 延迟与 IsLoaded 检查。
 - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
 
-### 添加代办输入区与快捷键链
+### 添加待办输入区与快捷键链
 - 职责：列表纸不再常驻底部输入栏；空态提示与键盘分发共用 `HotkeyService.Actions` 的 `task.create`，中央输入区把标题/细节/时间/提醒/重复交给同一添加链路
 - 关键依赖：`HotkeyService.Actions` → `MainWindow.OnPreviewKeyDown` → `TaskComposerOverlay` → `NewTaskDraft` → `TaskListViewModel.AddFromDraftAsync` → `TodoService.AddAsync(note)`；AI 拆解从同一 `NewTaskDraft` 取标题与细节
 - 易错点：新增添加快捷键必须同步 Actions、主窗分发、HotkeyGroups 和空态提示，否则出现“能改绑但按了没反应”或提示键位与真实绑定不一致；空态键帽还必须在独立 42px 横线行内支持点击打开输入区；RootGrid 必须保持可聚焦，关闭输入区后焦点回到 RootGrid，否则非纸张区域按空格无效；时间选择器必须用 Popup 绑定 PlacementTarget，不能改用 ContextMenu（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）；标题超过 20 字时**不得在 `TextChanged` 或输入法组合处理栈内同步改写 `TextBox.Text` 或切换焦点**——第三方语音输入法一次提交整段文本会触发 WPF `TextStore` 的 `Invariant.FailFast` 直接退出进程（见 [pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md](pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md)、INV-025）
-- 决策依据：见 [decisions/2026-11-28-添加代办使用中央输入区.md](decisions/2026-11-28-添加代办使用中央输入区.md)
-- 代码索引：见 [atlas/features/添加代办.md](../atlas/features/添加代办.md)、[atlas/features/快捷键.md](../atlas/features/快捷键.md)
+- 决策依据：见 [decisions/2026-11-28-添加待办使用中央输入区.md](decisions/2026-11-28-添加待办使用中央输入区.md)
+- 代码索引：见 [atlas/features/添加待办.md](../atlas/features/添加待办.md)、[atlas/features/快捷键.md](../atlas/features/快捷键.md)
 
 ### 同步模块与界面适配链（easyTodo.Sync）
 - 职责：全部同步协议、配对、发现、SSE、对账、防抖、LWW、游标与会话逻辑只存在于 `easyTodo.Sync`；App 只做设置映射、存储适配、变更/网络转发与界面展示（INV-024）
@@ -87,9 +87,9 @@
 
 ### 通知来源、存储与弹出策略
 - 职责：把逾期、系统错误、AI 配置错误、扫描异常和里程碑写入本地通知中心；待办到期由桌面弹窗优先，未处理关闭或应用未运行才补写通知中心
-- 关键依赖：`ReminderScheduler` / `AiTaskGenerator` / `App` 全局异常 → `NotificationService.Publish` → `MainWindow.OnNotificationPublished` → 标题栏角标、按钮下队列或桌面提醒；`ReminderDue` → `ReminderPopupWindow`，`ReminderMissed` / `ReminderDismissed` → `App.PublishDueNotification`；`SettingsStore.NotificationsShowImmediately` 只决定普通通知直接显示还是静默；通知中心信纸动作 → `MainWindow.ExecuteNotificationAction/ExecuteNotificationAdditionalAction` → 任务、设置、提醒扫描、延期或日志
-- 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；到期提醒的运行中扫描与启动补偿必须走不同事件，启动补偿只写通知中心且最多回溯 7 天；补写记录由来源键去重，完成/延期不得触发补写；扫描失败按日期去重，避免每 45 秒重复入库；堆叠步进为 55px，展开卡片占 224px 且下一封紧接其下（2026-12-02 起移除 55px 间距），末卡必须额外保留完整高度，短列表必须顶对齐；悬停按真实指针移动 + 目标布局基准值解析，不能依赖信封级 `MouseEnter`：WPF 布局变化会自动重新命中并补发进入/离开，动画中间位置（152px 卡片重叠、55px 步进）会把指针算到更靠下的信封；点击信封只请求独立信纸窗口，通知 `Popup` 保持打开，主窗负责先左移弹窗再按弹窗右缘定位信纸；应用失活时通知弹窗与信纸窗口必须同时关闭，窗口焦点交接的 500ms 内不得误关；打开信纸标记已读，未读筛选下会重建列表；直接显示时标记已读，静默时保持未读；信纸动画完成后必须释放布局时钟（INV-023）。系统错误通知必须携带异常全文（`Publish(..., detail:)`），信封摘要取 `BuildErrorSummary` 首行、副标题放说明文字，复制报错走附加动作 `CopyErrorInfo`；弹窗卡片与通知中心卡片同源，但弹窗必须同时订阅主动作、附加动作与关闭，只订主动作会让弹窗上的次按钮点了没反应（2026-12-02 修复）；点击弹窗卡片本体打开通知中心，不直接执行动作
-- 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)、[decisions/2026-11-29-通知中心与信纸使用独立窗口.md](decisions/2026-11-29-通知中心与信纸使用独立窗口.md)、[decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md](decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md)
+- 关键依赖：`ReminderScheduler` / `AiTaskGenerator` / `App` 全局异常 → `NotificationService.Publish` → `MainWindow.OnNotificationPublished` → 标题栏角标、按钮下队列或桌面提醒；`ReminderDue` → `ReminderPopupWindow`，`ReminderMissed` / `ReminderDismissed` → `App.PublishDueNotification`；`SettingsStore.NotificationsShowImmediately` 只决定普通通知直接显示还是静默；通知中心信纸动作 → `MainWindow.ExecuteNotificationAction/ExecuteNotificationAdditionalAction` → 任务、设置、提醒扫描、延期或日志；`Publish` 发布待办逾期 → 删除同任务待办到期；完成任务 → `NotificationService.DeleteTaskReminders` → 删除该任务到期与逾期，通知中心 `UpdateReadStates` 在记录消失时重建
+- 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；到期提醒的运行中扫描与启动补偿必须走不同事件，启动补偿只写通知中心且最多回溯 7 天；补写记录由来源键去重，完成/延期不得触发补写；扫描失败按日期去重，避免每 45 秒重复入库；**通知记录按任务收敛（2026-12-08）**：发布逾期时必须删除同任务待办到期（否则用户关闭准时提醒后同时看到两封），完成任务时必须经 `DeleteTaskReminders` 删除两类记录，通知中心发现当前卡片的记录不在列表时要重建；完成动作必须按 `NotificationActionOrigin` 区分——Toast 来源不得打开通知中心，Center/Letter 来源不得关闭通知中心，漏判任何一侧都会让用户多点一次窗口或丢失处理现场；堆叠步进为 55px，展开卡片占 224px 且下一封紧接其下（2026-12-02 起移除 55px 间距），末卡必须额外保留完整高度，短列表必须顶对齐；悬停按真实指针移动 + 目标布局基准值解析，不能依赖信封级 `MouseEnter`：WPF 布局变化会自动重新命中并补发进入/离开，动画中间位置（152px 卡片重叠、55px 步进）会把指针算到更靠下的信封；点击信封只请求独立信纸窗口，通知 `Popup` 保持打开，主窗负责先左移弹窗再按弹窗右缘定位信纸；应用失活时通知弹窗与信纸窗口必须同时关闭，窗口焦点交接的 500ms 内不得误关；打开信纸标记已读，未读筛选下会重建列表；直接显示时标记已读，静默时保持未读；信纸动画完成后必须释放布局时钟（INV-023）。系统错误通知必须携带异常全文（`Publish(..., detail:)`），信封摘要取 `BuildErrorSummary` 首行、副标题放说明文字，复制报错走附加动作 `CopyErrorInfo`；弹窗卡片与通知中心卡片同源，但弹窗必须同时订阅主动作、附加动作与关闭，只订主动作会让弹窗上的次按钮点了没反应（2026-12-02 修复）；点击弹窗卡片本体打开通知中心，不直接执行动作
+- 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)、[decisions/2026-11-29-通知中心与信纸使用独立窗口.md](decisions/2026-11-29-通知中心与信纸使用独立窗口.md)、[decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md](decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md)、[decisions/2026-12-08-通知记录按任务收敛.md](decisions/2026-12-08-通知记录按任务收敛.md)
 - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)、[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
 ### 托盘菜单与重启
@@ -189,6 +189,6 @@
 
 ### 浮层键盘与命中遮罩（独立 HWND 的两条连带约束）
 - 职责：凡 `Popup`/顶层浮层参与交互，输入路由与点击穿透都要显式安排
-- 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4188` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞点击盖住背景纸堆；页面数字由主窗按当前顶层路由（设置层切资料，否则切代办纸，`:4250`），不能只靠遮罩；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
-- 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；字段日期选择器必须用 `Popup + PlacementTarget + Placement=Bottom`，`ContextMenu` 在嵌套布局中会落到屏幕左上角（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4141`，并先 `CloseTopLayer` 收模型级联），否则会穿透去收背后看不见的详情纸/当日纸；当前层数字命中后必须立即 return，不能继续执行背景切纸。历史左右键无条件切背景纸的坑见 [pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景代办纸.md)，其隔离原则仍适用于数字直达
+- 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4188` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞点击盖住背景纸堆；页面数字由主窗按当前顶层路由（设置层切资料，否则切待办纸，`:4250`），不能只靠遮罩；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
+- 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；字段日期选择器必须用 `Popup + PlacementTarget + Placement=Bottom`，`ContextMenu` 在嵌套布局中会落到屏幕左上角（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4141`，并先 `CloseTopLayer` 收模型级联），否则会穿透去收背后看不见的详情纸/当日纸；当前层数字命中后必须立即 return，不能继续执行背景切纸。历史左右键无条件切背景纸的坑见 [pitfalls/2026-11-24-设置层左右键穿透切背景待办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景待办纸.md)，其隔离原则仍适用于数字直达
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)

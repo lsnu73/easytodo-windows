@@ -65,6 +65,143 @@ public sealed class NotificationTests
     }
 
     [Fact]
+    public void Delete_removes_single_notification_and_persists_empty_state()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "notifications.json");
+            var service = new NotificationService(path);
+            var done = service.Publish(NotificationKind.Overdue, "待办逾期", "写周报",
+                action: new NotificationAction("完成待办", NotificationActionKind.CompleteTask))!;
+            var keep = service.Publish(NotificationKind.SoftwareError, "错误", "详情")!;
+
+            service.Delete(done.Id).ShouldBeTrue();
+            service.Delete(done.Id).ShouldBeFalse();
+
+            service.Notifications.ShouldHaveSingleItem().Id.ShouldBe(keep.Id);
+            service.UnreadCount.ShouldBe(1);
+            new NotificationService(path).Notifications.ShouldHaveSingleItem().Id.ShouldBe(keep.Id);
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    [Fact]
+    public void Overdue_publish_replaces_due_notification_for_same_task()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "notifications.json");
+            var service = new NotificationService(path);
+            var taskId = Guid.NewGuid();
+            var otherId = Guid.NewGuid();
+            var due = service.Publish(NotificationKind.TodoDue, "待办到期", "写周报", taskId,
+                sourceKey: $"{taskId:N}@2026-12-08T09:00:00")!;
+            var otherDue = service.Publish(NotificationKind.TodoDue, "待办到期", "别的待办", otherId)!;
+
+            var overdue = service.Publish(NotificationKind.Overdue, "待办逾期", "写周报", taskId,
+                sourceKey: $"{taskId:N}@2026-12-08T09:00:00")!;
+            overdue.Kind.ShouldBe(NotificationKind.Overdue);
+
+            service.Notifications.Any(notification => notification.Id == due.Id).ShouldBeFalse();
+            service.Notifications.ShouldContain(notification => notification.Id == otherDue.Id);
+            service.Notifications.Count(notification => notification.TaskId == taskId).ShouldBe(1);
+
+            var reloaded = new NotificationService(path);
+            reloaded.Notifications.Any(notification => notification.Id == due.Id).ShouldBeFalse();
+            reloaded.Notifications.Count(notification => notification.TaskId == taskId).ShouldBe(1);
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    [Fact]
+    public void Delete_task_reminders_drops_due_and_overdue_records_for_task()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "notifications.json");
+            var taskId = Guid.NewGuid();
+            var otherId = Guid.NewGuid();
+            var now = DateTimeOffset.UtcNow;
+            object Record(string kind, string message, Guid owner) => new
+            {
+                Id = Guid.NewGuid(),
+                Kind = kind,
+                Title = "通知",
+                Message = message,
+                OccurredAt = now,
+                IsRead = false,
+                TaskId = owner,
+                SourceKey = (string?)null,
+                Action = (object?)null,
+            };
+            File.WriteAllText(path, JsonSerializer.Serialize(new
+            {
+                Notifications = new[]
+                {
+                    Record("TodoDue", "写周报", taskId),
+                    Record("Overdue", "写周报", taskId),
+                    Record("SoftwareError", "同待办的系统错误", taskId),
+                    Record("TodoDue", "别的待办", otherId),
+                },
+            }));
+            var service = new NotificationService(path);
+            service.Notifications.Count.ShouldBe(4);
+
+            service.DeleteTaskReminders(taskId).ShouldBe(2);
+            service.DeleteTaskReminders(taskId).ShouldBe(0);
+            service.Notifications.Count.ShouldBe(2);
+            service.Notifications.ShouldContain(notification =>
+                notification.Kind == NotificationKind.SoftwareError && notification.TaskId == taskId);
+            service.Notifications.ShouldContain(notification => notification.TaskId == otherId);
+            new NotificationService(path).Notifications.Count.ShouldBe(2);
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    [Fact]
+    public void Task_title_emphasis_drops_legacy_tail_and_sizes_one_below_type_name()
+    {
+        NotificationEnvelope.TaskTitleFontSize.ShouldBe(NotificationEnvelope.TypeTitleFontSize - 1);
+        NotificationEnvelope.TaskTitleExpandedFontSize.ShouldBe(NotificationEnvelope.TypeTitleExpandedFontSize - 1);
+
+        var overdue = NewNotification(NotificationKind.Overdue)
+            with { Message = $"写周报{NotificationEnvelope.OverdueMessageTail}" };
+        NotificationEnvelope.BuildTaskTitle(overdue).ShouldBe("写周报");
+        NotificationEnvelope.UsesTaskTitleHighlight(overdue.Kind).ShouldBeTrue();
+
+        var due = NewNotification(NotificationKind.TodoDue) with { Message = "写周报" };
+        NotificationEnvelope.BuildTaskTitle(due).ShouldBe("写周报");
+        NotificationEnvelope.UsesTaskTitleHighlight(due.Kind).ShouldBeTrue();
+
+        var error = NewNotification(NotificationKind.SoftwareError);
+        NotificationEnvelope.BuildTaskTitle(error).ShouldBe(error.Message);
+        NotificationEnvelope.UsesTaskTitleHighlight(error.Kind).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Due_notification_message_is_the_bare_task_title()
+    {
+        var task = new TodoTask
+        {
+            Id = Guid.NewGuid(),
+            Title = "写周报",
+            Kind = TaskKind.Link,
+            Status = TaskStatus.Active,
+            DueAt = new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero),
+            Reminder = new ReminderRule(ReminderMode.OnTime, null),
+            UpdatedAt = DateTimeOffset.UtcNow,
+            DeviceId = "test",
+        };
+        var due = ReminderNotifications.Build(task);
+        due.Title.ShouldBe("待办到期");
+        due.Message.ShouldBe("写周报");
+        due.Action.Label.ShouldBe("查看待办");
+    }
+
+    [Fact]
     public void Delete_all_clears_notifications_and_persists_empty_state()
     {
         var dir = TempDir();
@@ -228,11 +365,19 @@ public sealed class NotificationTests
                     card.Arrange(new Rect(0, 0, 380, 224));
 
                     var labels = Descendants<TextBlock>(card).ToArray();
-                    var message = labels.Single(text => text.Text == notification.Message);
+                    var summary = labels.Single(text => Equals(text.Tag, "notification-summary"));
+                    var subtitle = labels.Single(text => Equals(text.Tag, "notification-subtitle"));
+                    // 待办类摘要用内联荧光笔渲染，TextBlock.Text 不再回读纯文本；错误类正文在副标题
+                    var message = notification.Kind == NotificationKind.SoftwareError ? subtitle : summary;
                     var title = labels.Single(text => text.Text == notification.Title);
                     var key = labels.Single(text => Equals(text.Tag, "notification-key"));
                     key.Text.ShouldNotBeEmpty();
-                    message.FontSize.ShouldBe(kind == NotificationKind.SoftwareError ? 11.5 : 13);
+                    message.FontSize.ShouldBe(kind switch
+                    {
+                        NotificationKind.SoftwareError => 11.5,
+                        NotificationKind.TodoDue or NotificationKind.Overdue => NotificationEnvelope.TaskTitleExpandedFontSize,
+                        _ => NotificationEnvelope.PlainSummaryFontSize,
+                    });
                     title.FontSize.ShouldBe(24);
                     colors.Add(((SolidColorBrush)key.Foreground).Color).ShouldBeTrue();
                     Descendants<Rectangle>(card).Count(rectangle => Equals(rectangle.Tag, "notification-stripe"))
@@ -860,7 +1005,7 @@ public sealed class NotificationTests
             {
                 var task = new TodoTask
                 {
-                    Id = Guid.NewGuid(), Title = "过期代办", DeviceId = "test",
+                    Id = Guid.NewGuid(), Title = "过期待办", DeviceId = "test",
                     DueAt = TimeProvider.System.GetLocalNow().AddMinutes(-10),
                 };
                 host = BuildHost(dir, new SettingsStore(Path.Combine(dir, "settings.json")), [task]);
@@ -869,8 +1014,8 @@ public sealed class NotificationTests
                 PrepareWindow(window);
                 var notifications = host.Services.GetRequiredService<NotificationService>();
                 notifications.Publish(
-                    NotificationKind.Overdue, "代办已过期", "已过截止时间，仍未完成。", task.Id,
-                    action: new NotificationAction("完成代办", NotificationActionKind.CompleteTask));
+                    NotificationKind.Overdue, "待办已过期", "已过截止时间，仍未完成。", task.Id,
+                    action: new NotificationAction("完成待办", NotificationActionKind.CompleteTask));
                 PumpDispatcher();
                 var toast = GetField<Popup>(window, "_notificationToastPopup");
                 var card = (NotificationEnvelope)toast.Child!;
@@ -921,7 +1066,7 @@ public sealed class NotificationTests
                 WaitFor(350);
                 var notifications = host.Services.GetRequiredService<NotificationService>();
                 notifications.Publish(NotificationKind.TodoDue, "待办到期", task.Title, task.Id,
-                    action: new NotificationAction("查看代办", NotificationActionKind.OpenTask));
+                    action: new NotificationAction("查看待办", NotificationActionKind.OpenTask));
                 PumpDispatcher();
                 ((Button)window.FindName("NotificationButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var popup = GetField<Popup>(window, "_notificationCenterPopup");
@@ -1219,7 +1364,7 @@ public sealed class NotificationTests
                 var overdue = new AppNotification(
                     Guid.NewGuid(), NotificationKind.Overdue, "待办逾期",
                     $"写周报{NotificationEnvelope.OverdueMessageTail}", due, false, Guid.NewGuid(), null,
-                    new NotificationAction("完成代办", NotificationActionKind.CompleteTask))
+                    new NotificationAction("完成待办", NotificationActionKind.CompleteTask))
                 { PublishedAt = published };
                 var card = new NotificationEnvelope();
                 card.SetNotification(overdue, showCloseButton: false);
@@ -1232,11 +1377,11 @@ public sealed class NotificationTests
                 time.Text.ShouldNotBe(due.ToString("MM-dd HH:mm"));
 
                 var summary = Descendants<TextBlock>(card).Single(text => Equals(text.Tag, "notification-summary"));
-                var underlinedTitle = summary.Inlines.OfType<System.Windows.Documents.Underline>().Single();
-                string.Concat(underlinedTitle.Inlines.OfType<System.Windows.Documents.Run>().Select(run => run.Text))
-                    .ShouldBe("写周报");
-                summary.Inlines.OfType<System.Windows.Documents.Run>()
-                    .Any(run => run.Text == NotificationEnvelope.OverdueMessageTail.TrimStart()).ShouldBeTrue();
+                summary.Inlines.OfType<System.Windows.Documents.Underline>().ShouldBeEmpty();
+                summary.FontSize.ShouldBe(NotificationEnvelope.TaskTitleExpandedFontSize);
+                var titleRun = summary.Inlines.OfType<System.Windows.Documents.Run>().Single();
+                titleRun.Text.ShouldBe("写周报");
+                titleRun.Background.ShouldBe(NotificationEnvelope.TaskTitleHighlightBrush);
 
                 var meta = Descendants<TextBlock>(card).Single(text => Equals(text.Tag, "notification-meta"));
                 string.Concat(meta.Inlines.OfType<System.Windows.Documents.Underline>()
@@ -1330,7 +1475,7 @@ public sealed class NotificationTests
                 popup.IsOpen.ShouldBeTrue();
                 host.Services.GetRequiredService<NotificationService>().Publish(
                     NotificationKind.Overdue, "待办逾期", $"写周报{NotificationEnvelope.OverdueMessageTail}",
-                    action: new NotificationAction("完成代办", NotificationActionKind.CompleteTask));
+                    action: new NotificationAction("完成待办", NotificationActionKind.CompleteTask));
                 PumpDispatcher();
                 ClickCard(Descendants<NotificationEnvelope>(center).Single());
                 var letterWindow = GetField<NotificationLetterWindow>(window, "_notificationLetterWindow");

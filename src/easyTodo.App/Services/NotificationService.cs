@@ -111,6 +111,9 @@ public sealed class NotificationService
             if (sourceKey is not null && _items.Any(item =>
                     item.Kind == kind && item.SourceKey == sourceKey))
                 return null;
+            // 逾期接手到期提醒：同一待办进入逾期后，通知中心只保留逾期记录
+            if (kind == NotificationKind.Overdue && taskId is { } overdueTaskId)
+                RemoveTaskReminders(overdueTaskId, NotificationKind.TodoDue);
 
             var item = new AppNotification(
                 Guid.NewGuid(), kind, title, message, timestamp, false, taskId, sourceKey, action)
@@ -148,6 +151,41 @@ public sealed class NotificationService
             Save();
             Changed?.Invoke();
         }
+    }
+
+    public bool Delete(Guid id)
+    {
+        lock (_gate)
+        {
+            var item = _items.FirstOrDefault(notification => notification.Id == id);
+            if (item is null) return false;
+            _items.Remove(item);
+            Save();
+            Changed?.Invoke();
+            return true;
+        }
+    }
+
+    /// <summary>完成待办后清掉该待办的到期/逾期提醒通知，返回删除条数。</summary>
+    public int DeleteTaskReminders(Guid taskId)
+    {
+        lock (_gate)
+        {
+            var removed = RemoveTaskReminders(taskId);
+            if (removed == 0) return 0;
+            Save();
+            Changed?.Invoke();
+            return removed;
+        }
+    }
+
+    private int RemoveTaskReminders(Guid taskId, NotificationKind? kind = null)
+    {
+        var matches = _items.Where(item => item.TaskId == taskId &&
+                                           (item.Kind is NotificationKind.TodoDue or NotificationKind.Overdue) &&
+                                           (kind is null || item.Kind == kind)).ToList();
+        foreach (var item in matches) _items.Remove(item);
+        return matches.Count;
     }
 
     public void DeleteAll()
@@ -197,7 +235,9 @@ public sealed class NotificationService
                     removed = true;
                     continue;
                 }
-                _items.Add(item);
+                var normalized = NormalizeTerminology(item);
+                if (!ReferenceEquals(normalized, item)) removed = true; // 术语迁移后回写一次
+                _items.Add(normalized);
             }
             _items = new ObservableCollection<AppNotification>(_items.OrderByDescending(item => item.OccurredAt));
             if (removed) Save();
@@ -208,6 +248,12 @@ public sealed class NotificationService
             _items = [];
         }
     }
+
+    /// <summary>旧记录里「完成代办」等按钮文案随全局术语更名为「待办」。</summary>
+    private static AppNotification NormalizeTerminology(AppNotification item) =>
+        item.Action is { } action && action.Label is { } label && label.Contains("代办", StringComparison.Ordinal)
+            ? item with { Action = action with { Label = label.Replace("代办", "待办", StringComparison.Ordinal) } }
+            : item;
 
     private void Save()
     {

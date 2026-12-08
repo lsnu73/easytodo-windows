@@ -266,6 +266,12 @@ public sealed class NotificationCenter : UserControl
             Refresh(notifications);
             return;
         }
+        // 后台移除的记录（如逾期替代到期）没有对应卡片可更新，重建整摞才能让卡片消失
+        if (_cards.Any(card => notifications.All(item => item.Id != card.Notification.Id)))
+        {
+            Refresh(notifications);
+            return;
+        }
         foreach (var card in _cards)
         {
             var updated = notifications.FirstOrDefault(item => item.Id == card.Notification.Id);
@@ -890,7 +896,13 @@ internal sealed class NotificationLetter : Border
         }
         else
         {
-            _body.Inlines.Add(notification.Message);
+            if (NotificationEnvelope.UsesTaskTitleHighlight(notification.Kind))
+                _body.Inlines.Add(new System.Windows.Documents.Run(NotificationEnvelope.BuildTaskTitle(notification))
+                {
+                    Background = NotificationEnvelope.TaskTitleHighlightBrush,
+                });
+            else
+                _body.Inlines.Add(notification.Message);
             _detailText.Visibility = Visibility.Collapsed;
         }
 
@@ -978,8 +990,8 @@ internal sealed class NotificationLetter : Border
 
     private static string SupportingCopy(NotificationKind kind) => kind switch
     {
-        NotificationKind.TodoDue => "这封提醒只保存在本机。打开信纸后可在下方操作栏完成或延期代办。",
-        NotificationKind.Overdue => "完成后通知会留在近 7 天记录中；再次打开仍可查看当时的截止信息。",
+        NotificationKind.TodoDue => "这封提醒只保存在本机。打开信纸后可在下方操作栏完成或延期待办。",
+        NotificationKind.Overdue => "完成后这封通知会从记录中同步移除；未处理时仍可查看当时的截止信息。",
         NotificationKind.SoftwareError => "本地通知不会上传云端。若问题持续，请打开运行日志后反馈。",
         NotificationKind.AiConfiguration => "可打开模型设置检查厂商、模型与凭据配置；本地任务数据不会受到影响。",
         NotificationKind.ReminderScan => "可重新扫描提醒，或打开运行日志查看本次扫描异常。",

@@ -67,7 +67,7 @@
   - ⚠️ 事件挂法无编译期强制，属约定。
   - 代码索引：见 [atlas/features/任务详情.md](../atlas/features/任务详情.md)
 
-- **INV-013**（2026-11-21 修订）前置要求边（PrerequisiteIds）允许「任意两个未删除任务」之间：初版限「同父兄弟且双方 Kind=Step」，随画布拖线建前置（用户口径「画布给一个代办添加多个前置代办」）放宽为不限同父/不限 Kind/顶层任务也可有前置——画布是跨树 DAG 编辑面；仍禁止自引用/重复/缺失或墓碑前置/环。读写路径必须经 `PrerequisiteGraph.ValidateSetPrerequisites` 校验 + `TodoService.SetPrerequisitesAsync` 写入（服务层去重保序）；画布连线手势经 `CanvasViewModel.ConnectAsync` 增量追加。「等 N 项」计数口径「**直接前置 ∪ 父祖先链**中未完成数」（不沿前置边传递；「连同前置一起完成」的完成集合仍用传递闭包 TransitivePrerequisites）被单测钉死（PrerequisiteGraphTests / PrerequisiteGraphQueryTests 深链用例），改口径先改测试。
+- **INV-013**（2026-11-21 修订）前置要求边（PrerequisiteIds）允许「任意两个未删除任务」之间：初版限「同父兄弟且双方 Kind=Step」，随画布拖线建前置（用户口径「画布给一个待办添加多个前置待办」）放宽为不限同父/不限 Kind/顶层任务也可有前置——画布是跨树 DAG 编辑面；仍禁止自引用/重复/缺失或墓碑前置/环。读写路径必须经 `PrerequisiteGraph.ValidateSetPrerequisites` 校验 + `TodoService.SetPrerequisitesAsync` 写入（服务层去重保序）；画布连线手势经 `CanvasViewModel.ConnectAsync` 增量追加。「等 N 项」计数口径「**直接前置 ∪ 父祖先链**中未完成数」（不沿前置边传递；「连同前置一起完成」的完成集合仍用传递闭包 TransitivePrerequisites）被单测钉死（PrerequisiteGraphTests / PrerequisiteGraphQueryTests 深链用例），改口径先改测试。
   - 违反代价：前置环使拓扑排序/等 N 项计数死循环或漂移；绕过校验手写 PrerequisiteIds 会随同步扩散到其他设备。
   - 强制点：`src/easyTodo.Core/Relations/PrerequisiteGraph.cs:35`（校验 + 深度上限防御按环拒绝）；`src/easyTodo.Core/TodoService.cs:174`（SetPrerequisitesAsync 唯一写入口，非法抛 InvalidOperationException）；`TodoService.DeleteAsync` 顺带清理树外任务对删除集的引用（删除集内部引用保留以便整树恢复）。
   - 修订缘由：见 [decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)（初版口径见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)）。
@@ -101,16 +101,17 @@
   - 代码索引：见 [atlas/features/运行日志.md](../atlas/features/运行日志.md)
   > 修订于 2026-12-06：补充 FailFast/原生崩溃无法捕获的边界，以及会话标记与系统崩溃记录导入。
 
-- **INV-019** 全局动画必须读取 `PaperMotion`：`StandardDuration` 固定为 300ms，`CurrentDuration` 按关闭/极速/完全返回 0/150ms/300ms，其他全局动画使用 `Scale`；不得在代办纸切换、详情/当日纸级联、设置资料卷、AI 模型级联、画布展开折叠、详情特效、提醒或组件入口分别写死时长。关闭档必须直接显示最终状态，设置卷开合不得使用 stagger 延长整体过渡。
+- **INV-019** 全局动画必须读取 `PaperMotion`：`StandardDuration` 固定为 300ms，`CurrentDuration` 按关闭/极速/完全返回 0/150ms/300ms，其他全局动画使用 `Scale`；不得在待办纸切换、详情/当日纸级联、设置资料卷、AI 模型级联、画布展开折叠、详情特效、提醒或组件入口分别写死时长。关闭档必须直接显示最终状态，设置卷开合不得使用 stagger 延长整体过渡。
   - 违反代价：同类交互速度不一致，极速档被硬编码动画打断，关闭档仍有残留动画。
   - 强制点：`src/easyTodo.App/Infrastructure/PaperMotion.cs:5`（基准与时长真源）、`src/easyTodo.App/MainWindow.xaml.cs`（AnimationMode 与各动画入口）、`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs`、`DetailSheet.xaml.cs`、`ReminderPopupWindow.xaml.cs`、`DesktopWidgetWindow.xaml.cs`。
   - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
 
-- **INV-020** 通知只保留近 7 天且不进入同步；待办到期在应用运行中只弹桌面提醒，不立即写通知中心；用户未完成/延期就关闭弹窗（含关闭按钮、Esc、应用正常退出）或应用未运行时到期，才补写“待办到期”到通知中心（启动补偿最多回溯 7 天，补写记录保持未读）。非到期通知只在主窗可见时直接显示，静默通知只增加未读；直接显示的通知在实际弹出时标记已读，打开信纸时也标记已读。通知中心与临时通知在点击外部、窗口尺寸/位置/状态变化、主窗失活或打开设置时关闭。
-  - 违反代价：已处理的任务仍留下到期记录、未读数量失真；应用未运行期间错过的提醒丢失；历史通知无限增长或污染其他设备；后台通知突然弹出；弹窗遮挡设置或窗口操作。
-  - 强制点：`src/easyTodo.App/Services/NotificationService.cs:49`（7 天清理与本地存储）、`src/easyTodo.App/App.xaml.cs:185`（ReminderDue 只弹窗）、`:190`（ReminderMissed 写通知中心）、`:246`（弹窗 ReminderDismissed 补写）、`src/easyTodo.App/Services/ReminderScanPolicy.cs:16`（启动/运行窗口判定）、`src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:182`（关闭补写）、`src/easyTodo.App/MainWindow.xaml.cs:4161`（普通通知弹出与关闭策略）、`src/easyTodo.App/Views/NotificationCenter.cs:236`（列表与已读更新）、`src/easyTodo.App/Views/NotificationCenter.cs:356`（打开信纸）。
+- **INV-020** 通知只保留近 7 天且不进入同步；待办到期在应用运行中只弹桌面提醒，不立即写通知中心；用户未完成/延期就关闭弹窗（含关闭按钮、Esc、应用正常退出）或应用未运行时到期，才补写“待办到期”到通知中心（启动补偿最多回溯 7 天，补写记录保持未读）。非到期通知只在主窗可见时直接显示，静默通知只增加未读；直接显示的通知在实际弹出时标记已读，打开信纸时也标记已读。通知中心与临时通知在点击外部、窗口尺寸/位置/状态变化、主窗失活或打开设置时关闭。待办逾期发布时必须删除同一任务的待办到期记录；完成任务时必须删除该任务的待办到期与待办逾期记录；完成动作按来源决定通知中心是否关闭——按钮下方弹窗来源不打开通知中心，通知中心与信纸来源保持打开。
+  - 违反代价：已处理的任务仍留下到期记录、未读数量失真；应用未运行期间错过的提醒丢失；历史通知无限增长或污染其他设备；后台通知突然弹出；弹窗遮挡设置或窗口操作；同一任务同时留下到期与逾期两封、完成后提醒仍不消失。
+  - 强制点：`src/easyTodo.App/Services/NotificationService.cs:49`（7 天清理与本地存储）、`Publish` 内逾期删除同任务到期、`DeleteTaskReminders`（完成任务删除两类记录）、`src/easyTodo.App/App.xaml.cs:185`（ReminderDue 只弹窗）、`:190`（ReminderMissed 写通知中心）、`:246`（弹窗 ReminderDismissed 补写）、`src/easyTodo.App/Services/ReminderScanPolicy.cs:16`（启动/运行窗口判定）、`src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:182`（关闭补写）、`src/easyTodo.App/MainWindow.xaml.cs:4161`（普通通知弹出与关闭策略）、`NotificationActionOrigin` / `ExecuteNotificationAction`（来源路由）、`src/easyTodo.App/Views/NotificationCenter.cs:236`（列表与已读更新，记录消失时重建）、`src/easyTodo.App/Views/NotificationCenter.cs:356`（打开信纸）。
   - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)、[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
   > 修订于 2026-12-02：到期提醒改为运行中只弹桌面提醒；未处理关闭或应用未运行才补写通知中心，启动补偿回溯 7 天。
+  > 修订于 2026-12-08：逾期发布删除同任务待办到期，完成任务删除两类记录，完成动作按 Toast/Center/Letter 来源决定通知中心是否关闭；决策见 [decisions/2026-12-08-通知记录按任务收敛.md](decisions/2026-12-08-通知记录按任务收敛.md)。
 
 - **INV-021** 同步状态只能由真实同步会话回调驱动，禁止用本地保存后的定时器伪造“同步中/已同步”；会话获取、dirty 标记与退出补发必须原子，退出边界不得丢失变更。
   - 违反代价：用户误以为已同步；失败被隐藏；会话边界变更只能等待心跳，延长收敛时间。
@@ -136,4 +137,4 @@
 - **INV-025** 禁止在 `TextBox.TextChanged` 或输入法组合事件处理栈内同步改写 `TextBox.Text` 或切换焦点；批量文本输入后的截断、拆分必须延迟到当前输入事件结束后执行，并在提交前用纯函数再计算一次。
   - 违反代价：WPF `TextStore` 在输入法组合结束阶段检测到内部不变量被破坏，调用 `Environment.FailFast` 直接终止进程；`DispatcherUnhandledException`、`AppDomain.UnhandledException` 与应用日志都来不及执行。
   - 强制点：`src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs:138`（`OnTitleTextChanged` 只安排拆分）、`:175`（延迟到 `DispatcherPriority.Background`）、`:214`（`SplitOverflow` 纯函数）、`:417`（提交前同步拆分）；测试 `tests/easyTodo.App.Tests/TaskComposerTitleLimitTests.cs`、`TaskComposerTests.cs`。
-  - 代码索引：见 [atlas/features/添加代办.md](../atlas/features/添加代办.md)、[pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md](pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md)
+  - 代码索引：见 [atlas/features/添加待办.md](../atlas/features/添加待办.md)、[pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md](pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md)
