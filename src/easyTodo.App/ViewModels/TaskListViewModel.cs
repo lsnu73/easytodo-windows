@@ -133,7 +133,7 @@ public partial class TaskListViewModel : ObservableObject
                 // 直接行：Query 命中的任务按记录 DueAt 归位
                 rows = [.. tasks.Select(t => (t, t.DueAt))];
 
-                // 重复任务未来虚拟展开（2026-11-22 用户口径「正常情况需要显示」）：每天/每周/每月/每年…的代办
+                // 重复任务未来虚拟展开（2026-11-22 用户口径「正常情况需要显示」）：每天/每周/每月/每年…的待办
                 // 不再只挂在记录 DueAt 那一天——明天纸/近7天未来日按 RecurrenceCalculator.OccursOn 逐规则展开
                 // 实例行（与当日纸/日历落格同一判定，纯视图层不落库不改数据；滚动模型从当前实例向后展开）。
                 // 展开行与直接行互斥：OccursOn 只认发生日 > 记录日，记录日当天由直接行承担；同任务可在不同日各占一行。
@@ -152,7 +152,8 @@ public partial class TaskListViewModel : ObservableObject
                         if (!RecurrenceCalculator.OccursOn(baseAt, t.Recurrence, DateOnly.FromDateTime(day), _service.Calendar))
                             continue;
                         var local = baseAt.LocalDateTime;
-                        rows.Add((t, new DateTimeOffset(day.Year, day.Month, day.Day, local.Hour, local.Minute, 0, baseAt.Offset)));
+                        var occurrence = new DateTime(day.Year, day.Month, day.Day, local.Hour, local.Minute, 0, DateTimeKind.Unspecified);
+                        rows.Add((t, new DateTimeOffset(occurrence, TimeZoneInfo.Local.GetUtcOffset(occurrence))));
                     }
                 }
             }
@@ -308,7 +309,7 @@ public partial class TaskListViewModel : ObservableObject
     }
 
     // ===== 建任务 =====
-    /// <summary>记下越界（easytodo.md 任务7）：新建代办的截止时间不在当前纸显示范围时通知主窗
+    /// <summary>记下越界（easytodo.md 任务7）：新建待办的截止时间不在当前纸显示范围时通知主窗
     /// 放「小纸条飞向目标纸张」动画，并让撤销纸条说明去向；参数 =（目标纸, 任务标题）。</summary>
     public event Action<SheetViewId, string>? TaskAddedOutOfRange;
 
@@ -329,7 +330,7 @@ public partial class TaskListViewModel : ObservableObject
             TaskAddedOutOfRange?.Invoke(ViewForDue(draft.DueAt, now), title);
     }
 
-    /// <summary>新代办的截止时间是否落在当前纸的显示范围内（四张可建任务的列表纸）。</summary>
+    /// <summary>新待办的截止时间是否落在当前纸的显示范围内（四张可建任务的列表纸）。</summary>
     private bool VisibleOnCurrentPaper(DateTimeOffset? due, DateTimeOffset now) => CurrentView switch
     {
         SheetViewId.Today => due is { } d && SameDay(d, now),
@@ -377,6 +378,13 @@ public partial class TaskListViewModel : ObservableObject
         ShowSnack("已恢复");
     }
 
+    /// <summary>清空已删除纸：复用墓碑清理（保留期 0 = 立即清理全部墓碑），物理删除仅走同步清理通道。</summary>
+    public async Task ClearDeletedAsync()
+    {
+        var removed = await _service.PruneTombstonesAsync(TimeSpan.Zero);
+        ShowSnack(removed > 0 ? $"已清空 {removed} 项已删除任务" : "已删除纸已经是空的");
+    }
+
     /// <summary>「仅删除当前这一条」重复实例：跳过本次推进到下一次；服务层推导不出下一次时
     /// 回退为整条删除（其内部已弹「已删除」纸条）并返回 false。</summary>
     public async Task<bool> SkipOccurrenceAsync(Guid id)
@@ -390,11 +398,11 @@ public partial class TaskListViewModel : ObservableObject
             return false;
         }
         var next = _service.All().FirstOrDefault(t => t.Id == id);
-        ShowSnack(next?.DueAt is { } due ? $"已删除本次，下次：{due:M/d HH:mm}" : "已删除本次");
+        ShowSnack(next?.DueAt is { } due ? $"已删除本次，下次：{due.LocalDateTime:M/d HH:mm}" : "已删除本次");
         return true;
     }
 
-    /// <summary>「删除未来所有的代办」：保留当前一条，终止重复（Recurrence = None）。</summary>
+    /// <summary>「删除未来所有的待办」：保留当前一条，终止重复（Recurrence = None）。</summary>
     public async Task StopRecurrenceAsync(Guid id)
     {
         var task = _service.All().FirstOrDefault(t => t.Id == id);
@@ -565,7 +573,8 @@ public partial class TaskListViewModel : ObservableObject
     {
         if (due.LocalDateTime.Date == now.LocalDateTime.Date) return "今天";
         if (due.LocalDateTime.Date == now.LocalDateTime.Date.AddDays(1)) return "明天";
-        var wd = due.DayOfWeek switch
+        var local = due.LocalDateTime;
+        var wd = local.DayOfWeek switch
         {
             DayOfWeek.Sunday => "日",
             DayOfWeek.Monday => "一",
@@ -575,6 +584,6 @@ public partial class TaskListViewModel : ObservableObject
             DayOfWeek.Friday => "五",
             _ => "六",
         };
-        return $"{due.Month}/{due.Day} 周{wd}";
+        return $"{local.Month}/{local.Day} 周{wd}";
     }
 }

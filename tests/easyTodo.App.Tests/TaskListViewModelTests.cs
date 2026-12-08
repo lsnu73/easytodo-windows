@@ -64,6 +64,85 @@ public sealed class TaskListViewModelTests
         task.Recurrence.ShouldBe(RecurrenceRule.Weekly);
     }
 
+    [Fact]
+    public void Chips_render_due_in_local_time_for_utc_offset_records()
+    {
+        var localDue = new DateTimeOffset(2026, 11, 27, 11, 11, 0, Now.Offset);
+        var task = new TodoTask
+        {
+            Id = Guid.NewGuid(),
+            Title = "提交问题清单",
+            DueAt = localDue.ToUniversalTime(),
+            Status = TaskStatus.Active,
+            UpdatedAt = Now,
+            DeviceId = "test",
+        };
+
+        var item = new TaskItemViewModel(task);
+        item.RefreshChips(Now, "test");
+
+        item.Chips.Single(chip => chip.Kind is "time" or "timeod").Text.ShouldBe("11:11");
+    }
+
+    [Fact]
+    public void Week_group_label_uses_local_date_when_record_offset_is_utc()
+    {
+        var localDue = new DateTimeOffset(2026, 11, 29, 4, 0, 0, Now.Offset);
+        var task = new TodoTask
+        {
+            Id = Guid.NewGuid(),
+            Title = "跨日任务",
+            DueAt = localDue.ToUniversalTime(),
+            Status = TaskStatus.Active,
+            UpdatedAt = Now,
+            DeviceId = "test",
+        };
+        var (vm, _) = NewViewModel(task);
+
+        vm.CurrentView = SheetViewId.Week;
+        vm.Refresh();
+
+        vm.Items.Single(item => item.Task.Id == task.Id).WeekGroup.ShouldBe("11/29 周日");
+    }
+
+    [Fact]
+    public void Week_virtual_occurrence_keeps_local_clock_time()
+    {
+        var localDue = new DateTimeOffset(2026, 11, 27, 23, 30, 0, Now.Offset);
+        var task = new TodoTask
+        {
+            Id = Guid.NewGuid(),
+            Title = "夜间重复",
+            DueAt = localDue.ToUniversalTime(),
+            Recurrence = RecurrenceRule.Daily,
+            Status = TaskStatus.Active,
+            UpdatedAt = Now,
+            DeviceId = "test",
+        };
+        var (vm, _) = NewViewModel(task);
+
+        vm.CurrentView = SheetViewId.Week;
+        vm.Refresh();
+
+        var tomorrow = vm.Items.Single(item => item.Task.Id == task.Id && item.WeekGroup == "明天");
+        tomorrow.Chips.Single(chip => chip.Kind is "time" or "timeod").Text.ShouldBe("11/28 23:30");
+    }
+
+    [Fact]
+    public async Task ClearDeleted_removes_all_tombstones_and_reports_count()
+    {
+        var first = NewTask("一", Now.LocalDateTime.Date, 9);
+        var second = NewTask("二", Now.LocalDateTime.Date, 10);
+        var (vm, service) = NewViewModel(first, second);
+        await service.DeleteAsync(first.Id);
+        await service.DeleteAsync(second.Id);
+
+        await vm.ClearDeletedAsync();
+
+        service.All().ShouldBeEmpty();
+        vm.SnackText.ShouldBe("已清空 2 项已删除任务");
+    }
+
     private static (TaskListViewModel Vm, TodoService Service) NewViewModel(params TodoTask[] tasks)
     {
         var store = new MemoryStore(tasks);

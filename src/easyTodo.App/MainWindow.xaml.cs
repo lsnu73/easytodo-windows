@@ -1450,8 +1450,11 @@ public partial class MainWindow : Window
             case SheetViewId.Tomorrow:
             case SheetViewId.Week:
             case SheetViewId.Undated:
+                body = BuildListBody(v);
+                break;
             case SheetViewId.Trash:
                 body = BuildListBody(v);
+                footer = BuildTrashFooter();
                 break;
             case SheetViewId.Calendar:
                 body = BuildCalendarBody();
@@ -1464,6 +1467,38 @@ public partial class MainWindow : Window
         }
         _sheetBodyCache[v] = (body, footer, _vm.DataVersion);
         sheet.SetBody(body, footer);
+    }
+
+    /// <summary>已删除纸右下角的清空按钮：点击立即物理清理全部墓碑（复用保留期 0 的清理通道）。</summary>
+    private FrameworkElement BuildTrashFooter()
+    {
+        var clear = new Button
+        {
+            Content = "🗑",
+            Width = 30,
+            Height = 30,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 26, 6),
+            Cursor = Cursors.Hand,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = (Brush)FindResource("Ink3Brush"),
+            FontSize = 14,
+            ToolTip = "清空已删除",
+        };
+        clear.MouseEnter += (_, _) =>
+        {
+            clear.Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xB0, 0x3A, 0x3A));
+            clear.Foreground = (Brush)FindResource("RedBrush");
+        };
+        clear.MouseLeave += (_, _) =>
+        {
+            clear.Background = Brushes.Transparent;
+            clear.Foreground = (Brush)FindResource("Ink3Brush");
+        };
+        clear.Click += async (_, _) => await _vm.ClearDeletedAsync();
+        return new Grid { Children = { clear } };
     }
 
     private FrameworkElement BuildListBody(SheetViewId view)

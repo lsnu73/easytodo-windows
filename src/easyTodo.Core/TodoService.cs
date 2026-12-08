@@ -300,7 +300,7 @@ public sealed class TodoService : ITodoService
         }
     }
 
-    /// <summary>删除未来所有的代办（滚动模型）：保留当前这一条实例，终止重复（Recurrence = None），
+    /// <summary>删除未来所有的待办（滚动模型）：保留当前这一条实例，终止重复（Recurrence = None），
     /// 其余字段不动；ReminderAt 按终止后的规则重算。</summary>
     public async Task StopRecurrenceAsync(Guid id, CancellationToken ct = default)
     {
@@ -425,7 +425,7 @@ public sealed class TodoService : ITodoService
             await EnsureLoadedAsync(ct);
             var cutoff = Now - retention;
             var before = _tasks.Count;
-            _tasks.RemoveAll(t => t.DeletedAt is { } d && d < cutoff);
+            _tasks.RemoveAll(t => t.DeletedAt is { } d && d <= cutoff);
             var removed = before - _tasks.Count;
             if (removed > 0)
             {

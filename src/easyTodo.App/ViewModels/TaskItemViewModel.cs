@@ -23,7 +23,7 @@ public sealed record ChipViewModel(string Text, string Kind);
 /// <summary>
 /// 列表中的单个任务条目（对应交互模型 .titem）。
 /// <paramref name="stepIndex"/>/​<paramref name="stepCount"/> = 该条目在分步任务族内的序号与族内总步数
-///（序号 1 起步，0 = 不显示；2026-11-22 用户口径「重复」属性后显示 当前代办序号/分步任务总代办数，
+///（序号 1 起步，0 = 不显示；2026-11-22 用户口径「重复」属性后显示 当前待办序号/分步任务总待办数，
 /// 序与时间线一致：前置就绪分层、层内 UpdatedAt）。
 /// <paramref name="dueOverride"/> = 重复任务虚拟展开实例的显示时间（2026-11-22：明天/近7天纸按发生日展开，
 /// 同一任务可出现多行，时间芯片/逾期判定用实例时间而非任务记录的 DueAt；null = 用 Task.DueAt）。
@@ -54,10 +54,11 @@ public partial class TaskItemViewModel(TodoTask task, int stepTotal = 0, int ste
         var chips = new ObservableCollection<ChipViewModel>();
         if (EffectiveDue is { } due)
         {
-            var sameDay = due.LocalDateTime.Date == now.LocalDateTime.Date;
+            var local = due.LocalDateTime;
+            var sameDay = local.Date == now.LocalDateTime.Date;
             // 逾期红色（2026-11-22 用户口径）：设置的时间已过且未完成 → 时间芯片转红；已完成不染红
             var overdue = Task.Status == TaskStatus.Active && due < now;
-            chips.Add(new ChipViewModel((sameDay ? "" : $"{due.Month}/{due.Day} ") + due.ToString("HH:mm"),
+            chips.Add(new ChipViewModel((sameDay ? "" : $"{local.Month}/{local.Day} ") + local.ToString("HH:mm"),
                 overdue ? "timeod" : "time"));
         }
         else
