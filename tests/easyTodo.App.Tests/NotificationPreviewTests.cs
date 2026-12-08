@@ -31,8 +31,8 @@ public sealed class NotificationPreviewTests
             var center = new NotificationCenter();
             var now = TimeProvider.System.GetLocalNow();
             center.Refresh([
-                new AppNotification(Guid.NewGuid(), NotificationKind.TodoDue, "准备项目周会", "会议将在 10 分钟后开始。", now.AddMinutes(-1), false, null, null, new NotificationAction("查看代办", NotificationActionKind.OpenTask)),
-                new AppNotification(Guid.NewGuid(), NotificationKind.Overdue, "提交报销单", "已过截止时间，仍未完成。", now.AddHours(-2), false, null, null, new NotificationAction("完成代办", NotificationActionKind.CompleteTask)),
+                new AppNotification(Guid.NewGuid(), NotificationKind.TodoDue, "准备项目周会", "会议将在 10 分钟后开始。", now.AddMinutes(-1), false, null, null, new NotificationAction("查看待办", NotificationActionKind.OpenTask)),
+                new AppNotification(Guid.NewGuid(), NotificationKind.Overdue, "提交报销单", "已过截止时间，仍未完成。", now.AddHours(-2), false, null, null, new NotificationAction("完成待办", NotificationActionKind.CompleteTask)),
                 new AppNotification(Guid.NewGuid(), NotificationKind.SoftwareError, "界面操作遇到错误", "详情已写入运行日志。", now.AddHours(-3), true, null, null, null),
                 new AppNotification(Guid.NewGuid(), NotificationKind.AiConfiguration, "AI 拆解未能完成", "未配置 AI 厂商，已按本地解析创建。", now.AddHours(-4), false, null, null, new NotificationAction("打开模型设置", NotificationActionKind.OpenAiSettings)),
                 new AppNotification(Guid.NewGuid(), NotificationKind.ReminderScan, "提醒扫描异常", "提醒扫描失败，请检查运行日志后重试。", now.AddDays(-1), true, null, null, new NotificationAction("重新扫描", NotificationActionKind.RescanReminders)),

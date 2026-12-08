@@ -108,7 +108,7 @@ public sealed class ReminderScheduler : IHostedService
             }
             if (overdue.Count > 0)
             {
-                Log.Information("过期未完成代办已检查，数量 {Count}", overdue.Count);
+                Log.Information("过期未完成待办已检查，数量 {Count}", overdue.Count);
                 foreach (var task in overdue)
                     TaskOverdue?.Invoke(task);
             }

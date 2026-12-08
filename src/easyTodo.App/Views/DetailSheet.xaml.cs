@@ -151,7 +151,7 @@ public partial class DetailSheet : UserControl
         if (e.PropertyName is nameof(DetailViewModel.TimelineNodes) or nameof(DetailViewModel.Steps))
         {
             // 集合重建后必须重挂 ItemsSource（2026-11-22 实测：只 RebuildRail 不重挂，行容器还是旧集合——
-            // 时间线里完成一个代办，圆圈/状态行停在旧渲染，只有线路重画颜色变了）
+            // 时间线里完成一个待办，圆圈/状态行停在旧渲染，只有线路重画颜色变了）
             if (Vm is not null)
             {
                 TimelineList.ItemsSource = Vm.TimelineNodes;

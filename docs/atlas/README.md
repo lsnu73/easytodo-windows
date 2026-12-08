@@ -19,7 +19,7 @@
 | 改任务数据模型/存储 | [features/任务模型与存储.md](features/任务模型与存储.md) |
 | 改任务增删改查/视图过滤（含未定时分步当前步骤折叠） | [features/任务服务与视图.md](features/任务服务与视图.md)、[features/分步任务与父子关系.md](features/分步任务与父子关系.md) |
 | 改主窗纸堆 UI / 列表交互 | [features/纸堆主界面.md](features/纸堆主界面.md) |
-| 改添加代办输入区 / 快捷键 / 标题与细节 / 手动时间 / AI 拆解 | [features/添加代办.md](features/添加代办.md) |
+| 改添加待办输入区 / 快捷键 / 标题与细节 / 手动时间 / AI 拆解 | [features/添加待办.md](features/添加待办.md) |
 | 改标题栏搜索框（含 ↑/↓ 导航） | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改标题栏图标、按钮布局或动画三档 | [features/纸堆主界面.md](features/纸堆主界面.md) |
 | 改应用内更新 / GitHub Actions 打包发布 / 多 Tag 版本选择 | [features/自动更新.md](features/自动更新.md) |

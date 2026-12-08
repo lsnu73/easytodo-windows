@@ -114,7 +114,7 @@
                         </Canvas>
                     </ScrollViewer>
                 </Border>
-                <TextBlock x:Name="EmptyHint" Text="这条任务还没有分步&#10;点「＋ 放置任务」把代办摆上画布"
+                <TextBlock x:Name="EmptyHint" Text="这条任务还没有分步&#10;点「＋ 放置任务」把待办摆上画布"
                            FontFamily="{StaticResource SerifFont}" FontSize="12" Foreground="{StaticResource Ink3Brush}"
                            TextAlignment="Center" LineHeight="24" HorizontalAlignment="Center" VerticalAlignment="Center"
                            IsHitTestVisible="False" Visibility="Collapsed" />

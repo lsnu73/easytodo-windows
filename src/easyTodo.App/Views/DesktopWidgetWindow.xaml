@@ -85,7 +85,7 @@
         </Border>
 
         <!-- 最小化胶囊（⑥）：程序化外观 40×88 圆角，PaperGradient 底 + BrassBrush 描边，
-             居中显示未完成代办数；可拖拽沿边缘吸附近移动，未拖拽松开 = 点击恢复完整卡片（会话级，不持久化）。 -->
+             居中显示未完成待办数；可拖拽沿边缘吸附近移动，未拖拽松开 = 点击恢复完整卡片（会话级，不持久化）。 -->
         <Border x:Name="MinimizePill" Visibility="Collapsed" Width="40" Height="88" CornerRadius="20"
                 Background="{StaticResource PaperGradient}" BorderBrush="{StaticResource BrassBrush}"
                 BorderThickness="1" Cursor="Hand" ToolTip="拖拽沿边缘移动 · 点击恢复"

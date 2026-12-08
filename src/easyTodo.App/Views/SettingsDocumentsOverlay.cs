@@ -22,7 +22,7 @@ public sealed record SettingsCategory(string Key, string Title, string[] Entries
 /// <summary>
 /// 设置资料卷（2026-11-23 重构，取代绳扣档案袋）：设置 = 四张「资料」卷宗文档直接摊在桌面上。
 /// - 点标题栏「设置」→ 四张资料从设置按钮处被「扔」到桌上散开（打开动画），其中一张（上次浏览优先）
-///   以纸张模型大小居中可编辑，其余三张歪斜错落压在它左右空档（倾角、大小、高低都不一致，不与台面代办纸槽位对齐；
+///   以纸张模型大小居中可编辑，其余三张歪斜错落压在它左右空档（倾角、大小、高低都不一致，不与台面待办纸槽位对齐；
 ///   窗口缩到左右放不下才改压上下两侧），预览只露纸心标题，点击即换到中央、原中央资料退回自己的槽位（每张有固定卷号槽位，其余资料纹丝不动）。
 /// - 不压暗背景：命中遮罩透明，只吞点击，保留「一层纸堆在另一层纸上」的桌面观感。
 /// - 资料直接改写设置项：同步 / AI / 桌面组件为内联表单（文本防抖 500ms 自动存档、胶囊与开关即时存档），
@@ -62,7 +62,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             ]
         ),
         (
-            "代办纸直达", "D I G I T S",
+            "待办纸直达", "D I G I T S",
             [
                 ("page.todo.today", null, null),
                 ("page.todo.tomorrow", null, null),
@@ -117,7 +117,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     /// <summary>散落态槽位（窗口够宽时用，按资料卷号一一对应，换位时其余资料不动）：
     /// Dx = 纸心相对中央纸左/右缘的偏移（负=靠左缘向外，正=靠右缘向外，单位为预览宽），
     /// Dy = 纸心相对中央纸上缘的偏移（单位为中央纸高），Rot/Scale 每张自定。
-    /// 左右深浅、高低、倾角、大小都不一致，故意不与台面代办纸的槽位对齐；纸心都落在空档里，标题不被中央纸盖住。</summary>
+    /// 左右深浅、高低、倾角、大小都不一致，故意不与台面待办纸的槽位对齐；纸心都落在空档里，标题不被中央纸盖住。</summary>
     private static readonly (double Dx, double Dy, double Rot, double Scale)[] ScatterSlots =
     [
         (-.52, .13, -12.5, .60),
@@ -203,7 +203,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     /// <summary>资料摊开（动画启动后）；主窗把标题搜索框切到「搜设置条目」模式。</summary>
     public event Action? Opened;
 
-    /// <summary>资料收回开始；主窗把搜索框切回「搜代办」模式。</summary>
+    /// <summary>资料收回开始；主窗把搜索框切回「搜待办」模式。</summary>
     public event Action? Closed;
 
     public SettingsDocumentsOverlay(
@@ -2773,7 +2773,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         tag.VerticalAlignment = VerticalAlignment.Center;
         tag.HorizontalAlignment = HorizontalAlignment.Right;
         tag.Margin = new Thickness(0, 0, 3, 0);
-        SetToolTip(tag, "点击后按下数字键 0–9；同层编号不能重复，代办纸与设置资料可共用");
+        SetToolTip(tag, "点击后按下数字键 0–9；同层编号不能重复，待办纸与设置资料可共用");
         tag.Click += (_, _) => BeginPageCapture(page, tag);
         _pageTags[page.Id] = tag;
         return tag;

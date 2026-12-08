@@ -7,9 +7,9 @@ public enum StepDependencyChoice
 {
     /// <summary>取消 / Esc / 直接关窗。</summary>
     None,
-    /// <summary>仍然完成该代办（前置保持未完成）。</summary>
+    /// <summary>仍然完成该待办（前置保持未完成）。</summary>
     CompleteAnyway,
-    /// <summary>完成该代办及其全部前置任务（前置边传递闭包 ∪ 父祖先链）。</summary>
+    /// <summary>完成该待办及其全部前置任务（前置边传递闭包 ∪ 父祖先链）。</summary>
     CompleteWithPrerequisites,
 }
 
@@ -32,8 +32,8 @@ public partial class StepDependencyDialog : Window
             ? $"这一步还没解锁（还等 {waitingCount} 项完成），要怎么处理？"
             : "这一步还没解锁（有未完成的前置要求），要怎么处理？";
         dialog.WithPrereqsButton.Content = prereqCount > 0
-            ? $"完成该代办及其前置任务（连同 {prereqCount} 项一起完成）"
-            : "完成该代办及其前置任务";
+            ? $"完成该待办及其前置任务（连同 {prereqCount} 项一起完成）"
+            : "完成该待办及其前置任务";
         dialog.ShowDialog();
         return dialog.Choice == StepDependencyChoice.None ? null : dialog.Choice;
     }

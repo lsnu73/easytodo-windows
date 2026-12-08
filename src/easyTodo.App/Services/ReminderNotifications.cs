@@ -24,5 +24,5 @@ public static class ReminderNotifications
         task.Title,
         SourceKey(task),
         task.ReminderAt,
-        new NotificationAction("查看代办", NotificationActionKind.OpenTask));
+        new NotificationAction("查看待办", NotificationActionKind.OpenTask));
 }

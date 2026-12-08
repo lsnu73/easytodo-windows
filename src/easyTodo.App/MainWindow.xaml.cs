@@ -80,7 +80,7 @@ public partial class MainWindow : Window
     private readonly Queue<AppNotification> _notificationToastQueue = new();
     private readonly DispatcherTimer _notificationToastTimer;
     private NotificationEnvelope? _currentNotificationToast;
-    private List<Guid> _searchTaskIds = [];                           // 搜索结果（代办模式）并行 id 列表
+    private List<Guid> _searchTaskIds = [];                           // 搜索结果（待办模式）并行 id 列表
     private List<string> _searchCatKeys = [];                         // 搜索结果（档案袋模式）并行分类 Key 列表
     private bool _chainCanvasFront;
     private Guid? _chainRootId;
@@ -116,7 +116,7 @@ public partial class MainWindow : Window
     private const double TitleBarMaximizedHeight = 44;
     private const double TitleBarMaximizedTopInset = 6;
 
-    /// <summary>收起画布（折叠）动画时长与代办纸切换共用标准时长。收尾延时恒为 FoldSettleMs = 时长 + 30ms 余量。</summary>
+    /// <summary>收起画布（折叠）动画时长与待办纸切换共用标准时长。收尾延时恒为 FoldSettleMs = 时长 + 30ms 余量。</summary>
     private static int FoldDurMs => (int)PaperMotion.CurrentDuration.TotalMilliseconds;
 
     private static int FoldSettleMs => FoldDurMs + 30;
@@ -762,7 +762,7 @@ public partial class MainWindow : Window
     private void UpdateLeftTargets(DetailViewModel? root, bool dayOpen, bool detailOpen, bool dual)
     {
         var centerTitle = ViewTitleOf(_vm.CurrentView);
-        var detailLeft = dayOpen ? "当日代办" : centerTitle;
+        var detailLeft = dayOpen ? "当日待办" : centerTitle;
         var chainMode = detailOpen && root?.ShowTimeline == true;
         var chainFront = chainMode && (_chainCanvasFront || _chainExpanded);
 
@@ -773,7 +773,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>四纸态（当日+详情+节点）槽位：不缩纸（任务6）——三纸与两纸档同缩放 .95，空间靠加大重叠获得：
-    /// 当日纸（代办列表）↔分步纸一对压到重叠 ≤ 半张渲染宽度；分步纸↔节点详情纸照旧 ≤ .24w 铺开。</summary>
+    /// 当日纸（待办列表）↔分步纸一对压到重叠 ≤ 半张渲染宽度；分步纸↔节点详情纸照旧 ≤ .24w 铺开。</summary>
     private static (double Dx, double Scale, double Rot)[] CascadeThree(double w, double dw)
     {
         const double s = .95;
@@ -1397,7 +1397,7 @@ public partial class MainWindow : Window
                     head = ("7", "近 7 天", "今天起一周", $"{counts.GetValueOrDefault(v)} 项");
                     break;
                 case SheetViewId.Calendar:
-                    // 任务9：台历红头右上角不显示代办数量，该位置换成 wifi 手动刷新钮（BuildCalendarBody 挂 HeadRightHost）
+                    // 任务9：台历红头右上角不显示待办数量，该位置换成 wifi 手动刷新钮（BuildCalendarBody 挂 HeadRightHost）
                     head = ("历", "日历","", "");
                     break;
                 case SheetViewId.Canvas:
@@ -1405,7 +1405,7 @@ public partial class MainWindow : Window
                     head = ("布", "画布", "连线定父子", $"{counts.GetValueOrDefault(v)} 张");
                     break;
                 case SheetViewId.Undated:
-                    head = ("随", "未定时", "没有指定时间的代办", $"{counts.GetValueOrDefault(v)} 项");
+                    head = ("随", "未定时", "没有指定时间的待办", $"{counts.GetValueOrDefault(v)} 项");
                     break;
                 case SheetViewId.Trash:
                     head = ("篓", "已删除", "30 天内可恢复", $"{counts.GetValueOrDefault(v)} 项");
@@ -1506,7 +1506,7 @@ public partial class MainWindow : Window
 
             if (view == SheetViewId.Today && _vm.CompletedItems.Count > 0)
             {
-                // 「已完成」组头（2026-11-22 用户口径）：与近7天日期头同款——冒号收尾、加粗、比代办项大 1 号，无分隔线
+                // 「已完成」组头（2026-11-22 用户口径）：与近7天日期头同款——冒号收尾、加粗、比待办项大 1 号，无分隔线
                 panel.Children.Add(BuildGroupHeader("已完成", dateHeader: true));
                 foreach (var item in _vm.CompletedItems)
                     panel.Children.Add(BuildItemRow(item, trash: false));
@@ -1523,7 +1523,7 @@ public partial class MainWindow : Window
                 SheetViewId.Today => ("☕", "今天暂无安排，写下第一件事"),
                 SheetViewId.Tomorrow => ("🌙", "明天还没有安排"),
                 SheetViewId.Week => ("🍃", "近 7 天清清静静"),
-                SheetViewId.Undated => ("📥", "没有未定时的代办"),
+                SheetViewId.Undated => ("📥", "没有未定时的待办"),
                 SheetViewId.Trash => ("🧺", "回收站是空的"),
                 _ => ("☕", "暂无内容"),
             };
@@ -1582,7 +1582,7 @@ public partial class MainWindow : Window
                     BorderThickness = new Thickness(1, 1, 1, 2),
                     Cursor = Cursors.Hand,
                     Focusable = false,
-                    ToolTip = "添加代办",
+                    ToolTip = "添加待办",
                 };
                 var keyTemplate = new ControlTemplate(typeof(Button));
                 keyTemplate.VisualTree = new FrameworkElementFactory(typeof(Border));
@@ -1610,7 +1610,7 @@ public partial class MainWindow : Window
                 shortcut.Children.Add(keyCap);
                 shortcut.Children.Add(new TextBlock
                 {
-                    Text = "添加代办",
+                    Text = "添加待办",
                     FontFamily = (FontFamily)FindResource("ReadableFont"),
                     FontSize = 12,
                     Foreground = (Brush)FindResource("Ink2Brush"),
@@ -1624,7 +1624,7 @@ public partial class MainWindow : Window
         return scroll;
     }
 
-    /// <summary>列表分组头。dateHeader=true 为近7天日期类别头（2026-11-21 用户口径）：加粗、比代办项(16)大 1 号、
+    /// <summary>列表分组头。dateHeader=true 为近7天日期类别头（2026-11-21 用户口径）：加粗、比待办项(16)大 1 号、
     /// 文本冒号收尾、后面不接分隔线；其余分组头（今天纸「已完成」）保持小字+渐隐分隔线。</summary>
     private FrameworkElement BuildGroupHeader(string text, bool dateHeader = false)
     {
@@ -2416,7 +2416,7 @@ public partial class MainWindow : Window
             }
             else if (_vm.TasksDueOn(date).Count == 0)
             {
-                // R5：没有代办的日子不抽当日纸（右侧已有的详情也收——焦点回到日历）
+                // R5：没有待办的日子不抽当日纸（右侧已有的详情也收——焦点回到日历）
                 _vm.CloseDetail();
                 _vm.CloseDay();
                 ShowSnackLocal(date.ToString("M月d日") + "没有安排");
@@ -3147,7 +3147,7 @@ public partial class MainWindow : Window
         RebuildCanvas();
     }
 
-    /// <summary>Shift+Delete（可自定义）：删除选中卡片对应的代办任务本体（墓碑 → 「已删除」纸，可在该纸恢复），
+    /// <summary>Shift+Delete（可自定义）：删除选中卡片对应的待办任务本体（墓碑 → 「已删除」纸，可在该纸恢复），
     /// 与「移除卡片」的区别是任务真的从清单消失；卡片连线随任务一起撤下。</summary>
     private async Task HardDeleteSelectedCardsAsync()
     {
@@ -3161,7 +3161,7 @@ public partial class MainWindow : Window
         }
         await _canvas.RemoveCardsAsync(ids);
         RebuildCanvas();
-        ShowSnackLocal($"已删除 {ids.Count} 项代办（进「已删除」纸）");
+        ShowSnackLocal($"已删除 {ids.Count} 项待办（进「已删除」纸）");
     }
 
     private async void OnCanvasCardRemove(object sender, RoutedEventArgs e)
@@ -3782,7 +3782,7 @@ public partial class MainWindow : Window
     {
         HideSettingsBackdropBlur();
         TitleSearch.ClearQuery();
-        TitleSearch.SetPlaceholder("搜索代办或设置…");
+        TitleSearch.SetPlaceholder("搜索待办或设置…");
         _sheetBodyCache.Remove(_vm.CurrentView);
         RefreshAllSheets();
     }
@@ -3864,7 +3864,7 @@ public partial class MainWindow : Window
             ConfigureNotificationPopupPlacement(_notificationToastPopup, toast.Width + 6);
     }
 
-    // ===== 搜索（任务1）：代办清单态搜代办项，资料卷开着时搜设置条目 =====
+    // ===== 搜索（任务1）：待办清单态搜待办项，资料卷开着时搜设置条目 =====
 
     private void OnSearchQueryChanged(string query)
     {
@@ -3906,7 +3906,7 @@ public partial class MainWindow : Window
         var id = _searchTaskIds[index];
         var task = _vm.AllTasks().FirstOrDefault(t => t.Id == id);
         if (task is null) return;
-        // 跳到归属纸再抽详情（代办不在当前纸显示范围时用户也能一眼看到它落在哪张纸）
+        // 跳到归属纸再抽详情（待办不在当前纸显示范围时用户也能一眼看到它落在哪张纸）
         var target = _vm.ViewForDue(task.DueAt, _clock.GetLocalNow());
         if (_vm.CurrentView != target) _vm.SwitchView(target);
         _vm.OpenDetail(id);
@@ -4328,7 +4328,7 @@ public partial class MainWindow : Window
         var task = _vm.AllTasks().FirstOrDefault(item => item.Id == taskId);
         if (task is null)
         {
-            _vm.ShowSnackManual("该代办已不存在");
+            _vm.ShowSnackManual("该待办已不存在");
             return;
         }
         var target = task.DeletedAt is not null
@@ -4589,7 +4589,7 @@ public partial class MainWindow : Window
         {
             if (HotkeyHit("canvas.delete", e, textFocus) && _canvasSelection.Count > 0)
             {
-                // Shift+Delete：删掉卡片对应的代办任务本身（墓碑进「已删除」纸），不是只摘卡片
+                // Shift+Delete：删掉卡片对应的待办任务本身（墓碑进「已删除」纸），不是只摘卡片
                 _ = HardDeleteSelectedCardsAsync();
                 e.Handled = true;
                 return;

@@ -377,7 +377,7 @@
                                                             </TextBlock.Style>
                                                         </TextBlock>
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                            <!-- 代办项 + 时间（2026-11-22 用户口径：代办项后面显示时间；右侧对齐防长标题挤压，空则不占位） -->
+                                                            <!-- 待办项 + 时间（2026-11-22 用户口径：待办项后面显示时间；右侧对齐防长标题挤压，空则不占位） -->
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="*" />

@@ -28,7 +28,7 @@ public sealed record CanvasLinkViewModel(Guid FromId, Guid ToId, string FromTitl
 /// <summary>
 /// 画布 ViewModel（开发文档 9.2）：画布只是任务的另一种投影——标题/状态/父子/前置全来自 TodoService，
 /// 2026-11-21 起连线手势写前置边（SetPrerequisitesAsync，一任务可收多条前置——用户口径
-/// 「画布给一个代办添加多个前置代办」）；树边只读展示历史画布链。布局坐标进 CanvasLayoutStore（不进同步）。
+/// 「画布给一个待办添加多个前置待办」）；树边只读展示历史画布链。布局坐标进 CanvasLayoutStore（不进同步）。
 /// </summary>
 public partial class CanvasViewModel : ObservableObject
 {

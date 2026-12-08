@@ -110,7 +110,7 @@ public sealed class CascadeNavigationTests
             dayLeft.Visibility.ShouldBe(Visibility.Visible);
             ((TextBlock)dayLeft.Content).Text.ShouldBe("← 今天");
             detailLeft.Visibility.ShouldBe(Visibility.Visible);
-            ((TextBlock)detailLeft.Content).Text.ShouldBe("← 当日代办");
+            ((TextBlock)detailLeft.Content).Text.ShouldBe("← 当日待办");
             dayLeft.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             vm.DayDate.ShouldBeNull();
             vm.Detail.ShouldBeNull();
@@ -129,7 +129,7 @@ public sealed class CascadeNavigationTests
             window.UpdateLayout();
             var chainLeft = (Button)chain.FindName("LeftBtn");
             chainLeft.Visibility.ShouldBe(Visibility.Visible);
-            ((TextBlock)chainLeft.Content).Text.ShouldBe("← 当日代办");
+            ((TextBlock)chainLeft.Content).Text.ShouldBe("← 当日待办");
             chainLeft.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             vm.Detail.ShouldBeNull();
             vm.DayDate.ShouldNotBeNull();

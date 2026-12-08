@@ -7,7 +7,7 @@
         ShowInTaskbar="False"
         Background="{StaticResource WhiteBrush}">
     <!--
-      分步任务时间顺序校验（2026-11-22 用户口径）：后置代办的时间原则上必须晚于前置代办，
+      分步任务时间顺序校验（2026-11-22 用户口径）：后置待办的时间原则上必须晚于前置待办，
       保存时发现冲突（改的截止时间早于/同时于直接前置，或晚于/同时于直接后置的截止时间）→
       弹窗列明冲突让用户裁决：取消时间修改（默认，Esc）/ 强制执行。
     -->
@@ -19,7 +19,7 @@
                        FontSize="20" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="PromptText" Style="{StaticResource SerifText}"
                        FontSize="12" Foreground="{StaticResource Ink2Brush}" Margin="0,4,0,8"
-                       Text="分步任务里，后置代办的时间原则上要晚于前置代办。本次保存存在以下冲突：" />
+                       Text="分步任务里，后置待办的时间原则上要晚于前置待办。本次保存存在以下冲突：" />
             <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10">
                 <StackPanel x:Name="ConflictList" />
             </ScrollViewer>

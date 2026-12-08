@@ -9,9 +9,9 @@ public enum RecurrenceDeleteChoice
     None,
     /// <summary>仅删除当前这一条（保留未来重复）= 跳过本次实例。</summary>
     SkipCurrent,
-    /// <summary>删除未来所有的代办（保留当前这一条）= 终止重复。</summary>
+    /// <summary>删除未来所有的待办（保留当前这一条）= 终止重复。</summary>
     StopFuture,
-    /// <summary>删除已完成、当前、未来的全部代办 = 整条墓碑删除。</summary>
+    /// <summary>删除已完成、当前、未来的全部待办 = 整条墓碑删除。</summary>
     DeleteAll,
 }
 

@@ -105,7 +105,7 @@ public sealed class TaskComposerIntegrationTests
                     shortcut.Content.ShouldBe("空格");
                     ((FrameworkElement)shortcut.Parent).Height.ShouldBe(42);
                     Descendants<TextBlock>(sheet).Any(text => text.Text == "按下").ShouldBeTrue();
-                    Descendants<TextBlock>(sheet).Any(text => text.Text == "添加代办").ShouldBeTrue();
+                    Descendants<TextBlock>(sheet).Any(text => text.Text == "添加待办").ShouldBeTrue();
 
                     var loopComposer = (TaskComposerOverlay)window.FindName("TaskComposer");
                     loopComposer.IsOpen.ShouldBeFalse();

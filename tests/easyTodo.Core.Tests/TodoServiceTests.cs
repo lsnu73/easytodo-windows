@@ -222,7 +222,7 @@ public class TodoServiceTests : IDisposable
     [Fact]
     public async Task Stop_recurrence_keeps_current_instance()
     {
-        // 「删除未来所有的代办」= 保留当前实例，仅终止重复
+        // 「删除未来所有的待办」= 保留当前实例，仅终止重复
         var due = new DateTimeOffset(2026, 11, 18, 8, 30, 0, TimeSpan.FromHours(8));
         var task = await _service.AddAsync("每日打卡", due);
         await _service.UpdateAsync(task.Id, t => t.Recurrence = RecurrenceRule.Daily);
@@ -280,7 +280,7 @@ public class TodoServiceTests : IDisposable
     [Fact]
     public void Query_undated_collects_active_without_due()
     {
-        // 「未定时」纸收集没有指定时间的活动代办；今天纸不再含未定时活动任务
+        // 「未定时」纸收集没有指定时间的活动待办；今天纸不再含未定时活动任务
         var undated = _service.AddAsync("随时做", null).GetAwaiter().GetResult();
         var tomorrow = _service.AddAsync("明天的", _clock.GetLocalNow().AddDays(1)).GetAwaiter().GetResult();
         var doneUndated = _service.AddAsync("完成的随时", null).GetAwaiter().GetResult();

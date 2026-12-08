@@ -74,7 +74,7 @@ public partial class DesktopWidgetWindow : Window
         var today = _clock.GetLocalNow().LocalDateTime.Date;
         var all = _service.All();
 
-        // 查询范围（11.3）：只显示今天到期的 Active 任务，未定时代办不进组件；
+        // 查询范围（11.3）：只显示今天到期的 Active 任务，未定时待办不进组件；
         // 列表限高约 5 行，超出滚轮查看（④）
         var candidates = WidgetTaskFilter.TodayCandidates(all, today);
 
@@ -109,7 +109,7 @@ public partial class DesktopWidgetWindow : Window
 
         TaskList.ItemsSource = rows;
 
-        // 胶囊数字（⑥）：未完成代办数 = 组件查询范围内的 Active 任务数（折叠前口径），随刷新同步
+        // 胶囊数字（⑥）：未完成待办数 = 组件查询范围内的 Active 任务数（折叠前口径），随刷新同步
         PillCount.Text = candidates.Count.ToString();
     }
 

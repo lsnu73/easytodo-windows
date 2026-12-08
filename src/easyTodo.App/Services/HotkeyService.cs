@@ -22,11 +22,11 @@ public sealed class HotkeyService
     public static readonly HotkeyAction[] Actions =
     [
         new("search.focus", "打开搜索", "Ctrl+F", false),
-        new("task.create", "添加代办", "空格", false),
+        new("task.create", "添加待办", "空格", false),
         new("settings.toggle", "打开/收起设置", "Ctrl+Alt+S", false),
         new("app.show", "显示/隐藏软件页面", "Ctrl+Alt+A", true),
         new("canvas.remove", "画布移除卡片（任务保留）", "Delete", false),
-        new("canvas.delete", "画布删除代办（进已删除纸）", "Shift+Delete", false),
+        new("canvas.delete", "画布删除待办（进已删除纸）", "Shift+Delete", false),
     ];
 
     private const int WmHotkey = 0x0312;

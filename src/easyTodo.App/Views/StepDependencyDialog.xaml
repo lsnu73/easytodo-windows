@@ -20,7 +20,7 @@
             <TextBlock x:Name="WaitTextText" Style="{StaticResource SerifText}"
                        FontSize="12" Foreground="{StaticResource Ink2Brush}" Margin="0,4,0,10"
                        Text="这一步还没解锁（有未完成的前置要求），要怎么处理？" />
-            <Button Content="仍然完成该代办（前置保持未完成）" Style="{StaticResource GhostBtn}"
+            <Button Content="仍然完成该待办（前置保持未完成）" Style="{StaticResource GhostBtn}"
                     HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnCompleteAnywayClick" />
             <Button x:Name="WithPrereqsButton" Style="{StaticResource BrassBtn}"
                     HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnCompleteWithPrereqsClick" />

@@ -20,7 +20,7 @@ public partial class TimeConflictDialog : Window
         var dialog = new TimeConflictDialog();
         if (owner is { } w) dialog.Owner = w;
         dialog.TitleText.Text = taskTitle;
-        dialog.PromptText.Text = "分步任务里，后置代办的时间原则上要晚于前置代办。本次保存存在以下冲突：";
+        dialog.PromptText.Text = "分步任务里，后置待办的时间原则上要晚于前置待办。本次保存存在以下冲突：";
         dialog.ForceButton.Content = conflicts.Count == 1
             ? "强制执行（保存这次时间修改）"
             : $"强制执行（保存这次时间修改，共 {conflicts.Count} 处冲突）";
@@ -36,7 +36,7 @@ public partial class TimeConflictDialog : Window
         var dialog = new TimeConflictDialog();
         if (owner is { } w) dialog.Owner = w;
         dialog.TitleText.Text = $"{fromTitle} → {toTitle}";
-        dialog.PromptText.Text = "分步任务里，后置代办的时间原则上要晚于前置代办。这条前置连线存在时间冲突：";
+        dialog.PromptText.Text = "分步任务里，后置待办的时间原则上要晚于前置待办。这条前置连线存在时间冲突：";
         dialog.ForceButton.Content = "强制执行（仍建立这条前置连线）";
         dialog.CancelButton.Content = "取消连线";
         dialog.AddConflicts([$"后置「{toTitle}」({toDue:MM/dd HH:mm}) 早于/同时于前置「{fromTitle}」({fromDue:MM/dd HH:mm})"]);

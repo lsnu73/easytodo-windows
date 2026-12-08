@@ -15,7 +15,7 @@ public sealed record SearchRow(string Group, string Title, string Detail);
 /// <summary>
 /// 标题栏中央搜索框（easytodo.md 任务1）：纯代码构建（无 XAML，避免视图私有资源作用域坑）。
 /// 常驻标题栏（2026-11-23 设置资料卷重构后不再移宿封口）。
-/// 行为分模式：代办清单态搜代办项、设置资料卷摊开时搜设置条目——检索逻辑在 MainWindow，本控件只负责输入/结果列表/键盘。
+/// 行为分模式：待办清单态搜待办项、设置资料卷摊开时搜设置条目——检索逻辑在 MainWindow，本控件只负责输入/结果列表/键盘。
 /// 结果弹层 StaysOpen=True + 外部点击自收：按「可视树根非 Window」放行弹层子树（同 INV-012 模式，判定在 MainWindow）。
 /// 键盘：↑/↓ 逐条移动高亮、Enter 激活当前高亮项（点击与鼠标悬停同步高亮）——导航键统一走 HandleNavKey，
 /// 主窗窗级隧道与弹层隧道都调它，因此焦点不在输入框里也能选；Esc 仍由输入框自己处理（先清字再收弹层）。
@@ -76,7 +76,7 @@ public sealed class TitleSearchBox : Border
 
         _placeholder = new TextBlock
         {
-            Text = "搜索代办或设置…",
+            Text = "搜索待办或设置…",
             FontFamily = TryRes<FontFamily>("SerifFont"),
             FontSize = 11,
             Foreground = new SolidColorBrush(Color.FromArgb(0xAA, 0xCB, 0xB6, 0x84)),

@@ -304,7 +304,7 @@
         <!-- ===== 记下越界小纸条飞行层（任务7）：代码动态放入小纸条，飞向目标纸张后自移除 ===== -->
         <Canvas x:Name="FlyLayer" Panel.ZIndex="68" IsHitTestVisible="False" />
 
-        <!-- ===== 中央添加代办输入区 ===== -->
+        <!-- ===== 中央添加待办输入区 ===== -->
         <views:TaskComposerOverlay x:Name="TaskComposer" Panel.ZIndex="66" />
 
         <!-- ===== 撤销纸条（snack） ===== -->

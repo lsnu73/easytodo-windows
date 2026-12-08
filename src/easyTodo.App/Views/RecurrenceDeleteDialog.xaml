@@ -16,9 +16,9 @@
                        FontSize="12" Foreground="{StaticResource Ink2Brush}" Margin="0,4,0,10" />
             <Button Content="仅删除当前这一条（保留未来重复）" Style="{StaticResource GhostBtn}"
                     HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnSkipCurrentClick" />
-            <Button Content="删除未来所有的代办（保留当前这一条）" Style="{StaticResource GhostBtn}"
+            <Button Content="删除未来所有的待办（保留当前这一条）" Style="{StaticResource GhostBtn}"
                     HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnStopFutureClick" />
-            <Button Content="删除已完成、当前、未来的全部代办" Style="{StaticResource BrassBtn}"
+            <Button Content="删除已完成、当前、未来的全部待办" Style="{StaticResource BrassBtn}"
                     HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnDeleteAllClick" />
             <Button Content="取消" Style="{StaticResource GhostBtn}" IsCancel="True"
                     HorizontalAlignment="Stretch" Click="OnCancelClick" />

@@ -1,7 +1,7 @@
-# 添加代办的日期选择器显示在屏幕左上角
+# 添加待办的日期选择器显示在屏幕左上角
 
 - 首次出现：2026-11-28
-- 影响范围：添加代办输入区的时间字段
+- 影响范围：添加待办输入区的时间字段
 - 复现条件：时间选择器挂在按钮的 `ContextMenu` 中，点击时间区域打开菜单。
 
 ## 表象
@@ -10,7 +10,7 @@
 
 ## 根因
 
-添加代办输入区使用了 `Button.ContextMenu`。`ContextMenu` 的默认定位不等同于字段弹层，按钮位于 `WrapPanel` 内时没有提供可靠的锚点与偏移，菜单落到了屏幕坐标原点。任务详情使用的是 `Popup`，显式绑定 `PlacementTarget` 并设置 `Placement=Bottom`。
+添加待办输入区使用了 `Button.ContextMenu`。`ContextMenu` 的默认定位不等同于字段弹层，按钮位于 `WrapPanel` 内时没有提供可靠的锚点与偏移，菜单落到了屏幕坐标原点。任务详情使用的是 `Popup`，显式绑定 `PlacementTarget` 并设置 `Placement=Bottom`。
 
 ## 已采用的修复
 
@@ -22,5 +22,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/添加代办.md](../../atlas/features/添加代办.md)
+- 功能文档：[atlas/features/添加待办.md](../../atlas/features/添加待办.md)
 - 触发位置：`src/easyTodo.App/Views/TaskComposerOverlay.xaml:116`

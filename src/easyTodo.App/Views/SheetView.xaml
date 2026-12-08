@@ -108,7 +108,7 @@
                         <TextBlock x:Name="HeadCount" Grid.Column="2" FontFamily="{StaticResource SerifFont}" FontSize="11"
                                    Foreground="{StaticResource Ink3Brush}" Margin="0,0,0,4"
                                    HorizontalAlignment="Right" VerticalAlignment="Bottom" />
-                        <!-- 台历态右上角槽位：MainWindow 挂 wifi 手动刷新钮（任务9，替代代办数量） -->
+                        <!-- 台历态右上角槽位：MainWindow 挂 wifi 手动刷新钮（任务9，替代待办数量） -->
                         <ContentControl x:Name="HeadRightHost" Grid.Column="2" Visibility="Collapsed"
                                         VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,2,2" />
                     </Grid>

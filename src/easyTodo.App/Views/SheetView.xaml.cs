@@ -191,7 +191,7 @@ public partial class SheetView : UserControl
             HeadTitle.Foreground = Brushes.White;
             HeadSub.Foreground = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
             HeadCount.Foreground = Brushes.White;
-            // 任务9：台历红头右上角不显示代办数量，换成 wifi 手动刷新钮（MainWindow 挂入 HeadRightHost）
+            // 任务9：台历红头右上角不显示待办数量，换成 wifi 手动刷新钮（MainWindow 挂入 HeadRightHost）
             HeadCount.Visibility = Visibility.Collapsed;
             HeadRightHost.Visibility = Visibility.Visible;
         }

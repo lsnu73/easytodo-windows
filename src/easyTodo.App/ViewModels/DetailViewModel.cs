@@ -24,7 +24,7 @@ public sealed record TimelineNodeViewModel(
     int WaitCount = 0,   // 等几项（虚线圆圈弹窗用；free/done 恒 0）
     int RowNo = 0,       // 行号（git-graph 大数字；1 起按展示顺序）
     int RailColumn = 0,  // 圆圈所在车道列（0=主干，1/2=副车道；线路布局失败回退时仅 0/1）
-    string TimeText = "") // 行内时间（2026-11-22 用户口径：代办项后面显示；未定时为空）
+    string TimeText = "") // 行内时间（2026-11-22 用户口径：待办项后面显示；未定时为空）
 {
     /// <summary>圆圈在图道内的横向偏移（外圈 30px）：列 c 圆心 x = 18 + c×36（车道间距 36，RailLayout 列号）。</summary>
     public Thickness DotMargin => new(3 + RailColumn * 36, 0, 0, 0);
@@ -242,7 +242,7 @@ public partial class DetailViewModel : ObservableObject
     }
 
     /// <summary>外部改动回读字段（2026-11-22 用户口径「跨纸实时渲染」）：时间线圆圈完成/其他纸张/列表/同步端
-    /// 修改同一代办后，本纸字段（标题/备注/时间/提醒/重复）立即回读服务端值，不等用户聚焦换纸触发重建。
+    /// 修改同一待办后，本纸字段（标题/备注/时间/提醒/重复）立即回读服务端值，不等用户聚焦换纸触发重建。
     /// 防抖挂起（用户刚在本纸敲过字、尚未落库）时整段跳过——回读会把未保存的输入冲掉，等防抖广播后自然一致；
     /// 完成态不走这里（RefreshCollections 的 IsDone 通知已实时驱动按钮/完成印章动画）。_loading 守卫防回写循环。</summary>
     private void ReloadExternalFields()
@@ -458,7 +458,7 @@ public partial class DetailViewModel : ObservableObject
             {
                 result = Views.TimeConflictDialog.Show(
                     app.MainWindow,
-                    _service.All().FirstOrDefault(t => t.Id == _debounceTargetId)?.Title ?? "该代办",
+                    _service.All().FirstOrDefault(t => t.Id == _debounceTargetId)?.Title ?? "该待办",
                     conflicts);
             }
             catch
@@ -640,7 +640,7 @@ public partial class DetailViewModel : ObservableObject
         yield break;
     }
 
-    /// <summary>git-graph 行内时间文本（2026-11-22 用户口径：代办项后面显示时间）：当天 HH:mm、跨天 M/d HH:mm、未定时为空。</summary>
+    /// <summary>git-graph 行内时间文本（2026-11-22 用户口径：待办项后面显示时间）：当天 HH:mm、跨天 M/d HH:mm、未定时为空。</summary>
     private string NodeTimeText(TodoTask t) => t.DueAt is { } d
         ? d.LocalDateTime.Date == _clock.GetLocalNow().LocalDateTime.Date
             ? d.ToString("HH:mm")
@@ -734,7 +734,7 @@ public partial class DetailViewModel : ObservableObject
         return ids.Count(id => all.Any(t => t.Id == id && t.Status == TaskStatus.Active));
     }
 
-    /// <summary>实线圆圈点击：完成该代办（已完成则标回未完成，与列表完成圆一致）。</summary>
+    /// <summary>实线圆圈点击：完成该待办（已完成则标回未完成，与列表完成圆一致）。</summary>
     public async Task ToggleNodeAsync(Guid id)
     {
         var task = _service.All().FirstOrDefault(t => t.Id == id);

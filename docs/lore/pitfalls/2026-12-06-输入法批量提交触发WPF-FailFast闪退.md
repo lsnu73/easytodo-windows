@@ -1,7 +1,7 @@
 # 输入法批量提交触发 WPF FailFast 闪退
 
 - 首次出现：2026-12-06
-- 影响范围：添加代办输入区标题框；使用会把整段语音整理后一次提交的第三方语音输入法时触发
+- 影响范围：添加待办输入区标题框；使用会把整段语音整理后一次提交的第三方语音输入法时触发
 - 复现条件：标题框已接近或达到 20 字上限，语音输入法在输入法组合结束阶段一次性提交超过 20 字的整段文本，触发 `TextChanged`
 
 ## 表象
@@ -36,5 +36,5 @@ Windows 自带 Win+H 逐字提交时几乎不会单次超过 20 字，因此不�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/添加代办.md](../../atlas/features/添加代办.md)、[atlas/features/运行日志.md](../../atlas/features/运行日志.md)
+- 功能文档：[atlas/features/添加待办.md](../../atlas/features/添加待办.md)、[atlas/features/运行日志.md](../../atlas/features/运行日志.md)
 - 触发位置：`src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs:138`（`OnTitleTextChanged`）
