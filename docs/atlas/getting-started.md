@@ -1,6 +1,6 @@
 # 环境搭建与运行
 
-最后校验：2026-12-03
+最后校验：2026-12-09
 
 ## 环境
 
@@ -57,11 +57,19 @@ node scripts/release-version.mjs 1.2.3
 # 改版本、创建 chore(release): v1.2.3 提交并打 Tag
 node scripts/release-version.mjs 1.2.3 --commit --tag
 
+# 在当前版本上累加：大版本 / 中版本 / 小版本
+node scripts/release-version.mjs --major --commit --tag
+node scripts/release-version.mjs --minor --commit --tag
+node scripts/release-version.mjs --patch --commit --tag
+
 # 校验源码版本与发布版本/Tag 是否一致
 node scripts/release-version.mjs --check v1.2.3
+
+# 查看完整用法
+node scripts/release-version.mjs --help
 ```
 
-脚本更新 `src/easyTodo.App/easyTodo.App.csproj` 的 `<Version>`，要求工作区干净后才创建发布提交与 Tag；同时扫描 `src/` 下其他包含 `<Version>` 的项目文件，发现未登记文件时停止，避免新增项目漏改。预发布版本使用 `1.2.3-beta.1` 形式；不支持构建元数据后缀。脚本不推送远端；确认无误后执行 `git push` 与 `git push origin v1.2.3`。
+脚本更新 `src/easyTodo.App/easyTodo.App.csproj` 的 `<Version>`，要求工作区干净后才创建发布提交与 Tag；同时扫描 `src/` 下其他包含 `<Version>` 的项目文件，发现未登记文件时停止，避免新增项目漏改。预发布版本使用 `1.2.3-beta.1` 形式；不支持构建元数据后缀；`--major/--minor/--patch` 只接受不带预发布标识的 `x.y.z`。`--tag` 必须与 `--commit` 一起使用。脚本不推送远端；确认无误后执行 `git push` 与 `git push origin v1.2.3`。
 
 只生成本地安装包、不创建提交与 Tag：
 

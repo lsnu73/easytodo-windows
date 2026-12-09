@@ -11,7 +11,29 @@ export const VERSION_FILES = {
 
 const VERSION_PATTERN =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+const STABLE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const VERSION_ELEMENT = /<Version>\s*([^<]+?)\s*<\/Version>/g;
+
+const USAGE = `用法：
+  node scripts/release-version.mjs <版本> [--commit [--tag]]
+  node scripts/release-version.mjs --major|--minor|--patch [--commit [--tag]]
+  node scripts/release-version.mjs --check [版本]
+  node scripts/release-version.mjs --help
+
+更新：
+  默认        把项目文件的 <Version> 更新为指定版本
+  --commit    更新版本、提交版本文件并创建 Tag
+  --tag       创建 Tag；必须与 --commit 一起使用
+
+快捷累加：
+  --major, -M  大版本 +1（中版本与修订归零）
+  --minor, -m  中版本 +1（修订归零）
+  --patch, -p  小版本 +1
+
+其他：
+  --check [版本]  只检查版本文件与可选版本是否一致
+  --help, -h      显示本说明
+  版本可以带 V/v 前缀，格式 x.y.z 或 x.y.z-预发布标识；累加只接受 x.y.z 稳定版本。`;
 
 export function normalizeVersion(value) {
   let version = value.trim();
@@ -29,6 +51,27 @@ export function normalizeVersion(value) {
     }
   }
   return version;
+}
+
+export function nextVersion(current, kind) {
+  const version = normalizeVersion(current);
+  if (!STABLE_VERSION.test(version)) {
+    throw new Error(`版本累加只支持 x.y.z 稳定版本，当前版本：${current}`);
+  }
+  let [major, minor, patch] = version.split(".").map(Number);
+  if (kind === "major") {
+    major += 1;
+    minor = 0;
+    patch = 0;
+  } else if (kind === "minor") {
+    minor += 1;
+    patch = 0;
+  } else if (kind === "patch") {
+    patch += 1;
+  } else {
+    throw new Error(`未知的版本累加类型：${kind}`);
+  }
+  return `${major}.${minor}.${patch}`;
 }
 
 export function tagFor(version) {
@@ -125,25 +168,34 @@ export function updateVersions(files, version) {
 }
 
 function parseArgs(args) {
-  const options = { check: false, commit: false, tag: false, positional: [] };
+  const options = { check: false, commit: false, tag: false, bump: null, help: false, positional: [] };
   for (const arg of args) {
     if (arg === "--check") options.check = true;
     else if (arg === "--commit") options.commit = true;
     else if (arg === "--tag") options.tag = true;
-    else if (arg.startsWith("--")) throw new Error(`未知参数：${arg}`);
+    else if (arg === "--major" || arg === "-M") options.bump = "major";
+    else if (arg === "--minor" || arg === "-m") options.bump = "minor";
+    else if (arg === "--patch" || arg === "-p") options.bump = "patch";
+    else if (arg === "--help" || arg === "-h") options.help = true;
+    else if (arg.startsWith("-")) throw new Error(`未知参数：${arg}\n\n${USAGE}`);
     else options.positional.push(arg);
   }
+  if (options.help) return options;
+  if (options.positional.length > 1) throw new Error(USAGE);
+  if (options.check) {
+    if (options.commit || options.tag || options.bump) {
+      throw new Error(`--check 不能与 --commit、--tag 或版本累加同时使用\n\n${USAGE}`);
+    }
+    return options;
+  }
+  if (options.bump && options.positional.length > 0) {
+    throw new Error(`版本号与 --major/--minor/--patch 只能二选一\n\n${USAGE}`);
+  }
   if (options.tag && !options.commit) {
-    throw new Error("--tag 必须与 --commit 一起使用");
+    throw new Error(`--tag 必须与 --commit 一起使用\n\n${USAGE}`);
   }
-  if (options.check && (options.commit || options.tag)) {
-    throw new Error("--check 不能与 --commit 或 --tag 同时使用");
-  }
-  if (options.check && options.positional.length > 1) {
-    throw new Error("用法：release-version.mjs --check [x.y.z]");
-  }
-  if (!options.check && options.positional.length !== 1) {
-    throw new Error("用法：release-version.mjs <x.y.z> [--commit] [--tag]");
+  if (!options.bump && options.positional.length !== 1) {
+    throw new Error(`需要指定版本号或使用 --major/--minor/--patch\n\n${USAGE}`);
   }
   return options;
 }
@@ -187,6 +239,10 @@ function commitAndTag(repositoryRoot, version, tag) {
 
 export function runCli(args, repositoryRoot = root) {
   const options = parseArgs(args);
+  if (options.help) {
+    console.log(USAGE);
+    return;
+  }
   assertRegisteredVersionFiles(repositoryRoot);
   const files = readVersionFiles(repositoryRoot);
 
@@ -197,7 +253,8 @@ export function runCli(args, repositoryRoot = root) {
     return;
   }
 
-  const version = normalizeVersion(options.positional[0]);
+  const currentVersion = inspectVersions(files)[0].version;
+  const version = options.bump ? nextVersion(currentVersion, options.bump) : normalizeVersion(options.positional[0]);
   const updated = updateVersions(files, version);
   const changed = Object.keys(VERSION_FILES).filter((key) => updated[key] !== files[key]);
   if (changed.length === 0 && (options.commit || options.tag)) {

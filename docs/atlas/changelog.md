@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-12-09（版本脚本帮助与累加） | `scripts/release-version.mjs` 增加 `--help/-h` 输出用法；增加 `--major/-M`、`--minor/-m`、`--patch/-p` 在当前稳定版本上累加，带预发布标识时拒绝累加；`--check`/累加/版本号互斥与 `--tag` 配对校验错误统一附带用法。修订 getting-started（发布命令示例）、architecture（脚本职责）、自动更新、_index、changelog；未新增 lore 条目 |
 | 2026-12-09（搜索与放置面板候选收敛） | 标题搜索框待办模式默认只列未完成，匹配与排序收敛到 `TaskSearchOrder`（未完成优先 → 截止时间近 → 最近更新，未定时置后），取前 8；弹层底部提示行分别给出剩余条数与已完成条数，点「已完成 N 条」展开。画布放置面板（全局画布与画布背纸）改为输入即过滤（输入法组合期间不过滤），最近放置 5 条置顶可折叠、已完成折叠一行，分组展开状态会话内保留。新增 `TitleSearchBox.SearchFooter`、`TaskSearchOrder` 与 4 个纯函数回归。修订 纸堆主界面、画布视图、glossary、README、_index、file-map（目录树 139 文件）、changelog；lore 新增决策 1 条、map 新增 1 节 |
 | 2026-12-09（删除范围与整批撤销） | 列表删除有传递后置的待办时先弹 `StepDeleteDialog` 选择只删当前或连同后置；`TodoService.DeleteAsync` 支持 `includeDependents`（传递后置 ∪ 各自树后代），返回根任务在首位的墓碑集合；撤销纸条一次恢复整批，已删除纸仍逐条恢复。修订 分步任务与父子关系、任务服务与视图、纸堆主界面、glossary、_index、file-map（目录树 137 文件）、changelog；lore 新增决策 1 条、修订 INV-006 与 map |
 | 2026-12-09（前置未完成弹窗版式） | 分步虚线圆圈弹窗去掉标题栏与外框，标题改为“前置待办未完成”；正文改为回显当前待办名称与未完成前置数并加粗，标题、正文、按钮文字居中；按钮去括号并交换顺序与配色。修订 任务详情、分步任务与父子关系、file-map、changelog；未新增 lore 条目 |
