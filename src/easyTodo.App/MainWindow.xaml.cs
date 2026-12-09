@@ -4041,6 +4041,7 @@ public partial class MainWindow : Window
     {
         if (query.Length == 0)
         {
+            _searchCompletedOpen = false;
             TitleSearch.CloseResults();
             return;
         }
@@ -4054,15 +4055,24 @@ public partial class MainWindow : Window
             return;
         }
         var now = _clock.GetLocalNow();
-        var hits = _vm.AllTasks()
-            .Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .Take(8)
-            .ToList();
+        var matched = _vm.AllTasks().Where(t => TaskSearchOrder.MatchesTitle(t, query)).ToList();
+        var completedCount = matched.Count(t => t.Status != TaskStatus.Active);
+        var pool = _searchCompletedOpen ? matched : matched.Where(t => t.Status == TaskStatus.Active).ToList();
+        var hits = TaskSearchOrder.Sort(pool).Take(8).ToList();
         _searchTaskIds = hits.Select(t => t.Id).ToList();
         _searchCatKeys.Clear();
+        var footers = new List<SearchFooter>();
+        if (pool.Count > hits.Count)
+            footers.Add(new SearchFooter($"还有 {pool.Count - hits.Count} 条，继续输入缩小范围"));
+        if (!_searchCompletedOpen && completedCount > 0)
+            footers.Add(new SearchFooter($"已完成 {completedCount} 条，点击展开", () =>
+            {
+                _searchCompletedOpen = true;
+                OnSearchQueryChanged(query);
+            }));
         TitleSearch.SetResults(hits.Select(t =>
             new SearchRow(ViewTitleOf(_vm.ViewForDue(t.DueAt, now)), t.Title,
-                t.DueAt is { } d ? d.LocalDateTime.ToString("M/d HH:mm") : "未定时")).ToList());
+                t.DueAt is { } d ? d.LocalDateTime.ToString("M/d HH:mm") : "未定时")).ToList(), footers);
     }
 
     private void OnSearchResultActivated(int index)

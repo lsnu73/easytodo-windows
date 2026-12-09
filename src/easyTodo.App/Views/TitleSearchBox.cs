@@ -12,6 +12,9 @@ namespace easyTodo.App.Views;
 /// <summary>搜索结果行（搜索框为哑 UI，数据由主窗供给）：分组（纸张名/设置项名）+ 标题 + 明细。</summary>
 public sealed record SearchRow(string Group, string Title, string Detail);
 
+/// <summary>结果弹层底部的提示行：不参与 ↑/↓ 高亮与 Enter 激活；OnClick 非 null 时可点击。</summary>
+public sealed record SearchFooter(string Text, Action? OnClick = null);
+
 /// <summary>
 /// 标题栏中央搜索框（easytodo.md 任务1）：纯代码构建（无 XAML，避免视图私有资源作用域坑）。
 /// 常驻标题栏（2026-11-23 设置资料卷重构后不再移宿封口）。
@@ -233,8 +236,8 @@ public sealed class TitleSearchBox : Border
         _input.SelectAll();
     }
 
-    /// <summary>供给结果行并展示弹层；空列表时展示「无匹配」占位。</summary>
-    public void SetResults(IReadOnlyList<SearchRow> rows)
+    /// <summary>供给结果行并展示弹层；空列表时展示「无匹配」占位；footers 渲染在结果下方且不可被键盘选中。</summary>
+    public void SetResults(IReadOnlyList<SearchRow> rows, IReadOnlyList<SearchFooter>? footers = null)
     {
         _resultsHost.Children.Clear();
         _rowViews.Clear();
@@ -249,6 +252,10 @@ public sealed class TitleSearchBox : Border
         if (rows.Count == 0)
         {
             _resultsHost.Children.Add(_emptyHint);
+        }
+        if (footers is not null)
+        {
+            foreach (var footer in footers) _resultsHost.Children.Add(BuildFooter(footer));
         }
         _selectedIndex = rows.Count > 0 ? 0 : -1;
         RepaintSelection();
@@ -333,6 +340,33 @@ public sealed class TitleSearchBox : Border
             e.Handled = true;
             ResultActivated?.Invoke(index);
         };
+        return border;
+    }
+
+    private static Border BuildFooter(SearchFooter footer)
+    {
+        var border = new Border
+        {
+            Background = Brushes.Transparent,
+            Margin = new Thickness(10, 2, 10, 6),
+            Child = new TextBlock
+            {
+                Text = footer.Text,
+                FontSize = 10,
+                FontFamily = TryRes<FontFamily>("SerifFont"),
+                Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x9C, 0x85, 0x60)),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            },
+        };
+        if (footer.OnClick is { } onClick)
+        {
+            border.Cursor = Cursors.Hand;
+            border.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                onClick();
+            };
+        }
         return border;
     }
 
