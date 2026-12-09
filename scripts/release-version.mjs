@@ -15,15 +15,15 @@ const STABLE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const VERSION_ELEMENT = /<Version>\s*([^<]+?)\s*<\/Version>/g;
 
 const USAGE = `用法：
-  node scripts/release-version.mjs <版本> [--commit [--tag]]
-  node scripts/release-version.mjs --major|--minor|--patch [--commit [--tag]]
+  node scripts/release-version.mjs <版本> [--commit]
+  node scripts/release-version.mjs --major|--minor|--patch [--commit]
   node scripts/release-version.mjs --check [版本]
   node scripts/release-version.mjs --help
 
 更新：
   默认        把项目文件的 <Version> 更新为指定版本
   --commit    更新版本、提交版本文件并创建 Tag
-  --tag       创建 Tag；必须与 --commit 一起使用
+  --tag       与 --commit 一起使用；单独使用会报错（--commit 已默认创建 Tag）
 
 快捷累加：
   --major, -M  大版本 +1（中版本与修订归零）
@@ -197,6 +197,7 @@ function parseArgs(args) {
   if (!options.bump && options.positional.length !== 1) {
     throw new Error(`需要指定版本号或使用 --major/--minor/--patch\n\n${USAGE}`);
   }
+  if (options.commit) options.tag = true;
   return options;
 }
 

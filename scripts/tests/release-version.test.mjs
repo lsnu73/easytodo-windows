@@ -79,7 +79,7 @@ test("runCli updates, commits, and tags a temporary repository", () => {
     git(["add", "--", "src/easyTodo.App/easyTodo.App.csproj"]);
     git(["commit", "-q", "-m", "initial"]);
 
-    runCli(["1.2.3", "--commit", "--tag"], repository);
+    runCli(["1.2.3", "--commit"], repository);
 
     assert.equal(readProjectVersion(readFileSync(projectFile, "utf8")), "1.2.3");
     assert.equal(git(["log", "-1", "--format=%s"]), "chore(release): v1.2.3");
