@@ -37,6 +37,7 @@
 | 改提醒/重复规则 | [features/提醒调度与托盘常驻.md](features/提醒调度与托盘常驻.md) |
 | 改日历视图 / 当日纸 | [features/日历视图.md](features/日历视图.md) |
 | 改画布视图/连线/展开态 | [features/画布视图.md](features/画布视图.md) |
+| 改画布放置面板的候选过滤/分组/最近放置 | [features/画布视图.md](features/画布视图.md)（放置面板一节） |
 | 改 AI 生成任务 | [features/AI任务生成.md](features/AI任务生成.md) |
 | 改 AI 厂商/模型/Key/思考强度/模型列表 | [features/AI模型配置.md](features/AI模型配置.md) |
 | 改局域网同步（协议/配对/发现/SSE/发件箱与操作日志）或同步状态显示 | [features/局域网同步.md](features/局域网同步.md) |

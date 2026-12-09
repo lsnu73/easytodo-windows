@@ -83,6 +83,9 @@ public partial class MainWindow : Window
     private NotificationEnvelope? _currentNotificationToast;
     private List<Guid> _searchTaskIds = [];                           // 搜索结果（待办模式）并行 id 列表
     private List<string> _searchCatKeys = [];                         // 搜索结果（档案袋模式）并行分类 Key 列表
+    private bool _searchCompletedOpen;                                // 搜索默认只列未完成，点底部提示行才把已完成一并列出
+    private readonly List<Guid> _recentPlacedIds = [];                 // 最近手动放置过的任务（放置面板置顶），会话级
+    private const int RecentPlacedLimit = 5;
     private bool _chainCanvasFront;
     private Guid? _chainRootId;
     private bool _canvasExpanded;
@@ -3291,6 +3294,14 @@ public partial class MainWindow : Window
     }
 
     // ===== 放置面板（picker） =====
+    /// <summary>放置面板各分组的展开状态（面板重开时保留）。</summary>
+    private sealed class PickerListState
+    {
+        public bool RecentOpen { get; set; } = true;
+        public bool CompletedOpen { get; set; }
+    }
+
+    private readonly PickerListState _canvasPickerList = new();
     private Grid? _canvasPicker;
 
     private void ShowCanvasPicker()
@@ -3322,24 +3333,15 @@ public partial class MainWindow : Window
 
         var pickable = _canvas.PickableTasks().ToList();
         var list = new StackPanel();
-        foreach (var t in pickable)
+        void Pick(Guid id)
         {
-            var id = t.Id;
-            list.Children.Add(MakePickerItem(t.Title, () =>
-            {
-                PlaceWithStepFamily(id);
-                CloseCanvasPicker();
-                RebuildCanvas();
-            }));
+            RememberRecentPlaced(id);
+            PlaceWithStepFamily(id);
+            CloseCanvasPicker();
+            RebuildCanvas();
         }
-        if (pickable.Count == 0)
-            list.Children.Add(new TextBlock
-            {
-                Text = "所有任务都已在画布上",
-                FontSize = 11,
-                Foreground = (Brush)FindResource("Ink3Brush"),
-                Padding = new Thickness(5),
-            });
+        void Refill(string text) => FillPickerList(list, _canvasPickerList, pickable, text, Pick);
+        Refill(string.Empty);
         stack.Children.Add(new ScrollViewer
         {
             Content = list,
@@ -3354,7 +3356,7 @@ public partial class MainWindow : Window
             if (task is not null) PlaceWithStepFamily(task.Id, anchor);
             CloseCanvasPicker();
             RebuildCanvas();
-        });
+        }, Refill);
         stack.Children.Add(newRow);
 
         panel.Child = stack;
@@ -3414,15 +3416,107 @@ public partial class MainWindow : Window
         _canvasPickerOpen = false;
     }
 
+    /// <summary>放置面板候选列表装配（全局画布/背纸共用）：按输入过滤，最近放置置顶、未完成其次，已完成默认折叠为一行可展开。</summary>
+    private void FillPickerList(
+        StackPanel list,
+        PickerListState state,
+        IReadOnlyList<TodoTask> pickable,
+        string query,
+        Action<Guid> onPick)
+    {
+        list.Children.Clear();
+        if (pickable.Count == 0)
+        {
+            list.Children.Add(PickerHint("所有任务都已在画布上"));
+            return;
+        }
+        var matched = pickable.Where(t => TaskSearchOrder.MatchesTitle(t, query)).ToList();
+        if (matched.Count == 0)
+        {
+            list.Children.Add(PickerHint("没有匹配的待办"));
+            return;
+        }
+
+        void Refill() => FillPickerList(list, state, pickable, query, onPick);
+        var recent = _recentPlacedIds.Where(id => matched.Any(t => t.Id == id)).Take(RecentPlacedLimit).ToList();
+        var rest = matched.Where(t => !recent.Contains(t.Id)).ToList();
+        var active = TaskSearchOrder.Sort(rest.Where(t => t.Status == TaskStatus.Active));
+        var completed = TaskSearchOrder.Sort(rest.Where(t => t.Status != TaskStatus.Active));
+
+        void AddItems(IEnumerable<TodoTask> items)
+        {
+            foreach (var t in items)
+            {
+                var id = t.Id;
+                list.Children.Add(MakePickerItem(t.Title, () => onPick(id)));
+            }
+        }
+
+        if (recent.Count > 0)
+        {
+            list.Children.Add(MakePickerSectionHeader("最近放置", recent.Count, state.RecentOpen, () =>
+            {
+                state.RecentOpen = !state.RecentOpen;
+                Refill();
+            }));
+            if (state.RecentOpen) AddItems(recent.Select(id => matched.First(t => t.Id == id)));
+        }
+        AddItems(active);
+        if (completed.Count == 0) return;
+        list.Children.Add(MakePickerSectionHeader("已完成", completed.Count, state.CompletedOpen, () =>
+        {
+            state.CompletedOpen = !state.CompletedOpen;
+            Refill();
+        }));
+        if (state.CompletedOpen) AddItems(completed);
+    }
+
+    private TextBlock PickerHint(string text) => new()
+    {
+        Text = text,
+        FontSize = 11,
+        Foreground = (Brush)FindResource("Ink3Brush"),
+        Padding = new Thickness(5),
+    };
+
+    private void RememberRecentPlaced(Guid id)
+    {
+        _recentPlacedIds.Remove(id);
+        _recentPlacedIds.Insert(0, id);
+        if (_recentPlacedIds.Count > RecentPlacedLimit)
+            _recentPlacedIds.RemoveRange(RecentPlacedLimit, _recentPlacedIds.Count - RecentPlacedLimit);
+    }
+
     /// <summary>放置面板候选项（全局画布/画布背纸共用）：hover 高亮 + 点击回调。</summary>
-    private Button MakePickerItem(string title, Action onClick)
+    private Button MakePickerItem(string title, Action onClick) =>
+        MakePickerRow(new TextBlock
+        {
+            Text = title,
+            FontFamily = (FontFamily)FindResource("ReadableFont"),
+            FontSize = 13,
+        }, onClick);
+
+    /// <summary>分组标题（「最近放置」「已完成」）：三角在标签左侧，整行可点开合。</summary>
+    private Button MakePickerSectionHeader(string label, int count, bool expanded, Action onToggle)
+    {
+        var header = MakePickerRow(new TextBlock
+        {
+            Text = $"{(expanded ? "▾" : "▸")} {label}（{count}）",
+            FontFamily = (FontFamily)FindResource("SerifFont"),
+            FontSize = 10,
+            Foreground = (Brush)FindResource("Ink3Brush"),
+        }, onToggle);
+        header.Padding = new Thickness(8, 4, 8, 4);
+        header.Margin = new Thickness(0, 2, 0, 1);
+        return header;
+    }
+
+    private static Button MakePickerRow(object content, Action onClick)
     {
         var item = new Button
         {
-            Content = "▸ " + title,
+            Content = content,
             HorizontalContentAlignment = HorizontalAlignment.Left,
-            FontFamily = (FontFamily)FindResource("ReadableFont"),
-            FontSize = 13,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             Cursor = Cursors.Hand,
@@ -3445,8 +3539,8 @@ public partial class MainWindow : Window
         return item;
     }
 
-    /// <summary>放置面板「或新建一条」行（两处画布共用）：Enter/点新建触发 onCreate(title)，返回 (行, 输入框)。</summary>
-    private (StackPanel Row, TextBox Input) MakePickerNewRow(Func<string, Task> onCreate)
+    /// <summary>放置面板输入行（两处画布共用）：输入即过滤候选（onFilter），Enter/点新建触发 onCreate(title)，返回 (行, 输入框)。</summary>
+    private (StackPanel Row, TextBox Input) MakePickerNewRow(Func<string, Task> onCreate, Action<string>? onFilter = null)
     {
         var newRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
         var input = new TextBox
@@ -3460,7 +3554,7 @@ public partial class MainWindow : Window
         };
         var placeholder = new TextBlock
         {
-            Text = "或新建一条…",
+            Text = "搜索已有待办，或新建一条…",
             FontFamily = (FontFamily)FindResource("ReadableFont"),
             FontSize = 13,
             Foreground = (Brush)FindResource("Ink3Brush"),
@@ -3471,8 +3565,20 @@ public partial class MainWindow : Window
         var inputHost = new Grid { Width = 200 };
         inputHost.Children.Add(input);
         inputHost.Children.Add(placeholder);
+        // 输入法组合期间不过滤，避免拼音中间态让候选列表反复重排（INV-025 同款守卫）
+        var composing = false;
+        void ApplyFilter() => onFilter?.Invoke(input.Text.Trim());
         input.TextChanged += (_, _) =>
+        {
             placeholder.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (!composing) ApplyFilter();
+        };
+        TextCompositionManager.AddPreviewTextInputStartHandler(input, (_, _) => composing = true);
+        TextCompositionManager.AddPreviewTextInputHandler(input, (_, _) =>
+        {
+            composing = false;
+            ApplyFilter();
+        });
         var newBtn = new Button { Content = "新建", Style = (Style)FindResource("BrassBtn"), Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(12, 5, 12, 5) };
         newBtn.Click += async (_, _) =>
         {
@@ -3489,6 +3595,7 @@ public partial class MainWindow : Window
 
     // ===== 画布背纸放置面板（2026-11-22）：时间线 ⇄ 画布的背纸也有「放置任务」，面板装配与全局画布同款 =====
     private bool _chainPickerOpen;
+    private readonly PickerListState _chainPickerList = new();
 
     private void ShowChainPlacePicker()
     {
@@ -3519,23 +3626,14 @@ public partial class MainWindow : Window
 
         var pickable = _vm.AllTasks().Where(t => !ChainCanvasPaper.ContainsTask(t.Id)).ToList();
         var list = new StackPanel();
-        foreach (var t in pickable)
+        void Pick(Guid id)
         {
-            var id = t.Id;
-            list.Children.Add(MakePickerItem(t.Title, () =>
-            {
-                ChainCanvasPaper.PlaceTask(id);
-                CloseChainPicker();
-            }));
+            RememberRecentPlaced(id);
+            ChainCanvasPaper.PlaceTask(id);
+            CloseChainPicker();
         }
-        if (pickable.Count == 0)
-            list.Children.Add(new TextBlock
-            {
-                Text = "所有任务都已在画布上",
-                FontSize = 11,
-                Foreground = (Brush)FindResource("Ink3Brush"),
-                Padding = new Thickness(5),
-            });
+        void Refill(string text) => FillPickerList(list, _chainPickerList, pickable, text, Pick);
+        Refill(string.Empty);
         stack.Children.Add(new ScrollViewer
         {
             Content = list,
@@ -3548,7 +3646,7 @@ public partial class MainWindow : Window
             var task = await _canvas.CreateAsync(title);
             if (task is not null) ChainCanvasPaper.PlaceTask(task.Id);
             CloseChainPicker();
-        });
+        }, Refill);
         stack.Children.Add(newRow);
 
         panel.Child = stack;

@@ -193,3 +193,10 @@
 - 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4188` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞点击盖住背景纸堆；页面数字由主窗按当前顶层路由（设置层切资料，否则切待办纸，`:4250`），不能只靠遮罩；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
 - 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；字段日期选择器必须用 `Popup + PlacementTarget + Placement=Bottom`，`ContextMenu` 在嵌套布局中会落到屏幕左上角（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4141`，并先 `CloseTopLayer` 收模型级联），否则会穿透去收背后看不见的详情纸/当日纸；当前层数字命中后必须立即 return，不能继续执行背景切纸。历史左右键无条件切背景纸的坑见 [pitfalls/2026-11-24-设置层左右键穿透切背景待办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景待办纸.md)，其隔离原则仍适用于数字直达
 - 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+
+### 搜索与放置面板的候选口径（`TaskSearchOrder`）
+- 职责：标题栏搜索与两处画布放置面板的「匹配 + 排序」只保留一份实现，避免三处各写一套规则后漂移
+- 关键依赖：`TaskSearchOrder.MatchesTitle` / `Sort` → `MainWindow.OnSearchQueryChanged :4040`（取前 8，底部提示行由 `TitleSearchBox.SearchFooter :16` 渲染）/ `MainWindow.FillPickerList :3420`（全局画布与子树背纸共用）；最近放置会话列表 `_recentPlacedIds`（上限 5）只在放置面板内使用，不参与搜索排序
+- 易错点：改排序或匹配只改 `TaskSearchOrder`，不要在搜索或面板里另写 `Contains` / `OrderBy`；搜索结果新增条目（如展开已完成）必须同步底部提示行计数与 `_searchTaskIds`（Enter 激活按索引回查 id，提示行不能混进索引）；放置面板输入过滤必须保留输入法组合守卫（组合期间不过滤，INV-025 同类约束），否则中文输入时候选随拼音反复重排；「已完成默认收起」是用户口径，不要为「搜不到」改成默认包含
+- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
+- 决策依据：见 [decisions/2026-12-09-搜索与放置面板的候选收敛.md](decisions/2026-12-09-搜索与放置面板的候选收敛.md)
