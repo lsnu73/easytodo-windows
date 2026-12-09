@@ -91,7 +91,7 @@ src/
 │       ├── SaveFailureDialog.xaml.cs — [任务模型与存储] 保存失败原因、未保存警告、导出与退出流程；关闭软件时登记退出原因（次：运行日志）
 │       ├── SettingsDocumentsOverlay.cs — [设置资料卷] 五卷不透明档案纸与固定槽位 / 四孔打孔带、档号、回形针、公文双线、方格表单 / 预览打孔带与「资料 · 0X」编号及静态骨架 / 纸片按钮与启用状态 / 同步连接页（角色两段式、配对码行与角色行同构、在线设备列表与刷新、设备改名、发现与连接）与桌面组件页 / 关于卷通知、更新、开机自启动、程序目录与数据目录 / 设备变化只重建列表区域 / 醒目页眉提示 → 内联编辑、防抖与滚动恢复 / AI 厂商与模型级联 / 快捷键紧凑索引 / 设置检索 MatchEntries（次：快捷键、AI模型配置、局域网同步、桌面组件、自动更新）
 │       ├── SheetView.xaml.cs — [纸堆主界面] 单张纸控件 xaml + 纸壳（手裁/台历/白板/活页纸）+ PlayFlip 目标纸张翻转 + 窄屏字号与预览标题字距（次：日历视图）
-│       ├── StepDependencyDialog.xaml.cs — [任务详情] 分步虚线圆圈三选弹窗（取消 / 仍要完成 / 连同前置一起完成）（次：分步任务与父子关系）
+│       ├── StepDependencyDialog.xaml.cs — [任务详情] 分步虚线圆圈三选弹窗（连同前置一起完成 / 仍要完成 / 取消；无标题栏与外框，纸面渐变底，标题、正文、按钮文字居中，正文加粗回显当前待办与未完成前置数）（次：分步任务与父子关系）
 │       ├── StepViews/
 │       │   ├── StepGraphView.xaml.cs — [分步任务与父子关系] 图形视图占位（由画布承载能力）
 │       │   └── StepTimelineView.xaml.cs — [分步任务与父子关系] 时间线视图占位（未接线）
@@ -232,7 +232,7 @@ tests/
 | `src/easyTodo.App/Services/TaskExportService.cs` | [任务模型与存储](features/任务模型与存储.md) | — | 将保存失败只读快照原子写入用户选择的 JSON 文件 |
 | `src/easyTodo.App/Views/SaveFailureDialog.xaml.cs` | [任务模型与存储](features/任务模型与存储.md) | [运行日志](features/运行日志.md) | 保存失败原因、未保存警告、导出与退出流程；关闭软件时登记退出原因 |
 | `src/easyTodo.App/Views/DetailSheet.xaml.cs` | [任务详情](features/任务详情.md) | [纸堆主界面](features/纸堆主界面.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 详情纸控件 xaml + 作文纸四形态 / 完成盖章 / 删除盖章 / 三格弹层（子树来源放行；时间格使用 PaperDateTimePicker 纸面月历与双表盘）/ 集合重建重挂 ItemsSource（行容器跟随广播刷新）/ ⇄画布切换钮 / git-graph 图道（线路驱动逐边路径 DrawRailPaths + 回退车道驱动，rail 列宽随车道数加宽）+ 圆圈点击 + 级联左侧导航（主窗实例化两张） |
-| `src/easyTodo.App/Views/StepDependencyDialog.xaml.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 分步虚线圆圈三选弹窗（取消 / 仍要完成 / 连同前置一起完成） |
+| `src/easyTodo.App/Views/StepDependencyDialog.xaml.cs` | [任务详情](features/任务详情.md) | [分步任务与父子关系](features/分步任务与父子关系.md) | 分步虚线圆圈三选弹窗（连同前置一起完成 / 仍要完成 / 取消；无标题栏与外框，纸面渐变底，标题、正文、按钮文字居中，正文加粗回显当前待办与未完成前置数） |
 | `src/easyTodo.App/Views/TimeConflictDialog.xaml.cs` | [任务详情](features/任务详情.md) | [画布视图](features/画布视图.md)、[分步任务与父子关系](features/分步任务与父子关系.md) | 时间顺序冲突弹窗（Show 时间修改 / ShowConnect 画布连线：取消[默认]/强制执行，2026-11-22） |
 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs` | [任务详情](features/任务详情.md) | — | 删除重复任务三选模态对话框（仅当前/未来所有/全部） |
 | `src/easyTodo.App/Views/ChainCanvasSheet.xaml.cs` | [画布视图](features/画布视图.md) | [分步任务与父子关系](features/分步任务与父子关系.md)、[任务详情](features/任务详情.md) | 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮 / 级联左侧导航 / 窄窗紧凑头部 / 「＋ 放置任务」 / 自动布局 / 拖拽 / 连线事件 / 展开钮 / 「＋ 放置任务」+ PlaceTask 手动放置（会话级 _extraIds，2026-11-22） |

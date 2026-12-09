@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Documents;
 
 namespace easyTodo.App.Views;
 
@@ -24,16 +25,15 @@ public partial class StepDependencyDialog : Window
     }
 
     /// <summary>便捷入口：模态展示并返回所选处理方式；null = 取消 / Esc / 直接关窗。</summary>
-    public static StepDependencyChoice? Show(Window owner, string stepTitle, int waitingCount, int prereqCount)
+    public static StepDependencyChoice? Show(Window owner, string stepTitle, int waitingCount)
     {
         var dialog = new StepDependencyDialog { Owner = owner };
-        dialog.StepTitleText.Text = stepTitle;
-        dialog.WaitTextText.Text = waitingCount > 0
-            ? $"这一步还没解锁（还等 {waitingCount} 项完成），要怎么处理？"
-            : "这一步还没解锁（有未完成的前置要求），要怎么处理？";
-        dialog.WithPrereqsButton.Content = prereqCount > 0
-            ? $"完成该待办及其前置任务（连同 {prereqCount} 项一起完成）"
-            : "完成该待办及其前置任务";
+        dialog.MessageText.Inlines.Clear();
+        dialog.MessageText.Inlines.Add(new Run("当前待办“"));
+        dialog.MessageText.Inlines.Add(new Bold(new Run(stepTitle)));
+        dialog.MessageText.Inlines.Add(new Run("”仍有 "));
+        dialog.MessageText.Inlines.Add(new Bold(new Run(waitingCount.ToString())));
+        dialog.MessageText.Inlines.Add(new Run(" 个前置待办尚未完成，是否直接完成当前待办？"));
         dialog.ShowDialog();
         return dialog.Choice == StepDependencyChoice.None ? null : dialog.Choice;
     }

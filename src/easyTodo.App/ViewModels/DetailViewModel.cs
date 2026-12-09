@@ -724,16 +724,6 @@ public partial class DetailViewModel : ObservableObject
 
     // ===== 分步 DAG 节点操作（easytodo.md 任务3/4，写路径全部经 TodoService / INV-001） =====
 
-    /// <summary>虚线圆圈弹窗用：连同前置一起完成将完成多少项（前置闭包 ∪ 父祖先链 ∪ 自身 中仍 Active 的个数）。</summary>
-    public int PrerequisiteClosureCount(Guid nodeId)
-    {
-        var all = _service.All().Where(t => t.DeletedAt is null).ToList();
-        var ids = new HashSet<Guid>(PrerequisiteGraph.TransitivePrerequisites(all, nodeId));
-        ids.UnionWith(PrerequisiteGraph.AncestorIds(all, nodeId));
-        ids.Add(nodeId);
-        return ids.Count(id => all.Any(t => t.Id == id && t.Status == TaskStatus.Active));
-    }
-
     /// <summary>实线圆圈点击：完成该待办（已完成则标回未完成，与列表完成圆一致）。</summary>
     public async Task ToggleNodeAsync(Guid id)
     {

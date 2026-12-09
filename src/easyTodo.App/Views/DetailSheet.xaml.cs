@@ -829,8 +829,7 @@ public partial class DetailSheet : UserControl
 
         if (node.StatusTone == "wait")
         {
-            var choice = StepDependencyDialog.Show(Window.GetWindow(this), node.Label, node.WaitCount,
-                Vm.PrerequisiteClosureCount(node.TargetId));
+            var choice = StepDependencyDialog.Show(Window.GetWindow(this), node.Label, node.WaitCount);
             if (choice is null) return;
             DetailRequested?.Invoke(this, new DetailAction(DetailActionKind.CompleteNode,
                 (node.TargetId, choice == StepDependencyChoice.CompleteWithPrerequisites)));
