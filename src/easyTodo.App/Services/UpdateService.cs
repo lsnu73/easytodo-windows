@@ -142,6 +142,7 @@ public sealed class UpdateService
         finally
         {
             IsBusy = false;
+            _gate.Release();
             NotifyStateChanged();
         }
     }
@@ -188,6 +189,7 @@ public sealed class UpdateService
         finally
         {
             IsBusy = false;
+            _gate.Release();
             NotifyStateChanged();
         }
     }

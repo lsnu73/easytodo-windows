@@ -150,7 +150,7 @@
 ### 自动更新与发布链
 - 职责：安装版通过固定 GitHub Release 源检查、下载并重启更新；GitHub Actions 只构建最高语义版本 Tag
 - 关键依赖：`Program.Main` 的 Velopack 启动钩子 → `UpdateService` → `GithubSource`；构建时 `RepositoryUrl` 必须由发布工作流注入，否则开发运行版会报告未配置更新源
-- 易错点：更新源不接受用户设置，不要重新加入更新源输入框；修改 `packId`、渠道或仓库地址时必须同时检查工作流、客户端元数据和旧 Release 资产。多个 Tag 同时存在时，低版本 Tag 的运行必须跳过，否则会重复发布旧安装包
+- 易错点：更新源不接受用户设置，不要重新加入更新源输入框；修改 `packId`、渠道或仓库地址时必须同时检查工作流、客户端元数据和旧 Release 资产。多个 Tag 同时存在时，低版本 Tag 的运行必须跳过，否则会重复发布旧安装包。**检查与下载共用 `UpdateService._gate`**：`WaitAsync(0)` 获取后必须在 `finally` 释放；漏释放会让首次检查之后的下载静默返回、按钮无反应且无日志（见 [pitfalls/2026-12-09-更新互斥锁未释放导致下载按钮无反应.md](pitfalls/2026-12-09-更新互斥锁未释放导致下载按钮无反应.md)）
 - 决策依据：见 [decisions/2026-12-01-自动更新使用Velopack与固定GitHub源.md](decisions/2026-12-01-自动更新使用Velopack与固定GitHub源.md)
 - 代码索引：见 [atlas/features/自动更新.md](../atlas/features/自动更新.md)
 
