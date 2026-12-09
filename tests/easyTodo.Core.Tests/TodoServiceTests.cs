@@ -485,6 +485,24 @@ public class TodoServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Delete_with_dependents_returns_root_first_and_tombstones_closure()
+    {
+        var first = await _service.AddAsync("前置", null);
+        var second = await _service.AddAsync("当前", null);
+        var third = await _service.AddAsync("后置", null);
+        await _service.SetPrerequisitesAsync(second.Id, [first.Id]);
+        await _service.SetPrerequisitesAsync(third.Id, [second.Id]);
+
+        var deleted = await _service.DeleteAsync(second.Id, includeDependents: true);
+
+        // 撤销按返回集合整批恢复：根任务排首位，随后是传递后置
+        deleted.ShouldBe(new[] { second.Id, third.Id });
+        _service.All().Single(t => t.Id == second.Id).DeletedAt.ShouldNotBeNull();
+        _service.All().Single(t => t.Id == third.Id).DeletedAt.ShouldNotBeNull();
+        _service.All().Single(t => t.Id == first.Id).DeletedAt.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Delete_cascade_preserves_intra_subtree_prerequisites_for_restore()
     {
         var (one, five, three, two, four) = await AddDiamondAsync();

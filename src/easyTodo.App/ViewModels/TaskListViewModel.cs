@@ -363,18 +363,30 @@ public partial class TaskListViewModel : ObservableObject
             await _service.CompleteAsync(id);
     }
 
-    public async Task DeleteAsync(Guid id)
+    /// <summary>列表删除前统计传递后置数量（已删除任务不计）。</summary>
+    public int DependentCount(Guid id) => PrerequisiteGraph.TransitiveDependents(_service.All(), id).Count;
+
+    public async Task<IReadOnlyList<Guid>> DeleteAsync(Guid id, bool includeDependents = false)
     {
         var task = _service.All().FirstOrDefault(t => t.Id == id);
-        if (task is null) return;
-        await _service.DeleteAsync(id);
-        ShowSnack($"已删除「{task.Title}」");
+        if (task is null) return [];
+        var deletedIds = await _service.DeleteAsync(id, includeDependents);
+        ShowSnack(includeDependents ? $"已删除「{task.Title}」及其后置待办" : $"已删除「{task.Title}」");
         if (Detail is { } d && d.TaskId == id) Detail = null;
+        return deletedIds;
     }
 
     public async Task RestoreAsync(Guid id)
     {
         await _service.RestoreAsync(id);
+        ShowSnack("已恢复");
+    }
+
+    /// <summary>一次撤销整批墓碑（列表连同后置删除时用）：逐条恢复后只提示一次。</summary>
+    public async Task RestoreAsync(IReadOnlyList<Guid> ids)
+    {
+        foreach (var id in ids)
+            await _service.RestoreAsync(id);
         ShowSnack("已恢复");
     }
 

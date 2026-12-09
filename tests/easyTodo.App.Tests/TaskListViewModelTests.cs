@@ -143,6 +143,27 @@ public sealed class TaskListViewModelTests
         vm.SnackText.ShouldBe("已清空 2 项已删除任务");
     }
 
+    [Fact]
+    public async Task Delete_with_dependents_and_undo_restores_whole_batch()
+    {
+        var first = NewTask("前置", Now.LocalDateTime.Date, 9);
+        var second = NewTask("当前", Now.LocalDateTime.Date, 10);
+        var third = NewTask("后置", Now.LocalDateTime.Date, 11);
+        second.PrerequisiteIds.Add(first.Id);
+        third.PrerequisiteIds.Add(second.Id);
+        var (vm, service) = NewViewModel(first, second, third);
+
+        var deleted = await vm.DeleteAsync(second.Id, includeDependents: true);
+        deleted.ShouldBe(new[] { second.Id, third.Id });
+
+        // 撤销整批：当前待办与后置待办一起回到活动列表
+        await vm.RestoreAsync(deleted);
+
+        foreach (var id in deleted)
+            service.All().Single(t => t.Id == id).DeletedAt.ShouldBeNull();
+        vm.SnackText.ShouldBe("已恢复");
+    }
+
     private static (TaskListViewModel Vm, TodoService Service) NewViewModel(params TodoTask[] tasks)
     {
         var store = new MemoryStore(tasks);

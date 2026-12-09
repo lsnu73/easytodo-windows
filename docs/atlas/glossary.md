@@ -1,6 +1,6 @@
 # 术语表
 
-最后校验：2026-12-08
+最后校验：2026-12-09
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@
 | 作文纸（compose） | 「图2风格」「作文式详情」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:162` 的 `ApplyMode` | 详情纸的作文纸形态：红题线 + 三格字段弹层 + 横格正文 + 撕纸孔落款 | 经典蓝头时间线形态 |
 | 完成盖章（completion stamp） | 「打分」「100分」「完成打分」「完成印章」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:222` 的 `ApplyDoneStamp` | 任务完成时显示的绿色完成印章，可撤销 | 删除盖章 |
 | 删除盖章态（deleted stamp） | 「划掉态」（旧称）、「已删除」「删除印章」 | `src/easyTodo.App/Views/DetailSheet.xaml.cs:293` 的 `EnterDeleted` | 任务删除后显示的红色“已删除”印章与褪灰正文；撤销后复原 | 墓碑（数据层软删除） |
-| 撤销纸条（snack） | 「底部提示条」 | `src/easyTodo.App/ViewModels/TaskListViewModel.cs` 的 `ShowSnack` | 操作后底部弹出 4.2s 的提示与撤销入口 | Toast |
+| 撤销纸条（snack） | 「底部提示条」「底部撤销按钮」 | `src/easyTodo.App/ViewModels/TaskListViewModel.cs` 的 `ShowSnack`；整批恢复 `src/easyTodo.App/MainWindow.xaml.cs:3676` 的 `UndoAsync` | 操作后底部弹出 4.2s 的提示与撤销入口；列表连同后置删除时按服务返回的墓碑集合一次恢复整批 | Toast |
 | 连线（link） | 「画布上的线」「前置连线」「父子线」 | `src/easyTodo.App/ViewModels/CanvasViewModel.cs:270` 的 `ConnectAsync`（断开 `:305` DisconnectAsync 按边类型路由） | 画布上用铜点拖出的连线，两类分色（2026-11-21 起手势写**前置边** PrerequisiteIds 浅灰、一任务可收多条；树边 ParentTaskId 马克笔蓝只读展示历史画布链；2026-11-22 起连线建前置有时间顺序校验，冲突弹窗裁决） | 分步时间线 rail、父子树（单父 INV-007） |
 | 墓碑（tombstone） | 「已删除」「回收站里的」 | `src/easyTodo.Core/Models/TodoTask.cs` | DeletedAt 非 null 的软删除标记，参与同步，30 天后物理清理 | 物理删除 |
 | LWW（Last-Write-Wins） | 「冲突裁决」「谁后改听谁的」 | `src/easyTodo.Sync/Protocol/SyncProtocol.cs:11` 的 `LastWriteWinsResolver` | 记录级裁决：UpdatedAt 新者胜，平局 DeviceId 字典序 | 字段级合并 |
@@ -38,6 +38,8 @@
 | 官方节假日数据（holiday api） | 「API 获取真实节假日」「官方放假数据」「调休数据」 | `src/easyTodo.Core/Scheduling/HolidayApiClient.cs:45` 的 `FetchYearAsync`；缓存 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:311` 的 `EnsureYearAsync` | 每年从 apisbo API 拉取法定放假日/调休上班日（10 秒超时），成功覆盖内置数据；失败降级内置 BuiltinJson 或周末判断 | 内置 BuiltinJson（降级兜底）、用户 holidays.json |
 | 假/班角标（holiday badge） | 「假字图标」「班字图标」「右上角的假/班」 | `src/easyTodo.App/MainWindow.xaml.cs:1782` 的 `BuildCalendarBody`（判定 `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:294` 的 `GetKind`） | 台历日格右上角：官方放假日红「假」、调休上班日（原本放假需上班）蓝「班」；普通周末不标 | 周末红字（既有样式）、法定节假日 |
 | 重复删除三选（recurrence delete） | 「删除重复时三选」「只删这次」「删未来所有」「全删」 | `src/easyTodo.App/Views/RecurrenceDeleteDialog.xaml.cs:29` 的 `Show` → `src/easyTodo.App/MainWindow.xaml.cs:4020` 的 `DetailDeleteRecurringAsync` | 删除重复任务时弹三选：仅当前（推进到下一次）/未来所有（终止重复留当前）/全部（墓碑级联删除）；列表行与详情纸删除同路由 | 普通删除（无弹窗）、级联墓碑（INV-006） |
+| 分步删除范围弹窗（step delete scope） | 「删除当前待办和后置待办弹窗」「只删除当前待办」「后置待办怎么办」 | `src/easyTodo.App/Views/StepDeleteDialog.xaml.cs:28` 的 `Show` | 列表删除有传递后置的待办时先问范围：删除当前待办和后置待办 / 只删除当前待办 / 取消；连同后置删除后撤销纸条整批恢复 | 重复删除三选、详情删除盖章 |
+| 传递后置（transitive dependents） | 「后置待办」「下游待办」「依赖当前待办的任务」 | `src/easyTodo.Core/Relations/PrerequisiteGraph.cs:76` 的 `TransitiveDependents` | 沿前置边反向可达的任务集合（默认过滤缺失与已删除，包含已完成）；删除范围统计与连同后置删除共用该口径 | 直接后置、树子任务 |
 | 自绘标题栏（title bar） | 「顶部那条」「动画开关」「通知按钮」「设置图标」「同步芯片」 | `src/easyTodo.App/MainWindow.xaml:145` 的 `TitleBar` / `:155` 的 `TitleLeftStack`；`src/easyTodo.App/MainWindow.xaml.cs:1065` 的 `UpdateExpandedChrome` | 替代系统标题栏：左侧无外框的同步芯片（循环箭头 + 上次同步时间，点击手动同步，需 `IsHitTestVisibleInChrome`）、三档动画、通知（未读角标在图标右上方）与设置图标，图标统一居中在同一水平线；右侧最小化/最大化/关闭为 46px 宽无外框满高按钮；最大化时标题栏 44px、内容下移 6px 而按钮反向外扩保持等高，画布展开态收栏并联动 CaptionHeight=0 | 铜牌（已删除）、托盘常驻 |
 | 应用图标（app icon） | 「软件图标」「exe 图标」「托盘图标」 | `src/easyTodo.App/Assets/app.ico`；`src/easyTodo.App/easyTodo.App.csproj:12` 的 `ApplicationIcon` 与 `:32` 的 `Resource`；`src/easyTodo.App/Services/TrayIconService.cs:51` 的 `LoadAppIcon`；`.github/workflows/windows-release.yml:109` 的 `--icon` | 一份 9 档多尺寸 ico 同时作为 exe 文件图标、WPF 窗口默认图标、托盘图标与安装包图标；托盘按系统小图标尺寸取帧 | 自绘标题栏内的按钮图标（程序化绘制） |
 | 通知中心（notification center） | 「通知弹窗」「通知列表」「堆叠信封」「悬停手风琴」「航空信封通知中心」 | `src/easyTodo.App/Views/NotificationCenter.cs:15` 的 `NotificationCenter`；`src/easyTodo.App/Views/NotificationEnvelope.cs:16` 的 `NotificationEnvelope` | 标题栏通知按钮打开的近 7 天本地通知列表；航空信封竖向堆叠，多封悬停展开、只有一封直接展开，点击后请求独立信纸窗口，支持筛选、已读、删除全部与通知动作；待办到期在应用运行中只弹桌面提醒，未处理关闭或应用未运行才补写进来；待办逾期写入时删除同任务待办到期，完成任务删除同任务两类提醒；系统错误信封展示异常首行原因，「复制报错信息」把持久化的异常全文写入剪贴板 | 桌面到期提醒弹窗、系统 Toast |
@@ -62,6 +64,7 @@
 | 异常退出恢复（crash recovery） | 「程序闪退没有日志」「上次未正常退出」「崩溃记录」 | `src/easyTodo.App/Services/CrashLogRecovery.cs:19` 的 `BeginSession` / `:75` 的 `ImportSystemCrashEvents` | 启动时检查会话标记；上次未正常退出则从 Windows 事件日志导入 easyTodo 的崩溃堆栈并写入应用日志 | FailFast（无法捕获）、普通运行日志 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
+> 复核于 2026-12-09（前置弹窗版式与删除范围）：新增「分步删除范围弹窗」「传递后置」2 术语；修订 撤销纸条（整批恢复）1 行。
 > 复核于 2026-12-08（通知记录收敛与清空已删除）：新增「通知动作来源」「半高荧光笔」「清空已删除」3 术语；修订 通知中心（逾期替换同任务到期、完成删除两类提醒）1 行。
 > 复核于 2026-12-03（组件范围、同步芯片与标题栏）：新增「组件任务范围」术语；修订 自绘标题栏（无边框按钮、图标同线、角标右上）、同步状态（文案纯函数、任务变化不重置）2 行。
 > 复核于 2026-12-02（到期提醒与托盘菜单）：新增「启动补偿」「托盘菜单」术语；修订 通知中心（到期只在未处理/未运行时补写）、应用内提醒弹窗（补写通知中心、用户原话「桌面右下角弹窗」）、配对码（托盘动态显示与无括号说明）3 行；移除「测试通知」术语（托盘入口已删除）。

@@ -322,30 +322,29 @@ public sealed class TodoService : ITodoService
         }
     }
 
-    public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+    public async Task<IReadOnlyList<Guid>> DeleteAsync(Guid id, bool includeDependents = false, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
         try
         {
             await EnsureLoadedAsync(ct);
-            var task = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
+            _ = _tasks.FirstOrDefault(t => t.Id == id) ?? throw new KeyNotFoundException($"任务不存在：{id}");
             var now = Now;
 
-            // 递归级联墓碑（开发文档 7.1）
-            task.DeletedAt = now;
-            task.UpdatedAt = now;
-            task.DeviceId = _deviceId;
+            // 递归级联墓碑（开发文档 7.1）；includeDependents 时先收集传递后置，再补齐各自的树后代
             var deletedIds = new HashSet<Guid> { id };
-            foreach (var descId in TaskRelationValidator.CascadeDescendants(_tasks, id))
+            if (includeDependents)
+                deletedIds.UnionWith(PrerequisiteGraph.TransitiveDependents(_tasks, id));
+            foreach (var rootId in deletedIds.ToList())
+                deletedIds.UnionWith(TaskRelationValidator.CascadeDescendants(_tasks, rootId));
+
+            foreach (var deletedId in deletedIds)
             {
-                var desc = _tasks.FirstOrDefault(t => t.Id == descId);
-                if (desc is not null)
-                {
-                    desc.DeletedAt = now;
-                    desc.UpdatedAt = now;
-                    desc.DeviceId = _deviceId;
-                    deletedIds.Add(descId);
-                }
+                var desc = _tasks.FirstOrDefault(t => t.Id == deletedId);
+                if (desc is null) continue;
+                desc.DeletedAt = now;
+                desc.UpdatedAt = now;
+                desc.DeviceId = _deviceId;
             }
 
             // 前置残留清理：删除集之外的任务引用了被删任务（含级联后代）→ 从 PrerequisiteIds 移除并逐个刷 LWW，
@@ -363,6 +362,8 @@ public sealed class TodoService : ITodoService
 
             await PersistAsync(ct);
             Log.Information("任务删除成功，任务 {TaskId}，级联数量 {Count}", id, deletedIds.Count);
+            // 根任务排首位：撤销纸条以 _lastDeletedIds[0] 作为详情还原锚点
+            return deletedIds.OrderBy(x => x == id ? 0 : 1).ToList();
         }
         finally
         {

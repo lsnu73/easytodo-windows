@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private readonly TaskListViewModel _vm;
     private readonly CanvasViewModel _canvas;
     private Guid? _lastDeletedId;
+    private IReadOnlyList<Guid>? _lastDeletedIds; // 非空 = 连同后置删除，撤销按整批恢复
     private bool _snackShown;
     private readonly Random _rng = new();
 
@@ -3193,7 +3194,7 @@ public partial class MainWindow : Window
         _canvasSelection.Clear();
         foreach (var id in ids)
         {
-            _lastDeletedId = id; // 撤销纸条沿用列表删除同一套（多张时撤销最后一项）
+            MarkLastDeleted(id); // 撤销纸条沿用列表删除同一套（多张时撤销最后一项）
             await _vm.DeleteAsync(id);
         }
         await _canvas.RemoveCardsAsync(ids);
@@ -3620,7 +3621,20 @@ public partial class MainWindow : Window
             }
             // DeleteAll → 原逻辑
         }
-        _lastDeletedId = item.Id;
+
+        var dependents = _vm.DependentCount(item.Id);
+        if (dependents > 0)
+        {
+            var deleteChoice = StepDeleteDialog.Show(this, item.Task.Title, dependents);
+            if (deleteChoice is null) return;
+            var includeDependents = deleteChoice == StepDeleteChoice.DeleteWithDependents;
+            var deletedIds = await _vm.DeleteAsync(item.Id, includeDependents);
+            if (includeDependents) MarkLastDeleted(deletedIds);
+            else MarkLastDeleted(item.Id);
+            return;
+        }
+
+        MarkLastDeleted(item.Id);
         await _vm.DeleteAsync(item.Id);
     }
 
@@ -3628,7 +3642,7 @@ public partial class MainWindow : Window
     {
         if ((sender as Button)?.Tag is TaskItemViewModel item)
         {
-            _lastDeletedId = null;
+            ClearLastDeleted();
             await _vm.RestoreAsync(item.Id);
         }
     }
@@ -3638,13 +3652,35 @@ public partial class MainWindow : Window
         _ = UndoAsync();
     }
 
+    /// <summary>记录单条删除的撤销目标，并清掉上一轮批量目标。</summary>
+    private void MarkLastDeleted(Guid id)
+    {
+        _lastDeletedId = id;
+        _lastDeletedIds = null;
+    }
+
+    /// <summary>记录连同后置删除的整批撤销目标（根任务同时作为详情还原锚点）。</summary>
+    private void MarkLastDeleted(IReadOnlyList<Guid> ids)
+    {
+        if (ids.Count == 0) return;
+        _lastDeletedId = ids[0];
+        _lastDeletedIds = ids;
+    }
+
+    private void ClearLastDeleted()
+    {
+        _lastDeletedId = null;
+        _lastDeletedIds = null;
+    }
+
     private async Task UndoAsync()
     {
-        if (_lastDeletedId is { } id)
+        IReadOnlyList<Guid>? ids = _lastDeletedIds ?? (_lastDeletedId is { } single ? new[] { single } : null);
+        if (ids is { Count: > 0 })
         {
-            await _vm.RestoreAsync(id);
-            _lastDeletedId = null;
-            if (_vm.Detail is { } d && d.TargetId == id)
+            await _vm.RestoreAsync(ids);
+            ClearLastDeleted();
+            if (_vm.Detail is { } d && ids.Contains(d.TargetId))
             {
                 // 作文式撤销：删除印章淡出、文字复原，保留「已恢复」纸条
                 DetailPaper.ClearDeleted();
@@ -4455,7 +4491,7 @@ public partial class MainWindow : Window
                 _ = DetailToggleAsync(detail);
                 break;
             case DetailActionKind.Delete:
-                _lastDeletedId = detail.TargetId;
+                MarkLastDeleted(detail.TargetId);
                 _ = DetailDeleteAsync(detail);
                 break;
             case DetailActionKind.DeleteRecurring:
@@ -4520,7 +4556,7 @@ public partial class MainWindow : Window
         {
             // 作文式删除：纸留在中央呈删除盖章态（DetailSheet.EnterDeleted 已在点击时进入），撤销纸条可恢复
             _vm.ShowSnackManual($"已删除「{title}」");
-            _lastDeletedId = id;
+            MarkLastDeleted(id);
         }
     }
 

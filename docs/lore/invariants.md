@@ -27,10 +27,10 @@
   - 强制点：同步协议只传 `TodoTask`；各文件"进同步?"标记见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md) 与开发文档 §14。
   - ⚠️ 此条暂无代码强制（协议层只序列化任务 DTO，属结构保证），属结构性约定。
 
-- **INV-006** 删除一律墓碑（`DeletedAt`），父任务删除递归级联所有后代，30 天内可恢复；禁止物理删除（同步清理除外，尚未实现 ?）。
-  - 违反代价：LWW 语义破坏——其他设备的"删除"会把本地已恢复的任务再次删掉；级联遗漏留下孤儿步骤。
-  - 强制点：`TodoService.DeleteAsync` + `TaskRelationValidator.CascadeDescendants`（本地与同步裁决共用）。
-  - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
+- **INV-006** 删除一律墓碑（`DeletedAt`），父任务删除递归级联所有后代，30 天内可恢复；禁止物理删除（唯一例外是墓碑清理 `PruneTombstonesAsync`，清空已删除传 `TimeSpan.Zero`）。列表删除可选连同传递后置（未删除，含已完成）及各自树后代一起墓碑；撤销必须按 `TodoService.DeleteAsync` 返回的实际墓碑集合整批恢复，禁止在 UI 侧重算闭包。
+  - 违反代价：LWW 语义破坏——其他设备的"删除"会把本地已恢复的任务再次删掉；级联遗漏留下孤儿步骤；撤销集合与墓碑集合不一致会部分恢复或误恢复。
+  - 强制点：`TodoService.DeleteAsync` + `TaskRelationValidator.CascadeDescendants` + `PrerequisiteGraph.TransitiveDependents`（本地与同步裁决共用）；整批恢复 `MainWindow.UndoAsync` → `TaskListViewModel.RestoreAsync(ids)`。
+  - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)、[atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)
 
 - **INV-007** 父子关系是一棵树：每任务至多一个父、禁止自引用、禁止环；连线/改父/写路径全部经 `TaskRelationValidator.ValidateSetParent` 校验。
   - 违反代价：级联墓碑推导死循环或遗漏；画布连线语义崩坏。

@@ -36,8 +36,9 @@ public interface ITodoService
     /// <summary>完成：重复任务推导下一实例并回到 Active，否则 Status=Completed。</summary>
     Task CompleteAsync(Guid id, CancellationToken ct = default);
 
-    /// <summary>打墓碑，不物理删除（父任务级联墓碑见 7.1）。</summary>
-    Task DeleteAsync(Guid id, CancellationToken ct = default);
+    /// <summary>打墓碑，不物理删除（父任务级联墓碑见 7.1；includeDependents 时连同传递后置一起墓碑）；
+    /// 返回本次实际打墓碑的任务 id（含级联后代），供撤销整批恢复。</summary>
+    Task<IReadOnlyList<Guid>> DeleteAsync(Guid id, bool includeDependents = false, CancellationToken ct = default);
 
     /// <summary>恢复墓碑（回收站「恢复」按钮）。</summary>
     Task RestoreAsync(Guid id, CancellationToken ct = default);
