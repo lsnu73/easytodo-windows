@@ -1,6 +1,6 @@
 # 对外接口契约与第三方对接
 
-最后校验：2026-12-01
+最后校验：2026-12-10
 
 > 只登记契约级信息。实现细节与调用链在 `features/`，系统资源与清理方式在 `system-resources.md`；本文件不记录任何密钥值。
 
@@ -72,3 +72,24 @@
 - 已知怪癖：端点路径、认证头、模型 ID、思考参数、`response_format` 与 `/models` 支持情况不统一，不能用模板替代真实厂商文档。
 - 降级方案：列表失败可手工添加模型；生成失败走本地解析创建任务。
 - 对接的功能：[features/AI模型配置.md](features/AI模型配置.md)、[features/AI任务生成.md](features/AI任务生成.md)
+
+### ZposDesktop 原生库（显示桌面状态与窗口层级）
+
+- 用途：判定「显示桌面」状态（Win+D），并在显示桌面期间把注册窗口保持在桌面之上。
+- 来源：NuGet 包 `ZposDesktop` 1.1.0；`src/easyTodo.App/easyTodo.App.csproj` 只引用它的原生资产（`ExcludeAssets="contentFiles;build;buildTransitive"`），不编译包内自带的 C# 封装与 C++ targets。
+- 调用方式：全部为 `ZposDesktop.dll` 的 stdcall 导出函数，由 `DesktopZOrderService` 封装。
+  - `ZD_Initialize(HINSTANCE)`：初始化并挂接系统事件；重复调用返回 false，必须只调用一次。
+  - `ZD_RegisterWindow(HWND)` / `ZD_UnregisterWindow(HWND)`：把窗口交给库托管 Z 序。
+  - `ZD_GetDesktopState()`：读取当前状态，`0` = 正常，`1` = 正在显示桌面。
+  - `ZD_SetDesktopStateCallback(callback)`：注册 stdcall 回调，状态变化时传入 `0` / `1`。
+- 线程要求：必须在有消息循环的线程调用（本项目为 UI 线程）——库在调用线程创建隐藏窗口并靠该线程的消息循环轮询桌面状态。
+- 已知行为：
+  - 库用自身隐藏窗口与桌面图标宿主窗口的 Z 序关系判断是否显示桌面，辅以 250ms / 100ms 定时器与前台事件。
+  - 显示桌面时把注册窗口置于库辅助窗口之后并带置顶属性；非显示桌面时把注册窗口压到 Z 序最底层，此时窗口的置顶属性会被剥离，调用方需要按自己的设置把窗口抬回上层。
+  - 库在显示设置变更、系统设置变更与电源恢复时会重排窗口，休眠恢复后约延迟 1 秒重排。
+  - 库只能调整 Z 序，最小化的窗口无法保持在桌面之上；进入显示桌面前需要先还原窗口。
+  - 传给原生侧的回调委托必须由调用方长期持有，被 GC 回收后原生回调会直接终止进程；回调内不得抛出异常穿透回非托管代码。
+- 认证与密钥管理：空 —— 本地原生库，不联网、无凭据。
+- 降级方案：DLL 缺失、`ZD_Initialize` 返回 false 或任何入口抛异常时，服务整体降级为无操作，组件退回原有的前台窗口判定，不影响其它功能。
+- 对接的功能：[features/桌面组件.md](features/桌面组件.md)
+- 变更记录：2026-12-10 接入 1.1.0，用于显示桌面期间保持桌面组件可见。

@@ -169,6 +169,7 @@ public partial class App : Application
                 services.AddSingleton<AutoStartService>();
                 services.AddSingleton<CanvasLayoutStore>();
                 services.AddSingleton<ForegroundWatcher>();
+                services.AddSingleton<DesktopZOrderService>();
                 services.AddSingleton<WidgetVisibilityService>();
                 services.AddSingleton<Ai.AiConfigFileService>();
                 services.AddSingleton<Ai.AiModelListClient>();

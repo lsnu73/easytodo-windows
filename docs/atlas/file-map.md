@@ -1,6 +1,6 @@
 # 文件 → 功能反查表
 
-最后校验：2026-12-09
+最后校验：2026-12-10
 
 > 只收录有业务含义的源文件。表格是唯一数据源；目录树由 project-atlas-write 的 render-file-map-tree.sh 生成，不要手改。
 
@@ -23,7 +23,7 @@ src/
 │   │   ├── ProviderModels.cs — [AI模型配置] schema v2 厂商/认证/模型/阶梯配置与内置模板（次：AI任务生成）
 │   │   └── RequestBodyComposer.cs — [AI模型配置] 厂商/模型/档位分层合并与传输保护键（次：AI任务生成）
 │   ├── App.xaml — [纸堆主界面] 应用级色板、常规字体、标题栏圆角按钮与分段控件、纸张边框 Tooltip 样式（次：设置资料卷）
-│   ├── App.xaml.cs — [纸堆主界面] Host 组装与 Serilog；会话标记与异常退出恢复；退出原因；未观察任务异常与底层严重异常；启动前订阅 ReminderDue/ReminderMissed/TaskOverdue/ScanFailed；到期运行中只弹桌面提醒，启动补偿与弹窗关闭补写通知中心；全局异常与保存失败通知（携带异常全文）；同步设备 GUID 生成、SyncOptions 工厂、事务型任务存储与同步适配器注册；托盘显示主窗、配对码、重启与关闭接线；Host 启动后触发自动更新检查（次：通知中心、提醒调度与托盘常驻、快捷键、AI模型配置、设置资料卷、运行日志、自动更新、局域网同步）
+│   ├── App.xaml.cs — [纸堆主界面] Host 组装与 Serilog；会话标记与异常退出恢复；退出原因；未观察任务异常与底层严重异常；启动前订阅 ReminderDue/ReminderMissed/TaskOverdue/ScanFailed；到期运行中只弹桌面提醒，启动补偿与弹窗关闭补写通知中心；全局异常与保存失败通知（携带异常全文）；同步设备 GUID 生成、SyncOptions 工厂、事务型任务存储与同步适配器注册；注册 `DesktopZOrderService` 单例供可见性服务使用；托盘显示主窗、配对码、重启与关闭接线；Host 启动后触发自动更新检查（次：通知中心、提醒调度与托盘常驻、快捷键、AI模型配置、设置资料卷、运行日志、自动更新、局域网同步、桌面组件）
 │   ├── Infrastructure/
 │   │   ├── ArtBrushes.cs — [纸堆主界面] 噪点 / 桌纹 / 横线纸 / 手裁轮廓 / 折角 / 撕边胶带 / 双线圈 / 白板点阵 / 便利贴磁贴 + 阴影同形烘焙（次：任务详情）
 │   │   ├── CubicBezierEase.cs — [纸堆主界面] 纸张 / 纸条缓动曲线
@@ -36,6 +36,7 @@ src/
 │   │   │   └── TodoStoreSyncAdapter.cs — [局域网同步] `ITodoStore` → `ISyncTaskStore`/`ISyncOperationStore` 适配；远端写入后刷新 TodoService 缓存
 │   │   ├── TaskSearchOrder.cs — [纸堆主界面] 标题搜索框与放置面板共用的候选口径：标题包含匹配（空查询匹配全部）+ 统一排序（未完成优先 → 截止时间近 → 最近更新，未定时排在有时限之后）（次：画布视图）
 │   │   ├── WidgetTaskFilter.cs — [桌面组件] 组件任务范围纯函数：未删除 + Active + 到期日 = 今天，按 DueAt 排序
+│   │   ├── WidgetVisibilityPolicy.cs — [桌面组件] 组件可见性与抬升判定纯函数：`ShouldShow`（显示范围 + 前台是否为桌面 + 是否显示桌面）、`ShouldDeferHide`（是否走隐藏延迟）、`ShouldRaise`（是否把窗口抬回上层）
 │   │   └── WindowTaskViewSupport.cs — [通知中心] 去掉浮层 WS_EX_TOOLWINDOW 并挂主窗 owner，使 Popup 与信纸随主窗在任务视图分组与隐藏
 │   ├── MainWindow.xaml — [纸堆主界面] 桌面场景容器 `DeskScene`（木纹/装饰/纸堆，设置开卷时作为背景快照的截取范围）与标题栏（左侧无框图标、右侧无边框满高按钮）、飞纸条、撤销纸条层级（次：设置资料卷）
 │   ├── MainWindow.xaml.cs — [纸堆主界面] 自绘标题栏（同步芯片：箭头图标 + 上次同步时间 + 点击手动同步与旋转反馈、三档动画分段控件、通知与设置图标、无边框满高系统按钮与最大化反向外扩）、通知入口/队列/弹窗定位/Window 类级关闭处理器/`ParentSafely` 兼容 Run 的父级遍历/标题栏非客户区 HWND 钩子/失活关闭/延期与日志动作/弹窗点击打开通知中心/复制报错动作/按 Toast/Center/Letter 来源执行完成动作（弹窗来源不打开通知中心）/已删除纸清空按钮、搜索与资料卷（搜索默认只列未完成 + 截断与已完成提示行）、画布放置面板（输入过滤 + 最近放置置顶 + 已完成折叠）、布局引擎、resize Render 合并与无动画布局、级联关闭、列表/日历/画布、详情路由、列表删除范围弹窗与单条或整批撤销、快捷键与中央输入区、设置开卷背景快照与恢复（次：通知中心、日历视图、画布视图、任务详情、设置资料卷、快捷键、AI任务生成、局域网同步）
@@ -46,8 +47,9 @@ src/
 │   │   ├── AutoStartService.cs — [设置资料卷] 开机自启动：当前用户 Run 键写入/删除、启动命令构造纯函数；启动时按设置对账（次：运行日志）
 │   │   ├── CanvasLayoutStore.cs — [画布视图] canvas-layout.json 持久化
 │   │   ├── CrashLogRecovery.cs — [运行日志] 会话标记、上次异常退出检测、Windows 事件日志崩溃记录导入、查询与标记解析纯函数
+│   │   ├── DesktopZOrderService.cs — [桌面组件] ZposDesktop 1.1.0 原生库封装：初始化、注册/注销窗口、读取显示桌面状态、桌面状态回调；库缺失或入口异常时整体降级为无操作
 │   │   ├── ExitReason.cs — [运行日志] 退出原因枚举、中文文案与会话结束原因映射纯函数
-│   │   ├── ForegroundWatcher.cs — [桌面组件] 前台监听 + 桌面壳类名判定；Stop 清理钩子、轮询与去重状态；`DescribeForeground` 生成中文日志句（次：运行日志）
+│   │   ├── ForegroundWatcher.cs — [桌面组件] 前台监听（事件 → 500ms 轮询降级）+ 桌面壳类名判定；`PollOnce` 供可见性服务每秒对账；不判定 Win+D 显示桌面（由 `DesktopZOrderService` 补齐）；Stop 清理钩子、轮询与去重状态（次：运行日志）
 │   │   ├── HotkeyService.cs — [快捷键] 六动作可改绑表 Actions（含 task.create 默认空格）/ Matches 命中 / Bind 冲突校验落盘 / RegisterHotKey 系统级热键（次：设置资料卷）
 │   │   ├── NotificationService.cs — [通知中心] 六种通知类型、主/附加动作、7 天清理、来源去重、已读状态、删除全部、原子保存、发布时刻 PublishedAt、异常全文 Detail；逾期发布删除同任务待办到期，`DeleteTaskReminders` 按任务删除两类提醒
 │   │   ├── PageNavigationService.cs — [快捷键] 当前层页面数字直达：七张待办纸与五卷设置资料、默认数字与自定义数字合并、同层唯一冲突校验、顶部数字行/小键盘映射、settings.json `PageHotkeys` 持久化与重置（次：纸堆主界面、设置资料卷）
@@ -61,7 +63,7 @@ src/
 │   │   ├── TrayMenuText.cs — [提醒调度与托盘常驻] 托盘菜单文案纯函数：配对码动态文本与无括号弹窗说明（次：局域网同步）
 │   │   ├── UpdateService.cs — [自动更新] Velopack 更新服务：固定 GitHub 源、24 小时自动检查、手动检查/下载/应用重启、状态与进度；更新重启登记退出原因并清理会话标记（次：设置资料卷、运行日志）
 │   │   ├── WidgetLog.cs — [桌面组件] 桌面组件诊断入口，内部转 Serilog Debug，文案为中文可读句（次：运行日志）
-│   │   └── WidgetVisibilityService.cs — [桌面组件] 组件启用/关闭生命周期、显示范围策略与隐藏去抖
+│   │   └── WidgetVisibilityService.cs — [桌面组件] 组件启用/关闭生命周期、显示范围策略与隐藏去抖；接入桌面状态回调（显示桌面期间强制显示并还原）、系统事件与每秒对账后的 Z 序抬升
 │   ├── Update/
 │   │   └── VelopackWiring.cs — [自动更新] Velopack 启动钩子配置，关闭启动时自动应用已下载更新
 │   ├── ViewModels/
@@ -78,7 +80,7 @@ src/
 │       ├── CanvasView.xaml.cs — [画布视图] 独立画布视图壳（占位，主窗当前代码构建）
 │       ├── ChainCanvasSheet.xaml.cs — [画布视图] 画布背纸控件 xaml + 子树投影 / 自动布局 / 拖拽 / 连线事件 / 展开钮 / 级联左侧导航 / 窄窗紧凑头部 / 「＋ 放置任务」 / 自动布局 / 拖拽 / 连线事件 / 展开钮 / 「＋ 放置任务」+ PlaceTask 手动放置（会话级 _extraIds，2026-11-22）（次：分步任务与父子关系、任务详情）
 │       ├── DaySheet.xaml.cs — [日历视图] 当日纸控件 xaml + 活页纸壳外观 / 收回事件 / 级联左侧导航（任务行由主窗 BuildItemRow 注入）（次：纸堆主界面）
-│       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/图钉置顶/胶囊最小化+拖拽/DIP 换算）；任务范围调用 `WidgetTaskFilter.TodayCandidates`（只今日到期）
+│       ├── DesktopWidgetWindow.xaml.cs — [桌面组件] 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/图钉置顶/胶囊最小化+拖拽/DIP 换算）；任务范围调用 `WidgetTaskFilter.TodayCandidates`（只今日到期）；`Handle`、`RaiseToTop(置顶)` 与 `EnsureRestored()` 供可见性服务抬升与还原
 │       ├── DetailSheet.xaml.cs — [任务详情] 详情纸控件 xaml + 作文纸四形态 / 完成盖章 / 删除盖章 / 三格弹层（子树来源放行；时间格使用 PaperDateTimePicker 纸面月历与双表盘）/ 集合重建重挂 ItemsSource（行容器跟随广播刷新）/ ⇄画布切换钮 / git-graph 图道（线路驱动逐边路径 DrawRailPaths + 回退车道驱动，rail 列宽随车道数加宽）+ 圆圈点击 + 级联左侧导航（主窗实例化两张）（次：纸堆主界面、分步任务与父子关系）
 │       ├── NotificationCenter.cs — [通知中心] 428px 紧凑通知列表、全部/未读筛选、全部已读、删除全部、隐藏滚动条、单封直接展开、视口至少一封展开高度、无间距紧接、即时悬浮、按目标布局解析悬停、独立信纸请求；内嵌信纸的统一说明副标题、逾期「仍未完成」印章、按钮间距与异常全文滚动块；系统错误异常首行与全文同一滚动块、上报时间日期在时间右侧、REGISTERED 行上移；记录消失时重建列表
 │       ├── NotificationEnvelope.cs — [通知中心] 380×152/224 信封、六类类型色、航空条纹、齿孔邮票、邮戳、条码、头部未读印章（时间左侧并留间距）、头部发布时间、逾期标题半高高亮（字号 18/23，位于类型名与截止时间中点）、系统错误副标题/异常首行摘要/复制报错按钮；内容列左缘 34px；无左侧类型长条与取走盖章
@@ -169,7 +171,8 @@ tests/
 │   ├── TaskListViewModelTests.cs — [纸堆主界面] 列表删除连同后置返回整批墓碑并一次恢复的回归（次：分步任务与父子关系）
 │   ├── TaskSearchOrderTests.cs — [纸堆主界面] 标题匹配大小写与空查询、未完成优先、截止时间近优先、未定时置后与最近更新兜底的纯函数回归（次：画布视图）
 │   ├── TitleBarPolishTests.cs — [纸堆主界面] 标题栏图标、三档动画、同步状态、通知外部关闭与 resize 无动画布局回归（次：局域网同步、通知中心）
-│   └── WidgetTaskFilterTests.cs — [桌面组件] 今日范围、未定时排除、已完成/已删除排除与按 DueAt 排序回归
+│   ├── WidgetTaskFilterTests.cs — [桌面组件] 今日范围、未定时排除、已完成/已删除排除与按 DueAt 排序回归
+│   └── WidgetVisibilityPolicyTests.cs — [桌面组件] 显示范围、前台是否为桌面、显示桌面状态与抬升判定的纯函数回归
 ├── easyTodo.Core.Tests/
 │   ├── LastWriteWinsResolverTests.cs — [局域网同步] LWW 时序、平局拆分、墓碑与级联纯函数回归（引用 `easyTodo.Sync.Protocol`）
 │   ├── RailLayoutTests.cs — [任务详情] 图道线路布局 9 用例（镜像 NextTodo rail.test.ts：链 1 车道/扇出 2/扇入 2/汇入 3/宁多车道不交叉/超限剪枝/车道不穿无关节点列/无边 null/反序边跳过）
@@ -219,7 +222,7 @@ tests/
 | `src/easyTodo.App/Infrastructure/Sync/SyncClientBridge.cs` | [局域网同步](features/局域网同步.md) | — | `TasksChangedMessage`（忽略 `FromSync`）与网络恢复转发给同步客户端 |
 | `src/easyTodo.App/App.xaml` | [纸堆主界面](features/纸堆主界面.md) | [设置资料卷](features/设置资料卷.md) | 应用级色板、常规字体、标题栏圆角按钮与分段控件、纸张边框 Tooltip 样式 |
 | `src/easyTodo.App/Program.cs` | [自动更新](features/自动更新.md) | — | WPF 入口，首先执行 Velopack 启动钩子 |
-| `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [通知中心](features/通知中心.md)、[提醒调度与托盘常驻](features/提醒调度与托盘常驻.md)、[快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[设置资料卷](features/设置资料卷.md)、[运行日志](features/运行日志.md)、[自动更新](features/自动更新.md)、[局域网同步](features/局域网同步.md) | Host 组装与 Serilog；会话标记与异常退出恢复；退出原因；未观察任务异常与底层严重异常；启动前订阅 ReminderDue/ReminderMissed/TaskOverdue/ScanFailed；到期运行中只弹桌面提醒，启动补偿与弹窗关闭补写通知中心；全局异常与保存失败通知（携带异常全文）；同步设备 GUID 生成、SyncOptions 工厂、事务型任务存储与同步适配器注册；托盘显示主窗、配对码、重启与关闭接线；Host 启动后触发自动更新检查 |
+| `src/easyTodo.App/App.xaml.cs` | [纸堆主界面](features/纸堆主界面.md) | [通知中心](features/通知中心.md)、[提醒调度与托盘常驻](features/提醒调度与托盘常驻.md)、[快捷键](features/快捷键.md)、[AI模型配置](features/AI模型配置.md)、[设置资料卷](features/设置资料卷.md)、[运行日志](features/运行日志.md)、[自动更新](features/自动更新.md)、[局域网同步](features/局域网同步.md)、[桌面组件](features/桌面组件.md) | Host 组装与 Serilog；会话标记与异常退出恢复；退出原因；未观察任务异常与底层严重异常；启动前订阅 ReminderDue/ReminderMissed/TaskOverdue/ScanFailed；到期运行中只弹桌面提醒，启动补偿与弹窗关闭补写通知中心；全局异常与保存失败通知（携带异常全文）；同步设备 GUID 生成、SyncOptions 工厂、事务型任务存储与同步适配器注册；注册 `DesktopZOrderService` 单例供可见性服务使用；托盘显示主窗、配对码、重启与关闭接线；Host 启动后触发自动更新检查 |
 | `src/easyTodo.App/Infrastructure/TaskSearchOrder.cs` | [纸堆主界面](features/纸堆主界面.md) | [画布视图](features/画布视图.md) | 标题搜索框与放置面板共用的候选口径：标题包含匹配（空查询匹配全部）+ 统一排序（未完成优先 → 截止时间近 → 最近更新，未定时排在有时限之后） |
 | `src/easyTodo.App/Services/NotificationService.cs` | [通知中心](features/通知中心.md) | — | 六种通知类型、主/附加动作、7 天清理、来源去重、已读状态、删除全部、原子保存、发布时刻 PublishedAt、异常全文 Detail；逾期发布删除同任务待办到期，`DeleteTaskReminders` 按任务删除两类提醒 |
 | `src/easyTodo.App/Views/NotificationCenter.cs` | [通知中心](features/通知中心.md) | — | 428px 紧凑通知列表、全部/未读筛选、全部已读、删除全部、隐藏滚动条、单封直接展开、视口至少一封展开高度、无间距紧接、即时悬浮、按目标布局解析悬停、独立信纸请求；内嵌信纸的统一说明副标题、逾期「仍未完成」印章、按钮间距与异常全文滚动块；系统错误异常首行与全文同一滚动块、上报时间日期在时间右侧、REGISTERED 行上移；记录消失时重建列表 |
@@ -304,13 +307,16 @@ tests/
 | `src/easyTodo.App/Services/TrayIconService.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [通知中心](features/通知中心.md)、[局域网同步](features/局域网同步.md) | 托盘图标（Assets/app.ico 按 SM_CXSMICON 取帧，失败回退系统默认）+ 菜单（显示主窗/配对码/关闭软件/重启软件） |
 | `src/easyTodo.App/Services/TrayMenuText.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | [局域网同步](features/局域网同步.md) | 托盘菜单文案纯函数：配对码动态文本与无括号弹窗说明 |
 | `src/easyTodo.App/Services/AppRestart.cs` | [提醒调度与托盘常驻](features/提醒调度与托盘常驻.md) | — | 重启参数识别与 dotnet/exe 启动命令构造 |
-| `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/图钉置顶/胶囊最小化+拖拽/DIP 换算）；任务范围调用 `WidgetTaskFilter.TodayCandidates`（只今日到期） |
+| `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs` | [桌面组件](features/桌面组件.md) | — | 桌面小组件窗口（单行任务/相对提醒/分步折叠/圆圈完成/5行滚动/图钉置顶/胶囊最小化+拖拽/DIP 换算）；任务范围调用 `WidgetTaskFilter.TodayCandidates`（只今日到期）；`Handle`、`RaiseToTop(置顶)` 与 `EnsureRestored()` 供可见性服务抬升与还原 |
 | `src/easyTodo.App/Infrastructure/WidgetTaskFilter.cs` | [桌面组件](features/桌面组件.md) | — | 组件任务范围纯函数：未删除 + Active + 到期日 = 今天，按 DueAt 排序 |
+| `src/easyTodo.App/Infrastructure/WidgetVisibilityPolicy.cs` | [桌面组件](features/桌面组件.md) | — | 组件可见性与抬升判定纯函数：`ShouldShow`（显示范围 + 前台是否为桌面 + 是否显示桌面）、`ShouldDeferHide`（是否走隐藏延迟）、`ShouldRaise`（是否把窗口抬回上层） |
+| `src/easyTodo.App/Services/DesktopZOrderService.cs` | [桌面组件](features/桌面组件.md) | — | ZposDesktop 1.1.0 原生库封装：初始化、注册/注销窗口、读取显示桌面状态、桌面状态回调；库缺失或入口异常时整体降级为无操作 |
 | `tests/easyTodo.App.Tests/DesktopWidgetTests.cs` | [桌面组件](features/桌面组件.md) | — | 默认设置、旧显示范围迁移、图钉置顶与启用/关闭生命周期回归 |
 | `tests/easyTodo.App.Tests/WidgetTaskFilterTests.cs` | [桌面组件](features/桌面组件.md) | — | 今日范围、未定时排除、已完成/已删除排除与按 DueAt 排序回归 |
+| `tests/easyTodo.App.Tests/WidgetVisibilityPolicyTests.cs` | [桌面组件](features/桌面组件.md) | — | 显示范围、前台是否为桌面、显示桌面状态与抬升判定的纯函数回归 |
 | `tests/easyTodo.App.Tests/SyncStatusTextTests.cs` | [局域网同步](features/局域网同步.md) | [纸堆主界面](features/纸堆主界面.md) | 同步芯片文案纯函数回归：阶段标签、上次同步时间、离线时间后缀 |
-| `src/easyTodo.App/Services/ForegroundWatcher.cs` | [桌面组件](features/桌面组件.md) | [运行日志](features/运行日志.md) | 前台监听 + 桌面壳类名判定；Stop 清理钩子、轮询与去重状态；`DescribeForeground` 生成中文日志句 |
-| `src/easyTodo.App/Services/WidgetVisibilityService.cs` | [桌面组件](features/桌面组件.md) | — | 组件启用/关闭生命周期、显示范围策略与隐藏去抖 |
+| `src/easyTodo.App/Services/ForegroundWatcher.cs` | [桌面组件](features/桌面组件.md) | [运行日志](features/运行日志.md) | 前台监听（事件 → 500ms 轮询降级）+ 桌面壳类名判定；`PollOnce` 供可见性服务每秒对账；不判定 Win+D 显示桌面（由 `DesktopZOrderService` 补齐）；Stop 清理钩子、轮询与去重状态 |
+| `src/easyTodo.App/Services/WidgetVisibilityService.cs` | [桌面组件](features/桌面组件.md) | — | 组件启用/关闭生命周期、显示范围策略与隐藏去抖；接入桌面状态回调（显示桌面期间强制显示并还原）、系统事件与每秒对账后的 Z 序抬升 |
 | `src/easyTodo.App/Services/SettingsStore.cs` | [桌面组件](features/桌面组件.md) | [通知中心](features/通知中心.md)、[快捷键](features/快捷键.md)、[自动更新](features/自动更新.md)、[局域网同步](features/局域网同步.md)、[设置资料卷](features/设置资料卷.md) | settings.json：组件启用/显示范围/置顶、通知即时弹出、自动更新检查、开机自启动、快捷键与页面数字；同步设备 GUID/设备名/StoreId/手动断开；旧组件可见性字段迁移；NaN 坐标持久化 |
 | `src/easyTodo.App/Ai/ProviderModels.cs` | [AI模型配置](features/AI模型配置.md) | [AI任务生成](features/AI任务生成.md) | schema v2 厂商/认证/模型/阶梯配置与内置模板 |
 | `src/easyTodo.App/Ai/ProviderCatalog.cs` | [AI模型配置](features/AI模型配置.md) | — | 配置收敛、旧字段兼容、默认值与明文迁移标记 |

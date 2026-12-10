@@ -56,6 +56,13 @@ public partial class DesktopWidgetWindow : Window
 
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_NOACTIVATE = 0x08000000;
+    private const uint SWP_NOMOVE = 0x0002;
+    private const uint SWP_NOSIZE = 0x0001;
+    private const uint SWP_NOACTIVATE = 0x0010;
+    private const uint SWP_NOOWNERZORDER = 0x0200;
+    private const uint SWP_NOSENDCHANGING = 0x0400;
+    private static readonly IntPtr HwndTop = IntPtr.Zero;
+    private static readonly IntPtr HwndTopmost = new(-1);
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hwnd, int index);
@@ -63,10 +70,33 @@ public partial class DesktopWidgetWindow : Window
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int newStyle);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr hwndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+    /// <summary>窗口句柄（窗口显示后可用）。</summary>
+    public IntPtr Handle => new WindowInteropHelper(this).Handle;
+
     public void ApplyPinned(bool pinned)
     {
         Topmost = pinned;
         PinButton.Opacity = pinned ? 1 : 0.45;
+    }
+
+    /// <summary>把窗口抬回上层（不激活、不移动）：ZposDesktop 在非显示桌面状态下会把注册窗口压到 Z 序最底层，
+    /// 图钉置顶时抬到 topmost，否则抬到普通窗口之上。</summary>
+    public void RaiseToTop(bool topmost)
+    {
+        var hwnd = Handle;
+        if (hwnd == IntPtr.Zero) return;
+        if (Topmost != topmost) Topmost = topmost;
+        SetWindowPos(hwnd, topmost ? HwndTopmost : HwndTop, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);
+    }
+
+    /// <summary>窗口若被最小化则还原：ZposDesktop 只能调 Z 序，最小化窗口无法保持在桌面之上。</summary>
+    public void EnsureRestored()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
     }
 
     public void RefreshTasks()

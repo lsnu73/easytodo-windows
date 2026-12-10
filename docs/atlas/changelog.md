@@ -2,6 +2,7 @@
 
 | 日期 | 修订 |
 |---|---|
+| 2026-12-10（显示桌面时组件保持可见） | 接入 ZposDesktop 1.1.0 原生库，新增 `DesktopZOrderService`（初始化、注册窗口、读取显示桌面状态、桌面状态回调、库不可用时整体降级）与 `WidgetVisibilityPolicy`（显示、延迟隐藏、抬升三个纯函数）及对应纯函数回归；可见性服务接入桌面状态回调（显示桌面期间强制显示并还原最小化）、显示与系统设置变更和电源事件后的 Z 序抬升，每秒对账补抬一次；`ForegroundWatcher` 去掉「Win+D 不支持」的表述。修订 桌面组件、_index、glossary（新增「显示桌面状态」）、architecture（技术栈、目录职责与编码约定）、interfaces（登记 ZposDesktop 契约）、file-map（新增 3 行，目录树 142 文件）、changelog；新增 playbook 经验 [Windows桌面悬浮窗在显示桌面时保持可见](playbook/Windows桌面悬浮窗在显示桌面时保持可见.md)；lore 新增决策 1 条、把旧「Win+D 不再支持」决策改为已废弃、更新 map |
 | 2026-12-09（更新下载无反应） | 修复关于页检测到新版本后点击「下载更新」无反应：`UpdateService` 的 `SemaphoreSlim` 只获取不释放，首次检查后锁被占死，下载被静默拦下；`CheckForUpdatesAsync` 与 `DownloadAsync` 的 `finally` 补 `Release()`，并在功能文档补充并发控制说明与变更记录。修订 自动更新、_index、changelog；lore 新增坑点 1 条、map 自动更新链补易错点 |
 | 2026-12-09（版本脚本帮助与累加） | `scripts/release-version.mjs` 增加 `--help/-h` 输出用法；增加 `--major/-M`、`--minor/-m`、`--patch/-p` 在当前稳定版本上累加，带预发布标识时拒绝累加；`--check`/累加/版本号互斥与 `--tag` 配对校验错误统一附带用法；`--commit` 默认创建 Tag（与帮助文案一致），`--tag` 可省略。修订 getting-started（发布命令示例）、architecture（脚本职责）、自动更新、_index、changelog；未新增 lore 条目 |
 | 2026-12-09（搜索与放置面板候选收敛） | 标题搜索框待办模式默认只列未完成，匹配与排序收敛到 `TaskSearchOrder`（未完成优先 → 截止时间近 → 最近更新，未定时置后），取前 8；弹层底部提示行分别给出剩余条数与已完成条数，点「已完成 N 条」展开。画布放置面板（全局画布与画布背纸）改为输入即过滤（输入法组合期间不过滤），最近放置 5 条置顶可折叠、已完成折叠一行，分组展开状态会话内保留。新增 `TitleSearchBox.SearchFooter`、`TaskSearchOrder` 与 4 个纯函数回归。修订 纸堆主界面、画布视图、glossary、README、_index、file-map（目录树 139 文件）、changelog；lore 新增决策 1 条、map 新增 1 节 |

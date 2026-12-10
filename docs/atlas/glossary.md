@@ -1,6 +1,6 @@
 # 术语表
 
-最后校验：2026-12-09
+最后校验：2026-12-10
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -64,6 +64,7 @@
 | 异常退出恢复（crash recovery） | 「程序闪退没有日志」「上次未正常退出」「崩溃记录」 | `src/easyTodo.App/Services/CrashLogRecovery.cs:19` 的 `BeginSession` / `:75` 的 `ImportSystemCrashEvents` | 启动时检查会话标记；上次未正常退出则从 Windows 事件日志导入 easyTodo 的崩溃堆栈并写入应用日志 | FailFast（无法捕获）、普通运行日志 |
 
 > 锚点行号随开发推进更新；符号改名时同步改本表。
+> 复核于 2026-12-10（显示桌面时组件保持可见）：新增「显示桌面状态」术语（用户原话「win + d 快捷键导致组件不显示」）。
 > 复核于 2026-12-09（搜索与放置面板候选收敛）：新增「放置面板」术语；修订 标题搜索框（默认只列未完成、统一排序、底部提示行与展开已完成）1 行。
 > 复核于 2026-12-09（前置弹窗版式与删除范围）：新增「分步删除范围弹窗」「传递后置」2 术语；修订 撤销纸条（整批恢复）1 行。
 > 复核于 2026-12-08（通知记录收敛与清空已删除）：新增「通知动作来源」「半高荧光笔」「清空已删除」3 术语；修订 通知中心（逾期替换同任务到期、完成删除两类提醒）1 行。
@@ -110,6 +111,7 @@
 | 删除待办 / 移除卡片（delete vs remove card） | 「画布上删掉」「不要这张卡了」「删掉这个待办」 | `src/easyTodo.App/MainWindow.xaml.cs:2988` 的 `TryDeleteCanvasSelection`（RemoveSelectedCardsAsync :2995 / HardDeleteSelectedCardsAsync :3006） | 画布上两个不同动作：移除卡片=只清画布布局、任务仍在列表纸；删除待办=`_vm.DeleteAsync` 墓碑软删除进「已删除」纸（INV-006，无物理删除 API）；键位分别 Delete / Shift+Delete | 撤销纸条（snack）、30 天物理清理（TombstonePruneService） |
 | 桌面组件显示范围（widget display scope） | 「在其他应用中显示」「只在桌面显示」「组件开关」 | `src/easyTodo.App/Services/SettingsStore.cs:23` 的 `WidgetEnabled` / `:26` 的 `WidgetShowInOtherApps`；策略 `src/easyTodo.App/Services/WidgetVisibilityService.cs:33` 的 `Refresh` | 启用决定组件是否运行；显示范围决定所有应用前台都显示还是只在桌面显示；图钉 `WidgetPinned` 只控制置顶 | 旧 `WidgetHideWhenOtherAppActive`、图钉置顶 |
 | 组件任务范围（widget task scope） | 「桌面组件只显示今日」「组件里的未定时」「组件今日任务」 | `src/easyTodo.App/Infrastructure/WidgetTaskFilter.cs:9` 的 `TodayCandidates`；调用 `src/easyTodo.App/Views/DesktopWidgetWindow.xaml.cs:79` | 桌面组件列表只取未删除、Active、到期日为今天的任务，按 DueAt 排序；未定时任务不进入组件 | 桌面组件显示范围（控制窗口何时可见） |
+| 显示桌面状态（show desktop state） | 「Win+D」「win+d 快捷键导致组件不显示」「显示桌面」「回到桌面」 | `src/easyTodo.App/Services/DesktopZOrderService.cs:50` 的 `IsShowingDesktop`（事件 `ShowingDesktopChanged`）；判定 `src/easyTodo.App/Infrastructure/WidgetVisibilityPolicy.cs:9` 的 `ShouldShow` | 用户按 Win+D 把所有窗口最小化、只留桌面的状态；由 ZposDesktop 原生库按桌面图标宿主窗口与库自身系统窗口的 Z 序关系判定并回调，组件在此期间强制显示；它不产生前台切换事件，前台监听判不出来 | 前台是否为桌面（前台窗口是桌面壳或任务栏）、窗口最小化 |
 | 标题搜索框（title search） | 「搜索框」「顶部搜索」「搜设置」「搜索结果上下键」「搜索展开已完成」 | `src/easyTodo.App/Views/TitleSearchBox.cs:26` 的 `TitleSearchBox`（导航 `HandleNavKey :199`；检索接线 `src/easyTodo.App/MainWindow.xaml.cs:4040` 的 `OnSearchQueryChanged`；底部提示行 `SearchFooter :16`） | 标题栏中央常驻双模式：待办清单态搜待办项，资料卷摊开时搜设置条目（点击该卷居中，MatchEntries :765）；待办模式默认只列未完成，按「未完成优先 → 截止时间近 → 最近更新」排序取前 8，底部提示行给剩余条数与已完成条数并可点击展开；↑/↓ 逐条高亮 + Enter 激活走窗级与弹层双隧道；弹层宽随搜索框自适应 clamp 180-320 | 解析预览芯片（建任务输入）、撤销纸条、放置面板 |
 | 放置面板（picker） | 「放置任务」「放置面板」「画布放置面板」「＋ 放置任务」「空格放置」 | `src/easyTodo.App/MainWindow.xaml.cs:3307` 的 `ShowCanvasPicker`（背纸 `:3600` 的 `ShowChainPlacePicker`；候选装配 `FillPickerList :3420`；输入行 `MakePickerNewRow :3543`） | 画布页与画布背纸的「放置到画布」面板：输入即按标题过滤现有待办（输入法组合期间不过滤），最近放置 5 条置顶可折叠，其余未完成按统一排序，已完成折叠一行；选中后分步家族整族上画布，也可用输入标题新建 | 添加待办输入区（task composer）、标题搜索框 |
 | 横线活页纸（loose-leaf） | 「活页纸」「横格纸」「打孔纸」 | `src/easyTodo.App/Infrastructure/ArtBrushes.cs:76` 的 `LooseLeafPitch`（壳切换 `SheetView.ApplyLooseLeafMode :237`） | 今天/明天/近7天/未定时/当日纸的纸壳（任务6）：暖白渐变 + 42px 蓝灰横格（2026-11-21 实测由 28 增大 1/2）+ 46px 朱红装订线 + 三枚打孔，四边方正；列表行一行一档坐线 | 手裁纸感（已删除纸）、台历态、白板态 |

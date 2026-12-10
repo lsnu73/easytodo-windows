@@ -1,6 +1,6 @@
 # 技术架构
 
-最后校验：2026-12-06
+最后校验：2026-12-10
 
 ## 技术栈
 
@@ -10,6 +10,7 @@
 - Serilog（统一运行日志、按天滚动、保留 30 天）
 - 同步：单一 `easyTodo.Sync` 模块（进程内 Kestrel、Makaretu.Dns mDNS、UDP 发现、客户端主动 SSE），Core 为平台中立 `net10.0`
 - Velopack（Windows 安装、增量包与应用内更新）
+- ZposDesktop 1.1.0（原生库 `ZposDesktop.dll`，只引用原生资产，提供显示桌面状态判定与窗口 Z 序托管），契约见 [interfaces.md](interfaces.md)
 - AI 请求使用 `HttpClient` 直连 OpenAI 兼容端点，不引用 `Microsoft.Extensions.AI`
 
 ## 分层与依赖方向（硬约束）
@@ -40,9 +41,9 @@ easyTodo.App ──┐
 | `src/easyTodo.Sync/` | 单一同步模块：Contracts / Protocol / Server / Client / Discovery / Composition |
 | `src/easyTodo.App/Views` | 纸堆主窗、日历、画布、设置、桌面组件、分步时间线/图形、通知中心与信封 |
 | `src/easyTodo.App/ViewModels` | CommunityToolkit MVVM |
-| `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater）+ 同步事务存储与适配器（Sync/：发件箱、远端写锁、缓存刷新） |
+| `src/easyTodo.App/Infrastructure` | 缓动曲线（CubicBezierEase）+ 程序化纹理画刷（ArtBrushes）+ 纸张阴影延迟刷新（PaperShadowUpdater）+ 桌面组件任务范围与可见性判定纯函数（WidgetTaskFilter / WidgetVisibilityPolicy）+ 同步事务存储与适配器（Sync/：发件箱、远端写锁、缓存刷新） |
 | `src/easyTodo.App/Update` | Velopack 启动钩子与更新入口接线 |
-| `src/easyTodo.App/Services` | ReminderScheduler / ReminderScanPolicy / ReminderNotifications / NotificationService / TrayIcon / TrayMenuText / AppRestart / WidgetVisibility / AppLogging / CrashLogRecovery / ExitReason / AutoStart / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
+| `src/easyTodo.App/Services` | ReminderScheduler / ReminderScanPolicy / ReminderNotifications / NotificationService / TrayIcon / TrayMenuText / AppRestart / WidgetVisibility / DesktopZOrder / AppLogging / CrashLogRecovery / ExitReason / AutoStart / WidgetLog / CanvasLayoutStore / Settings / UpdateService / ForegroundWatcher / Hotkey / PageNavigation / TaskExport |
 | `src/easyTodo.App/Ai` | 多厂商配置收敛 / API Key 密文与凭据主密钥 / 模型列表 / 请求体分层合并 / 提示词与任务生成 |
 | `tests/` | xunit + Shouldly；Core/AI/Sync 纯函数与集成测试，App 测试在 STA 线程创建真实 WPF Window/资料卷验证布局与键盘行为 |
 | `scripts/` | 发布辅助脚本；`scripts/release-version.mjs` 统一更新 App 版本并创建发布提交/Tag（`--help` 打印用法，`--major/--minor/--patch` 累加大/中/小版本），`scripts/package-windows.mjs` 本地生成 Windows 安装包，`scripts/select_latest_tag.py` 选择最高语义版本 Tag；`.config/dotnet-tools.json` 固定 `vpk` 版本；`scripts/tests/` 使用 Python unittest 与 Node `node:test` 验证纯函数 |
@@ -61,7 +62,7 @@ easyTodo.App ──┐
 - 纸面动画期间挂 `BitmapCache`（`MainWindow.CacheDuringAnimation`，PlaceSheet/PlaceDetail/StartUnfold/StartFold 入口），动画结束即移除——WPF 对旋转/缩放默认逐帧重栅格化整纸矢量内容（换纸风扇狂转的根因）；**不要改成常驻缓存**（画布拖卡/光标闪烁会变成每次失效整纸重栅格化），决策见 [../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md](../lore/decisions/2026-11-19-切纸动画改动画期BitmapCache动态缓存.md)
 - 任务保存失败统一由 `ITodoStore.SaveFailed` 通知 App，事件必须携带失败阶段、路径、原始异常和故障时只读 JSON 快照；应用显示原因并提供导出，导出成功前不得关闭软件。保存失败不回滚内存修改，也不发送 `TasksChangedMessage`
 - **WinForms 物理像素与 WPF DIP 必须显式换算**（缩放 ≠100% 时 1 DIP = 物理/缩放系数）：WinForms `Screen` 返回物理像素，WPF `Left/Top/Width/Height` 是 DIP——跨这两套坐标赋值/比较必须经 `CompositionTarget.TransformToDevice/FromDevice`（桌面组件 `CurrentWorkArea`/`IsOnAnyScreen` 是样板）；**拖拽窗口时的位移增量禁止用窗口相对坐标**（窗口自己每帧在动，形成反馈环——半速跟随+振荡），一律用屏幕坐标。见 [../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](../lore/pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
-- 桌面组件默认只跟随前台窗口类名（名单在 `ForegroundWatcher.IsDesktopShellClass`）+ 隐藏去抖 2s；设置可关闭组件或改为所有应用前台都显示，图钉只控制置顶。**Win+D 明确不在支持范围**（2026-11-21 用户定案，勿再为它加 IsIconic/状态翻转去重等机制），见 [../lore/decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](../lore/decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md) 与 [../lore/decisions/2026-11-28-桌面组件启用与显示范围设置.md](../lore/decisions/2026-11-28-桌面组件启用与显示范围设置.md)
+- 桌面组件可见性由 `ForegroundWatcher`（前台窗口类名名单 `IsDesktopShellClass` + 隐藏去抖 2s）与 `DesktopZOrderService`（显示桌面状态）两路输入共同决定，判定收敛在 `WidgetVisibilityPolicy` 纯函数；设置可关闭组件或改为所有应用前台都显示，图钉只控制置顶。**显示桌面状态必须来自原生库的桌面状态回调**——Win+D 是最小化/还原切换，不产生前台切换事件，前台监听判不出来，也不要为它加 IsIconic/状态翻转去重等机制；原生回调委托必须由服务实例长期持有，被 GC 回收后原生侧回调会直接终止进程；库在非显示桌面状态下会把注册窗口压到 Z 序最底层并剥离置顶，调用方需在状态变化与系统事件后按设置抬回。设计缘由见 [../lore/decisions/2026-12-10-显示桌面时组件保持可见.md](../lore/decisions/2026-12-10-显示桌面时组件保持可见.md) 与 [../lore/decisions/2026-11-28-桌面组件启用与显示范围设置.md](../lore/decisions/2026-11-28-桌面组件启用与显示范围设置.md)，功能细节见 [features/桌面组件.md](features/桌面组件.md)
 - 高频 UI 事件（MouseMove/Wheel/Drag/SizeChanged）处理器内**禁止同步写盘或其它重 IO**——逐帧写 JSON 会把拖动卡成幻灯片；落盘走防抖（300ms 静默后写）或交互结束时一次性写，见 [../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md](../lore/pitfalls/2026-11-19-高频交互事件同步写盘卡顿.md)
 - 窗口 resize 布局必须合并到 `DispatcherPriority.Render` 并调用 `ApplyLayout(animate: false)`，不得在每个 `SizeChanged` 重启动画或挂 `BitmapCache`；纸张阴影尺寸变化统一经 `PaperShadowUpdater` 延迟 120ms 刷新，缩放期间沿用旧位图，见 [../lore/pitfalls/2026-11-28-窗口缩放同步重烘阴影并重启动画缓存.md](../lore/pitfalls/2026-11-28-窗口缩放同步重烘阴影并重启动画缓存.md)
 - 静态缓存键绝不用 WPF Freezable/Visual 实例（Geometry/Brush 等）——它们每次重建都是新引用，同参数也永远 miss；用「决定该对象的参数组合」做指纹键，见 [../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md](../lore/pitfalls/2026-11-19-阴影缓存以Geometry实例为键内存泄漏.md)

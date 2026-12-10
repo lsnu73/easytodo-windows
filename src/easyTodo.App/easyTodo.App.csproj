@@ -40,6 +40,9 @@
         <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
         <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
         <PackageReference Include="Velopack" Version="1.2.161" />
+        <!-- Win+D（显示桌面）保持组件可见的原生库；只用它的 runtimes/win-x64|win-x86/native 原生资产，
+             包内自带的 C# 封装与 C++ targets 一律排除（封装由 Services/DesktopZOrderService.cs 自带） -->
+        <PackageReference Include="ZposDesktop" Version="1.1.0" ExcludeAssets="contentFiles;build;buildTransitive" />
     </ItemGroup>
 
     <ItemGroup>

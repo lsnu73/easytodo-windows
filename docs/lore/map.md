@@ -112,11 +112,12 @@
 - 易错点：新消费方自己 `new HolidayCalendar()` 会拿到一份永远缺 API 数据的静态副本（内置年份看起来"正常"更难发现）；写路径预热（EnsureRecurrenceYearAsync）只在该年完全无兜底数据时拉 API——别"顺手"改成每次都拉，离线时每次完成都白等 10 秒超时；**列表展开与日历展开必须同源 OccursOn**（2026-11-22 新增：Refresh 的直接行/展开行互斥靠「OccursOn 只认发生日 > 记录日」保证，复制一份本地判定迟早漂移；新增日视图消费 OccursOn 时预览计数要同口径计入展开实例——决策见 [decisions/2026-11-22-列表纸重复任务虚拟展开.md](decisions/2026-11-22-列表纸重复任务虚拟展开.md)）；数据源决策见 [decisions/2026-11-20-节假日数据源API优先三级降级.md](decisions/2026-11-20-节假日数据源API优先三级降级.md)
 - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)、[atlas/features/日历视图.md](../atlas/features/日历视图.md)
 
-### 桌面组件可见性与任务范围链 `WidgetVisibilityService → ForegroundWatcher → DesktopWidgetWindow`
-- 职责：`WidgetEnabled` 决定组件是否运行；`WidgetShowInOtherApps` 决定所有应用前台都显示还是只在桌面显示；`WidgetPinned` 只控制置顶；组件列表只显示今天到期的活动任务
-- 关键依赖：`SettingsViewModel.SaveWidget` → `SettingsStore` → `WidgetVisibilityService.Refresh`；关闭时停止窗口、对账轮询与 `ForegroundWatcher`，重新启用时重建；仅桌面模式继续使用前台类名判定与 2 秒隐藏去抖；任务范围由 `WidgetTaskFilter.TodayCandidates` 唯一决定（未删除 + Active + 到期日=今天），`DesktopWidgetWindow.RefreshTasks` 的行列表与胶囊计数共用该结果
-- 易错点：旧 `WidgetHideWhenOtherAppActive` 与 `WidgetPinned` 的组合迁移到 `WidgetShowInOtherApps`，新字段存在时不得再读旧字段；不要把图钉重新改成“覆盖可见性常显”。组件任务范围不要恢复“未定时也显示”；需要改变时先修订决策与 `WidgetTaskFilter`，再同步桌面组件文档与测试。**Win+D 明确不支持**（2026-11-21 用户定案），判定坐标必须 WinForms 物理像素 ↔ WPF DIP 显式换算，见 [pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
-- 决策依据：见 [decisions/2026-11-28-桌面组件启用与显示范围设置.md](decisions/2026-11-28-桌面组件启用与显示范围设置.md)、[decisions/2026-12-03-桌面组件只显示今日到期任务.md](decisions/2026-12-03-桌面组件只显示今日到期任务.md)、[decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md)
+### 桌面组件可见性与任务范围链 `WidgetVisibilityService → ForegroundWatcher → DesktopZOrderService → DesktopWidgetWindow`
+- 职责：`WidgetEnabled` 决定组件是否运行；`WidgetShowInOtherApps` 决定所有应用前台都显示还是只在桌面显示；`WidgetPinned` 只控制置顶；组件列表只显示今天到期的活动任务；按 Win+D 显示桌面期间组件保持可见（2026-12-10 起）
+- 关键依赖：`SettingsViewModel.SaveWidget` → `SettingsStore` → `WidgetVisibilityService.Refresh`；关闭时停止窗口、对账轮询与 `ForegroundWatcher`，并注销窗口注册、退订系统事件，重新启用时重建；仅桌面模式继续使用前台类名判定与 2 秒隐藏去抖；显示桌面状态来自 `DesktopZOrderService`（初始化 → 注册窗口句柄 → 挂桌面状态回调）；可见性、延迟隐藏与抬升三个判定收敛在 `WidgetVisibilityPolicy` 纯函数；显示设置变更、系统设置变更与电源事件触发当拍抬升并置下一拍对账补抬；任务范围由 `WidgetTaskFilter.TodayCandidates` 唯一决定（未删除 + Active + 到期日=今天），`DesktopWidgetWindow.RefreshTasks` 的行列表与胶囊计数共用该结果
+- 易错点：旧 `WidgetHideWhenOtherAppActive` 与 `WidgetPinned` 的组合迁移到 `WidgetShowInOtherApps`，新字段存在时不得再读旧字段；不要把图钉重新改成“覆盖可见性常显”。组件任务范围不要恢复“未定时也显示”；需要改变时先修订决策与 `WidgetTaskFilter`，再同步桌面组件文档与测试。判定坐标必须 WinForms 物理像素 ↔ WPF DIP 显式换算，见 [pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md](pitfalls/2026-11-21-桌面组件胶囊飞出屏幕与拖拽半速晃动.md)
+- 易错点（2026-12-10 显示桌面）：**传给原生侧的桌面状态回调委托必须由服务实例长期持有**——原生侧只存函数地址，托管对象被回收后回调会跳到已释放内存并直接终止进程；**必须在有消息循环的线程调用**（库在调用线程创建隐藏窗口并靠该线程的消息循环轮询桌面状态）；**库在非显示桌面状态下会把注册窗口压到层级最底部并剥离置顶**，状态变化、设置刷新、系统事件与下一拍对账都要按 `WidgetPinned` 抬回；**显示桌面期间不要抬升**（层级交给库），进入显示桌面时先还原最小化（库只能调层级，最小化窗口放不上去）；**库缺失、初始化失败或入口异常必须整体降级**为接入前的前台判定，不得让应用启动失败或运行时崩溃；`ZD_Initialize` 重复调用返回失败，初始化必须只做一次
+- 决策依据：见 [decisions/2026-11-28-桌面组件启用与显示范围设置.md](decisions/2026-11-28-桌面组件启用与显示范围设置.md)、[decisions/2026-12-03-桌面组件只显示今日到期任务.md](decisions/2026-12-03-桌面组件只显示今日到期任务.md)、[decisions/2026-12-10-显示桌面时组件保持可见.md](decisions/2026-12-10-显示桌面时组件保持可见.md)（[decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md) 已废弃）
 - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)
 
 ### 纸面控件树缓存与数据版本 `MainWindow.BuildBodies`
