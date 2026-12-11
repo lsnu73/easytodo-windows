@@ -35,13 +35,13 @@
 - **INV-007** 父子关系是一棵树：每任务至多一个父、禁止自引用、禁止环；连线/改父/写路径全部经 `TaskRelationValidator.ValidateSetParent` 校验。
   - 违反代价：级联墓碑推导死循环或遗漏；画布连线语义崩坏。
   - 强制点：`TodoService.UpdateAsync/SetParentAsync/AddAsync` 调用 `EnsureParentValid`；`TaskRelationValidator.MaxDepth=64` 兜底。
-  - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
+  - 代码索引：见 [atlas/features/画布视图/README.md](../atlas/features/画布视图/README.md)
 
 - **INV-008** 烘焙阴影的白底必须与纸面轮廓同形：凡纸面用非矩形 Geometry（手裁波浪/折角），调用 `ArtBrushes.PaperShadow` 必须传入同一冻结轮廓（shape 参数）。
-  - 违反代价：内凹波浪被直边白底填平、折角切口露白三角，纸感全失且症状与轮廓代码无关、极难定位（已实际发生，见 [pitfalls/2026-11-18-烘焙阴影白底填平波浪纸缘.md](pitfalls/2026-11-18-烘焙阴影白底填平波浪纸缘.md)）。
+  - 违反代价：内凹波浪被直边白底填平、折角切口露白三角，纸感全失且症状与轮廓代码无关、极难定位（已实际发生，见 [pitfalls/烘焙阴影白底填平波浪纸缘.md](../atlas/features/纸堆主界面/pitfalls/烘焙阴影白底填平波浪纸缘.md)）。
   - 强制点：`SheetView.UpdateShadow` 传 `_paperGeo`；`DaySheet.RebuildPaperShape` 传 geo。
   - ⚠️ shape 参数可选（默认 null 走圆角矩形，供台历/白板态使用），无编译期强制——新增手裁纸面须自觉传轮廓。
-  - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+  - 代码索引：见 [atlas/features/纸堆主界面/README.md](../atlas/features/纸堆主界面/README.md)
 
 - **INV-009** WPF 元素在容器间搬移，**必须先断开旧逻辑父子**（`panel.Children.Remove(el)` 或旧 Decorator `Child = null`），再挂到新容器。
   - 违反代价：运行时抛 `InvalidOperationException: 指定的元素已经是另一个元素的逻辑子元素`——崩溃点在事件路由深处、栈上只显示 `Decorator.set_Child`，极难定位（已实际发生，见 [pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md](pitfalls/2026-11-19-组件折叠展开逻辑子元素崩溃.md)）。
@@ -49,17 +49,6 @@
   - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)
 
   > 修订于 2026-11-21：原「HeaderBar 双宿主」具体场景随胶囊最小化改版删除，约束保留为通用规则。
-
-- **INV-010** 容器级「空白点击」兜底（纸面级联关闭等）必须挂隧道事件 `PreviewMouseLeftButtonDown` 并按点击源过滤交互子元素；子控件打开新纸/新 UI 的处理器必须 `e.Handled=true`，隧道兜底自身不得设 Handled。
-  - 违反代价：纸身 ScrollViewer/ButtonBase/TextBoxBase 吞掉冒泡 MouseLeftButtonDown，兜底只剩头部生效（四轮修复才定位）；或子控件刚开的纸被父级兜底在同一帧收回（已实际发生，见 [pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)）。
-  - 强制点：`MainWindow.xaml.cs` 构造函数三处隧道注册（:140/:152/:168）+ `ClickRoutesItself`（:709）来源过滤；新增交互子元素类型须同步其识别规则。
-  - ⚠️ 事件挂法无编译期强制，属约定；通用做法见 [atlas/playbook/WPF容器级点击兜底用隧道事件与来源过滤.md](../atlas/playbook/WPF容器级点击兜底用隧道事件与来源过滤.md)。
-  - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
-
-- **INV-011** 「内存缓存 + 落盘」型存储的写路径必须**同一步更新内存投影与磁盘**（如 `CanvasLayoutStore.Save` 先 `_cards = cards.ToList()` 再写盘）；禁止只写盘不改内存。
-  - 违反代价：UI 的 Refresh/投影读内存缓存，磁盘已新而内存仍旧 → ✕ 移除/重置后卡片残留、「有时删得掉有时删不掉」（已实际发生，见 [pitfalls/2026-11-19-布局存储只写盘不改内存.md](pitfalls/2026-11-19-布局存储只写盘不改内存.md)）。
-  - 强制点：`src/easyTodo.App/Services/CanvasLayoutStore.cs:61`（Save）、`:89`（UpsertMany）；新增同类存储（内存投影+文件）照此办理。
-  - 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
 
 - **INV-012** 容器级「弹层外点击自收」处理器必须放行**弹层子树来源**（点击来源沿可视树上溯的根非 Window——PopupRoot——即弹层内），禁止无条件 `ClosePopups()`。
   - 违反代价：Popup 内容虽宿于独立 HWND，其输入事件会被 WPF 拼回宿主逻辑树路由到容器的 PreviewMouseDown——无过滤即把弹层内点击当「外部点击」，弹层一交互（选日期/输时间）立即被关闭，主操作永远完不成（已实际发生，见 [pitfalls/2026-11-20-弹层内点击被容器级外部自收误关弹层.md](pitfalls/2026-11-20-弹层内点击被容器级外部自收误关弹层.md)）。
@@ -71,7 +60,7 @@
   - 违反代价：前置环使拓扑排序/等 N 项计数死循环或漂移；绕过校验手写 PrerequisiteIds 会随同步扩散到其他设备。
   - 强制点：`src/easyTodo.Core/Relations/PrerequisiteGraph.cs:35`（校验 + 深度上限防御按环拒绝）；`src/easyTodo.Core/TodoService.cs:174`（SetPrerequisitesAsync 唯一写入口，非法抛 InvalidOperationException）；`TodoService.DeleteAsync` 顺带清理树外任务对删除集的引用（删除集内部引用保留以便整树恢复）。
   - 修订缘由：见 [decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)（初版口径见 [decisions/2026-11-21-分步前置要求DAG与单父树分离.md](decisions/2026-11-21-分步前置要求DAG与单父树分离.md)）。
-  - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
+  - 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/画布视图/README.md](../atlas/features/画布视图/README.md)
 
 - **INV-014** API Key 不得以明文持久化，也不得作为 Windows 凭据管理器的凭据值；凭据库只保存 32 字节解密主密钥。配置文件中的手填明文只允许作为加载迁移输入，加密成功后必须删除明文字段；同名外部凭据必须拒绝覆盖。
   - 违反代价：密钥随配置备份或同步泄露；误覆盖其他程序凭据；错误的持久化范围导致重启后主密钥不可用。
@@ -91,7 +80,7 @@
 - **INV-017** 软件内部交互必须保持静音；只有桌面右下角的待办提醒在实际显示时播放一次系统提示音，空队列、重复任务和排队提醒不得发声。界面不得使用手写字体。
   - 违反代价：无关操作突然发声影响用户；排队提醒重复响；手写体降低阅读速度。
   - 强制点：`src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:101`（ShowNext 发声）、`src/easyTodo.App/App.xaml:67`（ReadableFont）；测试 `tests/easyTodo.App.Tests/ReminderPopupTests.cs`。
-  - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+  - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/纸堆主界面/README.md](../atlas/features/纸堆主界面/README.md)
 
 - **INV-018** 运行日志必须统一使用 Serilog，按日期切片并保留 30 天；调试、操作信息、警告和错误必须使用对应级别，异常必须保留堆栈。日志不得记录 API Key、Bearer Token、配对码或任务标题。
   - 违反代价：WinExe 标准输出不可靠导致问题无日志；自定义文件缺少滚动会持续占满磁盘；敏感信息落盘会随备份或日志分享泄露。
@@ -104,14 +93,15 @@
 - **INV-019** 全局动画必须读取 `PaperMotion`：`StandardDuration` 固定为 300ms，`CurrentDuration` 按关闭/极速/完全返回 0/150ms/300ms，其他全局动画使用 `Scale`；不得在待办纸切换、详情/当日纸级联、设置资料卷、AI 模型级联、画布展开折叠、详情特效、提醒或组件入口分别写死时长。关闭档必须直接显示最终状态，设置卷开合不得使用 stagger 延长整体过渡。
   - 违反代价：同类交互速度不一致，极速档被硬编码动画打断，关闭档仍有残留动画。
   - 强制点：`src/easyTodo.App/Infrastructure/PaperMotion.cs:5`（基准与时长真源）、`src/easyTodo.App/MainWindow.xaml.cs`（AnimationMode 与各动画入口）、`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs`、`DetailSheet.xaml.cs`、`ReminderPopupWindow.xaml.cs`、`DesktopWidgetWindow.xaml.cs`。
-  - 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
+  - 代码索引：见 [atlas/features/纸堆主界面/README.md](../atlas/features/纸堆主界面/README.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图/README.md](../atlas/features/画布视图/README.md)
 
-- **INV-020** 通知只保留近 7 天且不进入同步；待办到期在应用运行中只弹桌面提醒，不立即写通知中心；用户未完成/延期就关闭弹窗（含关闭按钮、Esc、应用正常退出）或应用未运行时到期，才补写“待办到期”到通知中心（启动补偿最多回溯 7 天，补写记录保持未读）。非到期通知只在主窗可见时直接显示，静默通知只增加未读；直接显示的通知在实际弹出时标记已读，打开信纸时也标记已读。通知中心与临时通知在点击外部、窗口尺寸/位置/状态变化、主窗失活或打开设置时关闭。待办逾期发布时必须删除同一任务的待办到期记录；完成任务时必须删除该任务的待办到期与待办逾期记录；完成动作按来源决定通知中心是否关闭——按钮下方弹窗来源不打开通知中心，通知中心与信纸来源保持打开。
+- **INV-020** 通知只保留近 7 天且不进入同步；待办到期在应用运行中只弹桌面提醒，不立即写通知中心；弹窗显示 5 分钟后仍未完成/延期，或应用未运行时到期，才补写“待办到期”到通知中心（关闭弹窗不取消计时；应用退出前立即补写；启动补偿最多回溯 7 天，补写记录保持未读）。非到期通知只在主窗可见时直接显示，静默通知只增加未读；直接显示的通知在实际弹出时标记已读，打开信纸时也标记已读。通知中心与临时通知在点击外部、窗口尺寸/位置/状态变化、主窗失活或打开设置时关闭。待办逾期发布时必须删除同一任务的待办到期记录；完成任务时必须删除该任务的待办到期与待办逾期记录；完成动作按来源决定通知中心是否关闭——按钮下方弹窗来源不打开通知中心，通知中心与信纸来源保持打开。
   - 违反代价：已处理的任务仍留下到期记录、未读数量失真；应用未运行期间错过的提醒丢失；历史通知无限增长或污染其他设备；后台通知突然弹出；弹窗遮挡设置或窗口操作；同一任务同时留下到期与逾期两封、完成后提醒仍不消失。
   - 强制点：`src/easyTodo.App/Services/NotificationService.cs:49`（7 天清理与本地存储）、`Publish` 内逾期删除同任务到期、`DeleteTaskReminders`（完成任务删除两类记录）、`src/easyTodo.App/App.xaml.cs:185`（ReminderDue 只弹窗）、`:190`（ReminderMissed 写通知中心）、`:246`（弹窗 ReminderDismissed 补写）、`src/easyTodo.App/Services/ReminderScanPolicy.cs:16`（启动/运行窗口判定）、`src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:182`（关闭补写）、`src/easyTodo.App/MainWindow.xaml.cs:4161`（普通通知弹出与关闭策略）、`NotificationActionOrigin` / `ExecuteNotificationAction`（来源路由）、`src/easyTodo.App/Views/NotificationCenter.cs:236`（列表与已读更新，记录消失时重建）、`src/easyTodo.App/Views/NotificationCenter.cs:356`（打开信纸）。
   - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)、[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
   > 修订于 2026-12-02：到期提醒改为运行中只弹桌面提醒；未处理关闭或应用未运行才补写通知中心，启动补偿回溯 7 天。
   > 修订于 2026-12-08：逾期发布删除同任务待办到期，完成任务删除两类记录，完成动作按 Toast/Center/Letter 来源决定通知中心是否关闭；决策见 [decisions/2026-12-08-通知记录按任务收敛.md](decisions/2026-12-08-通知记录按任务收敛.md)。
+  > 修订于 2026-12-12：补写触发改为弹窗显示 5 分钟后仍未处理；关闭弹窗不立即补写，退出前立即补写；决策见 [decisions/2026-12-12-到期提醒五分钟延迟进入通知中心.md](decisions/2026-12-12-到期提醒五分钟延迟进入通知中心.md)。
 
 - **INV-021** 同步状态只能由真实同步会话回调驱动，禁止用本地保存后的定时器伪造“同步中/已同步”；会话获取、dirty 标记与退出补发必须原子，退出边界不得丢失变更。
   - 违反代价：用户误以为已同步；失败被隐藏；会话边界变更只能等待心跳，延长收敛时间。
@@ -138,3 +128,8 @@
   - 违反代价：WPF `TextStore` 在输入法组合结束阶段检测到内部不变量被破坏，调用 `Environment.FailFast` 直接终止进程；`DispatcherUnhandledException`、`AppDomain.UnhandledException` 与应用日志都来不及执行。
   - 强制点：`src/easyTodo.App/Views/TaskComposerOverlay.xaml.cs:138`（`OnTitleTextChanged` 只安排拆分）、`:175`（延迟到 `DispatcherPriority.Background`）、`:214`（`SplitOverflow` 纯函数）、`:417`（提交前同步拆分）；测试 `tests/easyTodo.App.Tests/TaskComposerTitleLimitTests.cs`、`TaskComposerTests.cs`。
   - 代码索引：见 [atlas/features/添加待办.md](../atlas/features/添加待办.md)、[pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md](pitfalls/2026-12-06-输入法批量提交触发WPF-FailFast闪退.md)
+
+- **INV-026** 后台任务与启动阶段的失败不得静默丢弃：`TaskScheduler.UnobservedTaskException` 必须发布系统错误通知而不只写日志；`Task.Run` / `RunAsync` 等 fire-and-forget 调用必须自带异常观察（try/catch 或 fault 续接）；需要确认结果的后台服务（主机 Kestrel 绑定端口）必须 `await` 启动结果并可上报失败。
+  - 违反代价：端口被占用或无权限绑定时主机静默不可用，用户只看到同步一直不工作，日志之外没有任何提示（2026-12-12 实测 WSAEACCES 10013）。
+  - 强制点：`src/easyTodo.App/App.xaml.cs`（`UnobservedTaskException` 发布通知）、`src/easyTodo.Sync/Server/SyncServerHostedService.cs`（`await _app.StartAsync` + `ServerStartFailed`）、`src/easyTodo.App/Infrastructure/Sync/TodoStoreSyncAdapter.cs`（fault 续接）。
+  - 代码索引：见 [atlas/features/运行日志.md](../atlas/features/运行日志.md)、[pitfalls/2026-12-12-Kestrel绑定失败被未观察任务吞掉.md](pitfalls/2026-12-12-Kestrel绑定失败被未观察任务吞掉.md)

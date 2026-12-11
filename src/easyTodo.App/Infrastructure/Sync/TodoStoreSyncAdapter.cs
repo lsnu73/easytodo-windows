@@ -64,7 +64,9 @@ public sealed class TodoStoreSyncAdapter : ISyncTaskStore, ISyncOperationStore
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.CheckAccess())
         {
-            _ = _todo.ReloadFromStoreAsync(CancellationToken.None, fromSync: true);
+            _ = _todo.ReloadFromStoreAsync(CancellationToken.None, fromSync: true)
+                .ContinueWith(task => Log.Warning(task.Exception, "同步后刷新任务缓存失败"),
+                    TaskContinuationOptions.OnlyOnFaulted);
             return;
         }
         dispatcher.BeginInvoke(new Action(() =>

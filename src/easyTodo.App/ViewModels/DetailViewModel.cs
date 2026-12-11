@@ -63,9 +63,20 @@ public partial class DetailViewModel : ObservableObject
         // 画布连线改父子、他纸删除/完成等改动由此即时反映到节点状态
         WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) =>
         {
-            RefreshCollections();
-            ReloadExternalFields();
+            // 详情纸防抖保存在后台线程触发广播；Steps 等集合与视图属性必须在 UI 线程更新
+            RunOnUi(() =>
+            {
+                RefreshCollections();
+                ReloadExternalFields();
+            });
         });
+    }
+
+    private static void RunOnUi(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.CheckAccess()) action();
+        else dispatcher.BeginInvoke(action);
     }
 
     public enum DetailMode

@@ -1,6 +1,6 @@
 # 术语表
 
-最后校验：2026-12-10
+最后校验：2026-12-12
 
 | 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
 |---|---|---|---|---|
@@ -42,7 +42,7 @@
 | 传递后置（transitive dependents） | 「后置待办」「下游待办」「依赖当前待办的任务」 | `src/easyTodo.Core/Relations/PrerequisiteGraph.cs:76` 的 `TransitiveDependents` | 沿前置边反向可达的任务集合（默认过滤缺失与已删除，包含已完成）；删除范围统计与连同后置删除共用该口径 | 直接后置、树子任务 |
 | 自绘标题栏（title bar） | 「顶部那条」「动画开关」「通知按钮」「设置图标」「同步芯片」 | `src/easyTodo.App/MainWindow.xaml:145` 的 `TitleBar` / `:155` 的 `TitleLeftStack`；`src/easyTodo.App/MainWindow.xaml.cs:1065` 的 `UpdateExpandedChrome` | 替代系统标题栏：左侧无外框的同步芯片（循环箭头 + 上次同步时间，点击手动同步，需 `IsHitTestVisibleInChrome`）、三档动画、通知（未读角标在图标右上方）与设置图标，图标统一居中在同一水平线；右侧最小化/最大化/关闭为 46px 宽无外框满高按钮；最大化时标题栏 44px、内容下移 6px 而按钮反向外扩保持等高，画布展开态收栏并联动 CaptionHeight=0 | 铜牌（已删除）、托盘常驻 |
 | 应用图标（app icon） | 「软件图标」「exe 图标」「托盘图标」 | `src/easyTodo.App/Assets/app.ico`；`src/easyTodo.App/easyTodo.App.csproj:12` 的 `ApplicationIcon` 与 `:32` 的 `Resource`；`src/easyTodo.App/Services/TrayIconService.cs:51` 的 `LoadAppIcon`；`.github/workflows/windows-release.yml:109` 的 `--icon` | 一份 9 档多尺寸 ico 同时作为 exe 文件图标、WPF 窗口默认图标、托盘图标与安装包图标；托盘按系统小图标尺寸取帧 | 自绘标题栏内的按钮图标（程序化绘制） |
-| 通知中心（notification center） | 「通知弹窗」「通知列表」「堆叠信封」「悬停手风琴」「航空信封通知中心」 | `src/easyTodo.App/Views/NotificationCenter.cs:15` 的 `NotificationCenter`；`src/easyTodo.App/Views/NotificationEnvelope.cs:16` 的 `NotificationEnvelope` | 标题栏通知按钮打开的近 7 天本地通知列表；航空信封竖向堆叠，多封悬停展开、只有一封直接展开，点击后请求独立信纸窗口，支持筛选、已读、删除全部与通知动作；待办到期在应用运行中只弹桌面提醒，未处理关闭或应用未运行才补写进来；待办逾期写入时删除同任务待办到期，完成任务删除同任务两类提醒；系统错误信封展示异常首行原因，「复制报错信息」把持久化的异常全文写入剪贴板 | 桌面到期提醒弹窗、系统 Toast |
+| 通知中心（notification center） | 「通知弹窗」「通知列表」「堆叠信封」「悬停手风琴」「航空信封通知中心」 | `src/easyTodo.App/Views/NotificationCenter.cs:15` 的 `NotificationCenter`；`src/easyTodo.App/Views/NotificationEnvelope.cs:16` 的 `NotificationEnvelope` | 标题栏通知按钮打开的近 7 天本地通知列表；航空信封竖向堆叠，多封悬停展开、只有一封直接展开，点击后请求独立信纸窗口，支持筛选、已读、删除全部与通知动作；待办到期在应用运行中只弹桌面提醒，5 分钟未处理或应用未运行才补写进来；待办逾期写入时删除同任务待办到期，完成任务删除同任务两类提醒；系统错误信封展示异常首行原因，「复制报错信息」把持久化的异常全文写入剪贴板 | 桌面到期提醒弹窗、系统 Toast |
 | 通知动作来源（notification action origin） | 「从弹窗完成」「在通知中心里完成」「点完成别关通知中心」 | `src/easyTodo.App/MainWindow.xaml.cs` 的 `NotificationActionOrigin`（Toast / Center / Letter）与 `ExecuteNotificationAction`；删除入口 `src/easyTodo.App/Services/NotificationService.cs` 的 `DeleteTaskReminders` | 同一通知动作按触发位置区分：按钮下方弹窗里完成待办只执行动作、不打开通知中心；通知中心或信纸里完成待办保持通知中心打开并刷新列表；完成任务同时删除该任务的待办到期与待办逾期记录 | 通知按钮点击开合、信纸关闭策略 |
 | 信纸窗口（notification letter window） | 「信弹窗」「通知详情窗口」「右边那封信」 | `src/easyTodo.App/Views/NotificationLetterWindow.cs:15` 的 `NotificationLetterWindow` | 点击通知信封后打开的独立窗口；窗口固定最终大小，内容从信封矩形扩展/缩回（300/280ms）并置于通知中心之上；六类信纸类型下方为小号浅色说明，逾期时间块右侧为「仍未完成」印章，最终紧贴通知弹窗右侧 | 通知中心、桌面到期提醒弹窗 |
 | 半高荧光笔（half-height highlighter） | 「标题只高亮一半」「荧光笔太高」「标题底色」 | `src/easyTodo.App/Views/NotificationEnvelope.cs` 的 `TaskTitleHighlightBrush` / `SetNotification`（摘要框顶 81、高 30）；信纸共用 `src/easyTodo.App/Views/NotificationCenter.cs` | 逾期通知的待办标题底色：`LinearGradientBrush` 在 0.5 处硬切换，只覆盖文字高度下半部分；标题字号比类型名小一号，垂直位于类型名与截止时间中点 | 整行高亮、下划线强调（已移除） |
@@ -51,48 +51,18 @@
 | 同步状态（sync status） | 「同步模型」「同步时间」「等待同步」「同步中」「上次同步」「点击同步」 | `src/easyTodo.App/ViewModels/SyncStatusText.cs:8` 的 `Format`；`src/easyTodo.App/ViewModels/TaskListViewModel.cs:91` 的 `UpdateSyncStatus`；芯片点击 `src/easyTodo.App/MainWindow.xaml.cs` 的 `OnSyncChipClick` | 标题栏同步芯片：循环箭头图标 + 上次同步时间（主机在客户端完成同步或本地推送后更新）；文案只由同步阶段与最近成功时间生成，任务变化广播不会把它重置为“等待同步”；点击立即同步——客户端取消防抖对账，主机取消防抖推送本地变更；阶段文案还包括等待配对、正在连接、同步中、已离线、需要重新配对、设备已撤销 | 本地任务保存状态、30 秒防抖计时 |
 | 背纸露头重叠（overlap reveal） | 「时间线和画布重叠」「只露出头部」「上下重叠」 | `src/easyTodo.App/MainWindow.xaml.cs:541` 的 `BackHeadH` / `:547`（chainMode 背纸 PlaceDetail） | 时间线纸与画布背纸上下重叠：被覆盖的纸同水平位旋转 0°、只向上露出头部条 68px，点露出的头部交换前后 | 级联槽位（左右让位）、画布展开态（占满窗口） |
 | 重复虚拟展开（recurrence expansion） | 「日历未来日期显示重复任务」「重复的待办日历上看不到」「明天/近7天看不到每天重复的待办」「正常情况需要显示」 | `src/easyTodo.Core/Scheduling/RecurrenceCalculator.cs:46` 的 `OccursOn` → `src/easyTodo.App/ViewModels/TaskListViewModel.cs:431` 的 `TasksDueOn`（日历/当日纸）+ `:114` 的 `Refresh`（今天/明天/近7天列表纸，2026-11-22 起同口径展开） | 日历/当日纸/列表纸对未来日期按重复规则虚拟展开任务（同任务可按发生日多行各归组），不落库不改数据；滚动实例从当前 DueAt 起算 | 滚动实例（完成推进同一条记录）、完成历史不追溯 |
-| 逾期红（overdue chip） | 「时间过时了变红」「时间颜色改红」「过期的红字」 | `src/easyTodo.App/ViewModels/TaskItemViewModel.cs:52` 的 `RefreshChips`（kind=timeod）→ `src/easyTodo.App/MainWindow.xaml.cs:1547` 的 `BuildChip` 红色样式 | 未完成待办的截止时间已过 → 列表时间芯片转红色；已完成与未来虚拟实例不染红；随刷新重算（非秒级计时） | 节点详情「已完成」褪灰、AI 红头台历 |
+| 逾期分类（overdue group） | 「逾期」「逾期的待办」「逾期分类」 | `src/easyTodo.App/ViewModels/OverdueGroupPolicy.cs` 的 `Belongs`；`src/easyTodo.App/ViewModels/TaskListViewModel.cs` 的 `OverdueItems`；渲染 `src/easyTodo.App/MainWindow.xaml.cs` 的 `BuildListBody` | 今天/近7天纸顶部「逾期」组：未删除、活动且实际展示时间早于当前时刻的任务移入 `OverdueItems`；时间芯片不再染红；随刷新重算，无秒级计时 | 时间芯片普通样式、通知中心「待办逾期」类型 |
+| 同步主机端口（sync host port） | 「端口」「本机 IP 端口」「改端口」 | `src/easyTodo.App/Services/SettingsStore.cs` 的 `SyncHostPort`；读写 `src/easyTodo.App/Infrastructure/Sync/SyncUiService.cs` 的 `HostPort`/`SetHostPort`；生效 `src/easyTodo.Sync/Contracts/SyncContracts.cs` 的 `SyncOptions.Port` | 主机 Kestrel 与 mDNS/UDP OFFER 使用的 HTTP 端口，默认 58080，可在设置「同步连接 → 本机 IP」修改，重启应用生效；绑定失败发布系统错误通知 | 发现端口 58082、客户端主机地址 |
 | 时间选择弹层（time picker popup） | 「设置时间弹窗」「日期选择框」「选时间」「表盘时间选择器」「纸面时间选择器」 | `src/easyTodo.App/Views/PaperDateTimePicker.xaml.cs:6` 的 `PaperDateTimePicker`；宿主 `src/easyTodo.App/Views/DetailSheet.xaml:706` 的 `TimePop`、`src/easyTodo.App/Views/TaskComposerOverlay.xaml:73` 的 `TimePickerPopup` | 任务详情与添加待办输入区共用的时间弹层：纸面月历 + 24 小时/60 分钟表盘 + 相对时间快捷按钮，选中即应用，无时间文本输入框；弹层按窗口空间上下定位 |
 | 运行日志（runtime log） | 「日志」「日志文件」「运行记录」 | `src/easyTodo.App/Services/AppLogging.cs:13` 的 `Configure` | Serilog 本地日志：按级别记录调试、操作、警告和错误，按天滚动并保留 30 天，文件位于 `%APPDATA%\easyTodo\logs\`；文案为中文完整句，Microsoft 框架英文 Info 收敛到 Warning | 组件诊断日志（已并入）、任务数据备份 |
 | 自动更新（auto update） | 「软件更新」「更新功能」「检查更新」「下载更新」「立即更新」 | `src/easyTodo.App/Services/UpdateService.cs:69` 的 `CheckForUpdatesAsync` | 安装版从固定 GitHub Release 源检查、下载并重启应用完成更新 | 手动下载安装包、节假日数据更新 |
-| 应用内提醒弹窗（in-app reminder） | 「通知」「提醒弹窗」「测试提醒」「航空信封通知」（旧称）、「桌面右下角弹窗」 | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:22` 的 `ReminderPopupWindow`（AddRange :81 队列入口；ShowNext :102 发声；PlayPopIn :218；Stamp :247；ReminderDismissed :41） | 到期提醒的 360×180 清新低饱和弹窗：无斜纹、正式“待办到期”类型、标题 16.5px/时间 12px；完成 / 延期15分钟（下拉 30分钟·1小时·2小时·1天）/ 关闭，多任务队列逐封，实际显示时播放一次系统提示音；未完成/延期就关闭时补写通知中心 | 通知中心（历史通知与操作入口）、系统 Toast、撤销纸条 |
+| 应用内提醒弹窗（in-app reminder） | 「通知」「提醒弹窗」「测试提醒」「航空信封通知」（旧称）、「桌面右下角弹窗」 | `src/easyTodo.App/Views/ReminderPopupWindow.xaml.cs:22` 的 `ReminderPopupWindow`（AddRange :81 队列入口；ShowNext :102 发声）；延迟补写 `src/easyTodo.App/App.xaml.cs` 的 `ScheduleDueNotification` 与 `src/easyTodo.App/Services/DueNotificationDelay.cs` | 到期提醒的 360×180 清新低饱和弹窗：无斜纹、正式“待办到期”类型、标题 16.5px/时间 12px；完成 / 延期15分钟（下拉 30分钟·1小时·2小时·1天）/ 关闭，多任务队列逐封，实际显示时播放一次系统提示音；关闭弹窗不立即补写通知中心，显示 5 分钟后仍未完成/延期才补写 | 通知中心（历史通知与操作入口）、系统 Toast、撤销纸条 |
 | 启动补偿（startup compensation） | 「补弹欠账」「启动时补提醒」「错过的提醒」 | `src/easyTodo.App/Services/ReminderScheduler.cs:63` 的 `ScanAsync(bool startup)`；`src/easyTodo.App/Services/ReminderScanPolicy.cs:16` 的 `Classify` | 应用启动后立即扫描应用未运行期间到期的提醒；启动补偿只写入通知中心，最多回溯 7 天，不再弹桌面提醒 | 周期扫描（运行中弹桌面提醒）、逾期通知 |
 | 托盘菜单（tray menu） | 「托盘右键菜单」「右键托盘图标」 | `src/easyTodo.App/Services/TrayIconService.cs:17` 的 `Initialize`；`src/easyTodo.App/Services/TrayMenuText.cs:4` 的 `TrayMenuText`；`src/easyTodo.App/Services/AppRestart.cs:4` 的 `AppRestart` | 托盘图标右键菜单：显示主窗 / 配对码（仅主机，动态显示六位码）/ 关闭软件 / 重启软件；双击托盘唤回主窗 | 标题栏按钮、设置资料卷同步页 |
 | 背景模糊（desk scene blur） | 「背景模糊」「打开设置时背景变糊」「背景（待办纸张层级）模糊」「截屏再模糊」 | `src/easyTodo.App/MainWindow.xaml:37` 的 `DeskScene`；`src/easyTodo.App/MainWindow.xaml.cs:3787` 的 `ShowSettingsBackdropBlur` / `:3828` 的 `HideSettingsBackdropBlur` | 设置资料卷摊开前把 `DeskScene` 截成静态位图，隐藏真实桌面并显示带模糊的 Image（`RenderingBias.Performance` + `BitmapCache`）；设置页动画期间背景不重绘，收卷移除快照恢复；标题栏、飞纸条与撤销纸条不模糊 | 背景压暗（未使用）、画布展开态、实时模糊 |
 | 开机自启动（auto start） | 「开机自启动权限」「开机启动」「启动项」 | `src/easyTodo.App/Services/AutoStartService.cs:16` 的 `Apply`；命令行构造 `:49` 的 `AutoStartCommand` | 通过当前用户 Run 键在登录 Windows 后启动 easyTodo；开关保存在 settings.json 的 `AutoStartEnabled`，应用启动时按设置对账 | 桌面组件启用、托盘常驻 |
 | 退出原因（exit reason） | 「退出原因」「为什么退出」「退出日志」 | `src/easyTodo.App/Services/ExitReason.cs:6` 的 `ExitReason` / `:20` 的 `ExitReasonText`；写入 `src/easyTodo.App/App.xaml.cs:361` | 应用退出时写入日志的中文原因：托盘关闭/重启、更新重启、保存失败、已有实例、关机、注销、未处理异常 | 异常退出恢复、普通崩溃堆栈 |
 | 异常退出恢复（crash recovery） | 「程序闪退没有日志」「上次未正常退出」「崩溃记录」 | `src/easyTodo.App/Services/CrashLogRecovery.cs:19` 的 `BeginSession` / `:75` 的 `ImportSystemCrashEvents` | 启动时检查会话标记；上次未正常退出则从 Windows 事件日志导入 easyTodo 的崩溃堆栈并写入应用日志 | FailFast（无法捕获）、普通运行日志 |
-
-> 锚点行号随开发推进更新；符号改名时同步改本表。
-> 复核于 2026-12-10（显示桌面时组件保持可见）：新增「显示桌面状态」术语（用户原话「win + d 快捷键导致组件不显示」）。
-> 复核于 2026-12-09（搜索与放置面板候选收敛）：新增「放置面板」术语；修订 标题搜索框（默认只列未完成、统一排序、底部提示行与展开已完成）1 行。
-> 复核于 2026-12-09（前置弹窗版式与删除范围）：新增「分步删除范围弹窗」「传递后置」2 术语；修订 撤销纸条（整批恢复）1 行。
-> 复核于 2026-12-08（通知记录收敛与清空已删除）：新增「通知动作来源」「半高荧光笔」「清空已删除」3 术语；修订 通知中心（逾期替换同任务到期、完成删除两类提醒）1 行。
-> 复核于 2026-12-03（组件范围、同步芯片与标题栏）：新增「组件任务范围」术语；修订 自绘标题栏（无边框按钮、图标同线、角标右上）、同步状态（文案纯函数、任务变化不重置）2 行。
-> 复核于 2026-12-02（到期提醒与托盘菜单）：新增「启动补偿」「托盘菜单」术语；修订 通知中心（到期只在未处理/未运行时补写）、应用内提醒弹窗（补写通知中心、用户原话「桌面右下角弹窗」）、配对码（托盘动态显示与无括号说明）3 行；移除「测试通知」术语（托盘入口已删除）。
-> 复核于 2026-12-02（同步 v3 发件箱与操作日志）：新增「同步发件箱」「主机操作日志」术语；修订 同步模块（协议版本 3、`ISyncOperationStore`）1 行。
-> 复核于 2026-12-02（通知交互、设置快照与在线设备）：新增「已连接设备」术语（用户原话「已配对设备」「掉线后应该消失」）；修订 通知中心（单封展开、未读印章、移除类型长条）、信纸窗口（固定窗口 + 内容矩形动画、说明副标题与未完成印章）、背景模糊（静态快照）3 行。
-> 复核于 2026-12-02（同步体验与日志口径）：新增「同步设备名」术语；修订 同步状态（循环箭头 + 上次同步时间 + 点击手动同步）、自绘标题栏（同步芯片）2 行。
-> 复核于 2026-12-02（同步 v2 落地与设置分卷）：新增「同步模块」「配对码」2 术语；修订 同步状态（真实阶段文案与锚点）、设置资料卷（五卷、四张预览）2 行。
-> 复核于 2026-12-02（错误通知与设置背景模糊）：新增「背景模糊」术语（用户原话「背景（待办纸张层级）进行模糊」）；修订 通知中心（异常首行与复制报错）、设置资料卷（预览打孔/编号/骨架、背景模糊）、运行日志（中文文案与框架 Info 收敛）3 行。
-> 复核于 2026-12-02（应用图标）：新增「应用图标」术语（用户原话「软件图标」）；托盘加载改为按 `SM_CXSMICON` 取帧，exe/窗口/托盘/安装包共用 `Assets/app.ico`。
-> 复核于 2026-11-29（通知弹窗与信纸窗口）：新增「信纸窗口」「测试通知」术语；通知中心改为紧凑列表并请求独立信纸窗口；托盘“测速功能”按用户确认登记为“测试通知”别名。
-> 复核于 2026-11-28（设置与桌面组件）：新增 桌面组件显示范围；设置资料卷改四卷，思考阶梯改四列且首个档位默认生效，模型资料卷补页头返回与滚动位置保持；校准 AI、快捷键和设置搜索锚点。
-> 复核于 2026-11-27（运行日志）：新增 运行日志 1 个术语，用户原话「日志」对应 `AppLogging.Configure`；组件诊断日志已并入 Serilog。
-> 复核于 2026-11-27（未决项收口）：新增 任务数据备份、级联左侧导航 2 个术语；航空信封通知补每封实际显示时播放系统提示音；快捷键术语补修饰键精确匹配。
-> 复核于 2026-11-26（AI 配置交互与生成兼容性）：校准模型厂商、模型资料卷、思考阶梯、设置资料卷、快捷键索引与主窗相关锚点；模型资料卷补充右缘轻叠、独立显隐动画和仅 AI 主纸左移的行为。
-> 复核于 2026-11-26（AI 多厂商配置）：新增 模型厂商、模型资料卷 2 术语；思考阶梯补「思考强度/档位表」别名、模型继承语义与表格锚点；用户原话「模型提供商」作为模型厂商别名保留。
-> 复核于 2026-11-26（页面数字直达与快捷键页定稿）：新增术语 页面数字直达（别名「数字键盘切换」「按数字切窗口」「窗口切换快捷键」）；设置资料卷删除 `CycleDocuments`/左右键口径；可改绑键位的 app.show 改显示/隐藏，裸数字保留给页面直达；快捷键索引改「索引贴」，补固定页尾、灰绿、右探与菱形页码；自绘标题栏补动画/设置钮 12px 圆角；搜索、飞纸条与资料卷锚点同步校准。
-> 复核于 2026-11-21：easytodo.md 任务1-7 批次后新增 前置要求/设置档案袋/标题搜索框/横线活页纸/记下越界飞纸条/台历站姿 6 术语；同日晚补 git-graph 图道；同日再修 连线（改前置边）/前置要求（放宽+直接口径）/便利贴（画布改 DAG 版式） 3 行；同日再晚改 git-graph 图道行（线路驱动迁移 NextTodo + 补「泳道」「泳道线」别名）。
-> 复核于 2026-11-24（设置资料卷 + 快捷键批次）：「设置档案袋（envelope）」整行改写为「设置资料卷（settings docs）」（EnvelopeOverlay.cs 已删除，锚点迁 `src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:30`，别名保留「档案袋」作旧称检索入口）；「标题搜索框」行锚点校准 `src/easyTodo.App/Views/TitleSearchBox.cs:23` + `HandleNavKey :193` + 检索接线 `:3703`，并补「搜索结果上下键」别名与双隧道说明；新增 3 术语：可改绑键位/固定键位、删除待办/移除卡片、设置资料卷；「自绘标题栏」行设置钮口径改开合资料卷；同日快捷键索引改版再校 SettingsDocumentsOverlay 全段锚点（Toggle :204 / ApplyLayout :319 / BuildFrontBody :622 / MatchEntries :441 / BeginCapture :1082），固定键位补「←/→ 按顶层切纸、空格=画布放置面板」，并新增术语 快捷键索引/翻页便签。
-> 复核于 2026-11-22（四次，六项口径批次）：新增 逾期红、时间选择弹层 2 术语；重复虚拟展开行扩列表纸口径（同任务按发生日多行各归组）+ 别名；标题搜索框行补自适应宽度；锚点校准（TasksDueOn :431、Refresh :114、CollectTimeOrderConflicts :433、BuildChip :1529、OnSearchQueryChanged :3675）。
-> 复核于 2026-11-22（五次，提醒通知批次）：新增 航空信封通知 1 术语（别名「通知」「提醒弹窗」「测试提醒」）。
-> 复核于 2026-11-22（三次）：台历立体方案删除——「台历站姿」行移除，别名「台历立体」「俯视台历」合并进「台历」行并注明已废弃；台历行锚点 SetCalendarMode :119→:160。
-> 复核于 2026-11-22（二次）：新增 时间顺序校验 术语（四项口径批次）；连线行补校验。
-> 复核于 2026-11-22：新增 分步序号芯片 术语（用户口径「当前待办序号/分步任务总待办数」）；画布背纸行补「＋ 放置任务」；锚点全量校准（MainWindow 折叠快照与放置家族改动整体偏移、ChainCanvasSheet SetData :64、CanvasViewModel ConnectAsync :270/DisconnectAsync :305、DetailSheet RebuildRail :615、OnToggleClick :3374 等）。
-
-| 标准术语 | 用户说法（别名） | 代码锚点 | 一句话含义 | 易混淆项 |
-|---|---|---|---|---|
 | 节假日缓存有效期（holiday cache ttl） | 「存盘」「记录最后一个放假日期」「过期才拉」 | `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:311` 的 `EnsureYearAsync`（缓存 LoadCache :199 / PersistCache :249） | API 拉取一次原子存盘 holidays-cache.json；今天 < 该年最后放假日期（推导自 Holidays 最大值）跨会话不拉，今天 >= LastHoliday 或无数据才重新拉取 | API 优先（旧策略，已演进）、内置 BuiltinJson |
 | wifi 手动刷新（manual holiday refresh） | 「日历右上角 wifi 图标」「手动更新节假日」 | `src/easyTodo.App/MainWindow.xaml.cs:2058` 的 `BuildWifiRefreshButton`（挂 `SheetCalendar.HeadRightHost` 台历红头右上角）→ `src/easyTodo.Core/Scheduling/HolidayCalendar.cs:365` 的 `ManualRefreshAsync` | 台历红头右上角程序化 wifi 图标（2026-11-21 起替代待办数量，白圆片墨色弧线、无 hover 触发器）：点击强制拉取当年（绕过有效期），一天一次额度（lastManualFetch 持久）；拉取中信号低到高循环动画，失败中央红「!」 | 自动预热（EnsureCalendarHolidaysAsync）、假/班角标 |
 | 前置要求（prerequisite） | 「前置」「多个前置要求」「等 N 项」「共同的前提」 | `src/easyTodo.Core/Relations/PrerequisiteGraph.cs:35` 的 `ValidateSetPrerequisites`（计数 `:154` IncompletePrerequisiteCount） | 任务间解锁 DAG：2026-11-21 起不限同父/Kind/有父（画布跨树连线），禁自引用/重复/缺失/墓碑/环；前置全完成才可做，且直接前置未完成的任务从今日/明天/近7天/未定时纸隐藏（完成前置自动出现；chainhide 尾提示 2026-11-22 移除，分步行改带「i/N」序号芯片）；「等 N 项」= **直接前置 ∪ 父祖先链**未完成数（不沿边传递；「连同前置一起完成」仍用传递闭包） | 父子树（单父组织结构 INV-007）、画布树边（Link）、时间线步骤顺序 |

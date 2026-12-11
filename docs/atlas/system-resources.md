@@ -1,6 +1,6 @@
 # 系统资源清单
 
-最后校验：2026-12-06
+最后校验：2026-12-12
 适用项目类型：C 端客户端（WPF 桌面 App）
 
 > 登记 easyTodo 在用户设备上实际写入、占用或监听的资源。退出应用不等于删除用户数据；安装/卸载行为未找到脚本依据的部分标 `?`。
@@ -71,7 +71,7 @@
 
 | 端口 | 用途 | 绑定地址 | 是否可配置 |
 |---|---|---|---|
-| 58080（默认） | 局域网同步主机 HTTP API（health/pair/sync/events/heartbeat/disconnect） | 0.0.0.0（仅主机角色监听） | 是，`SyncOptions.Port` |
+| 58080（默认） | 局域网同步主机 HTTP API（health/pair/sync/events/heartbeat/disconnect） | 0.0.0.0（仅主机角色监听） | 是，settings.json `SyncHostPort`（设置「同步连接 → 本机 IP」修改，重启应用生效） |
 | 58082（默认） | 局域网同步 UDP 发现应答（主机）/ 探测广播（客户端） | 0.0.0.0（主机角色） | 是，`SyncOptions.DiscoveryPort` |
 
 同步服务由角色配置决定监听：主机启动 Kestrel 与 UDP 应答并注册 mDNS；客户端不监听入站端口，只主动发起 HTTP/SSE。AI 配置只主动访问用户配置的厂商 HTTPS/HTTP 端点，不开放本地端口。

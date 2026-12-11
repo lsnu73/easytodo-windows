@@ -7,6 +7,7 @@
 - 关键依赖：`TodoService`（发送方）→ `TaskListViewModel` / `SyncClientHostedService(IRecipient)` / `SyncTrigger` / `DesktopWidgetWindow`（消费方）
 - 易错点：新增任务视图/消费方时必须注册 Messenger，否则静默不刷新；`DetailViewModel` 故意**不**整体重建（保输入焦点），只调 `RefreshCollections` + `ReloadExternalFields`（2026-11-22 跨纸实时渲染：回读字段差异赋值，防抖挂起时整段跳过防冲字、_loading 守卫防回写循环——别"顺手"改成全量重建，也别去掉守卫，否则用户敲字会被广播冲掉/回读触发二次保存）；**集合重建后视图必须重挂 ItemsSource**（2026-11-22 新增）：`RefreshCollections` 每次广播都换新集合实例，`DetailSheet` 的 TimelineList/StepsList 是命令式挂载（非 XAML Binding），`OnVmPropertyChanged` 里漏重挂 = 行容器停留旧集合（时间线完成待办圆圈不更新而 rail 连线颜色是对的——连线读 VM 新数据、行渲染旧集合，见 [pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md](pitfalls/2026-11-22-集合重建后未重挂ItemsSource行容器停留旧渲染.md)）
 - 易错点（2026-11-21 新增）：广播是**同步**的——发送方调用栈内主窗就完成页身重建，刚换上的新元素要等一轮 dispatcher 才 Loaded；广播后立刻对页身新元素做 `TransformToVisual` 等坐标计算必抛“不共享共同的上级”（记下飞纸条崩溃实锤）。坐标类动画一律延迟 `DispatcherPriority.Loaded` 并判 `IsLoaded`，见 [pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md](pitfalls/2026-11-21-同步重建未Loaded元素TransformToVisual崩溃.md)。2026-11-28 中央添加输入区不再随列表重建，但添加后会关闭，飞纸条仍保留 Loaded 延迟与 IsLoaded 检查。
+- 易错点（2026-12-12 新增）：广播线程不固定——详情纸 500ms 防抖保存用 `Task.Run`、同步回拉也会在后台线程广播；列表/详情/画布的消费方必须先切回 UI 线程再改集合，否则 `DetailSheet` 读取 `DataContext` 抛跨线程异常。坑点定义在试点目录：[atlas/features/纸堆主界面/pitfalls/后台任务广播刷新界面集合需切回UI线程.md](../atlas/features/纸堆主界面/pitfalls/后台任务广播刷新界面集合需切回UI线程.md)。
 - 代码索引：见 [atlas/features/任务服务与视图.md](../atlas/features/任务服务与视图.md)
 
 ### 添加待办输入区与快捷键链
@@ -18,9 +19,9 @@
 
 ### 同步模块与界面适配链（easyTodo.Sync）
 - 职责：全部同步协议、配对、发现、SSE、对账、防抖、LWW、游标与会话逻辑只存在于 `easyTodo.Sync`；App 只做设置映射、存储适配、变更/网络转发与界面展示（INV-024）
-- 关键依赖：`SettingsStore`（Role / SyncDeviceId / SyncDeviceName / SyncStoreId / SyncHostUrl / SyncToken / SyncManualDisconnect）→ App.xaml.cs 的 `SyncOptions` 工厂 → `SyncServerHostedService` / `SyncClientHostedService` / `SyncDiscoveryService`；`SyncTaskRepository`（本地发件箱 + 任务表 + 写锁）→ `TodoStoreSyncAdapter`（`ISyncTaskStore` / `ISyncOperationStore`）；`TasksChangedMessage`（忽略 `FromSync`）→ `SyncClientBridge`（客户端 30 秒防抖上传发件箱；主机 30 秒防抖后消费发件箱）；`SyncStatus` → `TaskListViewModel.UpdateSyncStatus` → `SyncStatusText.Format` → `MainWindow.ApplySyncState`；设置页与托盘 → `SyncUiService`（含手动同步、设备改名、首次合并登记全部任务）→ 主机/客户端控制接口；主机 `_sse` 通道表 → `ConnectedDevices` → `SyncUiService.ConnectedDevices` → 设置页设备列表，`PairedDevicesChanged` 在配对/撤销/SSE 建立与断开时触发列表区域重建
-- 易错点：协议字段命名固定——HTTP camelCase、UDP snake_case，手机端严格解析，改字段必须两端同步并补 `Protocol_json_uses_camel_case_field_names`；数据端点必须 fail-closed，Token 只存哈希并绑定设备，PIN/Token/证明不得进日志；记录级 LWW 可产生悬空前置，视图/画布/时间线消费闭包必须跳过缺失节点（见 [pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md](pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md)）；本地变更统一 30 秒防抖（`SyncProtocol.LocalChangeDebounceSeconds`），客户端上传发件箱、主机消费发件箱共用该窗口；手动同步、网络恢复、收到新 revision、首次连接不等防抖；禁止再用任务表与上次快照的差异推断待上传内容，已确认状态只能来自发件箱确认或主机操作日志（见 [pitfalls/2026-12-02-同步快照被当成已确认状态导致变更丢失.md](pitfalls/2026-12-02-同步快照被当成已确认状态导致变更丢失.md)）；本地保存、远端应用、主机 `/sync` 与发件箱消费必须共用任务写锁，整表无锁写回会覆盖同步期间编辑（见 [pitfalls/2026-12-02-同步整表写回与本地编辑并发覆盖.md](pitfalls/2026-12-02-同步整表写回与本地编辑并发覆盖.md)）；同步应用后的界面刷新必须带 `FromSync` 标记，否则出现回声；30 秒防抖与客户端主动 SSE 不得恢复反向 notify 或 58081 监听；同步写盘绕过了 TodoService 缓存，必须经适配器刷新缓存，否则本地后续写会覆盖同步结果；同步状态只按真实会话阶段显示（INV-021），不得用本地保存伪造成功；芯片文案只由 `SyncStatus` 回调经 `SyncStatusText.Format` 生成，任务变化广播不得把“上次同步”重置为“等待同步”（见 [pitfalls/2026-12-03-任务变化广播重置同步芯片文案.md](pitfalls/2026-12-03-任务变化广播重置同步芯片文案.md)）；设置页「已连接设备」以主机 `_sse` 活跃通道为准，不是 `sync-devices.json` 的全量配对记录——断开后设备从列表消失但 Token 保留，重连恢复；新增/移除连接路径必须触发 `PairedDevicesChanged`，否则设置页停留在旧列表；离线设备无法在设置页撤销；角色切换与端口配置修改后需重启应用才生效
-- 决策依据：见 [decisions/2026-12-02-同步改为发件箱与操作日志.md](decisions/2026-12-02-同步改为发件箱与操作日志.md)、[decisions/2026-12-02-局域网同步v2桌面端落地.md](decisions/2026-12-02-局域网同步v2桌面端落地.md)、[decisions/2026-11-30-同步能力集中于单一模块.md](decisions/2026-11-30-同步能力集中于单一模块.md)、[decisions/2026-11-28-同步状态只报告真实会话.md](decisions/2026-11-28-同步状态只报告真实会话.md)
+- 关键依赖：`SettingsStore`（Role / SyncDeviceId / SyncDeviceName / SyncStoreId / SyncHostUrl / SyncHostPort / SyncToken / SyncManualDisconnect）→ App.xaml.cs 的 `SyncOptions` 工厂（含 `ServerStartFailed`）→ `SyncServerHostedService` / `SyncClientHostedService` / `SyncDiscoveryService`；`SyncTaskRepository`（本地发件箱 + 任务表 + 写锁）→ `TodoStoreSyncAdapter`（`ISyncTaskStore` / `ISyncOperationStore`）；`TasksChangedMessage`（忽略 `FromSync`）→ `SyncClientBridge`（客户端 30 秒防抖上传发件箱；主机 30 秒防抖后消费发件箱）；`SyncStatus` → `TaskListViewModel.UpdateSyncStatus` → `SyncStatusText.Format` → `MainWindow.ApplySyncState`；设置页与托盘 → `SyncUiService`（含手动同步、设备改名、首次合并登记全部任务）→ 主机/客户端控制接口；主机 `_sse` 通道表 → `ConnectedDevices` → `SyncUiService.ConnectedDevices` → 设置页设备列表，`PairedDevicesChanged` 在配对/撤销/SSE 建立与断开时触发列表区域重建
+- 易错点：协议字段命名固定——HTTP camelCase、UDP snake_case，手机端严格解析，改字段必须两端同步并补 `Protocol_json_uses_camel_case_field_names`；数据端点必须 fail-closed，Token 只存哈希并绑定设备，PIN/Token/证明不得进日志；记录级 LWW 可产生悬空前置，视图/画布/时间线消费闭包必须跳过缺失节点（见 [pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md](pitfalls/2026-12-02-同步回拉悬空前置导致列表刷新崩溃.md)）；本地变更统一 30 秒防抖（`SyncProtocol.LocalChangeDebounceSeconds`），客户端上传发件箱、主机消费发件箱共用该窗口；手动同步、网络恢复、收到新 revision、首次连接不等防抖；禁止再用任务表与上次快照的差异推断待上传内容，已确认状态只能来自发件箱确认或主机操作日志（见 [pitfalls/2026-12-02-同步快照被当成已确认状态导致变更丢失.md](pitfalls/2026-12-02-同步快照被当成已确认状态导致变更丢失.md)）；本地保存、远端应用、主机 `/sync` 与发件箱消费必须共用任务写锁，整表无锁写回会覆盖同步期间编辑（见 [pitfalls/2026-12-02-同步整表写回与本地编辑并发覆盖.md](pitfalls/2026-12-02-同步整表写回与本地编辑并发覆盖.md)）；同步应用后的界面刷新必须带 `FromSync` 标记，否则出现回声；30 秒防抖与客户端主动 SSE 不得恢复反向 notify 或 58081 监听；同步写盘绕过了 TodoService 缓存，必须经适配器刷新缓存，否则本地后续写会覆盖同步结果；同步状态只按真实会话阶段显示（INV-021），不得用本地保存伪造成功；芯片文案只由 `SyncStatus` 回调经 `SyncStatusText.Format` 生成，任务变化广播不得把“上次同步”重置为“等待同步”（见 [pitfalls/2026-12-03-任务变化广播重置同步芯片文案.md](pitfalls/2026-12-03-任务变化广播重置同步芯片文案.md)）；设置页「已连接设备」以主机 `_sse` 活跃通道为准，不是 `sync-devices.json` 的全量配对记录——断开后设备从列表消失但 Token 保留，重连恢复；新增/移除连接路径必须触发 `PairedDevicesChanged`，否则设置页停留在旧列表；离线设备无法在设置页撤销；角色切换与端口配置修改后需重启应用才生效；**主机端口绑定失败不得静默**：Kestrel 启动必须 `await` 结果并经 `ServerStartFailed` 发布通知，`IsListening=false` 时发现层跳过广告（见 [pitfalls/2026-12-12-Kestrel绑定失败被未观察任务吞掉.md](pitfalls/2026-12-12-Kestrel绑定失败被未观察任务吞掉.md)）
+- 决策依据：见 [decisions/2026-12-02-同步改为发件箱与操作日志.md](decisions/2026-12-02-同步改为发件箱与操作日志.md)、[decisions/2026-12-02-局域网同步v2桌面端落地.md](decisions/2026-12-02-局域网同步v2桌面端落地.md)、[decisions/2026-11-30-同步能力集中于单一模块.md](decisions/2026-11-30-同步能力集中于单一模块.md)、[decisions/2026-11-28-同步状态只报告真实会话.md](decisions/2026-11-28-同步状态只报告真实会话.md)、[decisions/2026-12-12-同步主机端口可配置与绑定失败通知.md](decisions/2026-12-12-同步主机端口可配置与绑定失败通知.md)
 - 代码索引：见 [atlas/features/局域网同步.md](../atlas/features/局域网同步.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)
 
 ### UseWindowsForms 混用（App 项目）
@@ -34,7 +35,7 @@
 - 关键依赖：详情纸时间线（`DetailViewModel.RefreshCollections` 按父查子，递归整棵子树）↔ 画布连线（`CanvasViewModel.ConnectAsync` 写 `SetPrerequisitesAsync` 前置边，树边只读——勿再改回 SetParentAsync）↔ 画布背纸（`ChainCanvasSheet` 子树投影 + 手动放置 _extraIds，连线经 MainWindow 路由回同一 CanvasViewModel）——三者是同一数据的三种视图，改关系校验必须三边同时验证；画布放置带出家族也跨两图（`CanvasViewModel.StepFamilyIds` = 父子树 ∪ 前置链双向 BFS，2026-11-22 决策）
 - 易错点：AI 管线产出的 steps 也走 `AddAsync(parentId)`，保持一层；禁止引入嵌套 steps 模型；未定时列表的当前步骤折叠同样只认 Core `StepCurrentSelector`——`CollapseToCurrentSteps` 负责父任务行替换与后续步骤隐藏，预览计数必须同口径，不要在视图层另写一套当前步骤判断（决策见 [decisions/2026-12-06-未定时列表按当前步骤折叠分步任务.md](decisions/2026-12-06-未定时列表按当前步骤折叠分步任务.md)）
 - 决策依据：见 [decisions/2026-12-06-未定时列表按当前步骤折叠分步任务.md](decisions/2026-12-06-未定时列表按当前步骤折叠分步任务.md)、[decisions/2026-11-27-当日纸按当前步骤过滤.md](decisions/2026-11-27-当日纸按当前步骤过滤.md)
-- 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
+- 代码索引：见 [atlas/features/分步任务与父子关系.md](../atlas/features/分步任务与父子关系.md)、[atlas/features/画布视图/README.md](../atlas/features/画布视图/README.md)
 
 ### 详情纸 DataContext 统一路由
 - 职责：主窗有两张 DetailSheet（DetailPaper/NodePaper），谁显示哪个 DetailViewModel 只由 `MainWindow.SyncDetailSheets` 决定
@@ -48,14 +49,7 @@
 - 关键依赖：`MainWindow.AnimationMode` → `PaperMotion.Speed` → `CurrentDuration/Scale` → 纸张、设置、详情、提醒、组件等所有动画入口；`FoldDurMs` 与 `FoldSettleMs` 必须从 `CurrentDuration` 派生
 - 易错点：在单个入口重新写 `TimeSpan.FromMilliseconds(...)` 会造成速度漂移；关闭档必须直接设置最终状态，不能只把时长设为 0；设置卷开合不得加 stagger；修改任一动画入口时同步检查 `DetailSheet`、`ReminderPopupWindow`、`DesktopWidgetWindow`，它们曾遗漏三档适配
 - 决策依据：见 [decisions/2026-11-28-全局动画三档时长.md](decisions/2026-11-28-全局动画三档时长.md)
-- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
-
-### 画布展开态复位点
-- 职责：`_canvasExpanded/_chainExpanded`（+ 对应 `_folding` 守卫）决定画布页/背纸是否占满窗口；标志为 true 时 ApplyLayout 走展开分支
-- 关键依赖：复位点共四处——切页（`ViewSwitched` 处理器）、关详情/切页静默隐藏（`HideDetailSilently`）、换根任务（`SyncDetailSheets` 根变化分支）、折叠动画完成（`Finish*FoldAsync`）；新增任何「离开当前画布语境」的路径都必须同步复位；前三处同时清掉在飞的折叠快照幽灵（`ReleaseFoldGhost`）
-- 易错点：漏复位会留下盖住全窗的幽灵纸（z60 高于详情纸），漏清快照则留下"纸已收、快照还在收拢"的悬空画面（快照在 FlyLayer z68，压住一切纸）；折叠期（`_folding`）ApplyLayout 跳过该纸，别在守卫期内手工改它的位姿/尺寸——但快照方案下真纸在折叠首帧就已落回基础尺寸，守卫期内它不动是预期而非 bug；背纸展开时画板内点击经 `IsBoardSource` 排除，改背纸版面结构时要同步该判别；折叠收尾的尺寸恢复与缩放归一必须同帧，见 [pitfalls/2026-11-18-折叠收尾视觉凹陷.md](pitfalls/2026-11-18-折叠收尾视觉凹陷.md)；折叠时长 `FoldDurMs` 与收尾余量 `FoldSettleMs` 必须成对改（余量 < 时长 → 动画未播完就落位），见 [pitfalls/2026-11-22-折叠裁切致内容静止后瞬移.md](pitfalls/2026-11-22-折叠裁切致内容静止后瞬移.md)
-- 决策依据：见 [decisions/2026-11-18-画布展开用改尺寸而非缩放.md](decisions/2026-11-18-画布展开用改尺寸而非缩放.md)
-- 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
+- 代码索引：见 [atlas/features/纸堆主界面/README.md](../atlas/features/纸堆主界面/README.md)、[atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/画布视图/README.md](../atlas/features/画布视图/README.md)
 
 ### 任务保存失败通知链 `ITodoStore.SaveFailed`
 - 职责：任务数据写盘失败时，把故障时的完整内存快照交给应用处理，避免同步直接写盘漏掉提示
@@ -69,27 +63,20 @@
 - 易错点：新增右侧纸种类要同步五处：paperCount、cascade 槽位表、mob 降级优先级、Esc 收回顺序、HideDetailSilently；漏一处会留下幽灵纸或收不回的纸；**还要注册级联关闭隧道兜底并补 ClickRoutesItself 识别**（INV-010，见 [pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md](pitfalls/2026-11-19-纸身ScrollViewer吞冒泡事件级联只在头部生效.md)）；当日纸/日历任务点共用 `TasksDueOn`，活动任务必须复用 `IsFront`，父子 Step 组必须折叠为当前步骤，改过滤规则时两处会同时变化（决策见 [decisions/2026-11-27-当日纸按当前步骤过滤.md](decisions/2026-11-27-当日纸按当前步骤过滤.md)）
 - 级联左侧导航：`UpdateLeftTargets` 统一计算当日纸、根详情纸、画布背纸、节点详情纸的左侧目标；节点纸走返回栈，其余纸用 `CloseDetail`/`CloseDay`。mob 只显示一张右侧纸，`chainMode` 下必须读取 `_chainCanvasFront` 选择详情或画布；resize 不能复位该标志，否则全屏切画布后收窄会跳回时间线
 - 决策依据：见 [decisions/2026-11-18-多纸级联槽位与当日纸.md](decisions/2026-11-18-多纸级联槽位与当日纸.md)、[decisions/2026-11-27-级联左侧导航与窄窗画布保留.md](decisions/2026-11-27-级联左侧导航与窄窗画布保留.md)
-- 代码索引：见 [atlas/features/日历视图.md](../atlas/features/日历视图.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
-
-### 纸面轮廓与烘焙阴影的同形依赖
-- 职责：纸的视觉轮廓 = 纸面 Geometry 与烘焙阴影白底的并集——两者必须同一冻结 Geometry，否则阴影白底把内凹波浪填平（INV-008）
-- 关键依赖：`RebuildPaperShape`（SheetView/DaySheet 各一份）→ `PaperBorder.Data` + 内容/噪点/暗角 Clip + `_paperGeo` → `PaperShadowUpdater.Update` → `UpdateShadow` → `ArtBrushes.PaperShadow(w,h,variant,shape)`；主窗 resize 先合并布局并强制无动画，纸张尺寸变化再进入 120ms 阴影防抖
-- 易错点：新增纸面或改轮廓生成时漏传 shape 会静默复现直边症状（见 [pitfalls/2026-11-18-烘焙阴影白底填平波浪纸缘.md](pitfalls/2026-11-18-烘焙阴影白底填平波浪纸缘.md)）；台历/白板态刻意传 null 走圆角矩形；三态切换（SetCalendarMode/SetWhiteboardMode）必须触发 RebuildPaperShape 重选几何；不要在纸张 `SizeChanged` 中同步重烘阴影，也不要在主窗 resize 布局中挂动画缓存，否则连续缩放会卡顿，见 [pitfalls/2026-11-28-窗口缩放同步重烘阴影并重启动画缓存.md](pitfalls/2026-11-28-窗口缩放同步重烘阴影并重启动画缓存.md)
-- 决策依据：见 [decisions/2026-11-18-纸壳三态手裁台历白板.md](decisions/2026-11-18-纸壳三态手裁台历白板.md)
-- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+- 代码索引：见 [atlas/features/日历视图.md](../atlas/features/日历视图.md)、[atlas/features/纸堆主界面/README.md](../atlas/features/纸堆主界面/README.md)
 
 ### 提醒时间的三处联动
 - 职责：`Reminder`（策略）→ `ReminderAt`（推导值）→ `reminder-state.json`（触发去重）
-- 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；延期 → `TodoService.SnoozeReminderAsync` 直接增加当前 ReminderAt（不回写策略）；ReminderDue（运行中到期）→ ReminderPopupWindow；ReminderMissed（启动补偿）与 ReminderDismissed（弹窗未处理关闭）→ NotificationService 写“待办到期”；TaskOverdue/ScanFailed → NotificationService 写本地历史；通知中心信纸的延期按钮也走同一 SnoozeAsync
-- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；延期不得改用 `UpdateAsync`，否则重算会覆盖延期值（INV-022）；**启动补偿只写通知中心、运行中扫描才弹窗**（2026-12-02 新增：启动补偿回溯 7 天，运行期仍按 24h 防骚扰；两条路径不能共用同一个事件，否则应用重开后旧提醒会重新弹窗）；未处理关闭必须由弹窗触发 `ReminderDismissed`，完成/延期不得触发；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)（2026-11-28 修订为无斜纹、正式类型、放大字号与三档动画；2026-12-02 移除托盘测试入口）；**音效只在 ShowNext 实际弹出队首时播放一次**，AddRange 只入队，排队提醒不提前响，重复 Id 不发声
-- 决策依据：见 [decisions/2026-11-29-提醒延期使用专用写入口.md](decisions/2026-11-29-提醒延期使用专用写入口.md)
+- 关键依赖：改策略/基准时间 → TodoService 重算 ReminderAt；延期 → `TodoService.SnoozeReminderAsync` 直接增加当前 ReminderAt（不回写策略）；ReminderDue（运行中到期）→ ReminderPopupWindow，并由 App.ScheduleDueNotification 起 5 分钟计时；ReminderMissed（启动补偿）与 App.FlushPendingDueNotifications（退出前冲刷）/ 5 分钟到点判定（DueNotificationDelay）→ NotificationService 写“待办到期”；TaskOverdue/ScanFailed → NotificationService 写本地历史；通知中心信纸的延期按钮也走同一 SnoozeAsync
+- 易错点：直接改 `StartAt/DueAt` 而不走 TodoService 会留下旧 ReminderAt；调度器只认 ReminderAt，不感知策略；延期不得改用 `UpdateAsync`，否则重算会覆盖延期值（INV-022）；**启动补偿只写通知中心、运行中扫描才弹窗**（2026-12-02 新增：启动补偿回溯 7 天，运行期仍按 24h 防骚扰；两条路径不能共用同一个事件，否则应用重开后旧提醒会重新弹窗）；补写由 App 的 5 分钟计时触发（2026-12-12 修订：完成/延期跳过，关闭弹窗不得立即补写，应用退出前立即补写），弹窗不再持有 `ReminderDismissed`；**弹窗入场动画必须在 Show() 之后 Begin 且不得依赖透明度淡入**（2026-11-22 新增：Show 前 Begin 时钟停走卡半途——右花边被窗口缘裁掉；淡入起步叠加旧失焦即收 = 弹窗整条不可见，见 [pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md](pitfalls/2026-11-22-弹窗动画时钟停走致不可见或裁切.md)）；新提醒触发点必须走 `ReminderPopupWindow.AddRange` 入队（含 Id 去重），绕过它会重复弹同一提醒；版式与交互定稿见 [decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md](decisions/2026-11-22-提醒通知改航空信封版式与交互定稿.md)（2026-11-28 修订为无斜纹、正式类型、放大字号与三档动画；2026-12-02 移除托盘测试入口）；**音效只在 ShowNext 实际弹出队首时播放一次**，AddRange 只入队，排队提醒不提前响，重复 Id 不发声
+- 决策依据：见 [decisions/2026-11-29-提醒延期使用专用写入口.md](decisions/2026-11-29-提醒延期使用专用写入口.md)、[decisions/2026-12-12-到期提醒五分钟延迟进入通知中心.md](decisions/2026-12-12-到期提醒五分钟延迟进入通知中心.md)
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/通知中心.md](../atlas/features/通知中心.md)
 
 ### 通知来源、存储与弹出策略
-- 职责：把逾期、系统错误、AI 配置错误、扫描异常和里程碑写入本地通知中心；待办到期由桌面弹窗优先，未处理关闭或应用未运行才补写通知中心
-- 关键依赖：`ReminderScheduler` / `AiTaskGenerator` / `App` 全局异常 → `NotificationService.Publish` → `MainWindow.OnNotificationPublished` → 标题栏角标、按钮下队列或桌面提醒；`ReminderDue` → `ReminderPopupWindow`，`ReminderMissed` / `ReminderDismissed` → `App.PublishDueNotification`；`SettingsStore.NotificationsShowImmediately` 只决定普通通知直接显示还是静默；通知中心信纸动作 → `MainWindow.ExecuteNotificationAction/ExecuteNotificationAdditionalAction` → 任务、设置、提醒扫描、延期或日志；`Publish` 发布待办逾期 → 删除同任务待办到期；完成任务 → `NotificationService.DeleteTaskReminders` → 删除该任务到期与逾期，通知中心 `UpdateReadStates` 在记录消失时重建
+- 职责：把逾期、系统错误、AI 配置错误、扫描异常和里程碑写入本地通知中心；待办到期由桌面弹窗优先，显示 5 分钟未处理或应用未运行才补写通知中心
+- 关键依赖：`ReminderScheduler` / `AiTaskGenerator` / `App` 全局异常 → `NotificationService.Publish` → `MainWindow.OnNotificationPublished` → 标题栏角标、按钮下队列或桌面提醒；`ReminderDue` → `ReminderPopupWindow` + `App.ScheduleDueNotification`，`ReminderMissed` / `App.FlushPendingDueNotifications` → `App.PublishDueNotification`；`SettingsStore.NotificationsShowImmediately` 只决定普通通知直接显示还是静默；通知中心信纸动作 → `MainWindow.ExecuteNotificationAction/ExecuteNotificationAdditionalAction` → 任务、设置、提醒扫描、延期或日志；`Publish` 发布待办逾期 → 删除同任务待办到期；完成任务 → `NotificationService.DeleteTaskReminders` → 删除该任务到期与逾期，通知中心 `UpdateReadStates` 在记录消失时重建
 - 易错点：通知不得进入同步协议；启动补偿扫描必须在 Host 启动前订阅，否则先写去重状态再订阅会丢通知；到期提醒的运行中扫描与启动补偿必须走不同事件，启动补偿只写通知中心且最多回溯 7 天；补写记录由来源键去重，完成/延期不得触发补写；扫描失败按日期去重，避免每 45 秒重复入库；**通知记录按任务收敛（2026-12-08）**：发布逾期时必须删除同任务待办到期（否则用户关闭准时提醒后同时看到两封），完成任务时必须经 `DeleteTaskReminders` 删除两类记录，通知中心发现当前卡片的记录不在列表时要重建；完成动作必须按 `NotificationActionOrigin` 区分——Toast 来源不得打开通知中心，Center/Letter 来源不得关闭通知中心，漏判任何一侧都会让用户多点一次窗口或丢失处理现场；堆叠步进为 55px，展开卡片占 224px 且下一封紧接其下（2026-12-02 起移除 55px 间距），末卡必须额外保留完整高度，短列表必须顶对齐；悬停按真实指针移动 + 目标布局基准值解析，不能依赖信封级 `MouseEnter`：WPF 布局变化会自动重新命中并补发进入/离开，动画中间位置（152px 卡片重叠、55px 步进）会把指针算到更靠下的信封；点击信封只请求独立信纸窗口，通知 `Popup` 保持打开，主窗负责先左移弹窗再按弹窗右缘定位信纸；应用失活时通知弹窗与信纸窗口必须同时关闭，窗口焦点交接的 500ms 内不得误关；打开信纸标记已读，未读筛选下会重建列表；直接显示时标记已读，静默时保持未读；信纸动画完成后必须释放布局时钟（INV-023）。系统错误通知必须携带异常全文（`Publish(..., detail:)`），信封摘要取 `BuildErrorSummary` 首行、副标题放说明文字，复制报错走附加动作 `CopyErrorInfo`；弹窗卡片与通知中心卡片同源，但弹窗必须同时订阅主动作、附加动作与关闭，只订主动作会让弹窗上的次按钮点了没反应（2026-12-02 修复）；点击弹窗卡片本体打开通知中心，不直接执行动作
-- 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)、[decisions/2026-11-29-通知中心与信纸使用独立窗口.md](decisions/2026-11-29-通知中心与信纸使用独立窗口.md)、[decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md](decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md)、[decisions/2026-12-08-通知记录按任务收敛.md](decisions/2026-12-08-通知记录按任务收敛.md)
+- 决策依据：见 [decisions/2026-11-28-通知中心本地保留与堆叠交互.md](decisions/2026-11-28-通知中心本地保留与堆叠交互.md)、[decisions/2026-11-29-通知中心与信纸使用独立窗口.md](decisions/2026-11-29-通知中心与信纸使用独立窗口.md)、[decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md](decisions/2026-12-02-待办到期提醒先弹窗后补写通知中心.md)、[decisions/2026-12-08-通知记录按任务收敛.md](decisions/2026-12-08-通知记录按任务收敛.md)、[decisions/2026-12-12-到期提醒五分钟延迟进入通知中心.md](decisions/2026-12-12-到期提醒五分钟延迟进入通知中心.md)
 - 代码索引：见 [atlas/features/通知中心.md](../atlas/features/通知中心.md)、[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
 
 ### 托盘菜单与重启
@@ -100,9 +87,9 @@
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/局域网同步.md](../atlas/features/局域网同步.md)
 
 ### 运行日志与异常退出恢复
-- 职责：托管异常由 `DispatcherUnhandledException` / `AppDomain.UnhandledException` / `TaskScheduler.UnobservedTaskException` / `FirstChanceException` 记录；`Environment.FailFast` 与原生崩溃无法捕获，由会话标记在下次启动时发现并导入 Windows 事件日志
+- 职责：托管异常由 `DispatcherUnhandledException` / `AppDomain.UnhandledException` / `TaskScheduler.UnobservedTaskException` / `FirstChanceException` 记录；未观察任务异常还必须发布系统错误通知（INV-026）；`Environment.FailFast` 与原生崩溃无法捕获，由会话标记在下次启动时发现并导入 Windows 事件日志
 - 关键依赖：`CrashLogRecovery.BeginSession` 在单实例检查通过后写 `%APPDATA%\easyTodo\logs\session.open` 并检查上次标记；`EndSession` 由 `OnExit`、`OnSessionEnding` 与更新重启调用；`ExitReason` 由 `RequestExit` 写入并出现在 `OnExit` 日志；`EventLogReader` 读取 `.NET Runtime` / `Application Error` 中时间范围内的 easyTodo 事件
-- 易错点：不能假设 `OnExit` 一定执行——FailFast/强杀/断电时不会；不能只依赖托管异常事件来证明「应用没有崩溃」；更新器直接结束进程前必须清理会话标记，否则下次启动误报；关机/注销也属于正常结束；导入系统事件日志只取标记时间之后的事件，并按来源去重；日志仍不得记录任务标题、PIN、Token
+- 易错点：不能假设 `OnExit` 一定执行——FailFast/强杀/断电时不会；不能只依赖托管异常事件来证明「应用没有崩溃」；**后台任务失败不得静默**：`Task.Run`/`RunAsync` 必须观察异常，需要确认结果的启动服务必须 `await`；`UnobservedTaskException` 只写日志会让端口绑定失败完全不可见（见 [pitfalls/2026-12-12-Kestrel绑定失败被未观察任务吞掉.md](pitfalls/2026-12-12-Kestrel绑定失败被未观察任务吞掉.md)）；更新器直接结束进程前必须清理会话标记，否则下次启动误报；关机/注销也属于正常结束；导入系统事件日志只取标记时间之后的事件，并按来源去重；日志仍不得记录任务标题、PIN、Token
 - 决策依据：见 [decisions/2026-12-06-异常退出检测与系统崩溃记录导入.md](decisions/2026-12-06-异常退出检测与系统崩溃记录导入.md)、[decisions/2026-11-27-统一使用Serilog按天保留30天日志.md](decisions/2026-11-27-统一使用Serilog按天保留30天日志.md)
 - 代码索引：见 [atlas/features/运行日志.md](../atlas/features/运行日志.md)
 
@@ -119,22 +106,6 @@
 - 易错点（2026-12-10 显示桌面）：**传给原生侧的桌面状态回调委托必须由服务实例长期持有**——原生侧只存函数地址，托管对象被回收后回调会跳到已释放内存并直接终止进程；**必须在有消息循环的线程调用**（库在调用线程创建隐藏窗口并靠该线程的消息循环轮询桌面状态）；**库在非显示桌面状态下会把注册窗口压到层级最底部并剥离置顶**，状态变化、设置刷新、系统事件与下一拍对账都要按 `WidgetPinned` 抬回；**显示桌面期间不要抬升**（层级交给库），进入显示桌面时先还原最小化（库只能调层级，最小化窗口放不上去）；**库缺失、初始化失败或入口异常必须整体降级**为接入前的前台判定，不得让应用启动失败或运行时崩溃；`ZD_Initialize` 重复调用返回失败，初始化必须只做一次
 - 决策依据：见 [decisions/2026-11-28-桌面组件启用与显示范围设置.md](decisions/2026-11-28-桌面组件启用与显示范围设置.md)、[decisions/2026-12-03-桌面组件只显示今日到期任务.md](decisions/2026-12-03-桌面组件只显示今日到期任务.md)、[decisions/2026-12-10-显示桌面时组件保持可见.md](decisions/2026-12-10-显示桌面时组件保持可见.md)（[decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md](decisions/2026-11-21-WinD返回桌面组件可见性不再支持.md) 已废弃）
 - 代码索引：见 [atlas/features/桌面组件.md](../atlas/features/桌面组件.md)
-
-### 纸面控件树缓存与数据版本 `MainWindow.BuildBodies`
-- 职责：切纸零重建——body 控件树按 (SheetViewId, TaskListViewModel.DataVersion) 缓存复用
-- 关键依赖：DataVersion 只在真正数据变化（TasksChangedMessage → Refresh(dataChanged:true)）时递增；SwitchView 走 Refresh(dataChanged:false) 不动版本
-- 易错点：**依赖 RefreshAllSheets 重建 body 的内部状态变化必须显式失效缓存**（如日历翻月 `_sheetBodyCache.Remove(Calendar)`），否则缓存命中翻月不动；新增「改 body 内部状态 + RefreshAllSheets」式交互时检查这一点
-- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
-
-### 画布双层坐标（视口变换 × 卡片世界坐标）
-- 职责：canvas-layout.json 同时持久化两层坐标——卡片世界坐标 + 视口 Zoom/PanX/PanY；屏幕位置 = 世界 × 缩放 + 平移
-- 关键依赖：`CanvasViewModel.ResetLayout`（SetView 复位视口）↔ 主窗 resetBtn（同步 `_canvasScale/_canvasView` + 停防抖计时器）↔ `PlacePoint`（放置落点视口反变换）↔ `PersistCanvasView`（300ms 防抖落盘，Tick 只注册一次）↔ `CanvasLayoutStore.Save`（内存 `_cards` 与磁盘同一步更新，Refresh 投影读内存）
-- 易错点：只重排卡片不复位视口 = 「重置无效」；拿屏幕坐标当世界坐标放置 = 新卡飞出屏幕；重置后不停防抖计时器，待触发 Tick 把旧视口写回；新增画布内浮层挂视口层 `_canvasBoardHost`，除非刻意跟随世界坐标；**Save 只写盘不改内存 = ✕/重置后卡片残留**；见 [pitfalls/2026-11-19-画布重置只排卡片不复位视口.md](pitfalls/2026-11-19-画布重置只排卡片不复位视口.md)、[pitfalls/2026-11-19-布局存储只写盘不改内存.md](pitfalls/2026-11-19-布局存储只写盘不改内存.md)
-- 手势坐标空间：卡片摆位/存储用世界坐标（`GetPosition(_canvasBoard)`）；**视口平移增量、拖拽阈值用宿主屏幕坐标（`GetPosition(_canvasBoardHost)`）**——混用即反馈环漂移或按下瞬移；拖拽 grab 偏移取实时 `_cardPositions`；组移统一 dx/dy 只 clamp leader；所有按住手势 CaptureMouse + LostMouseCapture 统一清理；**收尾先清自身状态再 ReleaseMouseCapture**（释放同步触发兜底清状态，先释放致连线起点被清、松手不成立），见 [pitfalls/2026-11-19-画布手势坐标与捕获四根因.md](pitfalls/2026-11-19-画布手势坐标与捕获四根因.md)、[pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md](pitfalls/2026-11-19-释放捕获同步触发LostCapture清空连线起点.md)
-- 页眉计数：画布-only 变更（移除/放置/重置/连线）不触发 TasksChangedMessage，`RebuildCanvas` 内必须调 `UpdateHeaders` 同步「N 张」，否则计数残留
-- 连线语义（2026-11-21 起）：连线手势写**前置边**（`CanvasViewModel.ConnectAsync` 增量追加 → SetPrerequisitesAsync 整体校验），树边只读展示历史画布链；两类边分色渲染、断开按 `CanvasEdgeKind` 路由——**改连线行为勿再动 SetParentAsync**（那会回到单父树、多条前置必被替换）；卡片状态行「↳ 等 N 项」与详情 rail 同口径消费 IncompletePrerequisiteCount
-- 代码索引：见 [atlas/features/画布视图.md](../atlas/features/画布视图.md)
-- 决策依据：见 [decisions/2026-11-21-画布连线改前置DAG.md](decisions/2026-11-21-画布连线改前置DAG.md)
 
 ### 分步前置 DAG 消费链（同一口径多处消费）
 - 职责：前置要求 DAG 的解锁判定/计数口径只有一份（PrerequisiteGraph），UI 与组件各自消费
@@ -161,13 +132,6 @@
 - 易错点：换图标只改一处会漂移（漏掉打包器则安装器仍旧图、漏掉 Resource 则托盘回退系统默认）；托盘加载不得写死 16px；小尺寸帧不得直接复用大图缩放结果，浅色主体必须加内侧描边。见 [pitfalls/2026-12-02-托盘图标模糊且视觉偏小.md](pitfalls/2026-12-02-托盘图标模糊且视觉偏小.md)
 - 代码索引：见 [atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)、[atlas/features/自动更新.md](../atlas/features/自动更新.md)
 
-### 标题栏窗口状态与安全内边距
-- 职责：标题栏视觉高度、内容边距和 WindowChrome 拖拽带必须随普通/最大化/画布展开状态一起变化
-- 关键依赖：`StateChanged` 与画布展开/收起 → `UpdateExpandedChrome` → `TitleBar.Height` / `TitleBarGrid.Margin` / `WindowChrome.CaptionHeight` → `UpdateTitleBarLayout`
-- 易错点：只改 XAML 高度会让拖拽带与视觉标题栏不一致；最大化时缺少顶部安全内边距会裁掉搜索框上边框。画布展开时必须把 `CaptionHeight` 归零，恢复时按当前窗口状态还原
-- 坑点：见 [pitfalls/2026-12-01-最大化标题栏搜索框上边框被裁切.md](pitfalls/2026-12-01-最大化标题栏搜索框上边框被裁切.md)
-- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
-
 ### AI 配置、设置草稿与生成请求的共同真源
 - 职责：设置中的厂商/模型草稿保存后，生成链必须从同一份持久化配置读取生效厂商、默认模型和有效思考档位，不能各自维护一套连接参数
 - 关键依赖：`SettingsViewModel.SaveProvider` → `AiConfigFileService` 原子落盘与明文迁移 → `ActiveProvider/DefaultModel` → `RequestBodyComposer` → `AiTaskGenerator` →（`PromptBuilder` 提示词 + `AiDueAtPolicy` / `AiRecurrencePolicy` 归一）→ `TodoService`；`PromptBuilder` 输出 `prerequisiteIndexes`，`AiTaskGenerator` 在任务创建后把下标映射为真实 Id 并调用 `SetPrerequisitesAsync`；模型资料卷关闭/切厂商前的 `FlushSave` 必须完成，否则在途草稿与请求真源不一致
@@ -193,11 +157,11 @@
 - 职责：凡 `Popup`/顶层浮层参与交互，输入路由与点击穿透都要显式安排
 - 关键依赖：`TitleSearchBox.HandleNavKey :193` 双入口（主窗隧道 `MainWindow :4188` + 弹层根隧道 `TitleSearchBox :185`）；`SettingsDocumentsOverlay._dim` 透明 Rectangle（`Background=Transparent` 才命中，`null` 不命中）吞点击盖住背景纸堆；页面数字由主窗按当前顶层路由（设置层切资料，否则切待办纸，`:4250`），不能只靠遮罩；`WindowChrome.IsHitTestVisibleInChrome` 决定标题带内元素可否点击
 - 易错点：只挂宿主隧道 → 焦点落进弹层后键盘失效（见 [pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md](pitfalls/2026-11-24-搜索弹层方向键被输入框与独立HWND吃掉.md)）；遮罩 `Fill/Background` 设成 `null` 会「看着有实际不吞」，背景纸照样可点；字段日期选择器必须用 `Popup + PlacementTarget + Placement=Bottom`，`ContextMenu` 在嵌套布局中会落到屏幕左上角（见 [pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md](pitfalls/2026-11-28-日期选择器使用ContextMenu导致位置错误.md)）；资料卷开着时 Esc 分支必须 Handled 吞掉（`MainWindow :4141`，并先 `CloseTopLayer` 收模型级联），否则会穿透去收背后看不见的详情纸/当日纸；当前层数字命中后必须立即 return，不能继续执行背景切纸。历史左右键无条件切背景纸的坑见 [pitfalls/2026-11-24-设置层左右键穿透切背景待办纸.md](pitfalls/2026-11-24-设置层左右键穿透切背景待办纸.md)，其隔离原则仍适用于数字直达
-- 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)
+- 代码索引：见 [atlas/features/设置资料卷.md](../atlas/features/设置资料卷.md)、[atlas/features/纸堆主界面/README.md](../atlas/features/纸堆主界面/README.md)
 
 ### 搜索与放置面板的候选口径（`TaskSearchOrder`）
 - 职责：标题栏搜索与两处画布放置面板的「匹配 + 排序」只保留一份实现，避免三处各写一套规则后漂移
 - 关键依赖：`TaskSearchOrder.MatchesTitle` / `Sort` → `MainWindow.OnSearchQueryChanged :4040`（取前 8，底部提示行由 `TitleSearchBox.SearchFooter :16` 渲染）/ `MainWindow.FillPickerList :3420`（全局画布与子树背纸共用）；最近放置会话列表 `_recentPlacedIds`（上限 5）只在放置面板内使用，不参与搜索排序
 - 易错点：改排序或匹配只改 `TaskSearchOrder`，不要在搜索或面板里另写 `Contains` / `OrderBy`；搜索结果新增条目（如展开已完成）必须同步底部提示行计数与 `_searchTaskIds`（Enter 激活按索引回查 id，提示行不能混进索引）；放置面板输入过滤必须保留输入法组合守卫（组合期间不过滤，INV-025 同类约束），否则中文输入时候选随拼音反复重排；「已完成默认收起」是用户口径，不要为「搜不到」改成默认包含
-- 代码索引：见 [atlas/features/纸堆主界面.md](../atlas/features/纸堆主界面.md)、[atlas/features/画布视图.md](../atlas/features/画布视图.md)
+- 代码索引：见 [atlas/features/纸堆主界面/README.md](../atlas/features/纸堆主界面/README.md)、[atlas/features/画布视图/README.md](../atlas/features/画布视图/README.md)
 - 决策依据：见 [decisions/2026-12-09-搜索与放置面板的候选收敛.md](decisions/2026-12-09-搜索与放置面板的候选收敛.md)

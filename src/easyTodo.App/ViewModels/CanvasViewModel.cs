@@ -43,7 +43,13 @@ public partial class CanvasViewModel : ObservableObject
         _layout = layout;
         _snack = snack;
         _clock = clock ?? TimeProvider.System;
-        WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) => Refresh());
+        WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) =>
+        {
+            // 同步回拉与详情纸防抖保存会在后台线程广播；Cards 集合必须在 UI 线程重建
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.CheckAccess()) Refresh();
+            else dispatcher.BeginInvoke(new Action(Refresh));
+        });
         Refresh();
     }
 
