@@ -1140,11 +1140,11 @@ public sealed class SettingsDocumentsOverlay : Grid
         stack.Children.Add(SectionLabel("连接"));
 
         stack.Children.Add(RoleRow(saveQuiet));
-        stack.Children.Add(NoteLine("修改后需重启应用。", 6));
 
         var deviceName = _syncUi?.DeviceName ?? Environment.MachineName;
         var deviceId = _syncUi?.DeviceId;
-        stack.Children.Add(FieldRow("本机设备", LocalDevicePanel(deviceName, deviceId)));
+        stack.Children.Add(LocalDeviceRow(deviceName, deviceId));
+        stack.Children.Add(LocalAddressRow());
 
         _pairedDevicesHost = null;
         if (_syncUi is not null && _syncUi.IsHost)
@@ -1173,21 +1173,19 @@ public sealed class SettingsDocumentsOverlay : Grid
         return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
-    private FrameworkElement LocalDevicePanel(string deviceName, string? deviceId)
+    private FrameworkElement LocalDeviceRow(string deviceName, string? deviceId)
     {
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.Children.Add(new TextBlock
+        var value = new TextBlock
         {
             Text = $"{deviceName} · {ShortId(deviceId)}",
             FontFamily = Serif(),
             FontSize = 12.5,
             Foreground = new SolidColorBrush(Body),
             VerticalAlignment = VerticalAlignment.Center,
-        });
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = $"{deviceName} · {ShortId(deviceId)}",
+        };
         var rename = GhostButton("修改名字");
-        rename.Margin = new Thickness(12, 0, 0, 0);
         rename.Click += (_, _) =>
         {
             if (_syncUi is null) return;
@@ -1196,9 +1194,139 @@ public sealed class SettingsDocumentsOverlay : Grid
             ShowSaved(_frontDoc, _syncUi.RenameDevice(name));
             RefreshSyncPage();
         };
-        Grid.SetColumn(rename, 1);
-        grid.Children.Add(rename);
-        return grid;
+        return ValueActionRow("本机设备", value, rename);
+    }
+
+    /// <summary>本机 IP 行：IP + 可编辑端口 + 复制按钮（右侧按钮单元格带左边框）。</summary>
+    private FrameworkElement LocalAddressRow()
+    {
+        var address = _syncUi?.LocalAddress ?? "127.0.0.1";
+        var port = _syncUi?.HostPort ?? 58080;
+        var value = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        value.Children.Add(new TextBlock
+        {
+            Text = $"{address}:",
+            FontFamily = Mono(),
+            FontSize = 12.5,
+            Foreground = new SolidColorBrush(Body),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+
+        var portBox = new TextBox
+        {
+            Text = port.ToString(),
+            Width = 64,
+            Height = 26,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            FontFamily = Mono(),
+            FontSize = 12.5,
+            Foreground = new SolidColorBrush(Ink),
+            Background = new SolidColorBrush(Color.FromArgb(0xD8, 0xFF, 0xFD, 0xF6)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xB9, 0xA3, 0x77)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(6, 2, 6, 2),
+            Margin = new Thickness(0, 0, 8, 0),
+            ToolTip = "同步主机端口，修改后重启应用生效",
+        };
+        var committing = false;
+        void CommitPort()
+        {
+            if (committing || _syncUi is null) return;
+            committing = true;
+            try
+            {
+                var text = portBox.Text.Trim();
+                var message = _syncUi.SetHostPort(text);
+                if (!Infrastructure.Sync.SyncHostPort.TryParse(text, out _))
+                    portBox.Text = _syncUi.HostPort.ToString();
+                ShowSaved(_frontDoc, message);
+            }
+            finally
+            {
+                committing = false;
+            }
+        }
+        portBox.LostKeyboardFocus += (_, _) => CommitPort();
+        portBox.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            CommitPort();
+            Keyboard.ClearFocus();
+        };
+        value.Children.Add(portBox);
+
+        var copy = GhostButton("复制");
+        copy.Click += (_, _) =>
+        {
+            if (_syncUi is null) return;
+            Clipboard.SetText(_syncUi.LocalEndpoint);
+            ShowSaved(_frontDoc, "本机 IP 已复制");
+        };
+        return ValueActionRow("本机 IP", value, copy);
+    }
+
+    /// <summary>与配对码行同构的表单行：左侧标签、中间值、右侧按钮单元格（左边框满高贯穿）。</summary>
+    private FrameworkElement ValueActionRow(string label, FrameworkElement value, FrameworkElement action)
+    {
+        var paper = new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xFD, 0xF6));
+        var line = new SolidColorBrush(Brown);
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(108) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        grid.Children.Add(new Border
+        {
+            Tag = "settings-form-key",
+            Background = new SolidColorBrush(Color.FromArgb(0x2E, 0x8A, 0x6A, 0x3F)),
+            BorderBrush = line,
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Padding = new Thickness(8, 6, 8, 6),
+            Child = new TextBlock
+            {
+                Text = label,
+                FontSize = 12.5,
+                FontFamily = Serif(),
+                Foreground = new SolidColorBrush(Body),
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+
+        var valueCell = new Border
+        {
+            Tag = "settings-form-value",
+            Background = paper,
+            Padding = new Thickness(10, 6, 10, 6),
+            Child = value,
+        };
+        Grid.SetColumn(valueCell, 1);
+        grid.Children.Add(valueCell);
+
+        var actionCell = new Border
+        {
+            Background = paper,
+            BorderBrush = line,
+            BorderThickness = new Thickness(1, 0, 0, 0),
+            Padding = new Thickness(8, 6, 8, 6),
+            Child = action,
+        };
+        Grid.SetColumn(actionCell, 2);
+        grid.Children.Add(actionCell);
+
+        return new Border
+        {
+            Tag = "settings-form-row",
+            MinHeight = 46,
+            Margin = new Thickness(0, 6, 0, 0),
+            BorderBrush = line,
+            BorderThickness = new Thickness(1),
+            Child = grid,
+        };
     }
 
     /// <summary>配对码整行：与角色行同一结构，分隔线来自右侧按钮单元格的左边框，满高贯穿整行。</summary>

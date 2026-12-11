@@ -53,6 +53,9 @@ public sealed class SyncServerHostedService : IHostedService
     public long Revision { get; private set; }
     public string PairingCode { get; private set; }
 
+    /// <summary>Kestrel 是否已成功绑定端口；失败时发现层不再广告这个不可达端点。</summary>
+    public bool IsListening { get; private set; }
+
     public SyncServerHostedService(SyncOptions options, TimeProvider? clock = null)
     {
         _options = options;
@@ -232,10 +235,27 @@ public sealed class SyncServerHostedService : IHostedService
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 5 * 1024 * 1024);
         _app = builder.Build();
         _app.MapSyncEndpoints(this);
+
+        // 必须同步等待绑定结果：RunAsync 的失败 Task 无人观察时会被当作未观察异常静默丢失，
+        // 端口被占用/无权限时界面收不到任何提示（2026-12-11）。失败不阻断应用启动，改为通知系统错误。
+        var started = false;
+        try
+        {
+            await _app.StartAsync(cancellationToken);
+            started = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "同步主机启动失败，端口 {Port}", _options.Port);
+            _options.ServerStartFailed?.Invoke(ex);
+        }
+
+        if (!started) return;
+        IsListening = true;
+
         Log.Information("同步主机启动，数据空间 {StoreId}，版本 {Revision}，端口 {Port}",
             StoreId, Revision, _options.Port);
         _options.StatusChanged?.Invoke(new SyncStatus(SyncPhase.Hosting, false, null));
-        _ = _app.RunAsync(cancellationToken);
         if (_store is ISyncOperationStore)
         {
             _ = Task.Run(async () =>
@@ -250,11 +270,13 @@ public sealed class SyncServerHostedService : IHostedService
                 }
             }, CancellationToken.None);
         }
+
         await Task.CompletedTask;
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        IsListening = false;
         CloseAllConnections();
         if (_app is not null)
         {

@@ -22,6 +22,9 @@ public sealed class AppSettings
     /// <summary>主机地址（client 用；空 = 未连接）。</summary>
     public string SyncHostUrl { get; set; } = "";
 
+    /// <summary>同步主机 HTTP 端口（Kestrel 监听，修改后重启应用生效）。</summary>
+    public int SyncHostPort { get; set; } = 58080;
+
     /// <summary>本机同步展示名；空 = 使用电脑名（只影响展示与发现，不参与身份裁决）。</summary>
     public string SyncDeviceName { get; set; } = "";
 

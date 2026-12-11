@@ -87,12 +87,13 @@ public sealed class SettingsDocumentStyleTests
                 GetField<SettingsCategory>(front, "Category").Key.ShouldBe("sync");
                 GetField<SettingsCategory>(front, "Category").Title.ShouldBe("同步连接");
                 var syncBody = (FrameworkElement)GetField<ContentControl>(front, "BodyHost").Content;
-                Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-row")).ShouldBe(5);
-                Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-key")).ShouldBe(5);
-                Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-value")).ShouldBe(6);
+                Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-row")).ShouldBe(6);
+                Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-key")).ShouldBe(6);
+                Descendants<FrameworkElement>(syncBody).Count(element => Equals(element.Tag, "settings-form-value")).ShouldBe(7);
                 Descendants<TextBlock>(syncBody).Any(text => text.Text == "主机：其他设备连接到本机。").ShouldBeTrue();
                 Descendants<TextBlock>(syncBody).Any(text => text.Text == "客户端：连接主机。").ShouldBeTrue();
-                Descendants<TextBlock>(syncBody).Any(text => text.Text == "修改后需重启应用。").ShouldBeTrue();
+                Descendants<TextBlock>(syncBody).Any(text => text.Text == "修改后需重启应用。").ShouldBeFalse();
+                Descendants<TextBlock>(syncBody).Any(text => text.Text == "本机 IP").ShouldBeTrue();
                 var roleDescriptions = Descendants<Border>(syncBody)
                     .Where(border => Equals(border.Tag, "settings-role-description")).ToArray();
                 roleDescriptions.Length.ShouldBe(2);

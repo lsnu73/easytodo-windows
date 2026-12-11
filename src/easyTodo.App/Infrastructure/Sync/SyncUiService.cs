@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Windows;
 using easyTodo.App.Services;
 using easyTodo.Core;
@@ -60,6 +63,59 @@ public sealed class SyncUiService
         _settings.Save();
         Log.Information("同步设备名已修改为 {DeviceName}", name);
         return "设备名已保存，重启应用后生效";
+    }
+
+    /// <summary>本机局域网 IPv4（优先有默认网关的已启用网卡）；找不到时回退 127.0.0.1。</summary>
+    public string LocalAddress
+    {
+        get
+        {
+            try
+            {
+                var fallback = (string?)null;
+                foreach (var network in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (network.OperationalStatus != OperationalStatus.Up ||
+                        network.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                        continue;
+                    var properties = network.GetIPProperties();
+                    var address = properties.UnicastAddresses
+                        .Select(unicast => unicast.Address)
+                        .FirstOrDefault(candidate =>
+                            candidate.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(candidate));
+                    if (address is null) continue;
+                    fallback ??= address.ToString();
+                    var hasGateway = properties.GatewayAddresses.Any(gateway =>
+                        gateway.Address.AddressFamily == AddressFamily.InterNetwork &&
+                        !IPAddress.IsLoopback(gateway.Address));
+                    if (hasGateway) return address.ToString();
+                }
+                if (fallback is not null) return fallback;
+            }
+            catch (NetworkInformationException ex)
+            {
+                Log.Warning(ex, "读取本机 IP 地址失败，回退回环地址");
+            }
+            return IPAddress.Loopback.ToString();
+        }
+    }
+
+    /// <summary>当前主机端口；越界值回退协议默认端口 58080。</summary>
+    public int HostPort => _settings.Settings.SyncHostPort is >= 1 and <= 65535
+        ? _settings.Settings.SyncHostPort
+        : SyncProtocol.DefaultHttpPort;
+
+    public string LocalEndpoint => SyncHostPort.Endpoint(LocalAddress, HostPort);
+
+    /// <summary>修改主机端口（重启应用后 Kestrel 与 mDNS 广告才使用新端口）。</summary>
+    public string SetHostPort(string text)
+    {
+        if (!SyncHostPort.TryParse(text, out var port)) return "端口必须是 1–65535 的数字";
+        if (port == HostPort) return $"本机端口仍为 {port}";
+        _settings.Settings.SyncHostPort = port;
+        _settings.Save();
+        Log.Information("同步主机端口已设置为 {Port}，重启应用后生效", port);
+        return $"端口已改为 {port}，重启应用后生效";
     }
 
     /// <summary>标题栏同步芯片点击：客户端取消防抖立即对账；主机立即推送本地变更并广播当前版本。</summary>

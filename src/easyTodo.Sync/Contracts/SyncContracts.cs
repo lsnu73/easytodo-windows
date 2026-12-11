@@ -67,6 +67,9 @@ public sealed class SyncOptions
     /// <summary>真实同步状态回调（UI 层只消费，不参与协议）。</summary>
     public Action<SyncStatus>? StatusChanged { get; set; }
 
+    /// <summary>主机 Kestrel 绑定端口失败（端口被占用或无权限）时回调；UI 层据此发布系统错误通知。</summary>
+    public Action<Exception>? ServerStartFailed { get; set; }
+
     private string StateDir => DataDirectory
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "easyTodo", "data");
 

@@ -50,6 +50,11 @@ public sealed class SyncDiscoveryService : IHostedService, IDisposable
     {
         if (IsHost)
         {
+            if (!_server.IsListening)
+            {
+                Log.Warning("同步主机未成功监听端口，跳过 mDNS/UDP 发现广告");
+                return Task.CompletedTask;
+            }
             StartAdvertising();
             StartUdpResponder();
         }
