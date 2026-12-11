@@ -31,14 +31,10 @@ public partial class ReminderPopupWindow : Window
     private int _mailNo;
     private bool _closing;
     private bool _busy;
-    private bool _acted;
 
     private static readonly Brush SealInk = new SolidColorBrush(Color.FromRgb(0x7F, 0xAE, 0x97));
 
     private sealed record ReminderRow(TodoTask Task);
-
-    /// <summary>用户未完成/延期就关闭提醒（含关闭按钮、Esc、应用退出）时触发，用于补写通知中心。</summary>
-    public event Action<TodoTask>? ReminderDismissed;
 
     public ReminderPopupWindow(TodoService service, ReminderScheduler scheduler, Action? playSound = null)
     {
@@ -50,11 +46,7 @@ public partial class ReminderPopupWindow : Window
         var desktop = SystemParameters.WorkArea;
         Left = Math.Max(desktop.Left, desktop.Right - Width - 18);
         Top = Math.Max(desktop.Top, desktop.Bottom - Height - 18);
-        Closing += (_, _) =>
-        {
-            _closing = true;
-            RaiseUnhandled();
-        };
+        Closing += (_, _) => _closing = true;
     }
 
     /// <summary>邮戳弧形 PARAVION：逐字母沿上半圆（半径 27，与邮戳同心）切线排布。</summary>
@@ -115,7 +107,6 @@ public partial class ReminderPopupWindow : Window
         if (row is null) { Close(); return; }
         _queue.Remove(row);
         _current = row;
-        _acted = false;
         _mailNo++;
 
         MailTag.Text = $"TODO / {_mailNo:00}";
@@ -163,7 +154,6 @@ public partial class ReminderPopupWindow : Window
     {
         if (_busy || _current is not { } current) return;
         _busy = true;
-        _acted = true;
         HideFlyout();
         Stamp(complete, minutes);
         try
@@ -185,7 +175,6 @@ public partial class ReminderPopupWindow : Window
         _busy = true;
         HideFlyout();
         _current = null;
-        ReminderDismissed?.Invoke(current.Task);
         PlayFlyOut();
         await Task.Delay(Motion(480));
         _busy = false;
@@ -199,20 +188,11 @@ public partial class ReminderPopupWindow : Window
         PlayFlyOut();
         await Task.Delay(Motion(430));
         _current = null;
-        _acted = false;
         _busy = false;
         ShowNext();
     }
 
-    /// <summary>窗口关闭时把当前未处理和仍排队中的提醒补写为待办到期记录。</summary>
-    private void RaiseUnhandled()
-    {
-        if (_current is { } current && !_acted) ReminderDismissed?.Invoke(current.Task);
-        foreach (var row in _queue) ReminderDismissed?.Invoke(row.Task);
-        _queue.Clear();
-        _current = null;
-    }
-
+    /// <summary>窗口关闭时丢弃当前未处理与仍排队中的提醒；通知中心由调度层的 5 分钟延迟补写。</summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;

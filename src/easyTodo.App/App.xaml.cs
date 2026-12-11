@@ -11,6 +11,7 @@ using easyTodo.Core.Abstractions;
 using easyTodo.Core.Storage;
 using easyTodo.Sync.Composition;
 using easyTodo.Sync.Contracts;
+using easyTodo.Sync.Server;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
@@ -30,6 +31,8 @@ public partial class App : Application
     private DispatcherTimer? _notificationPruneTimer;
     private ExitReason _exitReason = ExitReason.Unknown;
     private bool _sessionMarkerOwned;
+    private readonly Dictionary<string, (Core.Models.TodoTask Task, CancellationTokenSource Cancellation)> _pendingDueNotifications = [];
+    private Core.TodoService? _todo;
 
     /// <summary>退出标记：托盘「退出」后允许主窗真正关闭。</summary>
     public static bool IsExiting { get; private set; }
@@ -50,18 +53,21 @@ public partial class App : Application
         DispatcherUnhandledException += (_, e) =>
         {
             Log.Error(e.Exception, "UI 线程未捕获异常");
-            PublishErrorNotification("界面操作遇到错误，详情已写入运行日志", e.Exception);
+            PublishErrorNotificationSafe("界面操作遇到错误，详情已写入运行日志", e.Exception);
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             if (e.IsTerminating) _exitReason = ExitReason.UnhandledException;
             Log.Fatal(e.ExceptionObject as Exception, "AppDomain 未捕获异常，终止={IsTerminating}", e.IsTerminating);
-            PublishErrorNotification("软件发生严重错误，详情已写入运行日志", e.ExceptionObject as Exception);
+            PublishErrorNotificationSafe("软件发生严重错误，详情已写入运行日志", e.ExceptionObject as Exception);
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
+            // 后台任务（如 Kestrel 绑定端口、fire-and-forget 推送）异常必须进通知中心；
+            // 只写日志会让用户完全看不到故障（2026-12-11 端口占用实测）。
             Log.Error(e.Exception, "后台任务未观察异常");
+            PublishErrorNotificationSafe("后台任务发生未处理异常，详情已写入运行日志", e.Exception);
             e.SetObserved();
         };
         // FailFast / 原生崩溃无法被托管事件捕获；这里只留下底层异常的线索，真正的崩溃记录由 CrashLogRecovery 在下次启动时导入。
@@ -139,9 +145,13 @@ public partial class App : Application
                 {
                     var settings = sp.GetRequiredService<SettingsStore>().Settings;
                     var viewModel = sp.GetRequiredService<TaskListViewModel>();
+                    var port = settings.SyncHostPort is >= 1 and <= 65535
+                        ? settings.SyncHostPort
+                        : SyncProtocol.DefaultHttpPort;
                     return new SyncOptions
                     {
                         Role = settings.Role,
+                        Port = port,
                         HostUrl = string.IsNullOrWhiteSpace(settings.SyncHostUrl) ? null : settings.SyncHostUrl,
                         StoreId = string.IsNullOrWhiteSpace(settings.SyncStoreId) ? null : settings.SyncStoreId,
                         Token = string.IsNullOrWhiteSpace(settings.SyncToken) ? null : settings.SyncToken,
@@ -152,6 +162,8 @@ public partial class App : Application
                         ManualDisconnect = settings.SyncManualDisconnect,
                         TaskStore = sp.GetRequiredService<ISyncTaskStore>(),
                         StatusChanged = viewModel.UpdateSyncStatus,
+                        ServerStartFailed = ex =>
+                            PublishErrorNotificationSafe(SyncServerFailure.Describe(ex, port), ex),
                     };
                 });
 
@@ -186,6 +198,7 @@ public partial class App : Application
             .Build();
 
         _hostStatic = _host;
+        _todo = _host.Services.GetRequiredService<Core.TodoService>();
         _host.Services.GetRequiredService<ITodoStore>().SaveFailed += (_, failure) =>
         {
             Log.Error(failure.Error, "任务保存失败，阶段 {Stage}，文件 {FilePath}，任务数 {TaskCount}",
@@ -202,9 +215,13 @@ public partial class App : Application
         _host.Services.GetRequiredService<SyncClientBridge>(); // 先挂变更/网络转发，再启动同步引擎
         var clock = _host.Services.GetRequiredService<TimeProvider>();
 
-        // 应用运行中到期：只弹桌面右下角提醒；用户不处理关闭弹窗时才补写通知中心
+        // 应用运行中到期：桌面右下角弹提醒；用户 5 分钟内未处理才补写通知中心（完成/延期跳过）
         scheduler.ReminderDue += task =>
-            Dispatcher.Invoke(() => GetPopup().AddRange([task]));
+            Dispatcher.Invoke(() =>
+            {
+                GetPopup().AddRange([task]);
+                ScheduleDueNotification(task);
+            });
 
         // 启动补偿：应用当时未运行，错过桌面提醒，直接写入通知中心
         scheduler.ReminderMissed += task =>
@@ -235,7 +252,20 @@ public partial class App : Application
         _notificationPruneTimer.Tick += (_, _) => notifications.PruneExpired();
         _notificationPruneTimer.Start();
 
-        await _host.StartAsync();
+        try
+        {
+            await _host.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            // 宿主启动失败时窗口尚未创建，也要让用户看到原因（通知落盘，下次启动可在通知中心查看）
+            Log.Error(ex, "应用宿主启动失败");
+            PublishErrorNotificationSafe("软件启动失败，详情已写入运行日志", ex);
+            MessageBox.Show($"easyTodo 启动失败：{ex.Message}", "easyTodo",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            RequestExit(ExitReason.UnhandledException);
+            return;
+        }
         Log.Information("应用宿主启动完成");
 
         _ = _host.Services.GetRequiredService<UpdateService>().CheckForUpdatesOnStartupAsync();
@@ -263,8 +293,53 @@ public partial class App : Application
         _popup = new Views.ReminderPopupWindow(
             _host!.Services.GetRequiredService<TodoService>(),
             _host.Services.GetRequiredService<ReminderScheduler>());
-        _popup.ReminderDismissed += PublishDueNotification;
         return _popup;
+    }
+
+    /// <summary>弹窗显示后起 5 分钟计时；到点仍未完成/延期（提醒时刻未变化）才补写通知中心。</summary>
+    private void ScheduleDueNotification(Core.Models.TodoTask task)
+    {
+        var key = ReminderNotifications.SourceKey(task);
+        if (_pendingDueNotifications.ContainsKey(key)) return;
+        var cancellation = new CancellationTokenSource();
+        _pendingDueNotifications[key] = (task, cancellation);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(DueNotificationDelay.Delay, cancellation.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                if (!_pendingDueNotifications.Remove(key)) return;
+                if (DueNotificationDelay.ShouldPublish(task, FindTask(task.Id))) PublishDueNotification(task);
+            });
+        });
+    }
+
+    private Core.Models.TodoTask? FindTask(Guid id) =>
+        _todo?.All().FirstOrDefault(task => task.Id == id);
+
+    /// <summary>退出前把尚未到点的到期提醒补写通知中心，避免未处理提醒丢失。</summary>
+    private void FlushPendingDueNotifications()
+    {
+        foreach (var (task, cancellation) in _pendingDueNotifications.Values)
+        {
+            cancellation.Cancel();
+            try
+            {
+                if (DueNotificationDelay.ShouldPublish(task, FindTask(task.Id))) PublishDueNotification(task);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "退出前补写到期通知失败");
+            }
+        }
+        _pendingDueNotifications.Clear();
     }
 
     /// <summary>补写一条待办到期记录；同一提醒时刻经来源键去重。</summary>
@@ -322,6 +397,21 @@ public partial class App : Application
         }
     }
 
+    /// <summary>任意线程的安全入口：后台任务的未观察异常来自终结器线程，必须切回 UI 线程再发布。</summary>
+    private void PublishErrorNotificationSafe(string message, Exception? error)
+    {
+        try
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            if (Dispatcher.CheckAccess()) PublishErrorNotification(message, error);
+            else Dispatcher.BeginInvoke(() => PublishErrorNotification(message, error));
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "错误通知写入失败");
+        }
+    }
+
     private void ShowSaveFailure(Core.Abstractions.TaskSaveFailure failure)
     {
         if (_saveFailureOpen || IsExiting) return;
@@ -364,6 +454,7 @@ public partial class App : Application
         try
         {
             _notificationPruneTimer?.Stop();
+            FlushPendingDueNotifications();
             try
             {
                 _singleInstanceMutex?.ReleaseMutex();
