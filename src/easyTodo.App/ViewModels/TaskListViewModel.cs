@@ -29,15 +29,26 @@ public partial class TaskListViewModel : ObservableObject
         _clock = clock ?? TimeProvider.System;
         WeakReferenceMessenger.Default.Register<TasksChangedMessage>(this, (_, _) =>
         {
-            Refresh(dataChanged: true);
+            RunOnUi(() => Refresh(dataChanged: true));
         });
         Refresh();
+    }
+
+    /// <summary>后台线程（详情纸防抖保存、同步回拉）也会广播任务变化；触摸 WPF 集合前必须切回 UI 线程。</summary>
+    private static void RunOnUi(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.CheckAccess()) action();
+        else dispatcher.BeginInvoke(action);
     }
 
     // ===== 纸张视图 =====
     [ObservableProperty] private SheetViewId _currentView = SheetViewId.Today;
 
     public ObservableCollection<TaskItemViewModel> Items { get; } = [];
+
+    /// <summary>今天/近7天纸顶部「逾期」分类：未完成且已过展示时间（不再把时间芯片染红）。</summary>
+    public ObservableCollection<TaskItemViewModel> OverdueItems { get; } = [];
 
     /// <summary>纸堆预览计数（viewId → count，按顺序过滤后的可见数）。</summary>
     public IReadOnlyDictionary<SheetViewId, int> PreviewCounts { get; private set; } =
@@ -120,6 +131,7 @@ public partial class TaskListViewModel : ObservableObject
 
         Items.Clear();
         CompletedItems.Clear();
+        OverdueItems.Clear();
 
         if (filter is { } f)
         {
@@ -215,7 +227,11 @@ public partial class TaskListViewModel : ObservableObject
                 if (CurrentView == SheetViewId.Week && eff is { } weekDue)
                     vm.WeekGroup = GroupLabel(weekDue, now); // 虚拟展开实例按发生日分组（同任务多行各有组标签）
                 vm.RefreshChips(now, _service.DeviceId);
-                Items.Add(vm);
+                // 逾期分类（2026-12-11）：今天/近7天纸里已过展示时间的活动任务移到顶部「逾期」组
+                if (dayView && OverdueGroupPolicy.Belongs(vm.EffectiveDue, t.Status, deleted: false, now))
+                    OverdueItems.Add(vm);
+                else
+                    Items.Add(vm);
             }
         }
 

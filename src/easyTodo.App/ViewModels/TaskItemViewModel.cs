@@ -56,10 +56,8 @@ public partial class TaskItemViewModel(TodoTask task, int stepTotal = 0, int ste
         {
             var local = due.LocalDateTime;
             var sameDay = local.Date == now.LocalDateTime.Date;
-            // 逾期红色（2026-11-22 用户口径）：设置的时间已过且未完成 → 时间芯片转红；已完成不染红
-            var overdue = Task.Status == TaskStatus.Active && due < now;
-            chips.Add(new ChipViewModel((sameDay ? "" : $"{local.Month}/{local.Day} ") + local.ToString("HH:mm"),
-                overdue ? "timeod" : "time"));
+            // 逾期不再染红（2026-12-11）：逾期任务归入纸张顶部「逾期」分类，时间芯片保持普通样式
+            chips.Add(new ChipViewModel((sameDay ? "" : $"{local.Month}/{local.Day} ") + local.ToString("HH:mm"), "time"));
         }
         else
         {

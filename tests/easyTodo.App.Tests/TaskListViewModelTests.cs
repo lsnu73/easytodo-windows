@@ -164,6 +164,25 @@ public sealed class TaskListViewModelTests
         vm.SnackText.ShouldBe("已恢复");
     }
 
+    [Fact]
+    public void Today_groups_past_due_active_task_into_overdue_collection()
+    {
+        var today = Now.LocalDateTime.Date;
+        var overdue = NewTask("早会", today, 9);   // 09:00 早于固定时钟 12:00
+        var upcoming = NewTask("午后", today, 15);
+        var done = NewTask("已办", today, 10);
+        done.Status = TaskStatus.Completed;
+        var (vm, _) = NewViewModel(overdue, upcoming, done);
+
+        vm.CurrentView = SheetViewId.Today;
+        vm.Refresh();
+
+        vm.OverdueItems.Select(item => item.Task.Id).ShouldBe([overdue.Id]);
+        vm.Items.Select(item => item.Task.Id).ShouldBe([upcoming.Id]);
+        vm.CompletedItems.Select(item => item.Task.Id).ShouldBe([done.Id]);
+        vm.Items.Single().Chips.Single(chip => chip.Kind == "time").Kind.ShouldBe("time");
+    }
+
     private static (TaskListViewModel Vm, TodoService Service) NewViewModel(params TodoTask[] tasks)
     {
         var store = new MemoryStore(tasks);

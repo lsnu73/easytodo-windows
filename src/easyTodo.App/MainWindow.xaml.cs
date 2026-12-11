@@ -1526,6 +1526,15 @@ public partial class MainWindow : Window
 
         var items = _vm.Items;
 
+        var showOverdueGroup = view is SheetViewId.Today or SheetViewId.Week && _vm.OverdueItems.Count > 0;
+        if (showOverdueGroup)
+        {
+            // 「逾期」分类（2026-12-11）：不再把时间芯片染红，改为纸张顶部单独成组
+            panel.Children.Add(BuildGroupHeader(OverdueGroupPolicy.Header, dateHeader: true));
+            foreach (var item in _vm.OverdueItems)
+                panel.Children.Add(BuildItemRow(item, trash: false));
+        }
+
         if (view == SheetViewId.Week)
         {
             string? lastGroup = null;
@@ -1557,7 +1566,8 @@ public partial class MainWindow : Window
         // 2026-11-22：列表尾部 chainhide 提示（「另有 N 项排在后续顺序里…」）按用户口径移除；
         // 被前置挡住的任务仍隐藏，分步进度改由行内「i/N」序号芯片表达
 
-        if (items.Count == 0 && (view != SheetViewId.Today || _vm.CompletedItems.Count == 0))
+        if (items.Count == 0 && _vm.OverdueItems.Count == 0 &&
+            (view != SheetViewId.Today || _vm.CompletedItems.Count == 0))
         {
             var (icon, text) = view switch
             {
@@ -1889,7 +1899,6 @@ public partial class MainWindow : Window
         var (foreground, border, background) = chip.Kind switch
         {
             "time" => ((Brush)FindResource("BlueBrush"), Color.FromArgb(0x66, 0x2F, 0x5D, 0x8A), Color.FromArgb(0x12, 0x2F, 0x5D, 0x8A)),
-            "timeod" => ((Brush)FindResource("RedBrush"), Color.FromArgb(0x8C, 0xB0, 0x3A, 0x3A), Color.FromArgb(0x1A, 0xB0, 0x3A, 0x3A)), // 逾期红（2026-11-22：设置时间已过且未完成）
             "nd" => ((Brush)FindResource("Ink3Brush"), Color.FromArgb(0x80, 0xA5, 0x94, 0x7C), Color.FromArgb(0x1A, 0xA5, 0x94, 0x7C)),
             "rem" => ((Brush)FindResource("RemBrush"), Color.FromArgb(0x80, 0xD9, 0x8E, 0x32), Color.FromArgb(0x1A, 0xD9, 0x8E, 0x32)),
             "rep" => ((Brush)FindResource("GreenBrush"), Color.FromArgb(0x66, 0x3E, 0x7A, 0x5E), Color.FromArgb(0x12, 0x3E, 0x7A, 0x5E)),
