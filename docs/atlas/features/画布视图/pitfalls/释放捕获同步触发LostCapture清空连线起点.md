@@ -1,6 +1,5 @@
 # 连线松手不成立：ReleaseMouseCapture 同步触发 LostMouseCapture 清空手势状态
 
-- 首次出现：2026-11-19（画布交互重写收尾，用户实测报「连线动画有但连不上」）
 - 影响范围：全局画布铜点连线（FinishCanvasConnect）；任何「收尾时先释放捕获、再读手势状态」的写法
 - 复现条件：铜点按下拖出临时线 → 移到子卡上松手 → 临时线消失但父子关系不建立、无提示纸条
 
@@ -29,11 +28,15 @@ WPF `ReleaseMouseCapture()` **同步** raised `LostMouseCapture`。画板级兜�
 ## 复发防护
 
 - 手势收尾统一顺序：**清自身状态 → 释放捕获 → 用局部变量继续业务**；禁止释放捕获后再读共享手势字段。
-- [map.md](../map.md)「画布双层坐标」手势坐标空间条目已补该顺序约束；architecture 编码约定「按住手势 CaptureMouse + LostMouseCapture 统一清理」同补。
+- [map.md](../../../../lore/map.md)「画布双层坐标」手势坐标空间条目已补该顺序约束；architecture 编码约定「按住手势 CaptureMouse + LostMouseCapture 统一清理」同补。
 - 新增手势种类时照抄框选/连线的收尾顺序；LostMouseCapture 兜底只负责「异常丢捕获」的取消，正常收尾不应依赖它清理。
+
+## 修订缘由
+
+空 —— 未修订。
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/画布视图.md](../../atlas/features/画布视图.md)
+- 功能文档：[atlas/features/画布视图/README.md](../README.md)
 - 触发位置：`src/easyTodo.App/MainWindow.xaml.cs:2632`（FinishCanvasConnect）、`:2504`（OnCanvasLostCapture 兜底）
-- 同族坑点：[2026-11-19-画布手势坐标与捕获四根因.md](2026-11-19-画布手势坐标与捕获四根因.md)
+- 同族坑点：[画布手势坐标与捕获四根因.md](./画布手势坐标与捕获四根因.md)

@@ -30,6 +30,6 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/纸堆主界面.md](../../atlas/features/纸堆主界面.md)、[atlas/features/日历视图.md](../../atlas/features/日历视图.md)、[atlas/features/任务详情.md](../../atlas/features/任务详情.md)
+- 功能文档：[atlas/features/纸堆主界面/README.md](../../atlas/features/纸堆主界面/README.md)、[atlas/features/日历视图.md](../../atlas/features/日历视图.md)、[atlas/features/任务详情.md](../../atlas/features/任务详情.md)
 - 触发位置：`src/easyTodo.App/MainWindow.xaml.cs:140/:152/:168`（注册）、`:693`（OnChainPaperFocusClick）、`:709`（ClickRoutesItself）
 - 语义定案：[decisions/2026-11-19-级联关闭与空日期不抽纸.md](../decisions/2026-11-19-级联关闭与空日期不抽纸.md)

@@ -26,5 +26,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/提醒调度与托盘常驻.md](../atlas/features/提醒调度与托盘常驻.md)
+- 功能文档：[atlas/features/提醒调度与托盘常驻.md](../../atlas/features/提醒调度与托盘常驻.md)
 - 触发位置：`src/easyTodo.App/easyTodo.App.csproj`（ItemGroup Using 补丁）

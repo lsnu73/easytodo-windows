@@ -1,6 +1,5 @@
 # 启动时纸堆各纸空白（无封面标题/波浪线），点击换到中央后才逐渐显示
 
-- 首次出现：2026-11-19（视觉改造 v1.3 后被用户实测发现；疑似自 PreviewPanel/FullPanel 双默认 Collapsed 起就存在）
 - 影响范围：主窗七张纸的纸堆态封面；每次启动必现
 - 复现条件：启动应用直接观察纸堆——非中央纸整面空白，点谁谁有字
 
@@ -21,7 +20,11 @@ WPF **依赖属性赋予与当前相同的值不触发 PropertyChanged 回调**�
 - 经验：**依赖属性的初始化逻辑不能只挂在 PropertyChanged 回调上**——控件构造时显式调用一次模式/外观初始化；「赋默认同值不触发回调」是 WPF 固有行为，新增带模式切换 DP 的控件照此办理。
 - 回归验证：启动应用直接看纸堆，侧纸应有「EASYTODO · 纸页 0X / 标题 / 页数 / 波浪线」。
 
+## 修订缘由
+
+空 —— 未修订。
+
 ## 相关功能代码
 
-- 功能文档：[atlas/features/纸堆主界面.md](../../atlas/features/纸堆主界面.md)
+- 功能文档：[atlas/features/纸堆主界面/README.md](../README.md)
 - 触发位置：`src/easyTodo.App/Views/SheetView.xaml.cs:56`（ctor 补 UpdateMode）、`src/easyTodo.App/MainWindow.xaml.cs:304`（同值赋值点）
