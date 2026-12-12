@@ -1690,6 +1690,8 @@ public partial class MainWindow : Window
             FontSize = dateHeader ? 17 : 11,
             FontWeight = dateHeader ? FontWeights.Bold : FontWeights.SemiBold,
             Foreground = dateHeader ? (Brush)FindResource("InkBrush") : (Brush)FindResource("Ink2Brush"),
+            // 分类标题在 42px 组头内垂直居中（此前贴顶）
+            VerticalAlignment = VerticalAlignment.Center,
         };
         grid.Children.Add(tb);
         if (dateHeader) return grid;
