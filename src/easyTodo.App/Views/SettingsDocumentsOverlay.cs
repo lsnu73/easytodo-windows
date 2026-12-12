@@ -11,6 +11,7 @@ using easyTodo.App.Ai;
 using easyTodo.App.Infrastructure;
 using easyTodo.App.Services;
 using easyTodo.App.ViewModels;
+using easyTodo.Core.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Path = System.IO.Path;
 
@@ -177,7 +178,6 @@ public sealed class SettingsDocumentsOverlay : Grid
     private TextBlock? _hotkeyNote;
     private readonly Dictionary<string, Button> _hotkeyTags = [];
     private readonly Dictionary<string, Button> _pageTags = [];
-    private readonly List<FrameworkElement> _hotkeyPages = []; // 快捷键页分页正文（每页一个双列 Grid，块整块装箱）
     private ContentControl? _pairedDevicesHost;
     private bool _busy; // 开合动画进行中防重入
     private Point _origin = new(120, 20); // 「设置」按钮中心（资料抛出/收回的起点）
@@ -1068,13 +1068,12 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         var innerW = Math.Max(120, paperW - 70); // 正文宽 = 纸宽 - 左侧打孔带与右边距
         var bodyH = front ? BodyHeight(doc, innerW, paperH) : doc.BodyH;
-        // 快捷键页正文按实测宽高装箱分页，纸面宽高变化都要重排；其余页含文本输入框，尺寸变化不重建以免丢焦点
-        var repaginate = !changed && front && doc.Category.Key == "hotkey" && (Math.Abs(bodyH - doc.BodyH) > 0.5 || Math.Abs(innerW - doc.BodyW) > 0.5);
+        // 快捷键页按实测列宽分列，纸宽变化要重排；其余页含文本输入框，尺寸变化不重建以免丢焦点
+        var reflow = !changed && front && doc.Category.Key == "hotkey" && Math.Abs(innerW - doc.BodyW) > 0.5;
 
-        if (changed || repaginate)
+        if (changed || reflow)
         {
-            if (repaginate) EndCapture(); // 重排会换掉键位按钮，先把录入收尾
-            else doc.BodyPage = 0;        // 换到别的资料（或首次居中）从第一页看起；只是缩放重排则留在当前页
+            if (reflow) EndCapture(); // 重排会换掉键位按钮，先把录入收尾
             doc.BodyW = innerW;
             doc.BodyH = bodyH;
             doc.BodyHost.Content = front ? BuildFrontBody(doc) : null;
@@ -1089,7 +1088,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     }
 
     /// <summary>正文可用高度 = 纸张高 - 上下内边距（18+20）- 页眉三行实测高（标题行 / 提示行 / 双细线）。
-    /// 快捷键页据此装箱分页，所以页眉必须先摆成当前形态（Visibility 已按 front 设好）再量，并为页脚反馈注记预留 28px。</summary>
+    /// 页眉必须先摆成当前形态（Visibility 已按 front 设好）再量。</summary>
     private static double BodyHeight(DocSheet doc, double innerW, double paperH)
     {
         doc.HeaderRow.Measure(new Size(innerW, double.PositiveInfinity));
@@ -1097,7 +1096,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         doc.RulePanel.Measure(new Size(innerW, double.PositiveInfinity));
         var head = doc.HeaderRow.DesiredSize.Height + doc.HintText.DesiredSize.Height + 7
             + doc.RulePanel.DesiredSize.Height + 9;
-        return Math.Max(120, paperH - 38 - head - (doc.Category.Key == "hotkey" ? 28 : 0));
+        return Math.Max(120, paperH - 38 - head);
     }
 
     /// <summary>当前资料的内联编辑正文（按分类）。文本改动防抖存档；胶囊/开关即时存档。</summary>
@@ -1129,7 +1128,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             _vm.SaveWidget(notify: false);
         }));
         stack.Children.Add(NoteLine("桌面组件只显示今日待办；任务数据与同步状态见「同步连接」资料。", 14));
-        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
     }
 
     /// <summary>同步连接（开发文档 §10.1）：角色、设备标识、主机配对与已配对设备、客户端发现与连接。</summary>
@@ -1170,7 +1169,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             stack.Children.Add(ClientActionsPanel(pinBox));
             stack.Children.Add(NoteLine("首次连接新主机且本机已有任务时会询问合并方式；取消不会修改本地任务。", 12));
         }
-        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
     }
 
     private FrameworkElement LocalDeviceRow(string deviceName, string? deviceId)
@@ -1189,7 +1188,18 @@ public sealed class SettingsDocumentsOverlay : Grid
         rename.Click += (_, _) =>
         {
             if (_syncUi is null) return;
-            var name = RenameDeviceDialog.Show(Window.GetWindow(this), "修改设备名", _syncUi.DeviceName);
+            var name = PaperInputDialog.Show(
+                Window.GetWindow(this),
+                "修改设备名",
+                "设备名会在本机同步设置与主机设备列表中显示。",
+                "设备名",
+                _syncUi.DeviceName,
+                text => text.Length switch
+                {
+                    0 => ("设备名不能为空", true),
+                    > 40 => ("设备名不能超过 40 个字符", true),
+                    _ => (null, false),
+                });
             if (name is null) return;
             ShowSaved(_frontDoc, _syncUi.RenameDevice(name));
             RefreshSyncPage();
@@ -1197,69 +1207,27 @@ public sealed class SettingsDocumentsOverlay : Grid
         return ValueActionRow("本机设备", value, rename);
     }
 
-    /// <summary>本机 IP 行：IP + 可编辑端口 + 复制按钮（右侧按钮单元格带左边框）。</summary>
+    /// <summary>本机 IP 行：IP:端口 只读展示 + 复制；改端口走自定义弹窗（自动检测占用）。</summary>
     private FrameworkElement LocalAddressRow()
     {
         var address = _syncUi?.LocalAddress ?? "127.0.0.1";
         var port = _syncUi?.HostPort ?? 58080;
-        var value = new StackPanel
+        var value = new TextBlock
         {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        value.Children.Add(new TextBlock
-        {
-            Text = $"{address}:",
+            Text = $"{address}:{port}",
             FontFamily = Mono(),
             FontSize = 12.5,
             Foreground = new SolidColorBrush(Body),
             VerticalAlignment = VerticalAlignment.Center,
-        });
-
-        var portBox = new TextBox
-        {
-            Text = port.ToString(),
-            Width = 64,
-            Height = 26,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            FontFamily = Mono(),
-            FontSize = 12.5,
-            Foreground = new SolidColorBrush(Ink),
-            Background = new SolidColorBrush(Color.FromArgb(0xD8, 0xFF, 0xFD, 0xF6)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0xB9, 0xA3, 0x77)),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(6, 2, 6, 2),
-            Margin = new Thickness(0, 0, 8, 0),
-            ToolTip = "同步主机端口，修改后重启应用生效",
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = _syncUi?.LocalEndpoint,
         };
-        var committing = false;
-        void CommitPort()
-        {
-            if (committing || _syncUi is null) return;
-            committing = true;
-            try
-            {
-                var text = portBox.Text.Trim();
-                var message = _syncUi.SetHostPort(text);
-                if (!Infrastructure.Sync.SyncHostPort.TryParse(text, out _))
-                    portBox.Text = _syncUi.HostPort.ToString();
-                ShowSaved(_frontDoc, message);
-            }
-            finally
-            {
-                committing = false;
-            }
-        }
-        portBox.LostKeyboardFocus += (_, _) => CommitPort();
-        portBox.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Enter) return;
-            e.Handled = true;
-            CommitPort();
-            Keyboard.ClearFocus();
-        };
-        value.Children.Add(portBox);
 
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         var copy = GhostButton("复制");
         copy.Click += (_, _) =>
         {
@@ -1267,7 +1235,34 @@ public sealed class SettingsDocumentsOverlay : Grid
             Clipboard.SetText(_syncUi.LocalEndpoint);
             ShowSaved(_frontDoc, "本机 IP 已复制");
         };
-        return ValueActionRow("本机 IP", value, copy);
+        var changePort = GhostButton("修改端口");
+        changePort.Margin = new Thickness(8, 0, 0, 0);
+        changePort.Click += (_, _) =>
+        {
+            if (_syncUi is null) return;
+            var text = PaperInputDialog.Show(
+                Window.GetWindow(this),
+                "修改同步端口",
+                "端口用于本机同步主机监听，修改后重启应用生效；保存前会自动检测端口是否空闲。",
+                "端口号",
+                _syncUi.HostPort.ToString(),
+                CheckPort);
+            if (text is null) return;
+            ShowSaved(_frontDoc, _syncUi.SetHostPort(text));
+            RefreshSyncPage();
+        };
+        actions.Children.Add(copy);
+        actions.Children.Add(changePort);
+        return ValueActionRow("本机 IP", value, actions);
+    }
+
+    /// <summary>端口校验：数字范围 + 占用检测；被其他程序占用时回来的是错误提示（阻止提交）。</summary>
+    private static (string? Message, bool IsError) CheckPort(string text)
+    {
+        if (!Infrastructure.Sync.SyncHostPort.TryParse(text, out var port))
+            return ("端口必须是 1–65535 的数字", true);
+        var result = Infrastructure.Sync.PortOccupancyProbe.Check(port);
+        return (Infrastructure.Sync.PortOccupancyText.Describe(port, result), !result.CanUse);
     }
 
     /// <summary>与配对码行同构的表单行：左侧标签、中间值、右侧按钮单元格（左边框满高贯穿）。</summary>
@@ -1431,29 +1426,9 @@ public sealed class SettingsDocumentsOverlay : Grid
         }));
     }
 
-    private void RefreshPairedDevicesPanel()
-    {
-        if (_pairedDevicesHost is null || _syncUi is null || !_syncUi.IsHost) return;
-        _pairedDevicesHost.Content = PairedDevicesPanel();
-    }
-
     private FrameworkElement PairedDevicesPanel()
     {
         var panel = new StackPanel();
-        var tools = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-        tools.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        tools.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var refresh = GhostButton("刷新");
-        refresh.HorizontalAlignment = HorizontalAlignment.Right;
-        refresh.Click += (_, _) =>
-        {
-            ShowSaved(_frontDoc, "已刷新设备列表");
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RefreshPairedDevicesPanel));
-        };
-        Grid.SetColumn(refresh, 1);
-        tools.Children.Add(refresh);
-        panel.Children.Add(tools);
-
         var devices = _syncUi?.ConnectedDevices ?? [];
         if (devices.Count == 0)
         {
@@ -1524,17 +1499,23 @@ public sealed class SettingsDocumentsOverlay : Grid
             panel.Children.Add(NoteLine("尚未发现主机：同网段主机需开启 mDNS/UDP 发现，或直接填写地址与配对码。", 0));
         foreach (var host in candidates)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-            row.Children.Add(new TextBlock
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var text = new TextBlock
             {
                 Text = $"{host.DeviceName} · {host.Url}",
                 FontFamily = Serif(),
                 FontSize = 12,
                 Foreground = new SolidColorBrush(Body),
                 VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = host.Url,
                 Margin = new Thickness(0, 0, 10, 0),
-            });
+            };
+            row.Children.Add(text);
             var pick = GhostButton("填入地址");
+            pick.VerticalAlignment = VerticalAlignment.Center;
             pick.Click += (_, _) =>
             {
                 _vm.SyncHostUrl = host.Url;
@@ -1542,10 +1523,12 @@ public sealed class SettingsDocumentsOverlay : Grid
                 ShowSaved(_frontDoc, "已填入主机地址，输入配对码后连接");
                 RefreshSyncPage();
             };
+            Grid.SetColumn(pick, 1);
             row.Children.Add(pick);
             panel.Children.Add(row);
         }
         var refresh = GhostButton("刷新发现");
+        refresh.HorizontalAlignment = HorizontalAlignment.Right;
         refresh.Margin = new Thickness(0, 6, 0, 0);
         refresh.Click += async (_, _) =>
         {
@@ -1558,7 +1541,12 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private FrameworkElement ClientActionsPanel(TextBox pinBox)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 10, 0, 0),
+        };
         var connect = GhostButton("连接");
         connect.Click += async (_, _) =>
         {
@@ -1652,6 +1640,14 @@ public sealed class SettingsDocumentsOverlay : Grid
             Grid.SetRow(descriptionCell, row);
             grid.Children.Add(descriptionCell);
 
+            var pills = (WrapPanel)PillGroup([(label, role)], _vm.SyncRole, v =>
+            {
+                _vm.SyncRole = v;
+                saveQuiet();
+                ShowSaved(_frontDoc, "角色已改，重启应用后生效");
+                RefreshSyncPage();
+            });
+            pills.HorizontalAlignment = HorizontalAlignment.Right;
             var valueCell = new Border
             {
                 Tag = "settings-form-value",
@@ -1659,13 +1655,8 @@ public sealed class SettingsDocumentsOverlay : Grid
                 BorderBrush = line,
                 BorderThickness = new Thickness(1, row == 0 ? 0 : 1, 0, 0),
                 Padding = new Thickness(8, 6, 8, 6),
-                Child = PillGroup([(label, role)], _vm.SyncRole, v =>
-                {
-                    _vm.SyncRole = v;
-                    saveQuiet();
-                    ShowSaved(_frontDoc, "角色已改，重启应用后生效");
-                    RefreshSyncPage();
-                }),
+                MinWidth = 84,
+                Child = pills,
             };
             Grid.SetColumn(valueCell, 2);
             Grid.SetRow(valueCell, row);
@@ -1726,7 +1717,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         foreach (var provider in _vm.AiProviders.ToArray())
             stack.Children.Add(BuildAiProviderCard(provider, doc));
         stack.Children.Add(addProviderButton);
-        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
     }
 
     private static ContextMenu BuildAiProviderMenu(Button anchor, Action<string> onSelect)
@@ -2325,7 +2316,7 @@ public sealed class SettingsDocumentsOverlay : Grid
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 8, 0, 0),
         });
-        var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
         return scroll;
     }
 
@@ -2668,13 +2659,12 @@ public sealed class SettingsDocumentsOverlay : Grid
     }
 
     /// <summary>快捷键卷宗：双列键位索引（左=动作名，虚线引导，右=键位签），同功能键位在同一块里。</summary>
-    /// <remarks>功能块按列实测高装箱，同功能键位不拆开；恢复默认按钮常驻页眉，不参与跳页。
-    /// 超过一页时在纸右缘挂一张彩色索引贴作翻页开关。可改绑动作点键位签进录入，固定键位只列不改。</remarks>
+    /// <remarks>功能块按实测高均衡分到两列，不再分页——正文整体上下滚动（无可见滚动条）。
+    /// 恢复默认按钮常驻页眉；可改绑动作点键位签进录入，固定键位只列不改。</remarks>
     private FrameworkElement BuildHotkeyBody(DocSheet doc)
     {
         _hotkeyTags.Clear();
         _pageTags.Clear();
-        _hotkeyPages.Clear();
         _hotkeyNote = null;
 
         doc.HeaderActions.Children.Clear();
@@ -2684,7 +2674,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
         var colCount = doc.BodyW >= 400 ? 2 : 1; // 纸窄到放不下两列才退回单列
         const double gap = 22;
-        var colW = (doc.BodyW - gap * (colCount - 1)) / colCount;
+        var colW = Math.Max(60, (doc.BodyW - gap * (colCount - 1)) / colCount);
 
         var blocks = new List<(FrameworkElement El, double H)>();
         void AddBlock(FrameworkElement el)
@@ -2707,83 +2697,55 @@ public sealed class SettingsDocumentsOverlay : Grid
             }
             AddBlock(HotkeyBlock(title, sub, rows));
         }
-        var contentH = Math.Max(80, doc.BodyH);
 
-        var pages = new List<List<List<FrameworkElement>>>();
-        var usedH = new List<List<double>>();
-        void NewPage()
-        {
-            var cols = new List<List<FrameworkElement>>();
-            var used = new List<double>();
-            for (var i = 0; i < colCount; i++)
-            {
-                cols.Add(new List<FrameworkElement>());
-                used.Add(0);
-            }
-            pages.Add(cols);
-            usedH.Add(used);
-        }
-        int PickColumn(List<double> used, double h)
-        {
-            var pick = -1;
-            for (var i = 0; i < used.Count; i++)
-                if (used[i] + h <= contentH && (pick < 0 || used[i] < used[pick])) pick = i;
-            return pick;
-        }
-
-        NewPage();
+        var columns = new List<FrameworkElement>[colCount];
+        var usedH = new double[colCount];
+        for (var i = 0; i < colCount; i++) columns[i] = [];
         foreach (var (el, h) in blocks)
         {
-            var col = PickColumn(usedH[^1], h);
-            if (col < 0)
-            {
-                NewPage();
-                col = Math.Max(0, PickColumn(usedH[^1], h)); // 一块比整页还高时独占一列，不丢内容
-            }
-            pages[^1][col].Add(el);
-            usedH[^1][col] += h;
+            var pick = 0;
+            for (var i = 1; i < colCount; i++)
+                if (usedH[i] < usedH[pick]) pick = i;
+            columns[pick].Add(el);
+            usedH[pick] += h;
         }
 
-        foreach (var cols in pages)
+        var grid = new Grid();
+        for (var i = 0; i < colCount; i++)
         {
-            var grid = new Grid();
-            for (var i = 0; i < cols.Count; i++)
+            if (i > 0) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(gap) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(colW) });
+            var column = new StackPanel();
+            foreach (var el in columns[i]) column.Children.Add(el);
+            Grid.SetColumn(column, 2 * i);
+            grid.Children.Add(column);
+        }
+        if (colCount > 1)
+        {
+            var divider = new Border
             {
-                if (i > 0) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(gap) });
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(colW) });
-                var column = new StackPanel();
-                foreach (var el in cols[i]) column.Children.Add(el);
-                Grid.SetColumn(column, 2 * i);
-                grid.Children.Add(column);
-            }
-            if (cols.Count > 1)
-            {
-                var divider = new Border
-                {
-                    Width = 1,
-                    Background = new SolidColorBrush(Color.FromArgb(0x40, 0x8A, 0x6A, 0x3F)),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    IsHitTestVisible = false,
-                };
-                Grid.SetColumn(divider, 1); // 两列之间的 gap 列（宽 22）
-                grid.Children.Add(divider);
-            }
-            _hotkeyPages.Add(grid);
+                Width = 1,
+                Background = new SolidColorBrush(Color.FromArgb(0x40, 0x8A, 0x6A, 0x3F)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                IsHitTestVisible = false,
+            };
+            Grid.SetColumn(divider, 1); // 两列之间的 gap 列（宽 22）
+            grid.Children.Add(divider);
         }
 
-        doc.BodyPage = Math.Clamp(doc.BodyPage, 0, _hotkeyPages.Count - 1); // 重排后页数可能变少
-        var host = new ContentControl { Content = _hotkeyPages[doc.BodyPage], VerticalAlignment = VerticalAlignment.Top };
+        var scroll = new ScrollViewer
+        {
+            Content = grid,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
         _hotkeyNote = NoteLine("", top: 8);
-        _hotkeyNote.MinHeight = 15; // 结果/报错注记常驻页脚，改绑反馈不会因翻页换位置
-
-        var root = new Grid();
-        root.Children.Add(host);
-        if (_hotkeyPages.Count > 1) root.Children.Add(HotkeyTab(doc, host, _hotkeyPages.Count));
+        _hotkeyNote.MinHeight = 15; // 结果/报错注记常驻页脚，改绑反馈不会因滚动跑丢
 
         var dock = new DockPanel();
         DockPanel.SetDock(_hotkeyNote, Dock.Bottom);
         dock.Children.Add(_hotkeyNote);
-        dock.Children.Add(root);
+        dock.Children.Add(scroll);
         return dock;
     }
 
@@ -2791,51 +2753,7 @@ public sealed class SettingsDocumentsOverlay : Grid
     private static string TrimGroup(string title, string group)
         => title.StartsWith(group, StringComparison.Ordinal) ? title[group.Length..] : title;
 
-    /// <summary>纸右缘的索引贴：显示当前页，点一下翻到下一页，最后一页翻回第一页。</summary>
-    private FrameworkElement HotkeyTab(DocSheet doc, ContentControl host, int pageCount)
-    {
-        var label = new TextBlock
-        {
-            FontFamily = Serif(),
-            FontSize = 11,
-            FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xE6)),
-            TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        var tab = new Border
-        {
-            Width = 74,
-            Height = 30,
-            Background = new SolidColorBrush(Color.FromRgb(0x7D, 0x8C, 0x6A)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x58, 0x64, 0x49)),
-            BorderThickness = new Thickness(2, 1, 1, 1),
-            CornerRadius = new CornerRadius(2, 0, 0, 2),
-            Cursor = Cursors.Hand,
-            ToolTip = "索引标记 · 点击切换快捷键页",
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 44, -62, 0),
-            Padding = new Thickness(4, 0, 8, 0),
-            Child = label,
-        };
-
-        void ShowPage() => label.Text = $"◆ {doc.BodyPage + 1:00} / {pageCount:00}";
-
-        ShowPage();
-        tab.MouseLeftButtonDown += (_, e) =>
-        {
-            e.Handled = true;
-            EndCapture(); // 翻页时结束录入，钩子与「按下键位…」文案不留到下一页
-            doc.BodyPage = (doc.BodyPage + 1) % pageCount;
-            host.Content = _hotkeyPages[doc.BodyPage];
-            ShowPage();
-        };
-        return tab;
-    }
-
-    /// <summary>功能块 = 分组小标题 + 细线 + 组内键位行，整块参与分页装箱。</summary>
+    /// <summary>功能块 = 分组小标题 + 细线 + 组内键位行，整块参与分列装箱。</summary>
     private static FrameworkElement HotkeyBlock(string title, string sub, IEnumerable<FrameworkElement> rows)
     {
         var stack = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
@@ -3080,11 +2998,11 @@ public sealed class SettingsDocumentsOverlay : Grid
             Foreground = new SolidColorBrush(Body),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var actionButton = GhostButton("检查更新");
+        var actionButton = GhostButton(UpdateActionText.Describe(UpdateActionState.Idle));
         actionButton.Tag = "settings-update-action";
-        actionButton.Width = 84;
+        actionButton.MinWidth = 84;
         actionButton.Height = 30;
-        actionButton.Padding = new Thickness(8, 3, 8, 3);
+        actionButton.Padding = new Thickness(10, 3, 10, 3);
         actionButton.VerticalAlignment = VerticalAlignment.Center;
         ApplyButtonState(actionButton, false);
         var versionGrid = new Grid();
@@ -3095,19 +3013,19 @@ public sealed class SettingsDocumentsOverlay : Grid
         versionGrid.Children.Add(actionButton);
         stack.Children.Add(FieldRow("版本", versionGrid));
 
-        var status = NoteLine(updates.Status, top: 6);
-        var progress = new ProgressBar
+        // 「当前已是最新版本」在按钮上停留 3 秒后退回「检查更新」
+        var upToDateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        var upToDateShown = false;
+        upToDateTimer.Tick += (_, _) =>
         {
-            Minimum = 0,
-            Maximum = 100,
-            Height = 6,
-            Margin = new Thickness(0, 4, 0, 0),
-            Visibility = Visibility.Collapsed,
+            upToDateTimer.Stop();
+            upToDateShown = true;
+            Refresh();
         };
 
         actionButton.Click += async (_, _) =>
         {
-            if (updates.IsDownloaded)
+            if (updates.ActionState == UpdateActionState.Downloaded)
             {
                 var owner = Window.GetWindow(this);
                 var result = MessageBox.Show(owner,
@@ -3120,7 +3038,7 @@ public sealed class SettingsDocumentsOverlay : Grid
                     updates.ApplyAndRestart();
                 }
             }
-            else if (updates.HasUpdate)
+            else if (updates.ActionState == UpdateActionState.Available)
             {
                 await updates.DownloadAsync();
             }
@@ -3133,19 +3051,23 @@ public sealed class SettingsDocumentsOverlay : Grid
         void Refresh()
         {
             versionText.Text = "v" + updates.CurrentVersion;
-            status.Text = updates.Status;
-            actionButton.IsEnabled = !updates.IsBusy;
-            actionButton.Content = updates.IsBusy
-                ? "处理中…"
-                : updates.IsDownloaded
-                    ? "立即更新"
-                    : updates.HasUpdate
-                        ? "下载更新"
-                        : "检查更新";
-            progress.Visibility = updates.IsBusy && updates.Progress > 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            progress.Value = updates.Progress;
+            var state = updates.ActionState;
+            if (state == UpdateActionState.UpToDate)
+            {
+                if (!upToDateTimer.IsEnabled && !upToDateShown) upToDateTimer.Start();
+            }
+            else
+            {
+                upToDateTimer.Stop();
+                upToDateShown = false;
+            }
+            var shown = upToDateShown && state == UpdateActionState.UpToDate
+                ? UpdateActionState.Idle
+                : state;
+            actionButton.Content = UpdateActionText.Describe(shown, updates.AvailableVersion, updates.Progress);
+            actionButton.ToolTip = updates.Status;
+            actionButton.IsEnabled = state is UpdateActionState.Idle or UpdateActionState.UpToDate
+                or UpdateActionState.Available or UpdateActionState.Downloaded or UpdateActionState.Failed;
         }
 
         EventHandler stateHandler = (_, _) =>
@@ -3153,20 +3075,19 @@ public sealed class SettingsDocumentsOverlay : Grid
             if (Dispatcher.CheckAccess()) Refresh();
             else Dispatcher.BeginInvoke(Refresh);
         };
-        EventHandler<int> progressHandler = (_, value) =>
+        EventHandler<int> progressHandler = (_, _) =>
         {
-            if (Dispatcher.CheckAccess()) progress.Value = value;
-            else Dispatcher.BeginInvoke(() => progress.Value = value);
+            if (Dispatcher.CheckAccess()) Refresh();
+            else Dispatcher.BeginInvoke(Refresh);
         };
         updates.StateChanged += stateHandler;
         updates.DownloadProgress += progressHandler;
         stack.Unloaded += (_, _) =>
         {
+            upToDateTimer.Stop();
             updates.StateChanged -= stateHandler;
             updates.DownloadProgress -= progressHandler;
         };
-        stack.Children.Add(status);
-        stack.Children.Add(progress);
         Refresh();
 
         stack.Children.Add(SectionLabel("启动"));
@@ -3177,9 +3098,31 @@ public sealed class SettingsDocumentsOverlay : Grid
         }));
 
         stack.Children.Add(SectionLabel("应用"));
-        stack.Children.Add(StaticRow("程序目录", Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)));
-        stack.Children.Add(StaticRow("数据目录", dataDir));
-        return stack;
+        stack.Children.Add(CopyableRow("程序目录", Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)));
+        stack.Children.Add(CopyableRow("数据目录", dataDir));
+        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+    }
+
+    /// <summary>只读资料行：值 + 右侧复制按钮（关于页「应用」块）。</summary>
+    private FrameworkElement CopyableRow(string label, string value)
+    {
+        var text = new TextBlock
+        {
+            Text = value,
+            FontSize = 12.5,
+            FontFamily = Serif(),
+            Foreground = new SolidColorBrush(Body),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            ToolTip = value,
+        };
+        var copy = GhostButton("复制");
+        copy.Click += (_, _) =>
+        {
+            Clipboard.SetText(value);
+            ShowSaved(_frontDoc, $"{label}已复制");
+        };
+        return ValueActionRow(label, text, copy);
     }
 
     // ===== 编辑器小件 =====
@@ -3312,6 +3255,8 @@ public sealed class SettingsDocumentsOverlay : Grid
             pills.Add((b, t, value));
             panel.Children.Add(b);
         }
+        // 组内只在胶囊之间留缝，最后一颗不留右边距，右对齐时才能贴齐单元格
+        if (pills.Count > 0) pills[^1].B.Margin = new Thickness(0);
         void Paint()
         {
             foreach (var (b, t, v) in pills)
@@ -3413,21 +3358,6 @@ public sealed class SettingsDocumentsOverlay : Grid
         return button;
     }
 
-    /// <summary>静态资料行（快捷键 / 关于）：键格 + 说明值，与可编辑表单共用纸质表格边框。</summary>
-    private static FrameworkElement StaticRow(string key, string desc)
-    {
-        var text = new TextBlock
-        {
-            Text = desc,
-            FontSize = 12.5,
-            FontFamily = Serif(),
-            Foreground = new SolidColorBrush(Body),
-            VerticalAlignment = VerticalAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-        };
-        return FieldRow(key, text);
-    }
-
     private static TextBlock NoteLine(string text, double top = 10)
         => new()
         {
@@ -3444,17 +3374,7 @@ public sealed class SettingsDocumentsOverlay : Grid
         element.ToolTip = text;
     }
 
-    private Button GhostButton(string text)
-    {
-        return new Button
-        {
-            Content = text,
-            Style = SettingsButtonStyle,
-            Cursor = Cursors.Hand,
-            UseLayoutRounding = true,
-            SnapsToDevicePixels = true,
-        };
-    }
+    private Button GhostButton(string text) => CreatePaperButton(text);
 
     private static void ApplyButtonState(Button button, bool active)
     {
@@ -3633,9 +3553,8 @@ public sealed class SettingsDocumentsOverlay : Grid
         public StackPanel RulePanel = null!;
         public Grid HeaderRow = null!;
         public readonly StackPanel HeaderActions = new();
-        public double BodyW = 520;  // 正文可用宽（纸张宽 - 左右内边距），分页装箱用
-        public double BodyH = 420;  // 正文可用高（纸张高 - 内边距 - 页眉实测高 - 快捷键页脚预留）
-        public int BodyPage;        // 分页正文当前页（缩放重排时保留，换到别的资料才归零）
+        public double BodyW = 520;  // 正文可用宽（纸张宽 - 左右内边距），快捷键页分列用
+        public double BodyH = 420;  // 正文可用高（纸张高 - 内边距 - 页眉实测高）
         public bool IsFront;
         public int Index;
         public SettingsDocumentsOverlay? Host;
@@ -3649,7 +3568,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     // ===== 静态资源 =====
 
-    private static readonly Style SettingsButtonStyle = CreateSettingsButtonStyle();
+    internal static readonly Style SettingsButtonStyle = CreateSettingsButtonStyle();
 
     private static Style CreateSettingsButtonStyle()
     {
@@ -3701,12 +3620,22 @@ public sealed class SettingsDocumentsOverlay : Grid
         };
     }
 
-    private static Color Ink => Color.FromRgb(0x2E, 0x26, 0x17);
-    private static Color Body => Color.FromRgb(0x5D, 0x4C, 0x38);
-    private static Color Muted => Color.FromRgb(0x8A, 0x7A, 0x5C);
-    private static Color Brown => Color.FromRgb(0x6F, 0x62, 0x47);
-    private static Color Brass => Color.FromRgb(0xC9, 0xA2, 0x27);
-    private static Color Red => Color.FromRgb(0xB3, 0x35, 0x2C);
+    internal static Color Ink => Color.FromRgb(0x2E, 0x26, 0x17);
+    internal static Color Body => Color.FromRgb(0x5D, 0x4C, 0x38);
+    internal static Color Muted => Color.FromRgb(0x8A, 0x7A, 0x5C);
+    internal static Color Brown => Color.FromRgb(0x6F, 0x62, 0x47);
+    internal static Color Brass => Color.FromRgb(0xC9, 0xA2, 0x27);
+    internal static Color Red => Color.FromRgb(0xB3, 0x35, 0x2C);
+
+    /// <summary>资料卷配色的纸质按钮（自定义弹窗复用）。</summary>
+    internal static Button CreatePaperButton(string text) => new()
+    {
+        Content = text,
+        Style = SettingsButtonStyle,
+        Cursor = Cursors.Hand,
+        UseLayoutRounding = true,
+        SnapsToDevicePixels = true,
+    };
 
     private static Border CreatePaperclip()
     {
@@ -3820,7 +3749,7 @@ public sealed class SettingsDocumentsOverlay : Grid
 
     private static FontFamily Readable() => TryRes<FontFamily>("ReadableFont") ?? new FontFamily("Microsoft YaHei UI");
 
-    private static FontFamily Serif() => TryRes<FontFamily>("SerifFont") ?? new FontFamily("SimSun");
+    internal static FontFamily Serif() => TryRes<FontFamily>("SerifFont") ?? new FontFamily("SimSun");
 
-    private static FontFamily Mono() => new("Cascadia Mono, Consolas, Courier New");
+    internal static FontFamily Mono() => new("Cascadia Mono, Consolas, Courier New");
 }

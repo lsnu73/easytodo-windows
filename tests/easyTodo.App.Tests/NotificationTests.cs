@@ -1118,6 +1118,8 @@ public sealed class NotificationTests
                 ((Button)window.FindName("SettingsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var docs = GetField<SettingsDocumentsOverlay>(window, "_settingsDocs");
                 docs.ShowCategory("about").ShouldBeTrue();
+                window.UpdateLayout();
+                docs.UpdateLayout();
                 docs.MatchEntries("通知").ShouldContain(entry => entry.Key == "about");
                 var front = GetField<FrameworkElement>(docs, "_frontDoc");
                 var body = GetField<ContentControl>(front, "BodyHost").Content;

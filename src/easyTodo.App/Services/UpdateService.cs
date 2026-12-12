@@ -46,10 +46,34 @@ public sealed class UpdateService
 
     public bool IsInstalled { get; private set; }
     public bool IsBusy { get; private set; }
+    public bool IsDownloading { get; private set; }
+    public bool HasFailed { get; private set; }
+    public bool IsNotInstalled { get; private set; }
     public bool HasUpdate { get; private set; }
     public bool IsDownloaded { get; private set; }
     public int Progress { get; private set; }
     public string Status { get; private set; } = "尚未检查更新";
+
+    /// <summary>待安装 / 待下载的版本号（用于按钮文案「更新 v1.2.4」）。</summary>
+    public string? AvailableVersion =>
+        _pendingUpdate?.TargetFullRelease.Version.ToString() ??
+        _manager?.UpdatePendingRestart?.Version.ToString();
+
+    /// <summary>关于页更新按钮的状态（文案由 <see cref="UpdateActionText.Describe"/> 纯函数生成）。</summary>
+    public UpdateActionState ActionState
+    {
+        get
+        {
+            if (IsBusy) return IsDownloading ? UpdateActionState.Downloading : UpdateActionState.Checking;
+            if (IsDownloaded) return UpdateActionState.Downloaded;
+            if (HasUpdate) return UpdateActionState.Available;
+            if (HasFailed) return UpdateActionState.Failed;
+            if (IsNotInstalled) return UpdateActionState.NotInstalled;
+            return _checkedOnce ? UpdateActionState.UpToDate : UpdateActionState.Idle;
+        }
+    }
+
+    private bool _checkedOnce;
 
     public async Task CheckForUpdatesOnStartupAsync()
     {
@@ -76,6 +100,8 @@ public sealed class UpdateService
         try
         {
             IsBusy = true;
+            HasFailed = false;
+            IsNotInstalled = false;
             Progress = 0;
             NotifyStateChanged();
 
@@ -86,6 +112,7 @@ public sealed class UpdateService
                 HasUpdate = false;
                 IsDownloaded = false;
                 _pendingUpdate = null;
+                IsNotInstalled = true;
                 Status = "当前不是安装版，无法检查更新";
                 Log.Information("跳过更新检查：当前运行不是 Velopack 安装版");
                 return;
@@ -119,23 +146,27 @@ public sealed class UpdateService
 
             _settings.Settings.LastUpdateCheckAt = _clock.GetUtcNow();
             _settings.Save();
+            _checkedOnce = true;
         }
         catch (NotInstalledException)
         {
             IsInstalled = false;
             HasUpdate = false;
             IsDownloaded = false;
+            IsNotInstalled = true;
             _pendingUpdate = null;
             Status = "当前不是安装版，无法检查更新";
             Log.Information("跳过更新检查：Velopack 报告当前不是安装版");
         }
         catch (AcquireLockFailedException)
         {
+            HasFailed = true;
             Status = "另一个更新任务正在进行，请稍后重试";
             Log.Warning("更新检查未执行：另一个更新任务正在进行");
         }
         catch (Exception ex)
         {
+            HasFailed = true;
             Status = $"检查更新失败：{ex.Message}";
             Log.Warning(ex, "检查更新失败");
         }
@@ -164,6 +195,8 @@ public sealed class UpdateService
         try
         {
             IsBusy = true;
+            IsDownloading = true;
+            HasFailed = false;
             IsDownloaded = false;
             Progress = 0;
             Status = $"正在下载 {_pendingUpdate.TargetFullRelease.Version}…";
@@ -182,6 +215,7 @@ public sealed class UpdateService
         }
         catch (Exception ex)
         {
+            HasFailed = true;
             Progress = 0;
             Status = $"下载更新失败：{ex.Message}";
             Log.Warning(ex, "下载更新失败");
@@ -189,6 +223,7 @@ public sealed class UpdateService
         finally
         {
             IsBusy = false;
+            IsDownloading = false;
             _gate.Release();
             NotifyStateChanged();
         }
