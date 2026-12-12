@@ -262,6 +262,9 @@ public partial class DesktopWidgetWindow : Window
     /// <summary>头部「—」：最小化成胶囊（原「折叠成条」改为胶囊吸附右缘）。</summary>
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => MinimizeToPill();
 
+    /// <summary>头部「🏠」：唤回主界面。</summary>
+    private void OnHomeClick(object sender, RoutedEventArgs e) => (Application.Current as App)?.ShowMainWindow();
+
     /// <summary>最小化：记住完整卡片几何 → 切到胶囊 → 缩窗并吸附所在显示器工作区右缘。会话级，不落盘。</summary>
     private void MinimizeToPill()
     {

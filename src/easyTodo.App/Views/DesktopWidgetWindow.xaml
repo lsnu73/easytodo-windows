@@ -37,6 +37,9 @@
                     <Button x:Name="PinButton" DockPanel.Dock="Right" Width="33" Height="33" Content="📌" FontSize="15"
                             Click="OnTogglePin" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0"
                             ToolTip="钉住：置顶显示" />
+                    <Button x:Name="HomeButton" DockPanel.Dock="Right" Width="33" Height="33" Content="🏠" FontSize="15"
+                            Click="OnHomeClick" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0"
+                            ToolTip="打开主界面" />
                     <Button x:Name="MinimizeButton" DockPanel.Dock="Right" Width="33" Height="33" Content="—" FontSize="15"
                             Click="OnMinimizeClick" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0"
                             ToolTip="最小化成胶囊（点击胶囊恢复）" />

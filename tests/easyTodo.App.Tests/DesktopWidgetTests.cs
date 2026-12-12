@@ -105,20 +105,26 @@ public sealed class DesktopWidgetTests
             var card = (Border)window.FindName("RootCard");
             var header = (FrameworkElement)window.FindName("HeaderBar");
             var minimize = (Button)window.FindName("MinimizeButton");
+            var home = (Button)window.FindName("HomeButton");
             var pin = (Button)window.FindName("PinButton");
             var pinRight = pin.TranslatePoint(new Point(pin.ActualWidth, pin.ActualHeight / 2), card);
             var pinLeft = pin.TranslatePoint(new Point(0, pin.ActualHeight / 2), card);
+            var homeLeft = home.TranslatePoint(new Point(0, home.ActualHeight / 2), card);
+            var homeRight = home.TranslatePoint(new Point(home.ActualWidth, home.ActualHeight / 2), card);
             var minimizeRight = minimize.TranslatePoint(new Point(minimize.ActualWidth, minimize.ActualHeight / 2), card);
             var buttonTop = pin.TranslatePoint(new Point(pin.ActualWidth / 2, 0), card);
 
             card.Padding.ShouldBe(new Thickness(0));
             header.ActualHeight.ShouldBe(33);
             minimize.ActualHeight.ShouldBe(33);
+            home.ActualHeight.ShouldBe(33);
             pin.ActualHeight.ShouldBe(33);
             Math.Abs(pinRight.X - (card.ActualWidth - card.BorderThickness.Right)).ShouldBeLessThan(0.5);
             Math.Abs(buttonTop.Y - card.BorderThickness.Top).ShouldBeLessThan(0.5);
-            Math.Abs(minimizeRight.X - pinLeft.X).ShouldBeLessThan(0.5);
+            Math.Abs(homeRight.X - pinLeft.X).ShouldBeLessThan(0.5);
+            Math.Abs(minimizeRight.X - homeLeft.X).ShouldBeLessThan(0.5);
             minimize.Margin.ShouldBe(new Thickness(0));
+            home.Margin.ShouldBe(new Thickness(0));
             pin.Margin.ShouldBe(new Thickness(0));
         });
     }
