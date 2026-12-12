@@ -195,8 +195,14 @@ public sealed class AiTaskGenerator
                 ? recurrenceValue
                 : null;
             var recurrence = AiRecurrencePolicy.Resolve(recurrenceText, localParse.Recurrence);
-            if (recurrence != RecurrenceRule.None)
-                await _service.UpdateAsync(task.Id, item => item.Recurrence = recurrence);
+            // 用户没明确说提醒方式时默认准时（AddAsync 已按截止时间写过默认值）；明确说了则以用户为准
+            var reminder = AiReminderPolicy.Resolve(localParse.Reminder, dueAt);
+            if (recurrence != RecurrenceRule.None || !Equals(reminder, task.Reminder))
+                await _service.UpdateAsync(task.Id, item =>
+                {
+                    item.Recurrence = recurrence;
+                    item.Reminder = reminder;
+                });
             count++;
 
             if (t["steps"] is JsonArray steps)
