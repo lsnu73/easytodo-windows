@@ -39,6 +39,9 @@ public sealed record NaturalTimeResult(
 
     /// <summary>是否显式解析到时刻；只有日期时为 false，调用方应让用户手动选择时间。</summary>
     public bool HasExplicitTime { get; init; }
+
+    /// <summary>命中词在传入文本中的位置（输入区据此分色高亮；位置相对调用方传入的原始字符串）。</summary>
+    public IReadOnlyList<NaturalTokenSpan> Tokens { get; init; } = [];
 }
 
 /// <summary>提醒词解析结果。</summary>

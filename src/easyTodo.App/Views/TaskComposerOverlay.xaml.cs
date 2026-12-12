@@ -250,9 +250,12 @@ public partial class TaskComposerOverlay : UserControl
 
     private void ParseComposerText()
     {
-        var text = TitleInput.Text.Trim();
-        if (DetailsInput.Text.Length > 0) text += "\n" + DetailsInput.Text;
+        var titleRaw = TitleInput.Text;
+        var leading = titleRaw.Length - titleRaw.TrimStart().Length;
+        var title = titleRaw.Trim();
+        var text = DetailsInput.Text.Length > 0 ? title + "\n" + DetailsInput.Text : title;
         var parsed = ParseComposer(text);
+        ApplyTokenHighlights(text, parsed, leading, title.Length, DetailsInput.Text.Length > 0);
         if (!_timeEdited)
         {
             if (parsed.HasExplicitTime)
@@ -277,6 +280,35 @@ public partial class TaskComposerOverlay : UserControl
         if (!_reminderEdited) _reminder = parsed.Reminder?.ToRule();
         if (!_recurrenceEdited) _recurrence = parsed.Recurrence.ToRule();
         RefreshFieldControls();
+    }
+
+    /// <summary>把解析命中词的位置换算回标题框 / 细节框各自的文本坐标，交给输入框分色高亮。</summary>
+    private void ApplyTokenHighlights(string text, NaturalTimeResult parsed, int titleLeading, int titleLength, bool hasDetails)
+    {
+        var titleTokens = new List<NaturalTokenSpan>();
+        var detailTokens = new List<NaturalTokenSpan>();
+        var offset = 0;
+        // 经分段消解词与词的重叠（「每周」+「周三」），保证高亮框互不相压
+        foreach (var segment in NaturalTextSegments.Build(text, parsed.Tokens))
+        {
+            if (segment.Kind is { } kind)
+            {
+                if (offset < titleLength)
+                {
+                    titleTokens.Add(new NaturalTokenSpan(
+                        offset + titleLeading,
+                        Math.Min(segment.Text.Length, titleLength - offset),
+                        kind));
+                }
+                else if (hasDetails && offset > titleLength)
+                {
+                    detailTokens.Add(new NaturalTokenSpan(offset - titleLength - 1, segment.Text.Length, kind));
+                }
+            }
+            offset += segment.Text.Length;
+        }
+        TitleInput.Tokens = titleTokens;
+        DetailsInput.Tokens = detailTokens;
     }
 
     private void RefreshFieldControls()

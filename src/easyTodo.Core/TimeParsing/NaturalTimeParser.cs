@@ -7,6 +7,7 @@ namespace easyTodo.Core.TimeParsing;
 /// 中文自然语言时间解析（开发文档第 6 章，纯函数）：
 /// Parse(文本, 当前时刻) → 结果。可独立单测。
 /// 规则覆盖：相对日 / 星期 / 绝对日期 / 时刻 / 组合 + 重复词 + 提醒词（交互模型建任务管线）。
+/// 命中词同时按类别记录在原始文本中的位置（Tokens），供输入区分色高亮。
 /// </summary>
 public static class NaturalTimeParser
 {
@@ -21,6 +22,24 @@ public static class NaturalTimeParser
             {
                 CleanedText = string.Empty,
             };
+
+        // origin[i] = remainder 第 i 个字符在原始输入中的索引；每次剔除同步删掉对应项，
+        // 命中词才能映射回用户实际输入的文本（高亮要画在原文上，而不是剔除后的中间串上）。
+        var leading = 0;
+        while (leading < input.Length && char.IsWhiteSpace(input[leading])) leading++;
+        var origin = new List<int>(remainder.Length);
+        for (var i = 0; i < remainder.Length; i++) origin.Add(leading + i);
+        var tokens = new List<NaturalTokenSpan>();
+
+        void Take(int index, int length, NaturalTokenKind kind)
+        {
+            if (length <= 0) return;
+            var from = origin[index];
+            var to = origin[index + length - 1] + 1;
+            tokens.Add(new NaturalTokenSpan(from, to - from, kind));
+            remainder = remainder.Remove(index, length);
+            origin.RemoveRange(index, length);
+        }
 
         var matched = new List<string>();
         DateTimeOffset? time = null;
@@ -39,11 +58,18 @@ public static class NaturalTimeParser
                 if (m.Value == "每周" && m.Index + m.Length < remainder.Length &&
                     TimeRules.WeekdayIndex.ContainsKey(remainder[m.Index + m.Length]))
                 {
+                    // 合成的"周"映射回原文里那个"周"，后续周几分支命中时不会把"每周"算成时间词
+                    var from = origin[m.Index];
+                    var to = origin[m.Index + m.Length - 1] + 1;
+                    var keptOrigin = origin[m.Index + 1];
+                    tokens.Add(new NaturalTokenSpan(from, to - from, NaturalTokenKind.Recurrence));
                     remainder = remainder.Remove(m.Index, m.Length).Insert(m.Index, "周");
+                    origin.RemoveRange(m.Index, m.Length);
+                    origin.Insert(m.Index, keptOrigin);
                 }
                 else
                 {
-                    remainder = remainder.Remove(m.Index, m.Length);
+                    Take(m.Index, m.Length, NaturalTokenKind.Recurrence);
                 }
                 matched.Add(m.Value);
                 break;
@@ -56,7 +82,7 @@ public static class NaturalTimeParser
             var m = regex.Match(remainder);
             if (!m.Success) continue;
             reminder = hint(m);
-            remainder = remainder.Remove(m.Index, m.Length);
+            Take(m.Index, m.Length, NaturalTokenKind.Reminder);
             matched.Add(m.Value);
             break;
         }
@@ -72,7 +98,7 @@ public static class NaturalTimeParser
             dayOffset = offset;
             relativeDay = offset;
             hasRelativeDay = true;
-            remainder = remainder.Remove(m.Index, m.Length);
+            Take(m.Index, m.Length, NaturalTokenKind.Time);
             matched.Add(m.Value);
             sawExplicitDate = true;
             break;
@@ -92,7 +118,7 @@ public static class NaturalTimeParser
             {
                 // 节日按绝对日期处理：后续时刻命中时并入该日期，未命中使用调用方提供的默认时刻
                 time = fDate;
-                remainder = remainder.Remove(fm.Index, fm.Length);
+                Take(fm.Index, fm.Length, NaturalTokenKind.Time);
                 matched.Add(fm.Value);
                 sawExplicitDate = true;
             }
@@ -110,7 +136,7 @@ public static class NaturalTimeParser
                     // "下周"单独出现 → 下周一
                     dayOffset = (mondayOfThisWeek.AddDays(7 * weeks) - now.Date).Days;
                 }
-                remainder = remainder.Remove(nextWeek.Index, nextWeek.Length);
+                Take(nextWeek.Index, nextWeek.Length, NaturalTokenKind.Time);
                 matched.Add(nextWeek.Value);
                 sawExplicitDate = true;
             }
@@ -119,7 +145,7 @@ public static class NaturalTimeParser
                 var delta = ((DayOfWeek.Saturday - now.DayOfWeek) + 7) % 7;
                 if (delta == 0) delta = 7;
                 dayOffset = delta;
-                remainder = remainder.Remove(weekend.Index, weekend.Length);
+                Take(weekend.Index, weekend.Length, NaturalTokenKind.Time);
                 matched.Add(weekend.Value);
                 sawExplicitDate = true;
             }
@@ -129,7 +155,7 @@ public static class NaturalTimeParser
                 var delta = (w - ((int)now.DayOfWeek + 6) % 7 + 7) % 7;
                 if (delta == 0) delta = 7;
                 dayOffset = delta;
-                remainder = remainder.Remove(weekday.Index, weekday.Length);
+                Take(weekday.Index, weekday.Length, NaturalTokenKind.Time);
                 matched.Add(weekday.Value);
                 sawExplicitDate = true;
             }
@@ -147,7 +173,7 @@ public static class NaturalTimeParser
             var candidate = new DateTimeOffset(now.Year, month, day, 0, 0, 0, now.Offset);
             if (candidate.Date < now.Date) candidate = candidate.AddYears(1);
             time = candidate;
-            remainder = remainder.Remove(absDate.Index, absDate.Length);
+            Take(absDate.Index, absDate.Length, NaturalTokenKind.Time);
             matched.Add(absDate.Value);
             sawExplicitDate = true;
         }
@@ -188,7 +214,7 @@ public static class NaturalTimeParser
                 if (!sawExplicitDate && time <= now) time = time!.Value.AddDays(1);
             }
 
-            remainder = remainder.Remove(clock.Index, clock.Length);
+            Take(clock.Index, clock.Length, NaturalTokenKind.Time);
             matched.Add(clock.Value);
         }
         else if (time is { } absOnly)
@@ -208,6 +234,7 @@ public static class NaturalTimeParser
             return new NaturalTimeResult(null, null, NaturalTimeStatus.NotRecognized, null)
             {
                 CleanedText = cleaned.Length > 0 ? cleaned : input.Trim(),
+                Tokens = MergeTokens(tokens),
             };
 
         // 过去判定（开发文档 6.3：返回 PastTime，UI 弹确认，不静默丢弃）
@@ -225,7 +252,26 @@ public static class NaturalTimeParser
             Reminder = reminder ?? (time is null ? null : ReminderHint.OnTime),
             Recurrence = recurrence,
             HasExplicitTime = hasExplicitTime,
+            Tokens = MergeTokens(tokens),
         };
+    }
+
+    /// <summary>相邻同类命中词合并成一个框（「今天」+「下午5点」→ 一整段时间），跨类不合并。</summary>
+    private static IReadOnlyList<NaturalTokenSpan> MergeTokens(List<NaturalTokenSpan> tokens)
+    {
+        var merged = new List<NaturalTokenSpan>(tokens.Count);
+        foreach (var token in tokens.OrderBy(token => token.Start))
+        {
+            if (merged.Count > 0 && merged[^1].Kind == token.Kind && token.Start <= merged[^1].End)
+            {
+                var last = merged[^1];
+                merged[^1] = new NaturalTokenSpan(
+                    last.Start, Math.Max(last.End, token.End) - last.Start, last.Kind);
+                continue;
+            }
+            merged.Add(token);
+        }
+        return merged;
     }
 
     private static NaturalTimeResult Fail(string input, string remainder, string message) =>
