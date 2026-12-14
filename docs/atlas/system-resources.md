@@ -46,7 +46,7 @@
 | 数据 | 存放位置 | 格式 | 备份 / 迁移方式 | 版本兼容策略 |
 |---|---|---|---|---|
 | 任务 | data\tasks.json | JSON，含墓碑与同步版本 | 用户自行备份；局域网同步复制任务记录 | 存储加载收敛，坏记录降级 |
-| AI 配置 | config\providers.json | schema v2 JSON，原子 `.tmp` 替换 | 手改明文 Key 后加载自动加密迁移；换机需同时迁移凭据账户 | `ProviderCatalog` 兼容旧 `providers` / `activeProviderId` 等别名并补默认值 |
+| AI 配置 | config\providers.json | schema v2 JSON，原子 `.tmp` 替换 | 手改明文 Key 后加载自动加密迁移；换机需同时迁移凭据账户 | `ProviderCatalog` 兼容旧 providers / `activeProviderId` 等别名并补默认值 |
 | 应用设置 | config\settings.json | JSON | 用户自行备份 | 缺字段使用默认值；不同步 AI Key；旧组件可见性字段迁移到 `WidgetShowInOtherApps`；自动更新只保存开关与最后检查时间 |
 | 画布布局 | data\canvas-layout.json | JSON | 用户自行备份 | 无效项收敛，不阻止任务数据 |
 | 提醒状态 | data\reminder-state.json | JSON | 无需迁移 | 过期记录由提醒服务清理 |

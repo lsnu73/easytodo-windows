@@ -9,7 +9,7 @@
 
 ## 根因
 
-WPF **依赖属性赋予与当前相同的值不触发 PropertyChanged 回调**。`SheetView` 的 PreviewPanel/FullPanel 在 XAML 里默认 Collapsed，模式切换全靠 `IsCenter` 的 `OnIsCenterChanged → UpdateMode()`。`MainWindow.ApplyLayout:304` 对非中央纸赋 `IsCenter = false`——与 DP 默认值相同，回调不触发，`UpdateMode` 从未执行，两个面板双双保持 Collapsed → 空白纸壳。中央纸赋 true（有变化）才触发，所以「点过的纸」都有封面，未点过的全空白——切换行为正常掩盖了初始化缺失。
+WPF **依赖属性赋予与当前相同的值不触发 PropertyChanged 回调**。`SheetView` 的 PreviewPanel/FullPanel 在 XAML 里默认 Collapsed，模式切换全靠 `IsCenter` 的 `OnIsCenterChanged → UpdateMode()`。`MainWindow.ApplyLayout` 对非中央纸赋 `IsCenter = false`——与 DP 默认值相同，回调不触发，`UpdateMode` 从未执行，两个面板双双保持 Collapsed → 空白纸壳。中央纸赋 true（有变化）才触发，所以「点过的纸」都有封面，未点过的全空白——切换行为正常掩盖了初始化缺失。
 
 ## 已采用的修复
 
@@ -27,4 +27,4 @@ WPF **依赖属性赋予与当前相同的值不触发 PropertyChanged 回调**�
 ## 相关功能代码
 
 - 功能文档：[atlas/features/纸堆主界面/README.md](../README.md)
-- 触发位置：`src/easyTodo.App/Views/SheetView.xaml.cs:56`（ctor 补 UpdateMode）、`src/easyTodo.App/MainWindow.xaml.cs:304`（同值赋值点）
+- 触发位置：`src/easyTodo.App/Views/SheetView.xaml.cs`（ctor 补 UpdateMode）、`src/easyTodo.App/MainWindow.xaml.cs`（同值赋值点）

@@ -69,7 +69,7 @@ node scripts/release-version.mjs --check v1.2.3
 node scripts/release-version.mjs --help
 ```
 
-脚本更新 `src/easyTodo.App/easyTodo.App.csproj` 的 `<Version>`，要求工作区干净后才创建发布提交与 Tag；同时扫描 `src/` 下其他包含 `<Version>` 的项目文件，发现未登记文件时停止，避免新增项目漏改。预发布版本使用 `1.2.3-beta.1` 形式；不支持构建元数据后缀；`--major/--minor/--patch` 只接受不带预发布标识的 `x.y.z`。`--commit` 默认提交并创建 Tag；`--tag` 可省略，单独使用会报错。脚本不推送远端；确认无误后执行 `git push` 与 `git push origin v1.2.3`。
+脚本更新 `src/easyTodo.App/easyTodo.App.csproj` 的 `<Version>`，要求工作区干净后才创建发布提交与 Tag；同时扫描 `src/` 下其他包含 `<Version>` 的项目文件，发现未登记文件时停止，避免新增项目漏改。预发布版本使用 `1.2.3-beta.1` 形式；不支持构建元数据后缀；--major/--minor/--patch 只接受不带预发布标识的 `x.y.z`。`--commit` 默认提交并创建 Tag；`--tag` 可省略，单独使用会报错。脚本不推送远端；确认无误后执行 git push 与 `git push origin v1.2.3`。
 
 只生成本地安装包、不创建提交与 Tag：
 
@@ -79,7 +79,7 @@ node scripts/package-windows.mjs
 node scripts/package-windows.mjs --repository-url https://github.com/owner/repo
 ```
 
-命令读取当前源码 `<Version>`，依次执行 `dotnet tool restore`、`dotnet publish`（`win-x64` 自包含）与本地 `vpk pack`，产物在 `.artifacts/releases/`。默认从 `git remote origin` 推导 `RepositoryUrl`；没有远端时留空并提示，本地包的更新检查不可用。本地命令只生成完整包与便携包，不下载旧 Release，因此不生成增量包；代码签名与增量包由发布工作流处理。
+命令读取当前源码 `<Version>`，依次执行 `dotnet tool restore`、dotnet publish（`win-x64` 自包含）与本地 `vpk pack`，产物在 `.artifacts/releases/`。默认从 `git remote origin` 推导 `RepositoryUrl`；没有远端时留空并提示，本地包的更新检查不可用。本地命令只生成完整包与便携包，不下载旧 Release，因此不生成增量包；代码签名与增量包由发布工作流处理。
 
 推送版本 Tag 后，`.github/workflows/windows-release.yml` 会自动执行：
 

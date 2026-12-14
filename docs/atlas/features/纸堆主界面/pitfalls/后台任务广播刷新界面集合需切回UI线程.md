@@ -9,14 +9,14 @@
 
 ```text
 System.InvalidOperationException: 调用线程无法访问此对象，因为另一个线程拥有该对象。
-  at System.Windows.Threading.Dispatcher.VerifyAccess()
-  at System.Windows.FrameworkElement.get_DataContext()
-  at easyTodo.App.Views.DetailSheet.get_Vm()
-  at easyTodo.App.Views.DetailSheet.OnVmPropertyChanged(...)
-  at easyTodo.App.ViewModels.DetailViewModel.set_Steps(...)
-  at easyTodo.App.ViewModels.DetailViewModel.RefreshCollections()
-  at easyTodo.App.ViewModels.DetailViewModel.<.ctor>b__5_0(... TasksChangedMessage ...)
-  at easyTodo.Core.TodoService.PersistAsync(...)
+ at System.Windows.Threading.Dispatcher.VerifyAccess()
+ at System.Windows.FrameworkElement.get_DataContext()
+ at easyTodo.App.Views.DetailSheet.get_Vm()
+ at easyTodo.App.Views.DetailSheet.OnVmPropertyChanged(...)
+ at easyTodo.App.ViewModels.DetailViewModel.set_Steps(...)
+ at easyTodo.App.ViewModels.DetailViewModel.RefreshCollections()
+ at easyTodo.App.ViewModels.DetailViewModel.<.ctor>b__5_0(... TasksChangedMessage ...)
+ at easyTodo.Core.TodoService.PersistAsync(...)
 ```
 
 ## 根因
@@ -27,13 +27,17 @@ System.InvalidOperationException: 调用线程无法访问此对象，因为另�
 
 - `TaskListViewModel`、`DetailViewModel`、`CanvasViewModel` 的 `TasksChangedMessage` 处理器统一先判断 `Application.Current?.Dispatcher`：已在 UI 线程或没有 Dispatcher（测试环境）时直接执行，否则 `BeginInvoke` 回 UI 线程再刷新；Dispatcher 已关闭时跳过。
 - 桌面组件窗口原有 `Dispatcher.Invoke` 保持不变。
-- 未观察的异常由全局异常处理补充写入通知中心（见 `docs/lore/pitfalls/2026-12-12-Kestrel绑定失败被未观察任务吞掉.md` 的同类防护）。
+- 未观察的异常由全局异常处理补充写入通知中心（见 `docs/atlas/pitfalls/Kestrel绑定失败被未观察任务吞掉.md` 的同类防护）。
 
 ## 复发防护
 
 - 新增 `TasksChangedMessage` 消费方时，必须假定发送方在任意线程：先切回 UI 线程，再修改集合或绑定属性；禁止直接在处理器里 `Clear/Add` 或写 UI 元素。
 - 回归用例：`TaskListViewModelTests.Today_groups_past_due_active_task_into_overdue_collection` 覆盖列表刷新；详情纸与画布的跨线程刷新由 WPF 回归测试覆盖。
 - 相关约束已写入 [atlas/architecture.md](../../../architecture.md) 的编码约定：后台任务广播的 UI 消费方必须 marshal 到 UI 线程。
+
+## 修订缘由
+
+空 —— 未修订。
 
 ## 相关功能代码
 

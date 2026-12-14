@@ -26,7 +26,7 @@
 - 超时：模型列表 15 秒；生成请求 30 秒。
 - 认证与密钥管理：providers.json 只保存 AES-256-GCM 密文 `apiKeyCipher` 和 `keyringAccount`；32 字节主密钥保存在 Windows Credential Manager。手写明文 `apiKey` 在加载时自动迁移，Credential Manager 不保存厂商 API Key 明文。
 - 已知兼容差异：部分本地服务没有 `/models`、使用自定义认证头或不接受统一思考参数；这些能力均可手工配置，模板不保证实际可用。2026-11-26 实测 DeepSeek 当前端点拒绝 `response_format=json_schema`，接受 `json_object`；客户端已按上述规则自动降级。
-- 对接的功能：[features/AI模型配置.md](features/AI模型配置.md)、[features/AI任务生成.md](features/AI任务生成.md)
+- 对接的功能：[features/AI模型配置/README.md](features/AI模型配置/README.md)、[features/AI任务生成/README.md](features/AI任务生成/README.md)
 - 变更记录：2026-11-28 删除模型 Fallback 参数层，用户参数只保留厂商参数、模型参数和思考档位；2026-11-26 增加连接测试、模型列表端点、三类鉴权、参数分层、`response_format` 格式降级与超时/降级契约。
 
 ### 官方节假日接口
@@ -40,7 +40,7 @@
 - 认证与密钥管理：空 —— 公共接口，无凭据。
 - 已知怪癖：缓存有效期为该年最后一个放假日期；到期后重新拉取。
 - 降级方案：`HolidayCalendar` 使用内置 `BuiltinJson`，无数据时按周末判断。
-- 对接的功能：[features/日历视图.md](features/日历视图.md)、[features/任务服务与视图.md](features/任务服务与视图.md)
+- 对接的功能：[features/日历视图/README.md](features/日历视图/README.md)、[features/任务服务与视图/README.md](features/任务服务与视图/README.md)
 - 变更记录：2026-11-20 建立缓存与手动刷新契约。
 
 ### GitHub Releases 更新源
@@ -54,12 +54,12 @@
 - 认证与密钥管理：空 —— 当前只读取公开仓库，不保存 GitHub 凭据。
 - 已知怪癖：首个 Release 没有旧包可生成增量；后续 Release 若旧资产不可用，Velopack 回退到完整包。
 - 降级方案：检查失败不影响任务功能；用户可稍后重试或手动下载安装包。
-- 对接的功能：[features/自动更新.md](features/自动更新.md)
+- 对接的功能：[features/自动更新/README.md](features/自动更新/README.md)
 - 变更记录：2026-11-30 接入 Velopack `GithubSource`，更新源固定为构建时注入的 GitHub 仓库。
 
 ## 消息队列
 
-空 —— 当前项目不依赖消息队列。局域网同步使用 HTTP 协议，其契约见 [features/局域网同步.md](features/局域网同步.md)。
+空 —— 当前项目不依赖消息队列。局域网同步使用 HTTP 协议，其契约见 [features/局域网同步/README.md](features/局域网同步/README.md)。
 
 ## 第三方服务对接
 
@@ -71,7 +71,7 @@
 - 超时 / 重试 / 限流约定：列表 15 秒、生成 30 秒；不自动重试；厂商限流原样转为可见错误或生成降级。
 - 已知怪癖：端点路径、认证头、模型 ID、思考参数、`response_format` 与 `/models` 支持情况不统一，不能用模板替代真实厂商文档。
 - 降级方案：列表失败可手工添加模型；生成失败走本地解析创建任务。
-- 对接的功能：[features/AI模型配置.md](features/AI模型配置.md)、[features/AI任务生成.md](features/AI任务生成.md)
+- 对接的功能：[features/AI模型配置/README.md](features/AI模型配置/README.md)、[features/AI任务生成/README.md](features/AI任务生成/README.md)
 
 ### ZposDesktop 原生库（显示桌面状态与窗口层级）
 
@@ -91,5 +91,5 @@
   - 传给原生侧的回调委托必须由调用方长期持有，被 GC 回收后原生回调会直接终止进程；回调内不得抛出异常穿透回非托管代码。
 - 认证与密钥管理：空 —— 本地原生库，不联网、无凭据。
 - 降级方案：DLL 缺失、`ZD_Initialize` 返回 false 或任何入口抛异常时，服务整体降级为无操作，组件退回原有的前台窗口判定，不影响其它功能。
-- 对接的功能：[features/桌面组件.md](features/桌面组件.md)
+- 对接的功能：[features/桌面组件/README.md](features/桌面组件/README.md)
 - 变更记录：2026-12-10 接入 1.1.0，用于显示桌面期间保持桌面组件可见。
