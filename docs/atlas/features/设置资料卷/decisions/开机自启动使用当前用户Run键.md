@@ -29,5 +29,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/设置资料卷.md](../README.md)、[atlas/system-resources.md](../../../system-resources.md)
+- 功能文档：[atlas/features/设置资料卷.md](../设置资料卷.md)、[atlas/system-resources.md](../../../system-resources.md)
 - 核心文件：`src/easyTodo.App/Services/AutoStartService.cs`（`Apply`）、`src/easyTodo.App/App.xaml.cs`（启动对账）、`src/easyTodo.App/ViewModels/SettingsViewModel.cs`（`SaveAutoStart`）

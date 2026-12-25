@@ -162,7 +162,6 @@ public sealed class DetailSheetStampTests
 
     [Theory]
     [InlineData(AnimationSpeed.Full, 450)]
-    [InlineData(AnimationSpeed.Fast, 250)]
     public void Stamp_animation_settles_on_final_values(AnimationSpeed mode, int waitMilliseconds)
     {
         WpfTestRunner.Run(() =>

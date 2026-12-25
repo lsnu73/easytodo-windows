@@ -3,7 +3,6 @@ namespace easyTodo.App.Infrastructure;
 public enum AnimationSpeed
 {
     Off,
-    Fast,
     Full,
 }
 
@@ -18,7 +17,6 @@ public static class PaperMotion
     public static TimeSpan Scale(TimeSpan duration) => duration * (Speed switch
     {
         AnimationSpeed.Off => 0,
-        AnimationSpeed.Fast => .5,
         _ => 1,
     });
 }

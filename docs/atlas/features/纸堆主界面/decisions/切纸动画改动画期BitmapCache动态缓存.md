@@ -30,5 +30,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/纸堆主界面/README.md](../README.md)
+- 功能文档：[atlas/features/纸堆主界面/纸堆主界面.md](../纸堆主界面.md)
 - 核心文件：`src/easyTodo.App/MainWindow.xaml.cs`（`CacheDuringAnimation` ，字段 _cacheEpoch；PlaceSheet / PlaceDetail / StartUnfold / StartFold 四个接入点）、`src/easyTodo.App/Infrastructure/ArtBrushes.cs`（PaperShadow 字节预算）、`src/easyTodo.App/Infrastructure/PaperShadowUpdater.cs`（resize 阴影防抖）

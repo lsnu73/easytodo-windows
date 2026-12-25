@@ -32,7 +32,9 @@ public sealed class TitleSearchBox : Border
     private readonly StackPanel _resultsHost;
     private readonly ScrollViewer _resultsScroll;
     private readonly TextBlock _emptyHint;
+    private readonly Border _popupBorder;
     private readonly List<Border> _rowViews = [];
+    private double _contentScale = 1;
     private int _selectedIndex = -1;
     private static readonly Brush SelectedRowBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xC9, 0xA2, 0x27));
 
@@ -176,6 +178,7 @@ public sealed class TitleSearchBox : Border
                 Opacity = 0.4,
             },
         };
+        _popupBorder = popupBorder;
         // 弹层宽度与搜索框一致（320/212 随宿主自动跟）：绑 ActualWidth，移宿改宽后弹层同宽
         popupBorder.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = this });
         _popup = new Popup
@@ -222,6 +225,17 @@ public sealed class TitleSearchBox : Border
     public void SetPlaceholder(string text) => _placeholder.Text = text;
 
     public TextBox InputBox => _input;
+
+    /// <summary>弹层随主窗界面缩放（Popup 是独立 HWND，不继承主窗 LayoutTransform）。</summary>
+    public double ContentScale
+    {
+        get => _contentScale;
+        set
+        {
+            _contentScale = value > 0 ? value : 1;
+            _popupBorder.LayoutTransform = new ScaleTransform(_contentScale, _contentScale);
+        }
+    }
 
     public bool PopupOpen => _popup.IsOpen;
 

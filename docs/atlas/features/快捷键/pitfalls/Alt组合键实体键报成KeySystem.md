@@ -39,6 +39,6 @@ WPF 对 Alt 的处理走系统菜单通道：按住 Alt 时按下的键，`KeyEv
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/快捷键.md](../README.md)
+- 功能文档：[atlas/features/快捷键.md](../快捷键.md)
 - 触发位置：`src/easyTodo.App/MainWindow.xaml.cs:HotkeyHit`（HotkeyHit）、`src/easyTodo.App/Views/SettingsDocumentsOverlay.cs:OnCaptureKey`（OnCaptureKey）
 - 决策背景：[decisions/2026-11-24-快捷键固定链与可改绑动作分层.md](../decisions/快捷键固定链与可改绑动作分层.md)

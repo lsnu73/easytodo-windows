@@ -41,5 +41,5 @@ System.InvalidOperationException: 调用线程无法访问此对象，因为另�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/纸堆主界面/README.md](../README.md)、[atlas/features/画布视图/README.md](../../画布视图/README.md)
+- 功能文档：[atlas/features/纸堆主界面/纸堆主界面.md](../纸堆主界面.md)、[atlas/features/画布视图/画布视图.md](../../画布视图/画布视图.md)
 - 触发位置：`src/easyTodo.App/ViewModels/DetailViewModel.cs`（广播处理器）、`src/easyTodo.App/ViewModels/TaskListViewModel.cs`、`src/easyTodo.App/ViewModels/CanvasViewModel.cs`

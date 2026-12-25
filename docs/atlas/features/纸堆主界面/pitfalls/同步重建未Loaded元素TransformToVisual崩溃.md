@@ -37,5 +37,5 @@ CRASH(UI) InvalidOperationException: 指定的 Visual 和此 Visual 不共享共
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/纸堆主界面/README.md](../README.md)（记下越界飞纸条调用链）
+- 功能文档：[atlas/features/纸堆主界面/纸堆主界面.md](../纸堆主界面.md)（记下越界飞纸条调用链）
 - 触发位置：`src/easyTodo.App/MainWindow.xaml.cs:FlyStripToSheet`（FlyStripToSheet 延迟派发）、`src/easyTodo.App/MainWindow.xaml.cs:FlyStripRun`（FlyStripRun）；根因链 `src/easyTodo.Core/TodoService.cs` PersistAsync 同步广播

@@ -32,7 +32,7 @@ namespace easyTodo.App.Tests;
 public sealed class TitleBarPolishTests
 {
     [Fact]
-    public void Title_bar_uses_icon_buttons_three_animation_modes_and_micro_radii()
+    public void Title_bar_uses_icon_buttons_two_animation_modes_and_micro_radii()
     {
         WpfTestRunner.Run(() =>
         {
@@ -74,10 +74,7 @@ public sealed class TitleBarPolishTests
                 searchLeft.ShouldBeGreaterThanOrEqualTo(controlsRight);
                 (searchLeft + search.ActualWidth).ShouldBeLessThanOrEqualTo(captionLeft);
 
-                ((Button)window.FindName("AnimFastButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                MainWindow.AnimationMode.ShouldBe(AnimationSpeed.Fast);
-                PaperMotion.CurrentDuration.ShouldBe(TimeSpan.FromMilliseconds(150));
-
+                window.FindName("AnimFastButton").ShouldBeNull();
                 ((Button)window.FindName("AnimOffButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 MainWindow.AnimationMode.ShouldBe(AnimationSpeed.Off);
                 MainWindow.AnimationsEnabled.ShouldBeFalse();
@@ -206,8 +203,10 @@ public sealed class TitleBarPolishTests
                 }
 
                 var center = (SheetView)window.FindName("SheetToday");
-                Canvas.GetLeft(center).ShouldBe(window.ActualWidth / 2 - center.Width / 2, 0.001);
-                Canvas.GetTop(center).ShouldBe(window.ActualHeight / 2 - center.Height / 2, 0.001);
+                var logicalWidth = window.ActualWidth / MainWindow.CurrentUiScale;
+                var logicalHeight = window.ActualHeight / MainWindow.CurrentUiScale;
+                Canvas.GetLeft(center).ShouldBe(logicalWidth / 2 - center.Width / 2, 0.001);
+                Canvas.GetTop(center).ShouldBe(logicalHeight / 2 - center.Height / 2, 0.001);
             }
             finally
             {

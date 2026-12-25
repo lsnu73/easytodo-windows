@@ -18,15 +18,32 @@ public class PaperMotionTests
         PaperMotion.StandardDuration.ShouldBe(TimeSpan.FromMilliseconds(300));
     }
 
-    [Theory]
-    [InlineData(AnimationSpeed.Full, 300)]
-    [InlineData(AnimationSpeed.Fast, 150)]
-    public void Settings_fade_in_and_out_use_the_same_duration(AnimationSpeed speed, int expectedMs)
+    [Fact]
+    public void Animation_speed_keeps_only_off_and_full_modes()
+    {
+        System.Enum.GetValues<AnimationSpeed>().ShouldBe([AnimationSpeed.Off, AnimationSpeed.Full]);
+
+        var previous = PaperMotion.Speed;
+        try
+        {
+            PaperMotion.Speed = AnimationSpeed.Off;
+            PaperMotion.CurrentDuration.ShouldBe(TimeSpan.Zero);
+            PaperMotion.Speed = AnimationSpeed.Full;
+            PaperMotion.CurrentDuration.ShouldBe(TimeSpan.FromMilliseconds(300));
+        }
+        finally
+        {
+            PaperMotion.Speed = previous;
+        }
+    }
+
+    [Fact]
+    public void Settings_fade_in_and_out_use_the_same_duration()
     {
         var previous = PaperMotion.Speed;
         try
         {
-            PaperMotion.Speed = speed;
+            PaperMotion.Speed = AnimationSpeed.Full;
             WpfTestRunner.Run(() =>
             {
                 var target = new Border();
@@ -40,7 +57,7 @@ public class PaperMotionTests
 
                 fadeIn.To.ShouldBe(1);
                 fadeOut.To.ShouldBe(0);
-                fadeIn.Duration.ShouldBe(TimeSpan.FromMilliseconds(expectedMs));
+                fadeIn.Duration.ShouldBe(TimeSpan.FromMilliseconds(300));
                 fadeOut.Duration.ShouldBe(fadeIn.Duration);
                 fadeIn.BeginTime.ShouldBe(TimeSpan.Zero);
                 fadeOut.BeginTime.ShouldBe(TimeSpan.Zero);

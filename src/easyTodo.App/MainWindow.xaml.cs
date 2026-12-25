@@ -96,8 +96,14 @@ public partial class MainWindow : Window
     private bool _pendingChainToggle;
     private Button? _canvasExpandBtn;
 
-    /// <summary>全局 UI 动画档位；关闭时统一入口直接落位，极速档位使用一半时长。</summary>
+    /// <summary>全局 UI 动画档位；关闭时统一入口直接落位，完全档使用标准时长。</summary>
     private static AnimationSpeed _animationMode = AnimationSpeed.Full;
+
+    /// <summary>主窗内容整体缩放倍数（按窗口尺寸相对 1280×720 设计基准计算），供弹层独立 HWND 同步使用。</summary>
+    public static double CurrentUiScale { get; private set; } = 1;
+    private readonly ScaleTransform _uiScaleTransform = new(1, 1);
+    private readonly ScaleTransform _notificationScaleTransform = new(1, 1);
+    private readonly ScaleTransform _toastScaleTransform = new(1, 1);
 
     public static AnimationSpeed AnimationMode
     {
@@ -166,6 +172,11 @@ public partial class MainWindow : Window
         Core.Scheduling.HolidayCalendar? holidays = null)
     {
         InitializeComponent();
+        var minSize = Infrastructure.WindowMinSizePolicy.Compute(
+            SystemParameters.WorkArea.Width, SystemParameters.WorkArea.Height);
+        MinWidth = minSize.Width;
+        MinHeight = minSize.Height;
+        RootGrid.LayoutTransform = _uiScaleTransform;
         SyncIcon.RenderTransformOrigin = new Point(.5, .5);
         SyncIcon.RenderTransform = _syncIconRotate;
         _vm = vm;
@@ -322,9 +333,10 @@ public partial class MainWindow : Window
         _notificationCenter.NotificationLetterRequested += (notification, sequence, bounds) =>
         {
             SuppressNotificationDeactivate();
+            var scale = CurrentUiScale;
             var origin = _notificationCenter.PointToScreen(new Point(0, 0));
-            var popupWidth = _notificationCenter.ActualWidth > 0 ? _notificationCenter.ActualWidth : _notificationCenter.Width;
-            var popupHeight = _notificationCenter.ActualHeight > 0 ? _notificationCenter.ActualHeight : _notificationCenter.Height;
+            var popupWidth = (_notificationCenter.ActualWidth > 0 ? _notificationCenter.ActualWidth : _notificationCenter.Width) * scale;
+            var popupHeight = (_notificationCenter.ActualHeight > 0 ? _notificationCenter.ActualHeight : _notificationCenter.Height) * scale;
             var work = SystemParameters.WorkArea;
             var letterWidth = Math.Min(560, work.Width - 32) + 24;
             var desiredLeft = Math.Max(work.Left + 8, work.Right - 8 - letterWidth - 8 - popupWidth);
@@ -395,15 +407,20 @@ public partial class MainWindow : Window
         _notifications.Changed += OnNotificationsChanged;
         _notifications.PruneExpired();
         UpdateNotificationBadge();
+        WeakReferenceMessenger.Default.Register<MainWindow, TasksChangedMessage>(
+            this, (_, _) => RemoveStaleTaskReminders());
+        RemoveStaleTaskReminders();
 
         Loaded += (_, _) =>
         {
+            ApplyUiScale();
             ApplyLayout(false);
             RefreshAllSheets();
             UpdateTitleBarLayout(); // 首帧算一次标题栏自适应宽度（左侧元素实测宽要等布局）
         };
         SizeChanged += (_, _) =>
         {
+            ApplyUiScale();
             CloseNotificationCenter();
             DismissNotificationToast();
             if (_resizeLayoutQueued) return;
@@ -544,12 +561,41 @@ public partial class MainWindow : Window
     };
 
     // ===== 布局引擎（HTML layout() 移植 + 设计文档 §1.4） =====
+    private void ApplyUiScale()
+    {
+        var scale = Infrastructure.UiScalePolicy.Compute(ActualWidth, ActualHeight);
+        CurrentUiScale = scale;
+        if (Math.Abs(_uiScaleTransform.ScaleX - scale) < 0.0001 &&
+            Math.Abs(_uiScaleTransform.ScaleY - scale) < 0.0001) return;
+        _uiScaleTransform.ScaleX = scale;
+        _uiScaleTransform.ScaleY = scale;
+        _notificationScaleTransform.ScaleX = scale;
+        _notificationScaleTransform.ScaleY = scale;
+        _toastScaleTransform.ScaleX = scale;
+        _toastScaleTransform.ScaleY = scale;
+        TitleSearch.ContentScale = scale;
+        UpdateExpandedChrome();
+    }
+
+    /// <summary>布局使用的逻辑尺寸：窗口逻辑像素先按全局缩放折算回 1280×720 设计坐标。</summary>
+    private double LayoutWidth => ActualWidth / CurrentUiScale;
+
+    private double LayoutHeight => ActualHeight / CurrentUiScale;
+
+    private void RemoveStaleTaskReminders()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        void Cleanup() => _notifications.DeleteStaleTaskReminders(_vm.AllTasks());
+        if (dispatcher is null || dispatcher.CheckAccess()) Cleanup();
+        else dispatcher.BeginInvoke(new Action(Cleanup));
+    }
+
     private void ApplyLayout() => ApplyLayout(true);
 
     private void ApplyLayout(bool animate)
     {
-        var w = ActualWidth;
-        var h = ActualHeight;
+        var w = LayoutWidth;
+        var h = LayoutHeight;
         if (w <= 10 || h <= 10) return;
 
         var mob = w < 760;
@@ -811,8 +857,8 @@ public partial class MainWindow : Window
     /// <summary>切页时详情纸直接隐藏（设计文档 §7.3：无收回动画）。</summary>
     private void HideDetailSilently()
     {
-        var w = ActualWidth;
-        var h = ActualHeight;
+        var w = LayoutWidth;
+        var h = LayoutHeight;
         if (w <= 10 || h <= 10) return;
         var mob = w < 760;
         var dw = mob ? w * .93 : Math.Min(560, w * .93);
@@ -1012,9 +1058,9 @@ public partial class MainWindow : Window
             return;
         }
         _pendingCanvasToggle = false;
-        if (ActualWidth <= 10 || ActualHeight <= 10) return;
-        var w = ActualWidth;
-        var h = ActualHeight;
+        if (LayoutWidth <= 10 || LayoutHeight <= 10) return;
+        var w = LayoutWidth;
+        var h = LayoutHeight;
         var t = _sheetTransforms[SheetCanvas];
         if (!_canvasExpanded)
         {
@@ -1043,9 +1089,9 @@ public partial class MainWindow : Window
             return;
         }
         _pendingChainToggle = false;
-        if (ActualWidth <= 10 || ActualHeight <= 10) return;
-        var w = ActualWidth;
-        var h = ActualHeight;
+        if (LayoutWidth <= 10 || LayoutHeight <= 10) return;
+        var w = LayoutWidth;
+        var h = LayoutHeight;
         if (!_chainExpanded)
         {
             _chainExpanded = true;
@@ -1090,7 +1136,7 @@ public partial class MainWindow : Window
             : new Thickness(0);
 
         var chrome = WindowChrome.GetWindowChrome(this);
-        if (chrome is not null) chrome.CaptionHeight = hide ? 0 : TitleBar.Height;
+        if (chrome is not null) chrome.CaptionHeight = hide ? 0 : TitleBar.Height * CurrentUiScale;
         if (IsLoaded) UpdateTitleBarLayout();
     }
 
@@ -1719,7 +1765,7 @@ public partial class MainWindow : Window
     private FrameworkElement BuildItemRow(TaskItemViewModel item, bool trash)
     {
         var selected = _vm.Detail?.TargetId == item.Id;
-        var mob = ActualWidth < 760;
+        var mob = LayoutWidth < 760;
         var baseBackground = selected
             ? new SolidColorBrush(Color.FromArgb(0x1A, 0x2F, 0x5D, 0x8A))
             : (Brush)Brushes.Transparent;
@@ -2563,7 +2609,7 @@ public partial class MainWindow : Window
             Foreground = (Brush)FindResource("Ink2Brush"),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0),
-            Visibility = ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible,
+            Visibility = LayoutWidth < 760 ? Visibility.Collapsed : Visibility.Visible,
         };
         _canvasHint = hint;
         bar.Children.Add(placeBtn);
@@ -4030,12 +4076,12 @@ public partial class MainWindow : Window
     /// 搜索框常驻标题栏（2026-11-23 资料卷重构后不再移宿封口）。</summary>
     private void UpdateTitleBarLayout()
     {
-        SyncChip.Visibility = ActualWidth < 940 ? Visibility.Collapsed : Visibility.Visible;
-        AnimModeControl.Visibility = ActualWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
+        SyncChip.Visibility = LayoutWidth < 940 ? Visibility.Collapsed : Visibility.Visible;
+        AnimModeControl.Visibility = LayoutWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
 
         var leftWidth = TitleLeftStack.ActualWidth;
         var rightWidth = TitleRightStack.ActualWidth > 0 ? TitleRightStack.ActualWidth : 138;
-        var available = ActualWidth - leftWidth - rightWidth - 48;
+        var available = LayoutWidth - leftWidth - rightWidth - 48;
         var searchWidth = Math.Clamp(available, 180, 320);
         var searchLeft = leftWidth + 12 + Math.Max(0, (available - searchWidth) / 2);
         SearchHostBar.Margin = new Thickness(searchLeft, 0, 0, 0);
@@ -4210,8 +4256,8 @@ public partial class MainWindow : Window
         if (sheet is null || _addInputBox is null || !sheet.IsLoaded || !_addInputBox.IsLoaded) return;
         try
         {
-            var start = _addInputBox.TransformToVisual(this).Transform(new Point(_addInputBox.ActualWidth / 2, 0));
-            var end = sheet.TransformToVisual(this).Transform(new Point(sheet.ActualWidth / 2, sheet.ActualHeight / 2));
+            var start = _addInputBox.TransformToVisual(RootGrid).Transform(new Point(_addInputBox.ActualWidth / 2, 0));
+            var end = sheet.TransformToVisual(RootGrid).Transform(new Point(sheet.ActualWidth / 2, sheet.ActualHeight / 2));
 
             // 纸条尺寸 = 输入区标题框的 1.5 倍；表面不放文字，就是素纸条
             var stripW = _addInputBox.ActualWidth * 1.5;
@@ -4327,6 +4373,8 @@ public partial class MainWindow : Window
         TitleSearch.CloseResults();
         DismissNotificationToast();
         _notificationLetterWindow.HideInstant();
+        _notificationCenter.LayoutTransform = _notificationScaleTransform;
+        _notificationCenter.LayoutScale = CurrentUiScale;
         _notificationCenter.FitToWorkArea();
         RefreshNotificationCenter();
         ConfigureNotificationPopupPlacement(_notificationCenterPopup, _notificationCenter.Width);
@@ -4408,6 +4456,7 @@ public partial class MainWindow : Window
         var notification = _notificationToastQueue.Dequeue();
         var card = new NotificationEnvelope();
         card.SetNotification(notification, showCloseButton: true);
+        card.LayoutTransform = _toastScaleTransform;
         // 点击弹窗本体不再直接消失/执行动作，改为打开通知中心查看历史与操作
         card.Activated += _ => OpenNotificationCenter();
         card.ActionRequested += async item => await ExecuteNotificationAction(item, NotificationActionOrigin.Toast);
@@ -4439,10 +4488,14 @@ public partial class MainWindow : Window
 
     private void ConfigureNotificationPopupPlacement(Popup popup, double width)
     {
+        var scale = CurrentUiScale;
+        var visualWidth = width * scale;
         var origin = NotificationButton.TranslatePoint(new Point(0, 0), RootGrid);
-        var maxLeft = Math.Max(8, ActualWidth - width - 8);
-        var left = Math.Clamp(origin.X + NotificationButton.ActualWidth - width, 8, maxLeft);
-        popup.HorizontalOffset = left - origin.X;
+        var originX = origin.X * scale;
+        var maxLeft = Math.Max(8, ActualWidth - visualWidth - 8);
+        var left = Math.Clamp(originX + NotificationButton.ActualWidth * scale - visualWidth, 8, maxLeft);
+        popup.HorizontalOffset = left - originX;
+        popup.VerticalOffset = 6 * scale;
     }
 
     private enum NotificationActionOrigin
@@ -4572,12 +4625,10 @@ public partial class MainWindow : Window
     {
         var selected = new SolidColorBrush(Color.FromArgb(0x66, 0xE8, 0xC9, 0x5A));
         AnimOffButton.Background = AnimationMode == AnimationSpeed.Off ? selected : Brushes.Transparent;
-        AnimFastButton.Background = AnimationMode == AnimationSpeed.Fast ? selected : Brushes.Transparent;
         AnimFullButton.Background = AnimationMode == AnimationSpeed.Full ? selected : Brushes.Transparent;
         AnimModeControl.ToolTip = AnimationMode switch
         {
             AnimationSpeed.Off => "动画：关闭（无动画效果）",
-            AnimationSpeed.Fast => "动画：极速（完全时长的一半）",
             _ => "动画：完全（完整动画时长）",
         };
     }
@@ -4829,8 +4880,8 @@ public partial class MainWindow : Window
             }
             else if (_settingsDocs.IsOpen)
             {
-                // 资料卷开着时，Esc 优先关闭模型级联纸；本次 Esc 仍吞掉，不穿透去收背后的纸
-                _ = _settingsDocs.CloseTopLayer();
+                // Esc 先收 AI 模型级联纸；没有级联时退出设置页回到待办页
+                if (!_settingsDocs.CloseTopLayer()) _settingsDocs.Close();
                 e.Handled = true;
             }
             else if (TaskComposer.IsOpen)

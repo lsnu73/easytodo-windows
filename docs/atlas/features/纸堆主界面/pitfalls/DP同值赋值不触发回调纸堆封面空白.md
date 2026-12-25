@@ -26,5 +26,5 @@ WPF **依赖属性赋予与当前相同的值不触发 PropertyChanged 回调**�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/纸堆主界面/README.md](../README.md)
+- 功能文档：[atlas/features/纸堆主界面/纸堆主界面.md](../纸堆主界面.md)
 - 触发位置：`src/easyTodo.App/Views/SheetView.xaml.cs`（ctor 补 UpdateMode）、`src/easyTodo.App/MainWindow.xaml.cs`（同值赋值点）
