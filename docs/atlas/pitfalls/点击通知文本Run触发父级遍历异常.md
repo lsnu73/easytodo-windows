@@ -31,5 +31,5 @@ WPF 的 `OriginalSource` 不保证是 `Visual`：`TextBlock.Inlines` 里的 `Run
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/通知中心.md](../features/通知中心/README.md)、[atlas/features/纸堆主界面/README.md](../features/纸堆主界面/README.md)
+- 功能文档：[atlas/features/通知中心.md](../features/通知中心/通知中心.md)、[atlas/features/纸堆主界面/纸堆主界面.md](../features/纸堆主界面/纸堆主界面.md)
 - 触发位置：`src/easyTodo.App/MainWindow.xaml.cs`（`OnGlobalPreviewMouseDownForNotification`）、（`ParentSafely`）、`src/easyTodo.App/Views/NotificationEnvelope.cs`（`FindButton`）

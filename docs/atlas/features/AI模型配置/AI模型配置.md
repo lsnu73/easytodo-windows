@@ -13,7 +13,7 @@
 
 ## 2. 入口与调用链
 
-- 设置入口：标题栏设置图标或 `Ctrl+Alt+S` → [设置资料卷](../设置资料卷/README.md) → AI 卷。无厂商时只显示“＋ 添加模型厂商 ▾”，不自动创建草稿。
+- 设置入口：标题栏设置图标或 `Ctrl+Alt+S` → [设置资料卷](../设置资料卷/设置资料卷.md) → AI 卷。无厂商时只显示“＋ 添加模型厂商 ▾”，不自动创建草稿。
 - 添加厂商：按钮位于厂商卡片列表下方。点击自绘下拉菜单选择内置模板或“自定义 / 本地” → `SettingsDocumentsOverlay.BuildAiBody` → `NewProviderFromTemplate` / `NewProviderCommand` → `SaveProvider` 持久化并展开新卡片。
 - 厂商卡片：`SettingsDocumentsOverlay.BuildAiProviderCard` 负责展开、使用与两次点击删除。展开后才显示名称、Base URL、鉴权类型、API Key、测试连接、获取模型、添加模型和高级设置；添加模型保留在厂商编辑区内。
 - 状态按钮：厂商“使用此模型 / 已生效”、模型“设为生效 / 已生效”、参数“取消 / 启用”都通过 `SettingsDocumentsOverlay.ApplyButtonState` 同步文字、边框、底色和前景色；已生效按钮禁用，不能重复点击。
@@ -59,7 +59,7 @@
 ## 5. 对外接口
 
 - 模型列表：OpenAI 兼容 `GET {baseUrl}/models`，契约见 [interfaces.md](../../interfaces.md#openai-兼容模型接口)。
-- 对话生成：OpenAI 兼容 `POST {baseUrl}/chat/completions`，业务转换见 [AI任务生成](../AI任务生成/README.md)。
+- 对话生成：OpenAI 兼容 `POST {baseUrl}/chat/completions`，业务转换见 [AI任务生成](../AI任务生成/AI任务生成.md)。
 - 消息队列：空 —— 本功能不依赖消息队列。
 - 定时任务：空 —— 配置仅在用户操作或应用加载时处理。
 

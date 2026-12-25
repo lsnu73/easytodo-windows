@@ -41,6 +41,6 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/任务服务与视图.md](../features/任务服务与视图/README.md)（?3 条目）、[atlas/features/日历视图.md](../features/日历视图/README.md)（角标与预热）
+- 功能文档：[atlas/features/任务服务与视图.md](../features/任务服务与视图/任务服务与视图.md)（?3 条目）、[atlas/features/日历视图.md](../features/日历视图/日历视图.md)（角标与预热）
 - 核心文件：`src/easyTodo.Core/Scheduling/HolidayApiClient.cs`（FetchYearAsync）、`src/easyTodo.Core/Scheduling/HolidayCalendar.cs`（EnsureYearAsync/ManualRefreshAsync/GetKind/缓存读写）、`src/easyTodo.Core/TodoService.cs`（EnsureRecurrenceYearAsync）、`src/easyTodo.App/MainWindow.xaml.cs`（EnsureCalendarHolidaysAsync）、`src/easyTodo.App/App.xaml.cs`（DI 工厂接线 cachePath）
 

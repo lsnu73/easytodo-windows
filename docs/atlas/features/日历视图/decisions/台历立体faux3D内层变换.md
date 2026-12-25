@@ -43,6 +43,6 @@ easytodo.md 任务5：俯视主窗口时所有纸张平躺，台历改立体—�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/日历视图.md](../README.md)（台历外壳段已改写回二维）
+- 功能文档：[atlas/features/日历视图.md](../日历视图.md)（台历外壳段已改写回二维）
 - 核心文件：立体代码已删除，现存 `src/easyTodo.App/Views/SheetView.xaml.cs` 的 `SetCalendarMode`（二维红头/底板/底座/叠页/双线圈切换）
 

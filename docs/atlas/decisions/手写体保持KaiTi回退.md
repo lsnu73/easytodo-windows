@@ -27,5 +27,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[../features/纸堆主界面/README.md](../features/纸堆主界面/README.md)
+- 功能文档：[../features/纸堆主界面/纸堆主界面.md](../features/纸堆主界面/纸堆主界面.md)
 - 核心文件：`src/easyTodo.App/App.xaml:ReadableFont`

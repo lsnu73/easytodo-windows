@@ -25,5 +25,5 @@ INV-021 要求会话状态与 dirty 交接必须原子；同步集成测试与 3
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/局域网同步.md](../README.md)
+- 功能文档：[atlas/features/局域网同步.md](../局域网同步.md)
 - 触发位置：`src/easyTodo.Sync/Client/SyncClientHostedService.cs`

@@ -25,5 +25,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/AI模型配置.md](../README.md)
+- 功能文档：[atlas/features/AI模型配置.md](../AI模型配置.md)
 - 触发位置：`src/easyTodo.App/ViewModels/SettingsViewModel.cs`（`AddThinkingLevel` 扫描可用 ID）

@@ -37,6 +37,6 @@ WPF `ReleaseMouseCapture()` **同步** raised `LostMouseCapture`。画板级兜�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/画布视图/README.md](../README.md)
+- 功能文档：[atlas/features/画布视图/画布视图.md](../画布视图.md)
 - 触发位置：`src/easyTodo.App/MainWindow.xaml.cs:FinishCanvasConnect`（FinishCanvasConnect）、`src/easyTodo.App/MainWindow.xaml.cs:OnCanvasLostCapture`（OnCanvasLostCapture 兜底）
 - 同族坑点：[画布手势坐标与捕获四根因.md](./画布手势坐标与捕获四根因.md)

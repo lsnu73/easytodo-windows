@@ -31,5 +31,5 @@ easytodo.md 任务3：用户明确「一个待办没有多个父亲，一个待�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/分步任务与父子关系.md](../README.md)
+- 功能文档：[atlas/features/分步任务与父子关系.md](../分步任务与父子关系.md)
 - 核心文件：`src/easyTodo.Core/Relations/PrerequisiteGraph.cs`（校验/闭包/拓扑）、`src/easyTodo.Core/TodoService.cs:SetPrerequisitesAsync`（SetPrerequisitesAsync / CompleteWithPrerequisitesAsync）、`src/easyTodo.App/ViewModels/DetailViewModel.cs:BuildStepTimeline`（BuildStepTimeline DAG 展示）

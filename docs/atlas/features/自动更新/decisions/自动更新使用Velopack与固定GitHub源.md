@@ -31,6 +31,6 @@ GitHub Actions 在 Tag 推送时运行，但多个 Tag 同时存在时只构建�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/自动更新.md](../README.md)
+- 功能文档：[atlas/features/自动更新.md](../自动更新.md)
 - 核心文件：`src/easyTodo.App/Services/UpdateService.cs`（`GetOrCreateManager`）
 - 发布入口：`.github/workflows/windows-release.yml`（`select-tag`）

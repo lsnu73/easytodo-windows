@@ -33,5 +33,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[../README.md](../README.md)
+- 功能文档：[../分步任务与父子关系.md](../分步任务与父子关系.md)
 - 核心文件：`src/easyTodo.Core/Models/TodoTask.cs:TaskKind`、`src/easyTodo.Core/TodoService.cs:SetParentAsync`、`src/easyTodo.App/ViewModels/TaskListViewModel.cs:IsFront`

@@ -37,6 +37,6 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/画布视图/README.md](../features/画布视图/README.md)、[atlas/features/分步任务与父子关系.md](../features/分步任务与父子关系/README.md)
+- 功能文档：[atlas/features/画布视图/画布视图.md](../features/画布视图/画布视图.md)、[atlas/features/分步任务与父子关系.md](../features/分步任务与父子关系/分步任务与父子关系.md)
 - 核心文件：`src/easyTodo.App/ViewModels/CanvasViewModel.cs`（ConnectAsync 写前置边）、`src/easyTodo.Core/Relations/PrerequisiteGraph.cs`（放宽后校验）、（直接前置口径计数）、`src/easyTodo.App/MainWindow.xaml.cs`（两类边渲染）
 

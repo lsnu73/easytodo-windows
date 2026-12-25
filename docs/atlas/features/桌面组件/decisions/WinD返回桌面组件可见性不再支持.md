@@ -38,6 +38,6 @@ Win+D 在语义上是「最小化全部 / 还原全部」的**切换键**，不�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/桌面组件.md](../README.md)
+- 功能文档：[atlas/features/桌面组件.md](../桌面组件.md)
 - 核心文件：`src/easyTodo.App/Services/ForegroundWatcher.cs`（`IsDesktopShellClass` 类名名单）、`src/easyTodo.App/Services/WidgetVisibilityService.cs`（HideDelay 去抖）
 

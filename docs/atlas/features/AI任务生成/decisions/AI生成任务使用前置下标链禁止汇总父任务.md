@@ -31,5 +31,5 @@ AI 拆解曾允许模型把「先 A，再 B，再 C」这类多件独立事情�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/AI任务生成.md](../README.md)
+- 功能文档：[atlas/features/AI任务生成.md](../AI任务生成.md)
 - 核心文件：`src/easyTodo.App/Ai/PromptBuilder.cs`（`prerequisiteIndexes` Schema）、`src/easyTodo.App/Ai/AiTaskGenerator.cs`（任务创建后写入前置关系）、`src/easyTodo.Core/TodoService.cs`（`SetPrerequisitesAsync`）

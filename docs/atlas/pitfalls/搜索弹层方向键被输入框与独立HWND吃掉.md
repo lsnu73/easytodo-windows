@@ -37,5 +37,5 @@ public bool HandleNavKey(Key key) // ↑/↓ 移动高亮 + Enter 激活；命�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/纸堆主界面/README.md](../features/纸堆主界面/README.md)（搜索框调用链）、[atlas/features/设置资料卷.md](../features/设置资料卷/README.md)（设置条目检索同一弹层）
+- 功能文档：[atlas/features/纸堆主界面/纸堆主界面.md](../features/纸堆主界面/纸堆主界面.md)（搜索框调用链）、[atlas/features/设置资料卷.md](../features/设置资料卷/设置资料卷.md)（设置条目检索同一弹层）
 - 触发位置：`src/easyTodo.App/Views/TitleSearchBox.cs:HandleNavKey`（HandleNavKey）、（弹层隧道）、`src/easyTodo.App/MainWindow.xaml.cs`（窗级隧道）

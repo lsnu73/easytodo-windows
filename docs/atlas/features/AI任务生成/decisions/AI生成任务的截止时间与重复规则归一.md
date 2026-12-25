@@ -34,5 +34,5 @@ AI 拆解生成的待办有两个问题：输入“每周星期一早上9点锻�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/AI任务生成.md](../README.md)
+- 功能文档：[atlas/features/AI任务生成.md](../AI任务生成.md)
 - 核心文件：`src/easyTodo.App/Ai/PromptBuilder.cs`（`recurrence` Schema）、`src/easyTodo.App/Ai/AiDueAtPolicy.cs`（`Normalize`）、`src/easyTodo.App/Ai/AiRecurrencePolicy.cs`（`Resolve`）、`src/easyTodo.App/Ai/AiTaskGenerator.cs`（写入重复规则）

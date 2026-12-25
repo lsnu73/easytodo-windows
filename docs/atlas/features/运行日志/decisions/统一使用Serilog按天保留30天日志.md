@@ -28,5 +28,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/运行日志.md](../README.md)
+- 功能文档：[atlas/features/运行日志.md](../运行日志.md)
 - 核心文件：`src/easyTodo.App/Services/AppLogging.cs`（`Configure`）、`src/easyTodo.App/App.xaml.cs`（启动初始化）、`src/easyTodo.App/App.xaml.cs`（退出刷新）、`src/easyTodo.Sync/Server/SyncServerHostedService.cs`（Kestrel 接入）

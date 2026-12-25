@@ -32,5 +32,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/局域网同步.md](../README.md)
+- 功能文档：[atlas/features/局域网同步.md](../局域网同步.md)
 - 触发位置：`src/easyTodo.App/App.xaml.cs` ConfigureServices 的同步注册段

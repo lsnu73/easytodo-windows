@@ -28,5 +28,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/AI模型配置.md](../README.md)
+- 功能文档：[atlas/features/AI模型配置.md](../AI模型配置.md)
 - 核心文件：`src/easyTodo.App/Ai/AiConfigFileService.cs`（`MigratePlainKeys`）、`src/easyTodo.App/Ai/CredentialStore.cs`（本机持久化）、`src/easyTodo.App/Ai/ApiKeyCipher.cs`（加密实现）

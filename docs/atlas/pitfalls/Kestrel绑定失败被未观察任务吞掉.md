@@ -30,5 +30,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/局域网同步.md](../features/局域网同步/README.md)、[atlas/features/运行日志.md](../features/运行日志/README.md)
+- 功能文档：[atlas/features/局域网同步.md](../features/局域网同步/局域网同步.md)、[atlas/features/运行日志.md](../features/运行日志/运行日志.md)
 - 触发位置：`src/easyTodo.Sync/Server/SyncServerHostedService.cs`（等待 `_app.StartAsync`）、`src/easyTodo.App/App.xaml.cs`（`UnobservedTaskException` 与 `ServerStartFailed` 通知）、`src/easyTodo.Sync/Discovery/SyncDiscoveryService.cs`（`IsListening` 门控）

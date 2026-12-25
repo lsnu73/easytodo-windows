@@ -27,5 +27,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/AI任务生成.md](../features/AI任务生成/README.md)、[atlas/features/AI模型配置.md](../features/AI模型配置/README.md)
+- 功能文档：[atlas/features/AI任务生成.md](../features/AI任务生成/AI任务生成.md)、[atlas/features/AI模型配置.md](../features/AI模型配置/AI模型配置.md)
 - 核心文件：`src/easyTodo.App/Ai/AiTaskGenerator.cs`（HttpClient）、`src/easyTodo.App/Ai/RequestBodyComposer.cs`（参数合并）

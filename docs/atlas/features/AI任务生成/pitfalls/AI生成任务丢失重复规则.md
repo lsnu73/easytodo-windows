@@ -31,5 +31,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/AI任务生成.md](../README.md)
+- 功能文档：[atlas/features/AI任务生成.md](../AI任务生成.md)
 - 触发位置：`src/easyTodo.App/Ai/PromptBuilder.cs`、`src/easyTodo.App/Ai/AiTaskGenerator.cs`、`src/easyTodo.App/Ai/AiRecurrencePolicy.cs`

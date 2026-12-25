@@ -31,5 +31,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/纸堆主界面/README.md](../features/纸堆主界面/README.md)、[atlas/features/桌面组件.md](../features/桌面组件/README.md)
+- 功能文档：[atlas/features/纸堆主界面/纸堆主界面.md](../features/纸堆主界面/纸堆主界面.md)、[atlas/features/桌面组件.md](../features/桌面组件/桌面组件.md)
 - 触发位置：`src/easyTodo.App/Infrastructure/ArtBrushes.cs:PaperShadow`（PaperShadow）、`src/easyTodo.App/Views/SheetView.xaml.cs:RebuildPaperShape`（RebuildPaperShape）

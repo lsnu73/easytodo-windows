@@ -40,6 +40,6 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/任务详情.md](../features/任务详情/README.md)、[atlas/features/分步任务与父子关系.md](../features/分步任务与父子关系/README.md)
+- 功能文档：[atlas/features/任务详情.md](../features/任务详情/任务详情.md)、[atlas/features/分步任务与父子关系.md](../features/分步任务与父子关系/分步任务与父子关系.md)
 - 核心文件：`src/easyTodo.Core/Relations/RailLayout.cs`（算法 + 9 单测 `tests/easyTodo.Core.Tests/RailLayoutTests.cs` 镜像 rail.test.ts）、`src/easyTodo.App/ViewModels/DetailViewModel.cs:ApplyRailLayout`（ApplyRailLayout）、`src/easyTodo.App/Views/DetailSheet.xaml.cs:RebuildRail`（RebuildRail / DrawRailPaths / DrawRailLaneFallback）
 - 参考实现：NextTodo apps/web/src/domain/rail.ts（MIT），视觉规格 `docs/ui.md#轨道`

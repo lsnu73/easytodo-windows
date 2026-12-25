@@ -34,6 +34,6 @@ AI 拆解会把自然语言转成任务，但模型返回的结构里没有提�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/AI任务生成.md](../README.md)
+- 功能文档：[atlas/features/AI任务生成.md](../AI任务生成.md)
 - 核心文件：`src/easyTodo.App/Ai/AiReminderPolicy.cs`、`src/easyTodo.App/Ai/AiTaskGenerator.cs`（`CreateFromAiJsonAsync`）
 - 回归测试：`tests/easyTodo.Ai.Tests/AiReminderPolicyTests.cs`

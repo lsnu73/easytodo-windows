@@ -33,5 +33,5 @@ MainWindow.BuildAddBar 的 AI 按钮与旧 SettingsView.xaml 三处：`PopSmallB
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/AI任务生成.md](../features/AI任务生成/README.md)、[atlas/features/桌面组件.md](../features/桌面组件/README.md)
+- 功能文档：[atlas/features/AI任务生成.md](../features/AI任务生成/AI任务生成.md)、[atlas/features/桌面组件.md](../features/桌面组件/桌面组件.md)
 - 触发位置：`src/easyTodo.App/MainWindow.xaml.cs`、旧 `src/easyTodo.App/Views/SettingsView.xaml`（文件已删除）

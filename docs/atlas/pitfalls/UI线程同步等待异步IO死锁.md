@@ -35,5 +35,5 @@ UI 线程同步阻塞等待 `LoadAllAsync`（内部 `await File.ReadAllTextAsync
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/任务模型与存储.md](../features/任务模型与存储/README.md)、[atlas/features/任务服务与视图.md](../features/任务服务与视图/README.md)
+- 功能文档：[atlas/features/任务模型与存储.md](../features/任务模型与存储/任务模型与存储.md)、[atlas/features/任务服务与视图.md](../features/任务服务与视图/任务服务与视图.md)
 - 触发位置：`src/easyTodo.Core/TodoService.cs`（EnsureLoadedSync）、`src/easyTodo.Core/Storage/JsonFileStore.cs`

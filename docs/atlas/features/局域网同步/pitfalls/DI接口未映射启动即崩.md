@@ -30,5 +30,5 @@ while attempting to activate 'easyTodo.App.Services.TombstonePruneService'.
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/局域网同步.md](../README.md)（TombstonePruneService 的宿主功能）
+- 功能文档：[atlas/features/局域网同步.md](../局域网同步.md)（TombstonePruneService 的宿主功能）
 - 触发位置：`src/easyTodo.App/App.xaml.cs`
