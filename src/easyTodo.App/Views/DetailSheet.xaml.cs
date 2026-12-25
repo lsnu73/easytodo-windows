@@ -517,13 +517,16 @@ public partial class DetailSheet : UserControl
     private void PositionTimePickerPopup()
     {
         if (Window.GetWindow(this) is not { } window || window.ActualWidth <= 0) return;
+        var scale = MainWindow.CurrentUiScale > 0 ? MainWindow.CurrentUiScale : 1;
+        TimePicker.LayoutTransform = new ScaleTransform(scale, scale);
         var availableWidth = Math.Max(240, window.ActualWidth - 32);
-        TimePicker.AvailableWidth = availableWidth;
+        TimePicker.AvailableWidth = availableWidth / scale;
         TimePicker.UpdateLayout();
         var anchor = TimeValue.TransformToVisual(window).Transform(new Point(TimeValue.ActualWidth / 2, 0));
-        var width = Math.Min(TimePicker.ActualWidth, availableWidth);
+        var width = Math.Min(TimePicker.ActualWidth * scale, availableWidth);
+        var height = TimePicker.ActualHeight * scale;
         TimePop.HorizontalOffset = window.ActualWidth / 2 - anchor.X - width / 2;
-        TimePop.Placement = anchor.Y + TimePicker.ActualHeight + 18 <= window.ActualHeight
+        TimePop.Placement = anchor.Y + height + 18 <= window.ActualHeight
             ? PlacementMode.Bottom
             : PlacementMode.Top;
     }

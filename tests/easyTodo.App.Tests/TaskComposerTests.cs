@@ -268,6 +268,36 @@ public sealed class TaskComposerTests
         });
     }
 
+    [Fact]
+    public void Closing_composer_clears_parse_highlight_tokens()
+    {
+        WpfTestRunner.Run(() =>
+        {
+            var composer = new TaskComposerOverlay { Clock = new FixedTimeProvider(Now) };
+            var window = new Window { Content = composer, Width = 800, Height = 600, ShowActivated = false };
+            window.Show();
+            try
+            {
+                composer.Open();
+                var title = (HighlightTextBox)composer.FindName("TitleInput");
+                title.Text = "明天下午3点开会 提前15分钟";
+                composer.UpdateLayout();
+                title.Tokens.ShouldNotBeEmpty();
+
+                composer.Close();
+                title.Tokens.ShouldBeEmpty();
+
+                composer.Open();
+                composer.UpdateLayout();
+                title.Tokens.ShouldBeEmpty();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static Button DayButton(PaperCalendar calendar, DateTime date)
     {
         var grid = (Grid)calendar.FindName("DayGrid");

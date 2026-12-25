@@ -101,6 +101,8 @@ public partial class TaskComposerOverlay : UserControl
     {
         if (!IsOpen) return;
         TimePickerPopup.IsOpen = false;
+        TitleInput.ClearTokens();
+        DetailsInput.ClearTokens();
         Visibility = Visibility.Collapsed;
         Keyboard.ClearFocus();
         Closed?.Invoke(this, EventArgs.Empty);
@@ -126,6 +128,8 @@ public partial class TaskComposerOverlay : UserControl
         _timeEdited = false;
         _reminderEdited = false;
         _recurrenceEdited = false;
+        TitleInput.ClearTokens();
+        DetailsInput.ClearTokens();
         TitleInput.Clear();
         DetailsInput.Clear();
         DetailsInput.Visibility = Visibility.Collapsed;
@@ -339,6 +343,8 @@ public partial class TaskComposerOverlay : UserControl
         var now = Clock.GetLocalNow();
         var date = _dueAt?.LocalDateTime.Date ?? _pendingDate ?? now.LocalDateTime.Date;
         ManualTimePicker.Clock = Clock;
+        var scale = MainWindow.CurrentUiScale;
+        ManualTimePicker.LayoutTransform = new ScaleTransform(scale, scale);
         ManualTimePicker.Configure(date, _dueAt?.LocalDateTime.Hour ?? now.Hour, _dueAt?.LocalDateTime.Minute ?? now.Minute);
         PositionTimePickerPopup();
         TimePickerPopup.IsOpen = true;
@@ -370,13 +376,15 @@ public partial class TaskComposerOverlay : UserControl
     private void PositionTimePickerPopup()
     {
         if (Window.GetWindow(this) is not { } window || window.ActualWidth <= 0) return;
+        var scale = MainWindow.CurrentUiScale > 0 ? MainWindow.CurrentUiScale : 1;
         var availableWidth = Math.Max(240, window.ActualWidth - 32);
-        ManualTimePicker.AvailableWidth = availableWidth;
+        ManualTimePicker.AvailableWidth = availableWidth / scale;
         ManualTimePicker.UpdateLayout();
         var anchor = TimeValueText.TransformToVisual(window).Transform(new Point(TimeValueText.ActualWidth / 2, 0));
-        var width = Math.Min(ManualTimePicker.ActualWidth, availableWidth);
+        var width = Math.Min(ManualTimePicker.ActualWidth * scale, availableWidth);
+        var height = ManualTimePicker.ActualHeight * scale;
         TimePickerPopup.HorizontalOffset = window.ActualWidth / 2 - anchor.X - width / 2;
-        TimePickerPopup.Placement = anchor.Y + ManualTimePicker.ActualHeight + 18 <= window.ActualHeight
+        TimePickerPopup.Placement = anchor.Y + height + 18 <= window.ActualHeight
             ? PlacementMode.Bottom
             : PlacementMode.Top;
     }

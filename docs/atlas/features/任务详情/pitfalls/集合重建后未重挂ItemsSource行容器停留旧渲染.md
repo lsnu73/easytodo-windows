@@ -25,5 +25,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/任务详情.md](../README.md)（行为规则「跨纸实时渲染」行）
+- 功能文档：[atlas/features/任务详情.md](../任务详情.md)（行为规则「跨纸实时渲染」行）
 - 触发位置：`src/easyTodo.App/Views/DetailSheet.xaml.cs:OnVmPropertyChanged`（OnVmPropertyChanged）/ `src/easyTodo.App/Views/DetailSheet.xaml.cs:ApplyMode`（ApplyMode）

@@ -28,5 +28,5 @@ WPF 依赖属性优先级：**本地值 > Style Trigger/Setter > Style Setter > 
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/任务详情.md](../README.md)
+- 功能文档：[atlas/features/任务详情.md](../任务详情.md)
 - 触发位置：`src/easyTodo.App/Views/DetailSheet.xaml:NodeDot`（NodeDot）、`src/easyTodo.App/Views/DetailSheet.xaml.cs:RebuildRail`（RebuildRail）

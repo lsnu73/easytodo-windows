@@ -27,9 +27,13 @@ public sealed class HighlightTextBox : TextBox
     {
         Loaded += (_, _) => AttachHighlighter();
         Unloaded += (_, _) => DetachHighlighter();
+        IsVisibleChanged += (_, _) => SyncHighlighterVisibility();
         TextChanged += (_, _) => _highlighter?.InvalidateVisual();
         SizeChanged += (_, _) => _highlighter?.InvalidateVisual();
     }
+
+    /// <summary>清空解析命中词（关闭输入区时调用，避免高亮框残留在屏幕上）。</summary>
+    public void ClearTokens() => Tokens = Array.Empty<NaturalTokenSpan>();
 
     /// <summary>命中词在 <see cref="TextBox.Text"/> 中的位置；空表示不高亮。</summary>
     public IReadOnlyList<NaturalTokenSpan> Tokens
@@ -131,6 +135,13 @@ public sealed class HighlightTextBox : TextBox
         if (layer is null) return;
         _highlighter = new TokenHighlighter(this);
         layer.Add(_highlighter);
+        SyncHighlighterVisibility();
+    }
+
+    private void SyncHighlighterVisibility()
+    {
+        if (_highlighter is not null)
+            _highlighter.Visibility = IsVisible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void DetachHighlighter()

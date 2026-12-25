@@ -28,6 +28,7 @@ public partial class PaperDial : UserControl
         PreviewMouseDown += OnMouseDown;
         PreviewMouseMove += OnMouseMove;
         PreviewMouseUp += OnMouseUp;
+        PreviewMouseWheel += OnMouseWheel;
         LostMouseCapture += OnLostMouseCapture;
         KeyDown += OnKeyDown;
         GotKeyboardFocus += (_, _) => FocusRing.BorderBrush = FocusBrush;
@@ -132,6 +133,13 @@ public partial class PaperDial : UserControl
         };
         if (delta == 0) return;
         SetValue(Value + delta, animate: true);
+        e.Handled = true;
+    }
+
+    private void OnMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+        SetValue(DialWheel.NextValue(Value, _total, e.Delta), animate: true);
         e.Handled = true;
     }
 

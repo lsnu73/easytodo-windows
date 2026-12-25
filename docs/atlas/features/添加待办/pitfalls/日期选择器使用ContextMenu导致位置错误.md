@@ -25,5 +25,5 @@
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/添加待办.md](../README.md)
+- 功能文档：[atlas/features/添加待办.md](../添加待办.md)
 - 触发位置：`src/easyTodo.App/Views/TaskComposerOverlay.xaml`
