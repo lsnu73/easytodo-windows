@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using easyTodo.Core.Models;
 using Serilog;
 
 namespace easyTodo.App.Services;
@@ -186,6 +187,29 @@ public sealed class NotificationService
                                            (kind is null || item.Kind == kind)).ToList();
         foreach (var item in matches) _items.Remove(item);
         return matches.Count;
+    }
+
+    /// <summary>任务完成或提醒时刻已变化后，清理通知中心里不再对应当前待办的到期/逾期通知。</summary>
+    public int DeleteStaleTaskReminders(IEnumerable<TodoTask> tasks)
+    {
+        var tasksById = tasks
+            .GroupBy(task => task.Id)
+            .ToDictionary(group => group.Key, group => group.Last());
+        if (tasksById.Count == 0) return 0;
+        lock (_gate)
+        {
+            var removed = 0;
+            for (var i = _items.Count - 1; i >= 0; i--)
+            {
+                if (!TaskReminderCleanup.IsStale(_items[i], tasksById)) continue;
+                _items.RemoveAt(i);
+                removed++;
+            }
+            if (removed == 0) return 0;
+            Save();
+            Changed?.Invoke();
+            return removed;
+        }
     }
 
     public void DeleteAll()

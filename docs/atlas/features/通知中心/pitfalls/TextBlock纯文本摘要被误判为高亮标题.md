@@ -25,5 +25,5 @@ WPF 的 `TextBlock.Text` setter 内部会创建一个 `Run` 放入 `Inlines`。�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/通知中心.md](../README.md)
+- 功能文档：[atlas/features/通知中心.md](../通知中心.md)
 - 触发位置：`src/easyTodo.App/Views/NotificationEnvelope.cs` 的 `SetNotification` / `SetExpanded` / `StopAnimations`

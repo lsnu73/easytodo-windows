@@ -47,6 +47,9 @@ public sealed class NotificationCenter : UserControl
     public event Action? DeleteAllRequested;
     public event Action? CloseRequested;
 
+    /// <summary>独立弹窗的界面缩放倍数；内容按此缩放布局，工作区按缩放折算回逻辑尺寸。</summary>
+    public double LayoutScale { get; set; } = 1;
+
     public NotificationCenter()
     {
         Width = ClosedWidth;
@@ -398,7 +401,8 @@ public sealed class NotificationCenter : UserControl
         var origin = PresentationSource.FromVisual(card) is null
             ? new Point(0, 0)
             : card.PointToScreen(new Point(0, 0));
-        var letterBounds = new Rect(origin.X, origin.Y, card.ActualWidth, NotificationEnvelope.ExpandedHeight);
+        var letterBounds = new Rect(origin.X, origin.Y,
+            card.ActualWidth * LayoutScale, NotificationEnvelope.ExpandedHeight * LayoutScale);
         _letterTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.Zero,
@@ -440,14 +444,17 @@ public sealed class NotificationCenter : UserControl
     private void UpdateSize()
     {
         var work = SystemParameters.WorkArea;
-        var width = Math.Min(ClosedWidth, Math.Max(320, work.Width - 32));
+        var scale = LayoutScale > 0 ? LayoutScale : 1;
+        var logicalWorkWidth = work.Width / scale;
+        var logicalWorkHeight = work.Height / scale;
+        var width = Math.Min(ClosedWidth, Math.Max(320, logicalWorkWidth - 32));
         // 至少完整露出一封展开通知（含底部按钮），避免底部操作被视口裁掉
         var bodyHeight = _cards.Count == 0
             ? _stackCanvas.Height
             : Math.Max(_stackCanvas.Height, NotificationEnvelope.ExpandedHeight);
         var contentHeight = ListTop + bodyHeight + 20;
         Width = width;
-        Height = Math.Min(Math.Max(220, work.Height - 64), Math.Max(240, contentHeight));
+        Height = Math.Min(Math.Max(220, logicalWorkHeight - 64), Math.Max(240, contentHeight));
         UpdateLayout();
     }
 

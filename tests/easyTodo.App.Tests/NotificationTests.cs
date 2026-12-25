@@ -1177,7 +1177,7 @@ public sealed class NotificationTests
                 WaitFor(600);
                 popup.IsOpen.ShouldBeTrue();
                 var centerOrigin = center.PointToScreen(new Point(0, 0));
-                Math.Abs(letterWindow.Left - (centerOrigin.X + center.ActualWidth + 8)).ShouldBeLessThan(1);
+                Math.Abs(letterWindow.Left - (centerOrigin.X + center.ActualWidth * center.LayoutScale + 8)).ShouldBeLessThan(1);
                 typeof(MainWindow).GetMethod("OnApplicationDeactivated", BindingFlags.Instance | BindingFlags.NonPublic)!
                     .Invoke(window, [Application.Current, EventArgs.Empty]);
                 letterWindow.IsVisible.ShouldBeFalse();

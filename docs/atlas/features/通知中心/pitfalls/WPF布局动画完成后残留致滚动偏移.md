@@ -29,5 +29,5 @@ WPF `DoubleAnimation` 默认 `FillBehavior.HoldEnd`。信封高度、位置和�
 
 ## 相关功能代码
 
-- 功能文档：[atlas/features/通知中心.md](../README.md)
+- 功能文档：[atlas/features/通知中心.md](../通知中心.md)
 - 触发位置：`src/easyTodo.App/Views/NotificationEnvelope.cs`（`AnimateDouble`）、`src/easyTodo.App/Views/NotificationEnvelope.cs`（`StopAnimations`）、`src/easyTodo.App/Views/NotificationLetterWindow.cs`（`ClearAnimations`）
